@@ -103,6 +103,19 @@ async function refusesActions(client:Awaited<ReturnType<typeof phone>>){
   }
 }
 
+async function checkDelivery(host:ReturnType<typeof watchHost>,client:Awaited<ReturnType<typeof phone>>,
+  sample:Awaited<ReturnType<typeof firstReport>>,mark:number){
+  for(const elapsed of [1000,999,1]){
+    await vi.advanceTimersByTimeAsync(elapsed);
+    if(elapsed===999) expect(sockets[0]!.frames).toHaveLength(0);
+    else expect((await client.read()).map(row=>(row as {id:number}).id))
+      .toEqual(elapsed===1?[71,72,65]:[71,65]);
+  }
+  host.publish({...sample,job:{...sample.job!,seq:2,length:300}},mark);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await client.read()).toMatchObject([{id:71},{id:65,state:3}]);
+}
+
 it.each(['session','commit then throw','remove during restore'])('restores only saved phones and keeps watch read-only: %s',async mode=>{
   const {owner,book,controller,held,fail}=fixture();
   const pc=await generate(),mobile=await generate();
@@ -133,8 +146,7 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     await host.restore(saved);
     await host.restore(await book.load(Date.now()));
     expect(sockets).toHaveLength(1);
-    const early=sockets.shift()!;
-    early.onopen!();
+    const early=sockets.shift()!; early.onopen!();
     early.onmessage!({data:'peer-joined'});
     await reconnect(early,true);
     expect(sockets).toHaveLength(1);
@@ -158,7 +170,9 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     expect(rejected.mock.calls).toEqual([[]]);
     host.publish(sample,last);
     await vi.advanceTimersByTimeAsync(100);
-    expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:65,probe:43,state:3}]);
+    expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:72,name:'part.nc'},{id:65,probe:43,state:3}]);
+    await checkDelivery(host,client,sample,last);
+    expect(rejected).toHaveBeenCalledTimes(2);
     host.publish(null,last);
     await vi.advanceTimersByTimeAsync(100);
     expect((await client.read()).at(-1)).toMatchObject({id:65,state:0,x:0,y:0,z:0});

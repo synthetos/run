@@ -1,3 +1,4 @@
+import {JobProjection} from '../../../../packages/pendant-wire/src/jobInfo.ts';
 import type {LiveView} from '../workspace/model.ts';
 import {pendantAxes,pendantPosition} from './axes.ts';
 import {pendantView} from './pendantView.ts';
@@ -54,6 +55,7 @@ function activeKey(message:Message,lock:string){
 }
 
 export function reportSource(lockFor:(board:string)=>string){
+  const projection=new JobProjection();
   let previous='',run=0;
   let board:string|undefined;
   let digest:Promise<ArrayBuffer>|undefined;
@@ -75,7 +77,8 @@ export function reportSource(lockFor:(board:string)=>string){
     const jobRun=run;
     const machine=new DataView(await digest!).getUint32(0,true) || 1;
     const info=information(message,axes,machine,name);
-    return {info,status:status(view,info,jobRun,now)};
+    const row=status(view,info,jobRun,now);
+    return {info,status:row,job:projection.update(row,message.snapshot.job?.name??'')};
   };
 }
 export type WatchSample=NonNullable<Awaited<ReturnType<ReturnType<typeof reportSource>>>>;

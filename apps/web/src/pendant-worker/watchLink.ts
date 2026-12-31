@@ -1,3 +1,4 @@
+import {JobDelivery} from '../../../../packages/pendant-wire/src/jobInfo.ts';
 import {Receiver} from '../../../../packages/pendant-wire/src/receiver.ts';
 import {Sender} from '../../../../packages/pendant-wire/src/frames.ts';
 import {aes,type Bytes} from '../cloud/pendantV2/crypto.ts';
@@ -8,7 +9,7 @@ import type {WatchSample} from '../pendant/report.ts';
 export type Owner=Parameters<Parameters<typeof hostRooms>[3]>[0];
 class InvalidFrame extends Error {}
 type Room=NonNullable<ReturnType<Owner['add']>>;
-type Report=WatchSample['status'] & {info:WatchSample['info']|null};
+type Report=WatchSample['status'] & Pick<WatchSample,'job'> & {info:WatchSample['info']|null};
 function disconnected(machine:number,seq:number){
   return {id:65,seq,machine,revision:0,state:0,probe:0,links:2,gate:1,
     trust:0,valid:0,posAge:0,x:0,y:0,z:0,feed:0,override:0,progress:0,jobRun:0,
@@ -20,9 +21,9 @@ export function reports(post:(mark:number)=>void,rejected:()=>void){
   function publish(sample:WatchSample|null,mark:number){
     if(sample){
       machine=sample.info.machine;
-      hub.publish({...sample.status,info:sample.info},mark);
+      hub.publish({...sample.status,info:sample.info,job:sample.job},mark);
     }else{
-      hub.publish({info:null,...disconnected(machine,1)},mark);
+      hub.publish({info:null,job:null,...disconnected(machine,1)},mark);
     }
   }
   return {...hub,publish,rejected};
@@ -83,17 +84,28 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
   const receiver=new Receiver(incoming.open,{
     deliver:rows=>rows.forEach(dispatch),reply:dispatch,end:()=>{if(!stopped) fail();},
   });
-  async function report({info,...status}:Report){
+  const delivery=new JobDelivery();
+  async function report({info,job,...status}:Report){
     const batch=[];
     if(info){
       ctx.axes=info.axes;
       batch.push({...info,seq:++seq});
     }
-    try{await send(...batch,{...status,seq:++seq});}
+    const file=delivery.take(job,performance.now());
+    if(file) batch.push({...file.record,seq:++seq});
+    batch.push({...status,seq:++seq});
+    try{await send(...batch);}
     catch(error){
       // Packing rejected the report before sealing. Never retry a seal failure.
       if(!(error instanceof InvalidFrame)) throw error;
       hub.rejected();
+      if(file){
+        try{return await send(...batch.filter(row=>row.id!==72));}
+        catch(second){
+          if(!(second instanceof InvalidFrame)) throw second;
+          delivery.take(null,0);
+        }
+      }
       await send(disconnected(0,++seq));
     }
   }
