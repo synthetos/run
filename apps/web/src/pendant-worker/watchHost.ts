@@ -34,9 +34,9 @@ function admissions(){
     get restricted(){return revoked;},
     revoke(){revoked=true;route?.admit(false);},
     reset(){admitted=false;route=undefined;},
-    start(link:Link,probe:number,endpoint:typeof route){
+    start(link:Link,probe:number,endpoint:typeof route,onMachine:()=>void){
       route=endpoint;
-      link.start(probe,route);
+      link.start(probe,route,onMachine);
       route?.admit(admitted && !revoked);
     },
     join(notice:string,grant:()=>void){
@@ -66,10 +66,11 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     },
     grants(row){
       grants=row;
-      if(confirmed && link && !controlled) publish(link);
+      publish(link);
     },
   });
-  function publish(target:Link){
+  function publish(target:Link|undefined){
+    if(controlled || !target || target!==link || !confirmed || !grants) return;
     void target.send(grants).catch(()=>{if(link===target) reset(true);});
   }
   async function dial(){
@@ -109,10 +110,11 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     if(token!==epoch) return;
     confirmed=true;
     controlled=features===5;
-    if(grants && !controlled) publish(active);
+    publish(active);
     const route=ctx.route?.open({session,features,pendantId:peer.id,n:number,clientKind:peer.kind},
       active.send,()=>{if(token===epoch) reset(true);});
-    admission.start(active,probe,route);
+    // Older viewers discarded Grants before MachineInfo. Only replay the room grant for viewers.
+    admission.start(active,probe,route,()=>{if(ctx.route) publish(active);});
   }
   function frame(bytes:Bytes){
     if(closed) return;
