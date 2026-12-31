@@ -20,6 +20,7 @@ import { field } from './numberField.ts';
 import { stockWithPatch } from '../cornerPosition.ts';
 import { PlacePanel } from './PlacePanel.ts';
 import { executionLock } from '../fileBridge.ts';
+import { passStep } from '../passedSteps.ts';
 
 type Stock = Job['setup']['stock'];
 
@@ -40,7 +41,8 @@ function bedSourceText(bed: MachineBed): string {
   return `From ${s.file} (${s.units}${s.scale === 1 ? '' : `, scale ${s.scale}`}).`;
 }
 
-function useSetup() {
+/** `inStep`: the Stock step's own controls, where a changed value passes the step. */
+function useSetup(inStep = false) {
   const job = plannedJob(activeJob.value) ?? SEED_JOB;
   const [receipt, setReceipt] = useState<{ job: string; machine: string | undefined; text: string } | null>(null);
   const bedNote = receipt?.job === job.id && receipt.machine === job.machine?.id ? receipt.text : null;
@@ -49,7 +51,10 @@ function useSetup() {
     if (executionLock.value !== null || activeJob.value?.id !== job.id) return;
     updateActiveJob(change);
   };
-  const setup = (patch: Partial<Job['setup']>): void => edit((j) => withSetup(j, patch));
+  const setup = (patch: Partial<Job['setup']>): void => {
+    edit((j) => withSetup(j, patch));
+    if (inStep) passStep(job, 'stock');
+  };
   const setStock = (patch: Partial<Stock>): void => setup({ stock: stockWithPatch(job.setup.stock, patch) });
   const st = job.setup.stock;
   const machines = machineStore.value.value;
@@ -215,8 +220,12 @@ export function JobBedEditor(): ComponentChild {
 
 /** Setup controls live beside the single Job scene; they never create another renderer. */
 export function JobSetupPanel({ step, locked, travel = null }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null }): ComponentChild {
-  const state = useSetup();
-  const { job, edit, advanced } = state;
+  const state = useSetup(true);
+  const { job, advanced } = state;
+  const edit = (change: (job: Job) => Job): void => {
+    state.edit(change);
+    passStep(job, 'zero');
+  };
   return h('div', { class: 'job-setup-panels' },
     locked ? h('p', { class: 'fine', role: 'status' }, 'Setup is locked while this job owns the machine.') : null,
     h('fieldset', { class: 'job-edit-fields', key: job.id, disabled: locked },

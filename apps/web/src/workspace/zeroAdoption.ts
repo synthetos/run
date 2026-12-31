@@ -4,6 +4,7 @@ import { currentFile } from './fileBridge.ts';
 import { activeJob, plannedZero, type Job } from './jobModel.ts';
 import { jobUi, loadPlan, type JobUi, type ZeroPoint } from './jobUi.ts';
 import type { LiveActions, WorkspaceModel } from './model.ts';
+import { passStep } from './passedSteps.ts';
 import { placementHome } from './switchEvidence.ts';
 
 type Send = NonNullable<LiveActions['motion']>;
@@ -81,6 +82,7 @@ function waitForZero(model: WorkspaceModel, before: Snapshot, request: RequestPl
 
 function holdPlan(model: WorkspaceModel, epoch: number, bytes: Uint8Array, held: Pin) {
   pin.value = held;
+  passStep(held.job, 'zero');
   const dispose = effect(() => {
     const s = model.live.value.message?.snapshot ?? null;
     if (pin.value === held && activeJob.value === held.job && currentFile.value?.bytes === bytes &&

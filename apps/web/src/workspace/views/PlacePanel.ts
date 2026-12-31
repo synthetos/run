@@ -27,7 +27,7 @@ function heightToggle(job: Job, edit: Edit) {
 function fileNote(guess: NonNullable<ReturnType<typeof fileZeroOf>>) {
   const unclear = guess.confidence === 'unclear' || !guess.corner;
   const words = guess.corner && !unclear
-    ? "Your file's zero: " + POINT_NAMES[guess.corner] + (guess.height ? ', ' + guess.height : '') + '.'
+    ? (guess.stated?.corner ? "Your file's zero: " : "Run's guess from the cuts: ") + POINT_NAMES[guess.corner] + (guess.height ? ', ' + guess.height : '') + '.'
     : "Your file's zero is not clear. Pick the point you will use.";
   return h('p', { 'data-place': 'file-zero', 'data-confidence': guess.confidence }, words);
 }
