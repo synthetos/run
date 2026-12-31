@@ -47,8 +47,8 @@ const OFF = { spindle: 'off', reported: 0, base: 'CONNECTED_UNKNOWN' };
 
 // `asked` is a Connect in the middle of a line: the speed does not change, and all questions are answered.
 it.each([
-  [3, 400, 'asked'], [3, 1800, 'stopped'], [3, 2045, 'stopped'], [3, 2290, 'stopped'],
-  [4, 400, 'asked'], [4, 1310, 'stopped'], [4, 1345, 'stopped'], [4, 1800, 'stopped'], [4, 2045, 'stopped'], [4, 2290, 'stopped'],
+  [3, 400, 'asked'], [3, 1800, 'stopped'], [3, 2045, 'stopped'], [3, 2350, 'stopped'],
+  [4, 400, 'asked'], [4, 1310, 'stopped'], [4, 1345, 'stopped'], [4, 1800, 'stopped'], [4, 2045, 'stopped'], [4, 2350, 'stopped'],
 ])('jv %i, connected %i ms after the cut (the questions are %s): one Stop job turns the spindle off', async (jv, after, questions) => {
   const { toM5, stoppedAsking, fault, end } = await stopAfterCut(after, jv);
   expect({ stoppedAsking, fault, end }).toEqual({ stoppedAsking: questions === 'stopped', fault: undefined, end: { ...OFF, overlays: ['UNKNOWN'] } });
