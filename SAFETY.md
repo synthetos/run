@@ -1447,7 +1447,7 @@ Order of operations (OLD-S §4.7, per dialect):
    - it contains G38.x;
    - it contains a code unsupported by the dialect, a dotted code, or a modal conflict (EN rejects these too, E150/E152);
    - it contains negative F or S;
-   - M6 without C14 (with C14, insert `M5`, `M9`, `M0` and mark that M0 as a barrier); *amended 2026-11-03 (Phase 3):* on edge-next an M6 without C14 is not rejected: it is reported as INFO "Run stops here for a manual tool change" and the line carries the tool, the spindle and coolant state before it and whether the file starts the spindle again before its next move (H74);
+   - M6 without C14 (with C14, insert `M5`, `M9`, `M0` and mark that M0 as a barrier); *amended 2026-11-03 (Phase 3):* on edge-next an M6 without C14 is not rejected: it is reported as INFO "Run stops here for a manual tool change" and the line carries the tool, the spindle and coolant state before it and whether the file starts the spindle again before its next move (H74) *Amended 2026-12-31, owner:* at the file's first M6, when its bit can be confirmed at Start (C42, H74), the message is "Run stops here, unless you confirm this bit at Start.";
    - it contains M201.3 (EN);
    - TG only: G10 with L ≠ 2; **G18 arcs; G28/G30 under G20 or G91; G28.4; an `E` word**; more than 3 queued commands per line (E088);
    - EN only: G10 with L ∉ {2, 20};
