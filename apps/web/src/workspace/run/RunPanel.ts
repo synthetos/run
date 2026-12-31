@@ -15,6 +15,7 @@ import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
 import type { WorkspaceModel } from '../model.ts';
 import { useRunPanelState } from './runPanelState.ts';
 import { useRunWarnings } from './RunWarnings.ts';
+import { useStartJob } from './startJob.ts';
 import { runActions } from './RunActions.tsx';
 
 export function RunPanel({ parts, model, onView, receipt }: { receipt?: boolean; readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onView?: (view: 'analyze' | 'tools') => void }): ComponentChild {
@@ -26,5 +27,6 @@ export function RunPanel({ parts, model, onView, receipt }: { receipt?: boolean;
     return () => screenLock.disarm();
   }, [review, panel.key, panel.job?.endedAt]);
   useRunWarnings(panel);
-  return receipt ? null : runActions(panel, onView);
+  const start = useStartJob(panel);
+  return receipt ? null : runActions({ ...panel, start }, onView);
 }

@@ -86,7 +86,7 @@ it('compares profile travel only with complete current limits in known units', (
   const { model } = liveModel(snap());
   const limits = { xam: 1, yam: 1, zam: 1, xtn: 0, xtm: 150, ytn: -150, ytm: 0, ztn: -75, ztm: 0 };
   const render = (settings: Record<string, number>, settingsUnit: number | null = 1) => {
-    model.live.value = { ...model.live.value, readout: { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'settings' }, settings, settingsUnit } };
+    model.live.value = { ...model.live.value, readout: { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'settings' }, settings, settingsUnit, settingsEpoch: 1 } };
     return renderToString(h(MyMachine, { model, onView: vi.fn() }));
   };
   try {
