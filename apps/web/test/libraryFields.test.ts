@@ -155,7 +155,7 @@ it('keeps the last valid travel and explains a refused measurement', () => {
   try {
     const render = replay(() => rootUntil(MyMachine({ model: null, onView: vi.fn() }), [MachineArt, MachineAxesField, MachineCoolantField, BedSection, ContextHelp]));
     fire(one(render(), el => el.tag === 'button' && text(el) === 'Edit'), 'onClick');
-    const travel = () => one(render(), el => el.tag === 'input' && el.props.value === 50);
+    const travel = () => one(render(), el => el.tag === 'input' && el.props.defaultValue === 50);
     fire(travel(), 'onChange', '-10');
     expect(machineStore.value.peek()[0]?.travel.z).toBe(50);
     expect(text(render())).toContain('Enter a valid positive number.');

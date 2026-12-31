@@ -1,6 +1,7 @@
 import { TOOL_MATERIALS, userValue, type BehaviourKind, type CoolantNeed, type HardnessScale, type MaterialCutting, type SafetySeverity, type Sourced } from '@synthetos/library';
 import type { Material, MaterialFields, PurchaseLink } from '../library.ts';
 import { toolMaterialLabel as toolMaterialName } from '../tools/labels.ts';
+import { readNumber } from './fields/readNumber.ts';
 
 export interface CutForm {
   readonly on: boolean;
@@ -91,19 +92,13 @@ function keep<T>(typed: T, original: Sourced<T> | undefined): Sourced<T> {
   return original !== undefined && JSON.stringify(original.value) === JSON.stringify(typed) ? original : userValue(typed);
 }
 
-const parse = (s: string): number | null => {
-  const n = Number.parseFloat(s);
-  return s.trim() !== '' && Number.isFinite(n) ? n : null;
-};
-
-
 function physicalValues(f: MaterialFormState, original: Material | null) {
   const physical: Record<string, unknown> = {};
-  const hv = parse(f.hardness);
+  const hv = readNumber(f.hardness);
   if (hv !== null) physical['hardness'] = keep({ value: hv, scale: f.hardnessScale }, original?.physical.hardness);
-  const dv = parse(f.density);
+  const dv = readNumber(f.density);
   if (dv !== null) physical['density'] = keep(dv, original?.physical.density);
-  const kv = parse(f.kc);
+  const kv = readNumber(f.kc);
   if (kv !== null) physical['kc'] = keep(kv, original?.physical.kc);
   return physical;
 }
@@ -111,8 +106,8 @@ function physicalValues(f: MaterialFormState, original: Material | null) {
 function frameValues(c: CutForm, t: MaterialCutting['toolMaterial']) {
   const eng: Record<string, { ap: number; ae: number }> = {};
   for (let i = 0; i < 3; i++) {
-    const ap = parse(c.ap[i] ?? '');
-    const ae = parse(c.ae[i] ?? '');
+    const ap = readNumber(c.ap[i] ?? '');
+    const ae = readNumber(c.ae[i] ?? '');
     if (ap === null || ae === null) return `Enter the depth and width for each machine frame (${toolMaterialName(t)} tools).`;
     eng[FRAMES[i] as string] = { ap, ae };
   }
@@ -120,12 +115,12 @@ function frameValues(c: CutForm, t: MaterialCutting['toolMaterial']) {
 }
 
 function cuttingRow(t: MaterialCutting['toolMaterial'], c: CutForm, original: Material | null): MaterialCutting | string {
-  const vcMin = parse(c.vcMin);
-  const vcMax = parse(c.vcMax);
+  const vcMin = readNumber(c.vcMin);
+  const vcMax = readNumber(c.vcMax);
   if (vcMin === null || vcMax === null) return `Enter the surface speed range for ${toolMaterialName(t)} tools.`;
   const old = original?.cutting.find((x) => x.toolMaterial === t);
-  const fzMin = parse(c.fzMin);
-  const fzMax = parse(c.fzMax);
+  const fzMin = readNumber(c.fzMin);
+  const fzMax = readNumber(c.fzMax);
   const chip = fzMin !== null && fzMax !== null
     ? keep<MaterialCutting['chipload']['value']>({ kind: 'factor', min: fzMin, max: fzMax }, old?.chipload)
     : fzMin === null && fzMax === null ? old?.chipload : undefined;
@@ -157,8 +152,8 @@ const sizes = (s: string, sheet = false): number[] | string => {
   const parts = s.split(/[,\s]+/).filter((x) => x !== '');
   const out: number[] = [];
   for (const part of parts) {
-    const n = Number(part);
-    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(part) || !Number.isFinite(n) || n <= 0) {
+    const n = readNumber(part);
+    if (n === null || n <= 0) {
       const message = 'Stock sizes are positive numbers in millimetres, separated by commas.';
       return sheet ? `“${part}” — ${message}` : message;
     }

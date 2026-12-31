@@ -32,6 +32,7 @@ import {
   type PartKind,
   type WiringBoard,
 } from '@synthetos/wiring';
+import { numberInput } from '../workspace/views/numberField.ts';
 import { createReducer, initialState, type EditorAction, type EditorState } from './editorState.ts';
 
 export interface FormState {
@@ -120,7 +121,7 @@ function partsSection(p: ViewProps): ComponentChild {
                   return h('label', { for: id, key: id }, h('input', { id, type: 'checkbox', checked: current === true, onChange: (e: Event) => dispatch({ type: 'setProp', id: part.id, name: def.name, value: (e.currentTarget as HTMLInputElement).checked }) }), ` ${def.label}`);
                 if (def.type === 'enum')
                   return h('label', { for: id, key: id }, `${def.label} `, h('select', { id, value: String(current), onChange: (e: Event) => dispatch({ type: 'setProp', id: part.id, name: def.name, value: value(e) }) }, def.options.map((o) => h('option', { value: o, key: o }, o))));
-                return h('label', { for: id, key: id }, `${def.label} (${def.unit}) `, h('input', { id, type: 'number', min: def.min, max: def.max, step: 'any', value: String(current), onChange: (e: Event) => dispatch({ type: 'setProp', id: part.id, name: def.name, value: Number(value(e)) }) }));
+                return h('label', { for: id, key: id }, `${def.label} (${def.unit}) `, h('input', { ...numberInput({ value: Number(current), save: (n) => dispatch({ type: 'setProp', id: part.id, name: def.name, value: n }) }), id, min: def.min, max: def.max }));
               }),
               h('button', { type: 'button', 'data-action': 'remove-part', 'aria-label': `Remove ${part.label || part.id}`, onClick: () => dispatch({ type: 'removePart', id: part.id }) }, 'Remove'),
             ),

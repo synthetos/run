@@ -2,6 +2,7 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { safeExternalLink, hostOf, money, type PurchaseLink } from '../library.ts';
 import { Icon } from '../icons.ts';
+import { readNumber } from './fields/readNumber.ts';
 /** A purchase line: a plain external link when `safeExternalLink` accepts it, plain text otherwise. */
 export function PurchaseLine({ p, onRemove }: { readonly p: PurchaseLink; readonly onRemove?: () => void }): ComponentChild {
   const link = safeExternalLink(p.url);
@@ -34,8 +35,8 @@ export function AddLink({ onAdd }: { readonly onAdd: (p: PurchaseLink) => string
           setError('Enter a full web address that starts with https');
           return;
         }
-        const n = Number.parseFloat(price);
-        const refused = onAdd({ kind: 'link', vendor: vendor.trim().slice(0, 60) || hostOf(link.href), url: link.href, ...(Number.isFinite(n) && n >= 0 ? { price: Math.round(n * 100) / 100, currency: 'USD' } : {}) });
+        const n = readNumber(price);
+        const refused = onAdd({ kind: 'link', vendor: vendor.trim().slice(0, 60) || hostOf(link.href), url: link.href, ...(n !== null && n >= 0 ? { price: Math.round(n * 100) / 100, currency: 'USD' } : {}) });
         if (refused !== null) {
           setError(refused);
           return;
@@ -58,7 +59,12 @@ export function AddLink({ onAdd }: { readonly onAdd: (p: PurchaseLink) => string
           'div',
           { class: 'add-link-more' },
           h('input', { value: vendor, maxLength: 60, placeholder: 'Shop (optional)', 'aria-label': 'Shop', onInput: (e: Event) => setVendor((e.currentTarget as HTMLInputElement).value) }),
-          h('input', { type: 'number', min: 0, step: 0.01, value: price, placeholder: 'Price, USD', 'aria-label': 'Price in US dollars', onInput: (e: Event) => setPrice((e.currentTarget as HTMLInputElement).value) }),
+          h('input', {
+            type: 'text', inputmode: 'decimal', value: price, placeholder: 'Price, USD', 'aria-label': 'Price in US dollars',
+            onInput: (e: Event) => setPrice((e.currentTarget as HTMLInputElement).value),
+            // No price is kept that cannot be read: the field shows what is added.
+            onChange: (e: Event) => { if ((readNumber((e.currentTarget as HTMLInputElement).value) ?? -1) < 0) setPrice(''); },
+          }),
         )
       : null,
     error === null ? null : h('p', { class: 'field-error', role: 'alert' }, error),

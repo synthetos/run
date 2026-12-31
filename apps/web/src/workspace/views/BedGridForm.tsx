@@ -5,6 +5,7 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { defaultGrid, gridHoles, holeGridMm, XCARVE_HOLE_GRID, type BedHoleGrid } from '../bedHoleGrid.ts';
 import { bedOf, saveMachineBed, type MachineProfile } from '../library.ts';
+import { numberInput } from './numberField.ts';
 
 export function BedGridForm({ machine }: { readonly machine: MachineProfile }): ComponentChild {
   const bed = bedOf(machine);
@@ -13,8 +14,8 @@ export function BedGridForm({ machine }: { readonly machine: MachineProfile }): 
   const [note, setNote] = useState('');
   const outside = outsideBedHoleNote({ ...bed, holes: gridHoles(grid, units) });
   const field = (key: Exclude<keyof BedHoleGrid, 'offsetMeasured'>, label: string, count = false): ComponentChild => h('label', { class: 'field' },
-    h('span', null, label), h('input', { type: 'number', value: grid[key], step: count ? 1 : 'any', min: key === 'firstX' || key === 'firstY' ? 0 : count ? 1 : 0.001,
-      'aria-label': `${label}, hole grid${count ? '' : `, ${units}`}`, onInput: (e: Event) => setGrid({ ...grid, [key]: Number.parseFloat((e.currentTarget as HTMLInputElement).value) }) }));
+    h('span', null, label), h('input', { ...numberInput({ value: grid[key], min: key === 'firstX' || key === 'firstY' ? 0 : count ? 1 : 0.001, save: (n) => setGrid({ ...grid, [key]: n }) }),
+      'aria-label': `${label}, hole grid${count ? '' : `, ${units}`}` }));
   return h('details', { class: 'bed-grid', 'data-bed': 'hole-grid' }, h('summary', null, 'Threaded insert hole grid'),
     h('p', { class: 'fine' }, 'Display only: holes are not used for clearance checks, travel limits or commands sent to the machine. Saving replaces any drawing’s holes; importing a drawing replaces this grid.'),
     machine.templateId === 'xcarve' ? h('p', { class: 'fine' }, h(ContextHelp, {
