@@ -9,6 +9,9 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
+import { ownTools } from './ownTools.ts';
+
+test.beforeEach(({ page }) => ownTools(page));
 
 const rect = ({ x0, x1, y0, y1 }: { x0: number; x1: number; y0: number; y1: number }, header: readonly string[] = []): string =>
   [...header, 'G21 G90', 'T1 M6', 'G0 Z5', `G0 X${x0} Y${y0}`, 'G1 Z-2 F300', `G1 X${x1}`, `G1 Y${y1}`, `G1 X${x0}`, `G1 Y${y0}`, 'G0 Z5', 'M30'].join('\n');
@@ -61,15 +64,19 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Centre 
   const planned = place.locator('[data-job="planned-zero"]');
   const before = zOf(await planned.innerText());
   const depth = place.locator('[data-place="z-offset"]');
-  await expect(depth.getByRole('spinbutton')).toHaveValue('0');
+  await expect(depth.getByRole('textbox')).toHaveValue('0');
   await expect(depth).toContainText('Below top');
-  await depth.getByRole('spinbutton').fill('2');
-  await depth.getByRole('spinbutton').press('Tab');
-  await expect.poll(async () => zOf(await planned.innerText())).toBeCloseTo(before - 2, 2);
+  // The long minus Run shows is a minus, and a decimal comma is refused: neither may become another number.
+  for (const [typed, shown, z] of [['−5', '-5', 5], ['2,5', '-5', 5], ['2', '2', -2]] as const) {
+    await depth.getByRole('textbox').fill(typed);
+    await depth.getByRole('textbox').press('Tab');
+    await expect(depth.getByRole('textbox')).toHaveValue(shown);
+    await expect.poll(async () => zOf(await planned.innerText())).toBeCloseTo(before + z, 2);
+  }
   await page.reload();
   await ready(page);
   await page.locator('[data-job-step="zero"]').click();
-  await expect(place.locator('[data-place="z-offset"]').getByRole('spinbutton')).toHaveValue('2');
+  await expect(place.locator('[data-place="z-offset"]').getByRole('textbox')).toHaveValue('2');
   await place.getByRole('button', { name: 'Stock bottom' }).click();
   await expect(place.locator('[data-place="z-offset"]')).toContainText('Above bottom');
 });

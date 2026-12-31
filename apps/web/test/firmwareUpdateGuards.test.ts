@@ -1,3 +1,8 @@
+import { PORT_STUCK_ADVICE } from '../src/machine-worker/bootloaderAdvice.ts';
+import { uiLevel } from '../src/workspace/jobWorkflow.ts';
+import { ConnectNotice } from '../src/workspace/views/run/connect.tsx';
+import { VersionDiffers } from '../src/workspace/views/firmware/VersionDiffers.tsx';
+import type { Choices } from '../src/workspace/views/firmware/OtherVersions.tsx';
 import { h, options, type VNode } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it, vi } from 'vitest';
@@ -100,7 +105,7 @@ function firmware(patch: Partial<FlashView>, flasher = true) {
   model.live.value = { ...base, message: { ...base.message!, flash, flasher } };
   const actions = { cancel: vi.fn(async () => null), dismiss: vi.fn(), recover: vi.fn(async () => null) };
   model.actions.value = { firmware: actions } as unknown as LiveActions;
-  return { ...renderButtons(h(FirmwareTab, { model })), actions };
+  return { ...renderButtons(h(FirmwareTab, { model })), actions, live: model.live.value };
 }
 
 it.each([false, true])('gates the bootloader update on site flasher=%s', flasher => {
@@ -163,6 +168,39 @@ it('keeps a refused begin visible when the checklist view was replaced', () => {
   expect(html).toContain('data-flash-message="true">Restore your settings first');
 });
 
+it('offers Connect on both pages when cancelled after marking but before asking the board to restart', () => {
+  const { html, live } = firmware({ cancelled: true, restarting: false, marked: true, recoveryOffered: false });
+  const standalone = updater({ message: live!.message }).render();
+  for (const card of [html, standalone.html]) {
+    expect(card).toContain('Nothing was changed. Connect to use your board again.');
+    expect(card).not.toMatch(/bootloader|press Reset|Try the update again|starting again/i);
+  }
+  expect(standalone.buttons.has('update-connect')).toBe(true);
+});
+
+it('shows the advice, not "Update cancelled", when a cancelled view with a mark carries one', () => {
+  const { html, live } = firmware({ cancelled: true, restarting: false, marked: true, recoveryOffered: false, message: PORT_STUCK_ADVICE });
+  for (const card of [html, updater({ message: live!.message }).render().html]) {
+    expect(card).toContain(PORT_STUCK_ADVICE);
+    expect(card).not.toContain('Nothing was changed. Connect to use your board again.');
+  }
+});
+
+it('only the guarded Connect is offered on cancel, with recovery if startup was not heard', () => {
+  const state = { cancelled: true, marked: true, recoveryOffered: true };
+  for (const patch of [{ restarting: true }, {}, { restarting: false, marked: false }]) {
+    const { html } = firmware({ ...state, ...patch });
+    expect(html).toContain('Update cancelled');
+    expect(html).not.toContain('press Reset');
+    expect(html).not.toContain('flash-recover');
+    expect(html).toContain(patch.restarting ? 'The board is starting again.' : 'Connect to use your board again.');
+  }
+  const { html } = firmware({ ...state, restarting: false });
+  expect(html).toContain('flash-recover');
+  expect(html).toContain('press Reset');
+  expect(html).not.toContain('Update cancelled');
+});
+
 it('offers a release after confirming the printed hardware in a bootloader with no saved update', () => {
   const release = { hv: 8, fb: 450.08, file: 'tinyg.hex', sha256: 'a'.repeat(64), date: '2026-01-01', changelog: '', size: 1024, dialect: 'tinyg-en' };
   const firmware = {
@@ -185,4 +223,109 @@ it('offers a release after confirming the printed hardware in a bootloader with 
   expect(install?.disabled).toBe(false);
   install!.onClick();
   expect(downloadRelease).toHaveBeenCalledWith(release);
+});
+
+it('keeps Restore off until the restart position is checked and reports 118 only with the notice', () => {
+  function card(unknown: boolean, defaulted: boolean) {
+    const snapshot = snap({ overlays: unknown ? ['UNKNOWN'] : [],
+      notices: defaulted ? { settingsDefaulted: { text: 'Settings restored to defaults - xvm', at: 125 } } : {} });
+    const live = { ...view(snapshot), message: { ...message('restoreRequired'), snapshot } };
+    return renderButtons(h(FirmwareTab, { view: live }));
+  }
+  const first = card(true, true);
+  expect(first.html).toContain('Check your settings');
+  expect(first.html).toContain('Some saved settings were reset to their defaults.');
+  expect(first.buttons.has('post-flash-verify')).toBe(true);
+  expect(first.buttons.get('restore-after-flash')?.disabled).toBe(true);
+  const ready = card(false, false);
+  expect(ready.html).not.toContain('Some saved settings');
+  expect(ready.buttons.has('post-flash-verify')).toBe(false);
+  expect(ready.buttons.get('restore-after-flash')?.disabled).toBe(false);
+});
+
+it.each([true, false])('offers only allowed bootloader actions, startAllowed=%s', startAllowed => {
+  const { html, buttons } = firmware({ bootloader: { startAllowed } });
+  expect(html).toContain('Your board is in its bootloader');
+  expect(html).toContain('Install firmware');
+  expect(buttons.has('start-firmware')).toBe(startAllowed);
+  expect(buttons.has('update-release')).toBe(false);
+  expect(buttons.has('flash-recover')).toBe(false);
+});
+
+it.each([
+  ['Dismiss', {}],
+  ['Cancel', { cancelled: true, restarting: false, recoveryOffered: true }],
+  ['marked Connect', { recoveryOffered: true }],
+  ['detected mark', { bootloader: { startAllowed: true } }],
+  ['known hardware', { bootloader: { startAllowed: false }, board: { id: null, hv: 8, fb: null, fv: null } }],
+] as const)('only offers unplug and Connect on a stuck port after %s', (name, patch) => {
+  const before = uiLevel.value.value;
+  try {
+    for (const level of ['simple', 'advanced'] as const) {
+      uiLevel.value.value = level;
+      const { html, buttons, live } = firmware({ marked: true, message: PORT_STUCK_ADVICE, ...patch });
+      const standalone = updater({ message: live!.message }).render();
+      expect(standalone.html).toContain(PORT_STUCK_ADVICE);
+      expect(standalone.html).not.toMatch(/Try the update again|Start firmware|Confirm and install/);
+      expect(standalone.buttons.has('update-connect')).toBe(true);
+      expect(html.split(PORT_STUCK_ADVICE)).toHaveLength(2);
+      expect(html).not.toMatch(/To clear the mark|Check the cable|Try the update again|Start its firmware|Install firmware/);
+      for (const action of ['flash-recover', 'start-firmware', 'bootloader-update', 'update-release']) {
+        expect(buttons.has(action)).toBe(false);
+      }
+      if (name === 'Dismiss') expect(buttons.has('flash-dismiss')).toBe(true);
+      if ('recoveryOffered' in patch) expect(html).toContain('data-safety="W28"');
+    }
+  } finally { uiLevel.value.value = before; }
+});
+
+it.each([
+  { step: 'idle' },
+  { step: 'refused', refusal: { kind: 'open-failed', message: 'Port busy' } },
+] as const)('disables strip Connect in $step only while waiting for the cancelled update to restart', entry => {
+  const model = createWorkspaceModel();
+  const base = view(snap({ base: 'NOT_CONNECTED', identity: null, classification: null }));
+  for (const [phase, cancelling, restarting, disabled] of [
+    ['backup', true, false, true], ['failed', false, true, true], ['failed', false, false, false],
+    ['failed', true, false, false],
+  ] as const) {
+    const flash = { phase, cancelling, restarting } as FlashView;
+    model.live.value = { ...base, entry, message: { ...base.message!, flash } };
+    const button = renderButtons(h(ConnectNotice, { model, compact: true })).buttons.get('connect');
+    expect(button).toBeDefined();
+    expect(!!button?.disabled).toBe(disabled);
+  }
+});
+
+it('labels an older verified installation without claiming it is current', () => {
+  const { html } = firmware({ phase: 'done', board: { id: 'board', hv: 8, fb: 450.08, fv: 0.97 },
+    versionCheck: { expected: 450.07, reported: 450.07, ok: true } });
+  expect(html).toContain('Firmware installed');
+  expect(html).toContain('450.07');
+  expect(html).toContain('was 450.08');
+  expect(html).not.toContain('Your board is up to date');
+});
+
+it.each([
+  [450.07, 'a', undefined, true],
+  [450.06, 'a', undefined, false],
+  [450.07, 'b', undefined, false],
+  [450.07, 'a', 'withdrawn', false],
+  [450.08, 'a', undefined, false],
+] as const)('retry requires the allowed, available, identical image %s %s %s', (fb, hash, unavailable, allowed) => {
+  const target = { fb, sha256: hash.repeat(64), unavailable };
+  const expected = fb === 450.08 ? 450.07 : fb;
+  const flash = { target: { sha256: 'a'.repeat(64) }, versionCheck: { ok: false, expected, reported: 450.05 } } as FlashView;
+  const pick = vi.fn();
+  const list = { boards: [{ hv: 8, minimumFb: 450.07, releases: [target] }] };
+  const releases = { hub: { releases: { ok: true, list } }, shown: { hv: 8 }, enabled: true, running: false, fetching: false, pick } as unknown as Choices;
+  const { buttons, html } = renderButtons(h(VersionDiffers, { flash, releases }));
+  const button = buttons.get('update-release');
+  expect(!!button).toBe(allowed);
+  if (allowed) {
+    expect(html).toContain('Update to 450.07');
+    expect(button!.disabled).toBe(false);
+    button!.onClick();
+    expect(pick).toHaveBeenCalledWith(target);
+  }
 });

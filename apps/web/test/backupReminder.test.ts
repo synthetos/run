@@ -55,12 +55,12 @@ it('keeps the date in memory when storage is blocked', () => {
   expect(lastExport('library', 'account.blocked')).toBe(today);
 });
 
-it('excludes untouched starters, offers one quiet reminder and hides it while live or away', () => {
+it('offers one quiet reminder and hides it while live or away', () => {
   const render = (live = false, active = true) => renderToString(h(LibraryBackup, { live, active }));
   projectsState.value = { loaded: true, persistent: true, list: ['a','b','c'].map(id => project(id)) };
   expect(render()).toContain('Never exported');
   expect(render()).not.toContain('Back up your work.');
-  toolStore.value.value = SEED_TOOLS.map((entry, i) => i ? entry : { ...entry, tool: { ...entry.tool, name: 'My edited tool' } });
+  toolStore.value.value = [{ ...SEED_TOOLS[0]!, tool: { ...SEED_TOOLS[0]!.tool, name: 'My edited tool' } }];
   expect(render().match(/Back up your work\./g)).toHaveLength(1);
   expect(render()).toContain('Download all projects');
   expect(render(true)).not.toContain('Back up your work.');
@@ -91,13 +91,10 @@ it('shows a project-only reminder and clears it after a complete project export'
   expect(render()).toContain('Last exported:');
 });
 
-it('labels untouched starter tools and counts only edits for export, even with reminders off', () => {
+it('counts every tool in the library for export, even with reminders off', () => {
   const render = () => renderToString(h(LibraryBackup, { live: true, active: true }));
-  const tags = () => renderToString(h(ToolsView, null)).match(/Built-in/g) ?? [];
-  toolStore.value.value = SEED_TOOLS;
   expect(render()).toContain('0 personal items');
-  expect(tags()).toHaveLength(SEED_TOOLS.length);
-  toolStore.value.value = SEED_TOOLS.map((entry, i) => i ? entry : { ...entry, tool: { ...entry.tool, notes: 'Edited' } });
+  toolStore.value.value = [{ ...SEED_TOOLS[0]!, tool: { ...SEED_TOOLS[0]!.tool, notes: 'Edited' } }];
   expect(render()).toContain('1 personal item<');
-  expect(tags()).toHaveLength(SEED_TOOLS.length - 1);
+  expect(renderToString(h(ToolsView, null))).not.toContain('Built-in');
 });

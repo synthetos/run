@@ -1,8 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { watchAccount } from '../src/live/account.ts';
+import { accountState, watchAccount } from '../src/live/account.ts';
 import { documentBoundary, storageReady } from '../src/memberScope.ts';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('binds local storage immediately on the bench without waiting for a session request', async () => {
+  const boundary = vi.fn(() => true);
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const ready = watchAccount(boundary, 'bench');
+  expect(boundary).toHaveBeenCalledWith(null);
+  expect(accountState.peek()).toMatchObject({ status: 'signed-out', signIn: false });
+  await ready;
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 function pendingResponse() {
   let resolve!: (value: Response) => void;

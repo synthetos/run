@@ -13,7 +13,8 @@ import type { MachineCoolant } from '@synthetos/library';
 import { coolantIsOn, coolantReadout } from '../../coolant.ts';
 import { selectedCoolant } from '../../library.ts';
 import { COOLANT_TITLE, displayReadouts, NOT_REPORTED, SPINDLE_TITLE, UNKNOWN } from '../../status.ts';
-import { spindleLimits, spindleState } from '../../spindleReadout.ts';
+import { readsWait } from '../../pressWait.ts';
+import { spindleLimits,spindleState } from '../../spindleReadout.ts';
 import { CoolantToggle } from './coolantToggle.tsx';
 import { ConfirmCard } from '../../ui.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -46,14 +47,14 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     else setAsking(direction);
   };
   // One coolant toggle named by what the machine says is wired (owner 2026-11-18, 151 and 152; coolantToggle.ts).
-  const coolantRow = h(CoolantToggle, { kind, pressed: coolantIsOn(r), canOn: ui.enabled && send !== undefined && !toolChange, canOff: off, run });
+  const coolantRow = h(CoolantToggle, { kind, pressed: coolantIsOn(r), canOn: ui.enabled && send !== undefined && !toolChange, canOff: off, wait: readsWait(snapshot), run });
   return h(
     'section',
     { class: `insp sec-spindle${compact ? ' compact' : ''}`, 'aria-labelledby': 'spindle-title' },
     // The inspector panes hide this header (workspace.css .insp-pane > .insp > header), so nothing a person needs lives in it.
     h('header', null, h('h2', { id: 'spindle-title' }, 'Spindle and coolant'), h('span', { class: 'tag' }, 'Commanded')),
     compact ? null : spindleReadout({ spindle, spindleLine, snapshot, coolant }),
-    spindleControls({ blocks: snapshot?.spindleBlocks, ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost, limits }),
+    spindleControls({ blocks: snapshot?.spindleBlocks, wait: readsWait(snapshot), ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost, limits }),
     speed.error,
     motionNote(blocked ?? note),
   );
@@ -82,11 +83,11 @@ function coolantLine(r: ReturnType<typeof displayReadouts> | null, kind: Machine
   return text === NOT_REPORTED || text === 'Unknown' ? `Coolant: ${text === 'Unknown' ? 'unknown' : text}` : text;
 }
 
-function spindleControls({ blocks, ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost, limits }: { readonly blocks: SessionSnapshot['spindleBlocks']; readonly limits: string | null; readonly lost: boolean; readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly speed: SpeedField; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly coolantRow: ComponentChild }): ComponentChild {
+function spindleControls({ blocks, wait, ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost, limits }: { readonly blocks: SessionSnapshot['spindleBlocks']; readonly wait: string | null; readonly limits: string | null; readonly lost: boolean; readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly speed: SpeedField; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly coolantRow: ComponentChild }): ComponentChild {
   return h(
     'div',
     { class: 'spindle-controls', title: ui.reason ?? speed.reason ?? undefined },
-    spindleDirection({ blocks, off, run, on: on && speed.valid, start, reason: speed.reason }),
+    spindleDirection({ blocks, off, run, on: on && speed.valid, start, reason: wait ?? speed.reason }),
     lost ? null : h(
       'label',
       { class: 'spindle-speed' },

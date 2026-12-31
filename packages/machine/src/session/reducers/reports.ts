@@ -260,9 +260,16 @@ function travelPair(t: Tx, e: PendingRead, status: number) {
   if (e.jogTravel && read && status === 0) {
     t.set({ live: { ...t.s.live, jogRead: { ...read, received: [...received, e.token] } } });
   }
+  if (e.jogTravel && !read) return holdPair(t);
   const u = t.s.values['unit'];
   return e.jogTravel && received.includes('unit') && /^[xyza]$/.test(e.token) && u?.status === 0 && typeof u.value === 'number'
     ? { travelUnit: u.value } : {};
+}
+
+/** A hold jog's own axis reads: it read `unit` right before them, and nothing changed it in between (motion/jog.ts). */
+function holdPair(t: Tx) {
+  const units = t.s.motion?.op === 'jog' ? t.s.motion.units : undefined;
+  return units === undefined ? {} : { travelUnit: units };
 }
 
 function hasAxisMode(token: string, status: number, value: unknown): boolean {

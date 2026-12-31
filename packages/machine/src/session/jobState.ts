@@ -44,6 +44,7 @@ export function jobEvent(t: JobTx, at: number, kind: JobEvent['kind'], text: str
  * a later data answer drops the late ones before it.
  */
 export function forgetJobLines(t: JobTx): void {
+  if (t.s.job?.repeatOn) patchJob(t, { repeatOn: null });
   if (!t.s.expected.some((e) => e.purpose === 'job' && !e.late)) return;
   t.set({ expected: t.s.expected.map((e) => (e.purpose === 'job' ? { ...e, late: true } : e)) });
 }

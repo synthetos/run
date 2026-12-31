@@ -16,18 +16,27 @@ export class ScreenLock {
   #generation = 0;
   #running = false;
   #review = false;
-  #pending = false;
+  #pending: Promise<void> | null = null;
 
   constructor(request: () => Promise<Sentinel>) { this.#request = request; }
 
   held(): boolean { return this.#lock?.released === false; }
 
-  async arm(): Promise<void> {
+  /** The request that has no answer yet. Start waits for it; whether the lock is held is asked again after. */
+  get requesting(): Promise<void> | null { return this.#pending; }
+
+  arm(): Promise<void> {
     this.#review = true;
-    if (this.held() || this.#pending) return;
+    if (this.held()) return Promise.resolve();
+    if (this.#pending) return this.#pending;
+    const request = this.#acquire().finally(() => { if (this.#pending === request) this.#pending = null; });
+    this.#pending = request;
+    return request;
+  }
+
+  async #acquire(): Promise<void> {
     this.status.value = 'OFF';
     const generation = this.#generation;
-    this.#pending = true;
     try {
       const lock = await this.#request();
       if (generation !== this.#generation) {
@@ -44,8 +53,6 @@ export class ScreenLock {
       this.status.value = 'ON';
     } catch {
       // The same refusal applies to unsupported browsers and denied requests.
-    } finally {
-      if (generation === this.#generation) this.#pending = false;
     }
   }
 
@@ -73,7 +80,7 @@ export class ScreenLock {
     this.#review = false;
     if (this.#running) return;
     this.#generation++;
-    this.#pending = false;
+    this.#pending = null;
     const old = this.#lock;
     this.#lock = null;
     this.status.value = null;

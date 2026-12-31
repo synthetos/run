@@ -9,7 +9,7 @@
 .segmented { display: inline-flex; border: 1px solid var(--field); border-radius: 6px; overflow: hidden; }
 .segmented .segment { min-height: 28px; padding: 4px 10px; font: 400 12.5px var(--sans); border: 0; border-left: 1px solid var(--rule); border-radius: 0; background: var(--sheet); color: var(--ink); white-space: nowrap; display: inline-flex; align-items: center; }
 .segmented .segment:first-child { border-left: 0; }
-.segmented button.segment:hover { background: var(--blue-wash); }
+.segmented button.segment:not([aria-checked="true"]):hover { background: var(--blue-wash); }
 .segmented .segment[aria-checked="true"] { background: var(--blue); color: var(--on-blue); font-weight: 500; }
 .segmented.locked { border-color: var(--rule); }
 .segmented.locked .segment { color: var(--muted); }
@@ -272,7 +272,65 @@
   .fw-progress { display: block; }
   .fw-ring { display: block; width: 72px; height: 72px; margin: auto; }
 }
+
+.fw-done-title { display: flex; gap: 16px; align-items: center; }
+.fw-dial { display: grid; place-items: center; flex: none; width: 58px; height: 58px; font-size: 28px; color: var(--blue); background: var(--blue); border-radius: 50%; }
+.fw-dial::before { content: ''; grid-area: 1 / 1; width: 48px; height: 48px; border-radius: 50%; background: var(--sheet); }
+.fw-dial > b { grid-area: 1 / 1; z-index: 1; }
+.fw-dial.pending { background: conic-gradient(var(--blue) 75%, var(--rule) 75%); }
+.fw-done-version { color: var(--muted); margin-block: 15px; font-family: var(--mono); }
+.fw-done-version strong { font-size: 42px; color: var(--blue); }
+.fw-offsets ul { list-style: none; padding: 0; margin: 6px 0; font-family: var(--mono); }
+.fw-offsets li { padding: 5px 8px; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.fw-offsets li:nth-child(odd) { background: var(--blue-wash); }
+@media (prefers-reduced-motion: no-preference) {
+  .fw-dial svg circle { animation: fw-close 680ms ease-out; }
+}
+.fw-dial:not(.pending) { background: transparent; }
+.fw-dial svg { grid-area: 1 / 1; width: 58px; height: 58px; }
+@keyframes fw-close {
+  from { stroke-dasharray: 21 4; }
+  to { stroke-dasharray: 25 0; }
+}
+
 @media (max-width: 600px) {
   /* The phone already scrolls the update column. Avoid nesting another scroll area. */
   .fw-options-body { max-height: none; overflow: visible; }
+}
+.post-flash .fw-done-title { justify-content: space-between; flex-wrap: wrap; }
+.post-flash .fw-diffs, .post-flash .switch-list { max-height: min(26vh, 230px); overflow: auto; margin-block: 10px; }
+.post-flash .diff-table { width: 100%; }
+.post-flash .diff-table th { position: sticky; top: 0; background: var(--sheet); }
+.post-flash .diff-table :is(th,td), .post-flash .switch-list li { padding: 6px 10px; text-align: left; }
+.post-flash .diff-table tr:nth-child(odd) td, .post-flash .switch-list li:nth-child(odd) { background: var(--blue-wash); }
+.post-flash .switch-list li { grid-template-columns: 16px 1fr auto; }
+.post-flash .post-flash-unknown { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.post-flash .post-flash-unknown p { flex: 1 1 320px; }
+
+.hub[data-region="firmware-hub"] { margin-inline: auto; max-width: 900px; }
+.fw-images .hub-list { border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); }
+.fw-images .hub-list li { padding: 12px; }
+.fw-images .hub-list li:nth-child(odd) { background: var(--blue-wash); }
+.fw-images .hub-row-main { row-gap: 4px; }
+.fw-images .hub-row-main small { padding-left: 26px; overflow-wrap: anywhere; }
+
+@media (min-width: 1000px) {
+  /* Keep the summary and file picker outside the scrolling release list. */
+  .fw-column:has(.release-list > .fw-options[open]), .release-list:has(> .fw-options[open]) { display: flex; flex-direction: column; min-height: 0; }
+  .release-list > .fw-options[open] { display: flex; flex-direction: column; min-height: 146px; }
+  .release-list > .fw-options[open]::details-content { display: flex; flex-direction: column; min-height: 0; align-items: start; }
+  .release-list > .fw-options .fw-options-body { width: 100%; max-height: none; }
+  .fw-column:has([data-region="trust-offer"]) { width: min(900px, 100%); }
+  .fw-stack:has([data-region="trust-offer"]) .fw-body { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 28px; }
+  .fw-stack:has([data-region="trust-offer"]) .fw-done-version { margin: 0; }
+  [data-region="trust-offer"] .flash-confirm { margin-bottom: 0; }
+}
+@media (min-width: 1000px) and (max-height: 760px) {
+  .fw-column { margin-top: 8px; padding-bottom: 12px; }
+  .fw-body, .fw-foot { padding-block: 9px; }
+  .fw-options { padding-block: 6px; margin-top: 6px; }
+  .fw-pair, .fw-progress, .fw-done-version { margin-block: 6px; }
+  .fw-progress li { padding-block: 5px; }
+  .post-flash .diff-table :is(th, td) { padding-block: 3px; }
+  .post-flash .fw-diffs { margin-block: 5px; }
 }

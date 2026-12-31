@@ -1,6 +1,7 @@
 import { speedList } from '../../run/boardSpeed.ts';
+import { zeroTooHigh, zeroTooHighText } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
-import { missingCutter, reviewed } from '../check/verdict.ts';
+import { missingCutter, openMissingTool, reviewed } from '../check/verdict.ts';
 import { h, type ComponentChild } from 'preact';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { shownCounts } from '../../../preview/gcodeList.ts';
@@ -9,9 +10,10 @@ import { visibleNotes } from '../../notes/notes.ts';
 import { checkTime } from '../check/checkFacts.ts';
 import { fileFacts } from '../../samples.ts';
 import { num } from '../../status.ts';
-import { toolStore } from '../../library.ts';
+import { jobTools } from '../../demoTools.ts';
 import { toolLabel } from '../../tools/displayName.ts';
 import type { JobSnapshot } from '../../jobUi.ts';
+import { jobStep } from '../../jobWorkflow.ts';
 import { CheckRow } from '../../ui.ts';
 
 
@@ -31,6 +33,8 @@ function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
   if (!job || job.hash !== hash) return null;
   if (job.phase === 'loading') return h(CheckRow, { tone: 'todo', label: 'Checking with this board…', attr: 'verdict' });
   if (job.phase !== 'blocked' && !job.report?.blocked) return null;
+  if (zeroTooHigh(job.report)) return h(CheckRow, { tone: 'danger', label: zeroTooHighText(), attr: 'verdict',
+    action: h('button', { type: 'button', class: 'small', 'data-action': 'check-zero', onClick: () => { jobStep.value = 'zero'; } }, 'Go to Zero') });
   const label = job.report?.blocks[0]?.message ?? job.message ?? 'The check stopped this file.';
   return h(CheckRow, { tone: 'danger', label, attr: 'verdict' });
 }
@@ -38,18 +42,18 @@ function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
 interface Board {
   readonly job?: JobSnapshot | null;
   readonly ranges?: SpindleRanges | null;
-  /** Leads to where the person names the tool in the spindle. */
-  readonly onChooseTool?: (() => void) | undefined;
+  /** Opens the view where a tool Run does not know is put right. */
+  readonly onView?: ((view: string) => void) | undefined;
 }
 
-function reviewRows(result: PreviewResult, stock: string | null, { job = null, onChooseTool }: Board, changes: number) {
+function reviewRows(result: PreviewResult, stock: string | null, { job = null, onView }: Board, changes: number) {
   const missing = missingCutter(result);
   const board = boardVerdict(job, result.hash);
-  const choose = onChooseTool && missing?.number === null && result.segments
-    ? { action: h('button', { type: 'button', class: 'small', 'data-action': 'choose-tool', onClick: onChooseTool }, 'Choose the tool') } : {};
-  const unknown = missing && h(CheckRow, { tone: 'todo', label: missing.label, attr: 'verdict', ...choose });
+  const way = onView && missing?.way
+    ? { action: h('button', { type: 'button', class: 'small', 'data-action': 'missing-tool', onClick: () => openMissingTool(missing, onView) }, missing.way.label) } : {};
+  const unknown = missing && h(CheckRow, { tone: 'todo', label: missing.label, attr: 'verdict', ...way });
   const rows = verdictRows(result.summary, stock, changes, { board: board || unknown, checked: reviewed(job, result.hash) });
-  if (missing && (board || result.summary.blocked)) rows.push(h(CheckRow, { tone: 'todo', label: missing.label, attr: 'missing-tool', ...choose }));
+  if (missing && (board || result.summary.blocked)) rows.push(h(CheckRow, { tone: 'todo', label: missing.label, attr: 'missing-tool', ...way }));
   return rows;
 }
 
@@ -65,7 +69,7 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
   if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));
   const tools = facts.toolRuns.map(({tool, speeds}, i) => {
-    const name = toolLabel(tool,toolStore.value.value)?.split(' · ').slice(1).join(' · ');
+    const name = toolLabel(tool,jobTools.value)?.split(' · ').slice(1).join(' · ');
     return h('div',{class:'check-tool',key:i},
       tool === null ? h('span', null, speeds.length ? 'Spindle' : 'none named') : h('span',{class:'tool-chip'},'T'+tool),
       h('span',{title:name},name),
@@ -79,7 +83,7 @@ export function JobDetails({ result, facts, tab, travel, color }: { color?: (too
   const s = result.summary;
   const b = s.bounds;
   const operations = facts.operations.length ? headingTools(result, facts.operations) : result.analysis.operations.flatMap(op => {
-    const name = toolLabel(op.tool, toolStore.value.value);
+    const name = toolLabel(op.tool, jobTools.value);
     return name === null ? [] : [{ line: op.fromLine, name, tool: op.tool }];
   });
   return h(

@@ -1,5 +1,6 @@
 import type {LiveView} from '../workspace/model.ts';
 import {pendantAxes,pendantPosition} from './axes.ts';
+import {finishedCycle} from './finishedCycle.ts';
 import {pendantView} from './pendantView.ts';
 
 type Message=NonNullable<LiveView['message']>;
@@ -56,11 +57,18 @@ function percent(value:number|null){
   return value!==null && value>=0 && value<=100?value:null;
 }
 
+function reportedState(state:keyof typeof states,snapshot:Message['snapshot']){
+  if(state!=='programStop' || !finishedCycle(snapshot)) return states[state];
+  const job=snapshot.job;
+  const active=job && !['ready','loading','blocked','done','stopped','failed'].includes(job.phase);
+  return active?states.programStop:states.idle;
+}
+
 function status(view:LiveView,info:ReturnType<typeof information>,jobRun:number,now:number){
   const {snapshot}=view.message!;
   const held=snapshot.job?.phase==='paused' || !!snapshot.live.hold;
   const report=pendantView(view,held?'held':null,now);
-  const state=states[report.state];
+  const state=reportedState(report.state,snapshot);
   const {revision,flag}=coordinates(view.message!,state);
   const {position,posAge}=positionSample(view,report,now);
   const feed=programmed(view.message!,state,jobRun);

@@ -3,7 +3,8 @@ import { retired } from '../../memberScope.ts';
 import { ACTIVE_JOB_PHASES } from '../jobUi.ts';
 import { selectedMachine, selectedCoolant, machineRevision } from '../machineBeds.ts';
 import type { JobMachine } from '../jobModel.ts';
-import { machineStore, toolStore, type ToolEntry } from '../libraryStores.ts';
+import { jobTools } from '../demoTools.ts';
+import { machineStore, type ToolEntry } from '../libraryStores.ts';
 import type { WorkspaceModel } from '../model.ts';
 
 interface Review {
@@ -21,7 +22,9 @@ const review = signal<Review | null>(null);
 export function captureRun(model: WorkspaceModel, tools: readonly ToolEntry[], bound: JobMachine | null): void {
   const s = model.live.peek().message?.snapshot;
   const profile = bound && machineStore.value.peek().find(m => m.id === bound.id && machineRevision(m) === bound.revision);
-  const machine = { name: bound?.name ?? null, coolant: profile?.coolant ?? null };
+  // A file opened on its own has no bound machine: the strip keeps the chosen machine, as it showed before Start.
+  const machine = bound ? { name: bound.name, coolant: profile?.coolant ?? null }
+    : { name: selectedMachine.peek()?.name ?? null, coolant: selectedCoolant.peek() };
   if (s?.job) review.value = { model, epoch: s.epoch, id: s.job.id, tools, machine };
 }
 
@@ -33,7 +36,7 @@ const running = computed(() => {
   return r;
 });
 
-export const runTools = computed(() => running.value?.tools ?? toolStore.value.value);
+export const runTools = computed(() => running.value?.tools ?? jobTools.value);
 
 export const stripMachine = computed(() => running.value?.machine ?? {
   name: selectedMachine.value?.name ?? null, coolant: selectedCoolant.value,

@@ -1,5 +1,6 @@
 import type { Decision } from '@synthetos/safety';
 import { allowed } from '@synthetos/safety';
+import { waitsForReads } from '../connectionReads.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import {
   type SessionIntent
@@ -28,6 +29,12 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
   if (t.s.job?.phase === 'loading' && startsMotionDuringLoad(request)) {
     const reason = 'Run is checking the file. Wait for the check to finish, then try again.';
     t.decide(intent, deps.deny(reason, '', 'SAFETY §4.4a'));
+    return;
+  }
+  const reads = waitsForReads(t.s, request);
+  if (reads !== null) {
+    const [reason, remedy] = reads === 'setup' ? ['The connection is still being set up.', 'Wait a moment.'] : ['Wait a moment.', ''];
+    t.decide(intent, deps.deny(reason, remedy, 'SAFETY §4.5b'));
     return;
   }
   // Probe Z (SAFETY §4.5c): nothing else moves the machine while it is open; no Start job or Spindle on with the plate out.
@@ -167,8 +174,8 @@ function onIntentJog(t: Tx, message: Omit<IntentMessage, 'request'> & { request:
     t.decide(intent, deny('Only Resume and Stop job are offered at this stop.', 'Resume the job, or stop it.', 'SAFETY §4.4a'));
     return;
   }
-  /* c8 ignore next 4 -- defence in depth: the matrix allows no motion intent but Resume in RUNNING, HELD or PREAMBLE */
-  if (features.jobActive?.(t.s) && t.s.base !== 'PROGRAM_PAUSED' && request.intent !== 'resume') {
+  // The matrix allows no motion intent but Resume in RUNNING, HELD or PREAMBLE; this also holds during a jog at a change.
+  if (features.jobActive?.(t.s) && !allowedInJob(t, request)) {
     t.decide(intent, deny('A job is running.', 'Pause or stop the job first.', 'SAFETY §4.4a'));
     return;
   }
@@ -307,6 +314,15 @@ function onIntentFamily3(t: Tx, message: IntentMessage, deps: ReducerDeps): bool
       onIntentOther(t, { ...message, request }, deps);
       return true;
   }
+}
+
+/**
+ * While a job is active: anything offered at its stop, Resume, and the keep-alive of a hold jog that was started at a
+ * tool change (renewJog checks whose jog it is, and its deadline).
+ */
+function allowedInJob(t: Tx, request: SessionIntent): boolean {
+  if (t.s.base === 'PROGRAM_PAUSED' || request.intent === 'resume') return true;
+  return request.intent === 'jog' && 'renew' in request && t.s.job?.phase === 'toolChange' && t.s.motion?.op === 'jog';
 }
 
 function atJobStopPoint(t: Tx): boolean {

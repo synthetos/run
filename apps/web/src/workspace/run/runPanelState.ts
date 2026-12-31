@@ -1,6 +1,6 @@
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
-import { placementHome } from '../switchEvidence.ts';
+import { boardZeroCheck } from '../boardZeroCheck.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
@@ -9,22 +9,22 @@ import { startFingerprint } from './startConfirmation.ts';
 import { fileKey } from '../../preview/gcodeList.ts';
 import { currentBlock } from '../ControlBlockCard.tsx';
 import type { Asking } from '../homing.ts';
-import { boardZero, jobUi, loadPlan, type JobSnapshot } from '../jobUi.ts';
+import { jobUi, loadPlan, type JobSnapshot } from '../jobUi.ts';
 import { readyModel, type ReadyInput, type TravelAsk } from './readyModel.ts';
 import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
-import { positionEstablished } from '../../preview/livePlacement.ts';
 import { advisorSummary } from '../advisorState.ts';
 import { settingsOf } from '../boardFacts.ts';
 import { activeJob } from '../jobModel.ts';
 import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
-import type { MotionAxis } from '../../machine-worker/rpc.ts';
+import { pressWait } from '../pressWait.ts';
+import { setUpWithoutSwitches } from '../setupHoming.ts';
+import { travelHelp, type TravelHelp } from './travelHelp.ts';
+import { zeroTooHigh } from './zeroTooHigh.ts';
 import { missingCutter } from '../views/check/verdict.ts';
 import { runTools } from './reviewedRun.ts';
 import { mismatchSummary, toolMismatches } from '../toolMismatch.ts';
-import { runZeroCheck, setupPlan } from '../zeroPlan.ts';
-import { liveWorkZero } from '../liveZero.ts';
 
 import { machineInput } from '../advisorState.ts';
 import { selectedMachine } from '../library.ts';
@@ -40,12 +40,12 @@ function speedRange(session: Session): string {
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
-function travelAskOf(view: Session['view'], job: JobSnapshot | null, homeable: (axis: string) => boolean, zeroFirst: boolean): TravelAsk | null {
+function travelAskOf(view: Session['view'], job: JobSnapshot | null, help: (axis: string) => TravelHelp, zeroFirst: boolean): TravelAsk | null {
   const f = job?.report?.travel?.confirm ?? null;
   if (f === null) return null;
   if (f.kind === 'outside' && f.past !== undefined && f.line !== null) {
     const p = f.past;
-    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, homeable: homeable(p.axis), zeroFirst };
+    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, ...help(p.axis), zeroFirst };
   }
   return { kind: 'unchecked', why: f.text, text: f.text };
 }
@@ -180,31 +180,27 @@ function waitText({ s, idle, ui }: Session, block: ReturnType<typeof currentBloc
 
 function useFacts(session: Session, model: WorkspaceModel | null) {
   const { key, planTick, s, job, hash, view, motion, result } = session;
-  const setup = plannedJob(activeJob.value);
   const saved = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
-  const plan = setup !== activeJob.value ? null : saved;
-  const board = boardZero(s);
-  const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
-  const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
-  const zero = runZeroCheck(board, plan, sp, established);
+  const { board, established, sp, zero } = boardZeroCheck(s, saved);
   const mine = job !== null && job.hash === hash;
   const report = mine && job.phase !== 'loading' ? job.report : null;
   const hv = homingView(view, settingsOf(view));
   const canHome = hv.enabled && hv.configured.length > 0 && motion !== undefined;
-  const homeable = (axis: string): boolean => canHome && hv.configured.includes(axis.toLowerCase() as MotionAxis);
+  const canSetZero = hv.enabled && motion !== undefined;
+  const help = (axis: string): TravelHelp => travelHelp(axis, { hv, canHome, s });
   const block = currentBlock(model);
   const wait = waitText(session, block) ?? probeControlReason(probeSnapshotOf(s), 'spindle');
   // The file's tools against the tool table (ToolMismatchNotes.ts publishes the note and owns its two actions).
   const mismatches = useMemo(() => toolMismatches(result?.fileTools ?? [], runTools.value), [result, runTools.value]);
   const firstMismatch = mismatches[0];
-  return { board, established, sp, zero, mine, report, hv, canHome, homeable, block, wait, mismatches, firstMismatch };
+  return { board, established, sp, zero, mine, report, hv, canHome, canSetZero, help, block, wait, mismatches, firstMismatch };
 }
 
 type Facts = ReturnType<typeof useFacts>;
 
 function blockedCheck(report: NonNullable<Facts['report']>): ReadyInput['check'] {
   const first = report.blocks[0];
-  return { state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1) };
+  return { state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1), lowerZero: zeroTooHigh(report) };
 }
 
 function canRecheck(session: Session) {
@@ -239,7 +235,7 @@ function boardHolds({ s }: Session) {
 
 function checklist(session: Session, facts: Facts) {
   const { ui, state, job } = session;
-  const { block, wait, canHome, report, homeable, zero, firstMismatch, mismatches } = facts;
+  const { block, wait, canHome, canSetZero, report, help, zero, firstMismatch, mismatches } = facts;
   const input: ReadyInput = {
     connected: ui.connected,
     jobsOn: ui.enabled,
@@ -249,12 +245,14 @@ function checklist(session: Session, facts: Facts) {
     check: fileCheck(session, facts),
     ...position(session, facts),
     canHome,
+    noSwitches: setUpWithoutSwitches(),
+    canSetZero,
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
-    travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
+    travel: report === null ? null : (travelAskOf(session.view, job, help,zero.state !== 'match') ?? { kind: 'fits' }),
     ...boardHolds(session),
     feeds: advisorSummary.value,
-    unknownTool: session.result ? missingCutter(session.result)?.label ?? null : null,
+    unknownTool: session.result && missingCutter(session.result),
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],
     spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(session) },
     toolMismatch: firstMismatch === undefined ? null : { number: firstMismatch.number, summary: mismatchSummary(mismatches) ?? '' },
@@ -266,6 +264,11 @@ function syncNote() {
   const sync = librarySyncView.value;
   const unsynced = sync.unavailable || (sync.mode === 'account' && sync.readFailed);
   return unsynced ? 'Account sync is unavailable.' : null;
+}
+
+/** Whether a machine is there that takes jobs. */
+function liveMachine({ send, ui }: Session): boolean {
+  return send !== undefined && ui.connected && ui.enabled;
 }
 
 export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | null) {
@@ -282,14 +285,16 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const fingerprint = startFingerprint({ profile, file: session.key, job: plannedJob(activeJob.value), board: facts.board,
     tools, report: facts.report, zero: facts.zero, tick: ready.tick });
   const travelText = useSessionEffects(session, fingerprint);
-  const { ticked, send, ui, modal } = session;
+  const { ticked, modal } = session;
   const { report, zero } = facts;
   const startsSpindle = report?.startsSpindle === true;
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
-  const live = send !== undefined && ui.connected && ui.enabled;
-  const canStart = !session.starting && live && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  const pressWaits = pressWait(session.s);
+  // A Start that waits for the screen lock (startJob.ts) ends when this no longer holds, so never past an unread board.
+  const eligible = liveMachine(session) && pressWaits === null && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  const canStart = !session.starting && eligible;
   const note = session.note ?? syncNote();
-  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, canStart };
+  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, fingerprint, eligible, canStart, pressWaits };
 }
 
 export type PanelState = ReturnType<typeof useRunPanelState>;

@@ -1,9 +1,9 @@
-import { FlashDoneCard } from '../src/workspace/views/flashCards.tsx';
 import type { FlashView } from '../src/machine-worker/flashService.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
 import type { LiveView } from '../src/workspace/model.ts';
+import { UpdateDone } from '../src/workspace/views/firmware/UpdateDone.tsx';
 import { FirmwareTab, flashBlocked } from '../src/workspace/views/FirmwareViews.ts';
 
 function board(message: Record<string, unknown>): LiveView {
@@ -43,14 +43,17 @@ it.each(['RUNNING','JOGGING','HOMING','HELD','SETTINGS_WRITE'])('refuses to offe
 
 it('only says Updated for a matching read-back', () => {
   function card(versionCheck: FlashView['versionCheck']) {
-    const flash = { versionCheck, result: null, message: versionCheck ? null : 'The new firmware started, but Run lost the board while reconnecting.' } as FlashView;
-    return renderToString(h(FlashDoneCard, { flash, actions: null, onMessage: () => {} }));
+    const flash = { id: 55, phase: 'done', board: null, target: { fb: 450.08 }, versionCheck, result: null, message: versionCheck ? null : 'The new firmware started, but Run lost the board while reconnecting.' } as FlashView;
+    return renderToString(h(FirmwareTab, { view: board({ flash }) }));
   }
   expect(card(null)).toContain('Reconnect to finish');
   expect(card(null)).toContain('data-action="flash-reconnect"');
-  expect(card(null)).not.toContain('Updated');
-  expect(card({ expected: 450.08, reported: 450.07, ok: false })).toContain('Not updated');
-  expect(card({ expected: 450.08, reported: 450.08, ok: true })).toContain('Updated');
+  expect(card(null)).not.toContain('Your board is up to date');
+  expect(card({ expected: 450.08, reported: 450.07, ok: false })).toContain('The board still reports 450.07');
+  const installed = card({ expected: 450.08, reported: 450.08, ok: true });
+  expect(installed).toContain('Firmware installed');
+  expect(installed).toContain('450.08');
+  expect(installed).not.toContain('Your board is up to date');
 });
 
 it('offers one recommended update and puts only eligible alternatives behind Advanced', async () => {
@@ -75,11 +78,11 @@ it('offers one recommended update and puts only eligible alternatives behind Adv
   expect(show(true, 450.08)).toContain('data-release-note="downgrade"');
 });
 
-it('offers releases again only after the board confirms the update and the settings check clears', () => {
-  function show(ok: boolean | null, phase: 'clear' | 'awaitingRead') {
+it('keeps the verified result for this visit and offers releases again on the next connection', () => {
+  function show(ok: boolean | null, phase: 'clear' | 'awaitingRead', epoch = 1) {
     const view = board({
-      snapshot: { base: 'IDLE_UNHOMED', overlays: [], identity: { fb: 450.02, hv: 99 }, classification: { dialectId: 'tinyg-en' }, values: {} },
-      flash: { phase: 'done', result: null, message: null,
+      snapshot: { epoch, base: 'IDLE_UNHOMED', overlays: [], identity: { fb: 450.02, hv: 99 }, classification: { dialectId: 'tinyg-en' }, values: {} },
+      flash: { id: 71, checkedEpoch: 1, phase: 'done', result: null, message: null,
         versionCheck: ok === null ? null : { expected: 450.02, reported: ok ? 450.02 : 450.01, ok } },
       postFlash: { phase, differences: [] },
     });
@@ -88,5 +91,32 @@ it('offers releases again only after the board confirms the update and the setti
   expect(show(null, 'clear')).toBe(false);
   expect(show(false, 'clear')).toBe(false);
   expect(show(true, 'awaitingRead')).toBe(false);
-  expect(show(true, 'clear')).toBe(true);
+  expect(show(true, 'clear')).toBe(false);
+  expect(show(true, 'awaitingRead', 2)).toBe(false);
+  expect(show(true, 'clear', 2)).toBe(true);
+});
+
+it('a failed update still owns the page even when the version check belongs to an earlier connection', () => {
+  const view = board({
+    snapshot: { epoch: 2, base: 'IDLE_UNHOMED', overlays: [], identity: { fb: 450.02, hv: 99 }, classification: { dialectId: 'tinyg-en' }, values: {} },
+    flash: { id: 72, checkedEpoch: 1, phase: 'failed', result: null, message: null,
+      versionCheck: { expected: 450.02, reported: 450.02, ok: true } },
+  });
+  const out = renderToString(h(FirmwareTab, { view }));
+  expect(out).toContain('data-region="flash-failed"');
+  expect(out).not.toContain('data-region="firmware-releases"');
+});
+
+it('does not claim an intermediate version is current when a newer release is offered', () => {
+  const flash = { id: 76, phase: 'done', board: { fb: 450.06, hv: 8 }, target: { fb: 450.07 },
+    versionCheck: { ok: true, expected: 450.07, reported: 450.07 } };
+  const list = { boards: [{ hv: 8, minimumFb: 450.07, releases: [{ fb: 450.08, recommended: true, dialect: 'tinyg-en' }] }] };
+  const firmware = { releases: { ok: true, list }, step: { kind: 'idle' }, settings: [], firmware: [], trust: [] };
+  const props = { flash, hub: firmware, post: null, advanced: false, defaulted: false } as unknown as Parameters<typeof UpdateDone>[0];
+  expect(renderToString(h(UpdateDone, props))).toContain('Firmware installed');
+  expect(renderToString(h(UpdateDone, { ...props, hub: null }))).toContain('Firmware installed');
+  flash.versionCheck.reported = flash.versionCheck.expected = 450.08;
+  expect(renderToString(h(UpdateDone, props))).toContain('Your board is up to date');
+  flash.board.hv = 99;
+  expect(renderToString(h(UpdateDone, props))).toContain('Firmware installed');
 });

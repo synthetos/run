@@ -23,6 +23,13 @@ export function draftFromTemplate(t: MachineTemplate): MachineDraft {
   return { templateId: t.id, name: t.id === 'custom' ? 'My machine' : `My ${t.name}`, width: t.travel.x, depth: t.travel.y, thickness: BED_THICKNESS };
 }
 
+/** No machine chosen yet: a wrong default does harm (its bed and travel), so nothing is preselected. */
+export const NO_TEMPLATE = '';
+
+export function emptyDraft(): MachineDraft {
+  return { templateId: NO_TEMPLATE, name: '', width: Number.NaN, depth: Number.NaN, thickness: Number.NaN };
+}
+
 export function draftFromMachine(m: MachineProfile): MachineDraft {
   const bed = m.bed ?? placeholderBed(m);
   return { templateId: m.templateId, name: m.name, width: bed.width, depth: bed.depth, thickness: bed.thickness,
@@ -30,6 +37,7 @@ export function draftFromMachine(m: MachineProfile): MachineDraft {
 }
 
 export function changeTemplate(d: MachineDraft, next: MachineTemplate): MachineDraft {
+  if (d.templateId === NO_TEMPLATE) return firstTemplate(d, next);
   const old = templateOf(d.templateId);
   const width = d.edited?.width === true || d.width !== old.travel.x;
   const depth = d.edited?.depth === true || d.depth !== old.travel.y;
@@ -37,6 +45,14 @@ export function changeTemplate(d: MachineDraft, next: MachineTemplate): MachineD
   return { ...d, templateId: next.id, edited: { ...d.edited, width, depth, name },
     name: name ? d.name : draftFromTemplate(next).name,
     width: width ? d.width : next.travel.x, depth: depth ? d.depth : next.travel.y };
+}
+
+/** The first pick fills what the person has not typed. */
+function firstTemplate(d: MachineDraft, next: MachineTemplate): MachineDraft {
+  const t = draftFromTemplate(next);
+  const typed = d.edited ?? {};
+  return { templateId: t.templateId, edited: typed, name: typed.name === true ? d.name : t.name,
+    width: typed.width === true ? d.width : t.width, depth: typed.depth === true ? d.depth : t.depth, thickness: typed.thickness === true ? d.thickness : t.thickness };
 }
 
 function profileForTemplate(base: MachineProfile, next: MachineTemplate): MachineProfile {
@@ -55,7 +71,7 @@ export const MIN_BED_MM = 1;
 const validSize = (n: number): boolean => Number.isFinite(n) && n >= MIN_BED_MM;
 
 export function draftValid(d: MachineDraft): boolean {
-  return d.name.trim() !== '' && validSize(d.width) && validSize(d.depth) && validSize(d.thickness);
+  return d.templateId !== NO_TEMPLATE && d.name.trim() !== '' && validSize(d.width) && validSize(d.depth) && validSize(d.thickness);
 }
 
 function templateOf(id: string): MachineTemplate {

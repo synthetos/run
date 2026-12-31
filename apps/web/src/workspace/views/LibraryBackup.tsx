@@ -11,7 +11,7 @@ import { batch, computed } from '@preact/signals';
 import { DialogWrap } from '../dialogs/DialogWrap.tsx';
 import { librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore, toolStore, myMaterialStore, ownMaterialStore } from '../library.ts';
-import { exportLibrary, personalTools, previewLibrary, staleLocalLibrary, type Library, type Preview } from '../libraryBackup.ts';
+import { exportLibrary, previewLibrary, staleLocalLibrary, type Library, type Preview } from '../libraryBackup.ts';
 
 function snapshot(): Library {
   return { machines: machineStore.value.peek(), tools: toolStore.value.peek(),
@@ -76,7 +76,7 @@ function Summary({ review, close, confirm, live }: {
         total ? h('button', { type: 'button', class: 'button primary', disabled: live, onClick: confirm }, 'Import ' + String(total) + (total === 1 ? ' item' : ' items')) : null)));
 }
 
-const toolCount = computed(() => personalTools(toolStore.value.value).length);
+const toolCount = computed(() => toolStore.value.value.length);
 
 function useBackupDates(active: boolean) {
   const scope = backupScope.value;

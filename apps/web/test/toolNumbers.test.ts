@@ -3,14 +3,14 @@
  * a T number is a positive whole number, unique in the table, and a clash names the tool that has it; "Add T1"
  * makes a tool numbered 1, or selects the one that has it. The planned marker sits at the end of the scrubbed line.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { toolStore } from '../src/workspace/library.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { openToolNumber, setToolNumber, toolFocus, toolNumberIssue } from '../src/workspace/toolNumbers.ts';
 import { scrubbedToolAt } from '../src/preview/previewMarker.ts';
 import { toolNumbered } from '../src/preview/activeTool.ts';
 
-afterEach(() => {
+beforeEach(() => {
   toolStore.set(SEED_TOOLS);
   toolFocus.value = null;
 });

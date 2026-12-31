@@ -4,7 +4,8 @@ import { toolStore } from '../src/workspace/libraryStores.ts';
 import { readFileSync } from 'node:fs';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { advisorRows, setOperationField } from '../src/workspace/advisorState.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
@@ -18,6 +19,7 @@ import { byAttr, one, root, text } from './tree.ts';
 const sample = SAMPLES.find(s => s.id === 'test-square')!;
 const bytes = new TextEncoder().encode(sample.text());
 const preview = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
+beforeEach(() => { toolStore.value.value = SEED_TOOLS; });
 afterEach(() => { currentFile.value = null; });
 
 it('counts each source line once when several clean-ups share it', () => {

@@ -18,6 +18,7 @@
  * is awaited first.
  */
 
+import { finishedCycle } from '../pendant/finishedCycle.ts';
 import { confirmedOff } from '../machine-worker/outputState.ts';
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
@@ -61,16 +62,6 @@ export function atRest(snapshot: SessionSnapshot | null): boolean {
   return snapshot.live.machineClass === 'idle' || snapshot.live.machineClass === 'end' || finishedCycle(snapshot);
 }
 
-/**
- * The page's copy of the one stat-3 rule (SAFETY H14 as amended 2026-11-02; machine session resting.ts): on
- * edge-next only, PROGRAM_STOP with hold 0 and no velocity is a finished cycle, not a pause. A program pause
- * (M0, hold 6) and every other dialect keep stat 3 as held or moving.
- */
-function finishedCycle(snapshot: SessionSnapshot): boolean {
-  const live = snapshot.live;
-  return snapshot.classification?.dialectId === 'tinyg-en' && live.machineClass === 'programStop' && live.hold === 0 && live.vel === 0;
-}
-
 export interface StopControlsDeps {
   /** Broadcasts a stop request and resolves with each machine's outcome (TabStop.request). */
   readonly broadcast: (action: StopAction) => Promise<StopOutcome>;
@@ -83,6 +74,11 @@ export interface StopControlsDeps {
 
 function crossesHold(previous: SessionSnapshot | null, next: SessionSnapshot | null): boolean {
   return next?.base === 'HELD' || previous?.base === 'HELD' || next?.job?.phase === 'resuming';
+}
+
+/** The hold a Pause asked for came and went (Resume, Stop job): only what moves now keeps the buttons loud. */
+function holdOver(before: boolean, now: boolean): boolean {
+  return before && !now;
 }
 
 // Observe a new homing hold, then the abort that releases it. This only
@@ -256,8 +252,9 @@ export class StopControls {
   }
 
   setSnapshot(snapshot: SessionSnapshot | null, observer = false): void {
+    const wasHeld = this.#held();
     this.#observer = observer;
-    const changed = snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch);
+    const changed = snapshot === null || disconnected(snapshot) || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch);
     if (changed && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
     const response = homeAnswer(this.#snapshot, snapshot, this.#homingAnswer);
     this.#homingAnswer = response.answered;
@@ -265,7 +262,7 @@ export class StopControls {
     const stopping = crossesStop(this.#snapshot, snapshot);
     this.#snapshot = snapshot;
     const rest = atRest(snapshot);
-    if (rest) this.#holdWanted = false;
+    if (rest || holdOver(wasHeld, this.#held())) this.#holdWanted = false;
     if (awaitingHold(this.#pausePhase)) {
       if (this.#held() || response.ended || (stopping && rest)) this.#setPausePhase('none');
       else if (rest) this.#setPausePhase('idle');

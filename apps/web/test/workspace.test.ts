@@ -242,8 +242,8 @@ describe('storage and library adapter', () => {
     expect(al !== undefined && al.cutting[0] !== undefined && isPlaceholder(al.cutting[0].vc)).toBe(true);
   });
 
-  it('seed tools and setup are valid library records; links are http(s) only', () => {
-    expect(toolStore.value.value.length).toBe(6);
+  it('a new library has no tools, the setup is a valid record, and links are http(s) only', () => {
+    expect(toolStore.value.value).toEqual([]);
     // C14: a new job's stock is MDF, not aluminium.
     expect(SEED_SETUP.stock.materialRef.id).toBe('builtin.mdf');
     expect(safeExternalLink('javascript:alert(1)')).toBeNull();

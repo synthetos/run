@@ -8,10 +8,13 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect, open } from './jobFlow.ts';
+import { ownTools } from './ownTools.ts';
+
+test.beforeEach(({ page }) => ownTools(page));
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
 
-/** Docklight-style: SolidCraft's operation comments name each tool. T1 is 6 mm here, 3.175 mm in the seed table; T2 matches the seed's 6 mm. */
+/** Docklight-style: SolidCraft's operation comments name each tool. T1 is 6 mm here, 3.175 mm in the tool table; T2 is 6 mm in both. */
 const DOCKLIGHT_STYLE = [
   '(docklight-housing-top)',
   'G17 G21 G90 G94 G54',

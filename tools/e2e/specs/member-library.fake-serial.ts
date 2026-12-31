@@ -21,10 +21,10 @@ test('another profile removes a reviewed tool, and offline review still permits 
     await expect.poll(() => store.ofKind('tool').length).toBe(1);
     await connect(page);
     await page.locator('[data-region=rail] [data-view=job]').click();
-    await open(page, zigzag(10, [], ['T7 M6']));
+    await open(page, zigzag(10, [], ['T1 M6']));
     const tick = page.locator('[data-job=confirm-start-box]');
     await tick.check();
-    await other.locator('[data-tool-row="7"] .row-link').click();
+    await other.locator('[data-tool-row="1"] .row-link').click();
     await other.locator('[data-action=tool-delete]').click();
     await other.locator('[data-action=tool-delete-confirm]').click();
     await expect.poll(() => store.ofKind('tool')[0]?.archivedAt).toBeTruthy();

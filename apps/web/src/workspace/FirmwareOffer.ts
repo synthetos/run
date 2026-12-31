@@ -7,7 +7,8 @@ import { DialogWrap } from './dialogs/DialogWrap.tsx';
  * Centred below the machine strip like every confirmation (OD-16): Pause and Stop job stay uncovered.
  */
 import { h, type ComponentChild } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { pressWatch } from './dialogs/pressHeld.ts';
 import { offerText, fbText, updateOffer } from '../firmware/updateOffer.ts';
 import { dismissOffer, offerDismissed } from '../firmware/offerMemory.ts';
 import { setupAway } from '../wizard/setupActions.ts';
@@ -44,6 +45,8 @@ export function FirmwareOffer({ model, role, live }: FirmwareOfferProps): Compon
   const [, setDismissedNow] = useState(0);
   // Once shown, a passing STALE overlay does not unmount it (it flickered on a loaded computer, and a press could miss it).
   const showing = useRef(false);
+  const press = useMemo(pressWatch, []);
+  useEffect(() => press.listen(), [press]);
   const offer = currentOffer(view, showing.current, role, live);
   if (offer === null) {
     showing.current = false;
@@ -59,6 +62,8 @@ export function FirmwareOffer({ model, role, live }: FirmwareOfferProps): Compon
     showing.current = false;
     return null;
   }
+  // It opens by itself: a press that began before it is finished first.
+  if (!showing.current && press.held.value) return null;
   showing.current = true;
   const close = (): void => setLater((l) => [...l, key]);
   return h(

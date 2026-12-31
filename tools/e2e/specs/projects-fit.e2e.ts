@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, guardContext, test } from './fixtures.ts';
 import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
 import { stubFirmwareCatalog } from './firmwareCatalogFixture.ts';
+import { ownTools } from './ownTools.ts';
 import { ready } from './helpers.ts';
 
 type Shot = (state: string) => Promise<void>;
@@ -230,6 +231,7 @@ async function many(page: Page, shot: Shot) {
 }
 
 for (const theme of ['light', 'dark']) test('Projects fit at 1280 × 800 in ' + theme, async ({ page }) => {
+  await ownTools(page);
   const shot = await open(page, theme);
   await firstProject(page, shot);
   await notesAndSetup(page, shot);

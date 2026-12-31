@@ -50,14 +50,14 @@ import { stripStatus } from './status.ts';
 import { resumeAction } from './resumeAction.ts';
 import { FirmwareOffer } from './FirmwareOffer.ts';
 import { BoardView } from './views/BoardView.tsx';
-import { boardTab, viewRequest } from './boardNavigation.ts';
+import { boardTab, viewRequest, visitOffsets, boardVisible } from './boardNavigation.ts';
 import { observingElsewhere } from './tabControl.ts';
 import { unknownApplies } from './homing.ts';
 import { UnknownModal } from './unknownModal.ts';
 import { lazyView } from './lazyView.tsx';
 import { historyLine } from '../live/linkHistory.ts';
 import { jobUi } from './jobUi.ts';
-import { uiLevel } from './jobWorkflow.ts';
+import { jobViewShown, uiLevel } from './jobWorkflow.ts';
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
 import { JobView } from './views/JobView.ts';
@@ -220,6 +220,9 @@ export function AppShell(props: AppShellProps): ComponentChild {
   const { onView, focusShortcut } = useViewShortcuts(current, setCurrent);
   useEffect(() => {
     document.documentElement.dataset['view'] = current;
+    jobViewShown.value = current === 'job';
+    boardVisible.value = current === 'board';
+    return () => { if (current === 'job') visitOffsets.value = false; };
   }, [current]);
   // The Position panel says when another tab of this browser controls the machine (controlBlock.ts).
   const observing = props.role?.value.observing === true && props.liveTab?.value !== true;

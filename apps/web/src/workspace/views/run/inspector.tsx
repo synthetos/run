@@ -1,3 +1,4 @@
+import { visitOffsets } from '../../boardNavigation.ts';
 import { h, type ComponentChild } from 'preact';
 import { useNoteAction } from '../../notes/noteActions.ts';
 import { useCallback, useRef } from 'preact/hooks';
@@ -17,10 +18,16 @@ import { SpindleSection } from './spindle.tsx';
 
 export type InspTab = 'jog' | 'home' | 'zero' | 'spindle' | 'live';
 
+function simpleControls() {
+  return !visitOffsets.value && uiLevel.value.value !== 'advanced';
+}
+
 /** The Run inspector: position always on top, the rest as tabs so nothing needs a long scroll. */
 export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { tab: InspTab; setTab: (tab: InspTab) => void; readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly fileTool?: number | null }): ComponentChild {
   const go = useRef<((axes: readonly MotionAxis[]) => void) | null>(null);
-  const simple = uiLevel.value.value !== 'advanced';
+  const visiting = visitOffsets.value;
+  const simple = simpleControls();
+  if (visiting) tab = 'zero';
   const blocked = currentBlock(model) !== null;
   const showHome = useCallback(() => {
     if (!simple) setTab('home');
@@ -68,6 +75,7 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
         variant: 'underline',
         current: tab,
         onSelect: id => {
+          visitOffsets.value = false;
           setTab(id);
           // On stacked screens the tab can be visible while its Off button is below the fold.
           if (id === 'spindle') queueMicrotask(() => document.getElementById('insp-pane-spindle')?.scrollIntoView({ block: 'nearest' }));

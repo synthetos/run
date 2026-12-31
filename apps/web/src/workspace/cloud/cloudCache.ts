@@ -4,6 +4,8 @@ import { isRecordKind, RECORD_READERS } from './recordReaders.ts';
 import type { CloudRecord, RecordKind } from '@synthetos/contracts';
 import type { StorageLike } from '../storage.ts';
 import { isRecordId } from './recordId.ts';
+import { canonical } from '../canonical.ts';
+export { canonical };
 export interface PendingWrite { readonly cleanup?: true; readonly token: string; readonly kind: RecordKind; readonly id: string; readonly parent: number | null; readonly content: unknown | null }
 export interface CloudCache { v: 1; records: CloudRecord[]; pending: PendingWrite[]; imports: Record<string, string>; fileDeletes?: string[] }
 export const emptyCache = (): CloudCache => ({ v: 1, records: [], pending: [], imports: {} });
@@ -96,12 +98,6 @@ export function watchCache(storage: StorageLike | null, subject: string, cache: 
   };
   window.addEventListener('storage', listener);
   return () => window.removeEventListener('storage', listener);
-}
-/** Stable content hashing ignores object insertion order but preserves array order. */
-export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (value !== null && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(',')}}`;
-  return JSON.stringify(value) ?? 'null';
 }
 export async function contentHash(value: unknown): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(value))))].map(b => b.toString(16).padStart(2, '0')).join('');

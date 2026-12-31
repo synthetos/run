@@ -8,9 +8,12 @@
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { ownTools } from './ownTools.ts';
+import { pressResume } from './resumeJob.ts';
 
 test('Advanced shows the planner and cutting rows during a job, read only; Simple hides them', async ({ page }) => {
   test.setTimeout(120_000);
+  await ownTools(page);
   const worker = await connect(page);
   const block = page.locator('[data-insight="block"]');
   await expect(block).toBeHidden();
@@ -44,7 +47,7 @@ test('Advanced shows the planner and cutting rows during a job, read only; Simpl
   // Pause and resume: the strip says it; nothing floats under the jog controls.
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'feedhold' })).toMatchObject({ ok: true });
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
-  await page.locator('[data-job="status"] [data-machine-control="resume"]').first().click();
+  await pressResume(worker, page.locator('[data-job="status"]'));
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
   await expect(page.locator('[data-jog="note"]')).toHaveCount(0);
   await expect(page.locator('.run-inspector')).not.toContainText('Resumed');
