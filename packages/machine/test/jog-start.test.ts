@@ -1,3 +1,4 @@
+import { PHASE_2_RELEASE } from '@synthetos/safety';
 import { expect, it } from 'vitest';
 import { JOBS_RELEASE_NO_FI, writes } from './jobHarness.ts';
 import { answers, connected, motionLines, num, OK, realtimeNames } from './motionHarness.ts';
@@ -17,6 +18,33 @@ it('the press expires while waiting for the first speed read', () => {
   d.line('{"r":{"x":{"am":1,"fr":300}},"f":[3,0,10]}');
   expect(realtimeNames(d)).toContain('feedhold');
   expect(motionLines(d).some(line => line.includes('G91 G1'))).toBe(false);
+});
+
+it('a phone hold on EN keeps the full poll after piece one', () => {
+  const d = connected();
+  const owner = { pendantId: 'one', n: 4, gesture: 1 };
+  expect(d.intent({ ...press, owner, until: 200 }).allowed).toBe(true);
+  d.answer(answers({ x: '{"r":{"x":{"am":1,"fr":300}},"f":[3,0,10]}' }), () => motionLines(d).some(l => l.includes('G91 G1')));
+  expect(d.writing).toBe('gc');
+  d.written();
+  d.line(OK);
+  expect(d.writing).toBe('stat');
+});
+
+it('a page hold on 440 keeps the full poll after piece one', async () => {
+  const h = harness('440', { device: { start: 'ready' }, session: {
+    release: PHASE_2_RELEASE, manifest: { environment: 'staging', builds: [
+      { channel: 'bench', dialect: 'tinyg-440', fb: 440.21, fbs: null, commit: 'e'.repeat(40), note: 'test' },
+    ] },
+  } });
+  void h.session.connect(PORT);
+  await h.run(3000);
+  expect(h.session.request(press).allowed).toBe(true);
+  await h.run(300);
+  const lines = writes(h);
+  const first = lines.findIndex(w => w.includes('G91 G1'));
+  expect(first).toBeGreaterThan(-1);
+  expect(lines[first + 1]).toContain('stat');
 });
 
 async function board(extraMs: number) {
