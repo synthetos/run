@@ -1,7 +1,7 @@
 import { stalledHomeReport, strandedSearch } from './interruptedSearch.ts';
 import { pendingRestore, pendingUpdate } from './pendingUpdate.ts';
 import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } from '../live/linkHistory.ts';
-import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6CutJobStrip, w6LostStrip, w6SpindleOn, w6Strip } from '@synthetos/safety';
+import { FAILED_HOME_ADVICE, STOP_TEXT, w12, w48, w50, w6CutJobStrip, w6LostStrip, w6SpindleOn, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
@@ -67,6 +67,9 @@ function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null
   const o = s.overlays;
   if (o.includes('LOST')) return { ...base, stopPriority: true, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
   if (s.motion?.outputsUnconfirmed && !o.includes('FAULT')) return { ...base, stopPriority: true, title: 'Stopping', tone: 'warn', pill: null, text: idleNotice(s) };
+  if (s.notices.motion?.outputWarning && s.fault?.cause === 'stopNotConfirmed' && s.fault.detail !== w12()) {
+    return { ...base, stopPriority: true, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: s.notices.motion.text };
+  }
   if (o.includes('FAULT')) return { ...base, stopPriority: s.fault?.cause === 'stopNotConfirmed', title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
   if (o.includes('ORPHANED_MOTION')) return { ...orphanStatus(s, base, view), stopPriority: true };
   if (s.base === 'OPENING' || s.base === 'PORT_REQUEST' || s.base === 'IDENTIFYING') return { ...base, title: 'Identifying the board', tone: 'live', pill: null, text: s.probe === null ? 'Asking the board what it is…' : `Asking the board what it is: ${s.probe.answered} of ${s.probe.of} answers` };

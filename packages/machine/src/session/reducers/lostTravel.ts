@@ -16,14 +16,14 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
   // A closing timeout bypasses dropQueue. Preserve an earlier failed output through a later G90 timeout.
   const outputsUnconfirmed = motion.outputsUnconfirmed || (missed.intent === 'stopJob' && (missed.line === 'M5' || missed.line === 'M9'));
   const text = outputsUnconfirmed ? OUTPUTS_MAY_BE_ON : failure;
-  const recovery = jobRecovery(t, deps, { motion, missed, at, failure: text });
+  const recovery = jobRecovery(t, deps, { motion, missed, at, failure });
   if (recovery === 'jobLayer') return false;
   t.set({ expected: expected.map((e,i) => i === index ? { ...e, stopBarrier: true } : e) });
   const closing = motion.phase === 'finish' && recovery !== 'fullStop';
   // At confirmed rest do not inject a new feedhold behind the flush.
   if (closing) deps.features.abandonMotion?.(t);
   deps.enterFault(t, 'stopNotConfirmed', 'integrity', failure, at);
-  t.set({ notices: { ...t.s.notices, adviseEstop: t.s.notices.adviseEstop || outputsUnconfirmed, motion: { kind: 'failed', text, at } } });
+  t.set({ notices: { ...t.s.notices, adviseEstop: t.s.notices.adviseEstop || outputsUnconfirmed, motion: { kind: 'failed', text, at, ...(outputsUnconfirmed ? { outputWarning: true as const } : {}) } } });
   if (closing) {
     const remaining = queue.filter(closingLine);
     if (remaining.length) t.set({ base, motion: { ...motion, ...(outputsUnconfirmed ? { outputsUnconfirmed: true as const } : {}), lostAnswer: true }, queue: remaining });

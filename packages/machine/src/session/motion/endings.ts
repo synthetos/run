@@ -5,6 +5,7 @@ import { jobStopped } from '../jobState.ts';
 import {
   restoreLine
 } from '../motionLines.ts';
+import { unanswered } from '../stopNotice.ts';
 import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
@@ -86,7 +87,14 @@ export function complete(t: MotionTx, at: number): void {
     t.set({ live });
   }
   if (ctx.op === 'typed') typedEnded(t, ctx, at);
-  if (ctx.lostAnswer) return;
+  if (ctx.lostAnswer) {
+    // A successful retry clears the earlier output warning, never the latched fault.
+    if (ctx.reason === 'stopJob' && !ctx.outputsUnconfirmed && !ctx.refusal && t.s.notices.motion?.outputWarning) {
+      t.set({ notices: { ...t.s.notices, adviseEstop: false } });
+      message(t, 'failed', unanswered, at);
+    }
+    return;
+  }
   if (ctx.reason === 'stopJob') stopEnded(t, ctx, at);
   else if (ctx.reason === 'keepalive') message(t, 'failed', 'Jog stopped: the button was let go, or the page lost touch with it.', at);
   else if (ctx.refusal !== null) message(t, 'refused', ctx.refusal, at);

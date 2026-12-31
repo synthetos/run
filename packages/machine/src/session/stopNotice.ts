@@ -50,6 +50,10 @@ export function confirmedStopNotice(t: Update, at: number): void {
 }
 
 function setStopNotice(t: Update, detail: string, at: number): void {
+  if (t.s.notices.motion?.outputWarning) {
+    t.set({ fault: { ...t.s.fault!, detail } });
+    return;
+  }
   t.set({ fault: { ...t.s.fault!, detail },
     notices: { ...t.s.notices, motion: { kind: 'failed', text: detail, at } } });
 }

@@ -91,20 +91,23 @@ it('does not offer acknowledgment on the job card when link loss brings W12 back
   expect(h.session.snapshot.job?.message).toBe(w12());
 });
 
-it('offers only an actionable remedy every 50 ms through a lost M5 and a second Stop job',async()=>{
-  const {h}=await stopped(['M5'],0);
+it.each(['M5','M9','G90'])('offers only an actionable remedy every 50 ms through a lost %s and a second Stop job',async line=>{
+  const {h}=await stopped([line],0);
+  const warning="The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
   const sentence='The machine did not answer a command.';
   const stop=sentence+' Press Stop job, then acknowledge the fault.';
   const ack=sentence+' Acknowledge the fault.';
-  async function timeline(ms:number){
+  async function timeline(ms:number,retry=false){
     const changes:string[]=[];
     for(let at=0;at<ms;at+=50){
       await h.run(50);
       const {fault,notices,job}=h.session.snapshot;
       if(!fault) continue;
       const text=fault.detail;
-      expect(notices.motion?.text).toBe(text);
-      expect(job?.message).toBe(text);
+      const output=line!=='G90' && (!retry || h.session.state.motion!==null);
+      expect(notices.motion?.text).toBe(output ? warning : text);
+      if(output) expect(notices.adviseEstop).toBe(true);
+      expect(job?.message).toBe(output && !retry && h.session.state.motion ? warning : text);
       if(text===w12()) continue;
       if(text!==changes.at(-1)) changes.push(text);
       const {motion,job:active}=h.session.state;
@@ -115,10 +118,10 @@ it('offers only an actionable remedy every 50 ms through a lost M5 and a second 
     }
     return changes;
   }
-  expect(await timeline(9500)).toEqual([sentence,stop]);
+  expect(await timeline(9500)).toEqual(line==='G90' ? [stop] : [sentence,stop]);
   expect(h.session.ackFault().allowed).toBe(false);
   expect(h.session.stopJob().allowed).toBe(true);
-  expect(await timeline(2000)).toEqual([sentence,ack]);
+  expect(await timeline(2000,true)).toEqual([sentence,ack]);
   expect(h.session.ackFault().allowed).toBe(true);
   expect(h.session.snapshot.fault?.detail).toBe(sentence);
   await h.run(2000);
