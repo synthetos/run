@@ -1,5 +1,4 @@
 import { w12 } from '@synthetos/safety';
-import { failJob, patchJob } from '../jobState.ts';
 import type { Expected, MotionCtx, PendingRead } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
@@ -39,14 +38,15 @@ function jobRecovery(t: Tx, deps: ReducerDeps,
   // lines need a new stop, never a second flush for Stop job's tail.
   const changeJog = t.s.job?.phase === 'toolChange' && motion.op === 'jog' && missed.intent === 'jog';
   if (changeJog) {
-    failJob(t, at, 'The job ended. The machine did not answer a command.');
-    patchJob(t, { phase: 'stopped', stopping: false });
+    // The new stop below is this path's own: `false` keeps the job layer from beginning one.
+    deps.features.onJobFault?.(t, 'integrity', 'The machine did not answer a command.', at, false);
+    deps.features.patchJob?.(t, { phase: 'stopped', stopping: false });
     return 'fullStop';
   }
   if (deps.features.jobActive?.(t.s)) {
     if (motion.phase !== 'finish' || motion.reason !== 'stopJob') return 'jobLayer';
     t.cancel('job');
-    patchJob(t, { phase: 'stopped', stopping: false, endedAt: at, message: failure });
+    deps.features.patchJob?.(t, { phase: 'stopped', stopping: false, endedAt: at, message: failure });
   }
   return 'ordinary';
 }
