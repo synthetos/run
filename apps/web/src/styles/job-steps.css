@@ -37,6 +37,8 @@
 .job-step-bar strong { font: 600 14px/1.25 var(--sans); }
 .job-step-bar small { color: var(--muted); font: 400 11.5px/1.35 var(--sans); }
 .job-step-bar small[hidden] { display: none; }
+/* What the job is doing is never cut: two lines inside the bar's own height. */
+.job-step-bar [data-job-step="run"] small { white-space: normal; line-height: 1.2; }
 .step-number {
   flex: none;
   display: grid;
