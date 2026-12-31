@@ -159,7 +159,8 @@ function useSessionEffects(session: Session, fingerprint: string) {
   useLayoutEffect(() => setTicked(false), [fingerprint, jobEnded(session)]);
   useLayoutEffect(() => {
     if (session.modal === 'start' || session.modal === 'again') setModal(null);
-  }, [travelText, fingerprint]);
+    // Also when a job begins: one from another tab would end under a question nobody asked again.
+  }, [travelText, fingerprint, session.ui.active]);
   // After Start: a job that failed before streaming (startFailed in the session) is said in the modal.
   useEffect(() => {
     if (!starting) return;

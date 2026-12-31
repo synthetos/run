@@ -79,7 +79,13 @@ function settle(panel: PanelState, wait: Wait, here: boolean, setWait: (wait: nu
  * job starts. The start has then ended with nothing sent, and the question is asked with the new finding. Only a new
  * press starts the job.
  */
-function useAskAgain({ sent, setSent, starting, job, ready, setModal }: PanelState, here: boolean): void {
+function useAskAgain({ model, sent, setSent, starting, job, ready, modal, setModal }: PanelState, here: boolean): void {
+  // While the question stands, the job card behind it does not say yet that the job did not start (JobStatusCard.ts).
+  useLayoutEffect(() => {
+    if (!model) return;
+    model.startAsking.value = sent !== null || modal === 'again';
+    return () => { model.startAsking.value = false; };
+  }, [model, sent, modal]);
   useEffect(() => {
     if (!sent || starting || job?.phase === 'checking') return;
     setSent(null);

@@ -77,6 +77,8 @@ test('a jog after the file was opened: Start asks with the travel as it is now, 
   const anyway = modal.locator('[data-action="travel-start"]');
   await expect(anyway).toBeDisabled();
   await shots(page, 'after-jog');
+  // The question says it all: the card behind it says "did not start" only after Cancel.
+  await expect(page.locator('[data-job="message"]')).toHaveCount(0);
   await modal.locator('[data-job="confirm-start-box"]').check();
   await anyway.click();
   await expect(modal).toHaveCount(0);

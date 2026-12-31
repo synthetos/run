@@ -1,5 +1,6 @@
 /** A check at Start that finds another travel (SR-1): the question is asked again with it, and only a press starts. */
 import { h, render } from 'preact';
+import { renderToString } from 'preact-render-to-string';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
@@ -11,6 +12,7 @@ import * as plans from '../src/workspace/jobUi.ts';
 import { jobStep, jobViewShown } from '../src/workspace/jobWorkflow.ts';
 import type { LiveActions } from '../src/workspace/model.ts';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
+import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { job, liveModel, snap, view } from './jobFixtures.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
@@ -71,6 +73,7 @@ async function runStep(reach: number | null) {
     press: async (action: string) => { await act(async () => { (button(action)!.props['onClick'] as () => void)(); }); await draw(); },
     tick: async () => { await act(() => { (box()['onChange'] as (e: unknown) => void)({ currentTarget: { checked: true } }); }); await draw(); },
     words: () => text(tree),
+    card: () => renderToString(h(JobStatus, { model })),
     starts: () => send.mock.calls.map(([c]) => c as { op: string; confirm: Record<string, unknown> }).filter(c => c.op === 'start').map(c => c.confirm),
   };
 }
@@ -134,6 +137,37 @@ it.each<[string, number | null, (run: Run) => void]>([
   await run.draw();
   expect(run.words()).toBe('');
   expect(run.starts()).toHaveLength(1);
+});
+
+it('"The job did not start" is said on the card only once the question is answered with Cancel', async () => {
+  const run = await runStep(null);
+  await startOnce(run, 'motion-confirm');
+  await run.board({ ...loaded(null), phase: 'checking', startedAt: 5 });
+  await run.board(failed(-2));
+  expect(run.button('travel-start')).toBeDefined();
+  expect(run.card()).not.toContain('did not start');
+  await run.press('travel-cancel');
+  expect(run.card()).toContain('The job did not start.');
+});
+
+it('a start that failed for another reason says so at once', async () => {
+  const run = await runStep(-2);
+  await startOnce(run, 'travel-start');
+  await run.board({ ...loaded(-2), phase: 'checking', startedAt: 5 });
+  await run.board(failed(-2, 'The job did not start: Pause was pressed.'));
+  expect(run.card()).toContain('Pause was pressed.');
+});
+
+it('a question left open closes when another tab starts a job, and does not come back over its receipt (SQ-2)', async () => {
+  const run = await runStep(-2);
+  await run.tick();
+  await run.press('start-job');
+  expect(run.button('travel-start')).toBeDefined();
+  await run.board({ ...loaded(-2), phase: 'running', startedAt: 5 });
+  expect(run.words()).toBe('');
+  await run.board(failed(-2, 'Stopped.'));
+  expect(run.words()).toBe('');
+  expect(run.starts()).toHaveLength(0);
 });
 
 it('a finding that comes long after the start is not a question of that start', async () => {

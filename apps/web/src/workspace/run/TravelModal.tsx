@@ -43,5 +43,5 @@ export function TravelModal({ ask, start, texts = [], wait = false, onHome, onZe
     { id: 'travel-start', label: 'Start anyway', primary: !zeroFirst, disabled: wait, onClick: onStart },
     ...(zeroFirst ? [{ id: 'travel-zero', label: 'Set work zero first', primary: true, onClick: onZero }] : []),
   ];
-  return h(ChoiceModal, { onDismiss: onCancel, title, body, safety, details: h(Details, { texts: [{ safety, text: full }, ...texts] }), more: start, choices });
+  return h(ChoiceModal, { onDismiss: onCancel, focusCancel: true, title, body, safety, details: h(Details, { texts: [{ safety, text: full }, ...texts] }), more: start, choices });
 }

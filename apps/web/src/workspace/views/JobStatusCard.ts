@@ -129,7 +129,7 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }:
       resume === null ? null : resumeRow(s?.live.spe === 1, resume, help),
       progressBar(progress),
       h(jobActive(job) ? RunningPanel : FinishedPanel, { job, ui, line: progress.line, units: feedUnits(view), facts }),
-      jobMessage(job, note, resume === null ? null : s?.live.spe === 1 ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused),
+      job.phase === 'failed' && model?.startAsking.value === true ? null : jobMessage(job, note, resume === null ? null : s?.live.spe === 1 ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused),
       controls,
     ),
   );

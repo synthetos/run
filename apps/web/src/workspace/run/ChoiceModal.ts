@@ -26,6 +26,8 @@ interface ChoiceModalProps {
   /** Stands between the details and the buttons. */
   readonly more?: ComponentChild;
   readonly region?: string;
+  /** Cancel has the focus wherever it stands, so Enter never starts anything. Otherwise the last choice has it. */
+  readonly focusCancel?: boolean;
 }
 
 const leaves = (c: Choice): boolean => c.label === 'Cancel' || c.label === 'Not now';
@@ -34,9 +36,8 @@ function choiceButton(c: Choice, focused: boolean): ComponentChild {
   return h('button', { type: 'button', key: c.id, class: c.primary === true ? 'small primary' : 'small', 'data-action': c.id, ...(c.machine === undefined ? {} : { 'data-machine-control': c.machine }), ...(focused ? { ref: focusOnMount } : {}), ...(c.disabled === true ? { disabled: true } : {}), onClick: c.onClick }, c.label);
 }
 
-export function ChoiceModal({ title, body, choices, safety, details, more, region, onDismiss }: ChoiceModalProps): ComponentChild {
-  // The way out has the focus wherever it stands, so Enter never starts anything; without one, the last choice.
-  const focused = choices.find(leaves) ?? choices.at(-1);
+export function ChoiceModal({ title, body, choices, safety, details, more, region, onDismiss, focusCancel = false }: ChoiceModalProps): ComponentChild {
+  const focused = (focusCancel ? choices.find(leaves) : undefined) ?? choices.at(-1);
   const dialog = h(
       'div',
       { class: 'dialog motion-confirm choice-modal', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title, ...(safety === undefined ? {} : { 'data-safety': safety }), ...(region === undefined ? {} : { 'data-region': region }) },
