@@ -15,9 +15,10 @@ export function executeStep(ctx: InterpreterContext, { i, has, params, src, n, a
 
   if (ctx.uncertain) ctx.flags[i] = (ctx.flags[i] as number) | LINE_FLAG.UNCERTAIN;
   outputsAndDwell(ctx, { has, params });
+  // Both streaming dialects set F before G20/G21, as in the safety model (deriveFeed).
+  feedAndWords(ctx, { params, codes });
   unitsAndPlane(ctx, { has, src, n });
   offsetsAndModes(ctx, { has, axisWords });
-  feedAndWords(ctx, { params, codes });
 
   // The dialect's block rules, with this line's modes (TG: G28/G30 under G20 or G91).
   const rules = ruleBlocks(ctx, codes, letters);

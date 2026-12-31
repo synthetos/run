@@ -43,7 +43,6 @@ export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords }: Off
 
 export function feedAndWords(ctx: InterpreterContext, { params, codes }: FeedAndWordsInput): void {
 
-  // F is read in the units in force for this line.
   const f = params.get('F');
   if (f !== undefined) ctx.feed = f * unitScale(ctx);
   ctx.events.words(codes, params.get('S'), params.get('T'));
