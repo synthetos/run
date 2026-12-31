@@ -4,7 +4,7 @@ import { connect } from './boardSetup.ts';
 import { FIRMWARE_CATALOG } from './firmwareCatalogFixture.ts';
 
 async function phone(page: Page, width = 390, height = 844) {
-  await connect(page, { eeprom: { __layout: 10002, xsx: 2 } });
+  await connect(page, { eeprom: { __layout: 10003, xsx: 2 } });
   await page.setViewportSize({ width, height });
 }
 
