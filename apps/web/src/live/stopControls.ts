@@ -94,6 +94,11 @@ function homeAnswer(previous: SessionSnapshot | null, next: SessionSnapshot | nu
   return { answered, ended: answered && interrupted && next.live.hold === 0 && next.live.vel === 0 };
 }
 
+/** Connected again, and the board is identified: its own state is on the strip from here on. */
+function boardRead(snapshot: SessionSnapshot | null): boolean {
+  return snapshot !== null && Boolean(snapshot.classification) && !snapshot.overlays.includes('LOST');
+}
+
 export class StopControls {
   readonly view: Signal<StopBarView> = signal(IDLE_VIEW);
   readonly role: Signal<TabRole> = signal(NO_ROLE);
@@ -107,6 +112,8 @@ export class StopControls {
   #snapshot: SessionSnapshot | null = null;
   #outcome: StopBarView['outcome'] = null;
   #clearOutcome: unknown = null;
+  /** The outcome shown is this tab's own board refusing on a lost link: it ends when the board is read again. */
+  #lostLink = false;
   #requests = 0;
   #connection = 0;
   #pauseGeneration = 0;
@@ -185,10 +192,8 @@ export class StopControls {
       if (n !== this.#requests) return; // A newer request owns the line.
       // Keep failure reports even when the requesting connection has gone away.
       if (outcome.kind === 'delivered' && (lost || connection !== this.#connection)) return;
-      // A lost link already has its own warning. Never hide a missing acknowledgement or another board's failure.
-      if (this.#disconnected() && outcome.machines.length === 1 && outcome.machines[0]?.declined &&
-          this.role.value.own.includes(outcome.machines[0].machine)) return;
       if (action === 'pause' && outcome.kind === 'delivered' && generation !== this.#pauseGeneration) return;
+      this.#lostLink = outcome.kind === 'not-delivered' && this.#disconnected() && outcome.machines.every(m => m.declined && this.role.value.own.includes(m.machine));
       this.#show(outcome);
     });
   }
@@ -217,6 +222,10 @@ export class StopControls {
 
   #updateReceipts(snapshot: SessionSnapshot | null): void {
     const job = snapshot?.job;
+    if (this.#lostLink && boardRead(snapshot)) {
+      this.#lostLink = false;
+      this.#outcome = null;
+    }
     if (job && job.startedAt !== null && job.startedAt !== this.#snapshot?.job?.startedAt) {
       this.#connection++;
       if (this.#outcome?.kind === 'delivered') this.#outcome = null;

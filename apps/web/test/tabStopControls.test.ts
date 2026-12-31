@@ -6,7 +6,7 @@ import { ObserverPanel } from '../src/live/ObserverPanel.tsx';
 import { atRest, DELIVERED_SHOWN_MS, mayBeMoving, PAUSE_ANSWER_MS, StopControls } from '../src/live/stopControls.ts';
 import { type StopOutcome, type Timers } from '../src/live/tabStop.ts';
 import { type StopBarView } from '../src/shell/SafetyBar.tsx';
-import { MachineStrip } from '../src/workspace/MachineStrip.ts';
+import { MachineStrip, outcomeText } from '../src/workspace/MachineStrip.ts';
 import { stripStatus } from '../src/workspace/status.ts';
 import { INITIAL_LIVE_VIEW } from '../src/workspace/model.ts';
 import { all, one, root, text } from './tree.ts';
@@ -56,6 +56,26 @@ it.each(['loss', 'lost before', 'restart', 'restart before'])('retires Stop deli
   settle({ kind: 'delivered', action: 'stopJob', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
   await flush();
   if (!when.endsWith('before')) c.setSnapshot(next);
+  expect(c.view.value.outcome).toBeNull();
+});
+
+// Bench 201, 2026-12-31 (P1-3): the cable was out, Stop job stayed bright, and pressing it showed nothing.
+it.each(['pause', 'stopJob'] as const)('says that a %s pressed on a lost link was not delivered, until the board is connected again', async action => {
+  const machine = 'synthetos-machine:A';
+  const { c, settle } = controls();
+  c.setLive(true);
+  c.setRole({ held: [], own: [machine], released: [], observing: false });
+  const lost = at('running', { overlays: ['LOST'], epoch: 1 });
+  c.setSnapshot(lost);
+  c[action]();
+  settle({ kind: 'not-delivered', action, machines: [{ machine, delivered: false, accepted: false, declined: true }] });
+  await flush();
+  expect(c.view.value).toMatchObject({ available: true, outcome: { kind: 'not-delivered', action } });
+  expect(outcomeText(c.view.value)?.text).toContain(STOP_TEXT.notDelivered);
+  c.setSnapshot(at('running', { base: 'NOT_CONNECTED', overlays: [], epoch: 2 }));
+  c.setSnapshot(at('running', { base: 'IDENTIFYING', overlays: [], epoch: 3 }));
+  expect(c.view.value.outcome).not.toBeNull();
+  c.setSnapshot(at('idle', { epoch: 3, classification: { mode: 'full' } }));
   expect(c.view.value.outcome).toBeNull();
 });
 
