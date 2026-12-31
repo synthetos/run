@@ -30,8 +30,10 @@ export class Inbound {
   }
 
   realtime(channel: string, id: number, now: number) {
-    if (![1,2,3,5].includes(id)) return true;
-    return this.#spend(channel === 'relay' ? 'relay/rt' : 'direct/rt', now, 25, 25);
+    if (![1,2,3,5].includes(id)) return 'pass';
+    const path = channel === 'relay' ? 'relay' : 'direct';
+    if (this.#spend(path + '/rt', now, 25, 25)) return 'pass';
+    return this.#spend(path + '/drops', now, 1, 250) ? 'drop' : 'close';
   }
 
   admit(channel: string, record: Item, now: number) {

@@ -37,7 +37,7 @@ function harness() {
 const stop=(opId:number,action=1)=>({id:4,action,opId,machine:1,target:action===3?1:0});
 const disarm=(armId:number)=>({id:17,armId,reason:1});
 const relay={...direct,channel:'relay'} as const;
-it('separates paths and buckets, allows 25 stalled frames, rejects 26 before delivery',async()=>{
+it('separates paths and buckets, drops frame 26 without ending',async()=>{
   const {send,seen}=harness();
   await send(1,25);
   for(let i=1;i<=30;i++)await send(disarm(i));
@@ -46,7 +46,7 @@ it('separates paths and buckets, allows 25 stalled frames, rejects 26 before del
   await send(2,25,direct,1250);
   expect(seen.length).toBe(137);
   await send(3,1);
-  expect(seen.slice(-2)).toEqual([2,-1]);
+  expect(seen).toHaveLength(137);
 });
 it.each([1,2,3,4,5,6,17])('P36 applies new action %i before ending on session overflow',async action=>{
   const {send,seen,faults}=harness();
@@ -96,5 +96,51 @@ it('refills fractional tokens continuously, not at a rolling second boundary',as
   await send(1,25);
   await send(1,1,direct,40);
   await send(1,1,direct,39);
-  expect(seen).toEqual([...Array<number>(26).fill(1),-1]);
+  expect(seen).toEqual(Array<number>(26).fill(1));
+  await send(1,1,direct,1);
+  expect(seen).toHaveLength(27);
+});
+
+it('M59b after a stall only admitted frames reach Tick, echo and renewal processing', async()=>{
+  const h=harness();
+  await h.send(1,40,direct,2000);
+  await h.send(2);
+  expect(h.seen).toEqual(Array<number>(25).fill(1));
+  expect(h.received()).toBe(41);
+  await h.send(stop(1,3));
+  await h.send(stop(1,3));
+  expect(h.seen.slice(25)).toEqual([3]);
+  expect(h.replies).toEqual(['copy']);
+  expect(h.faults).toEqual([]);
+});
+
+it('M59c neither Stop nor Disarm spends realtime or drop tokens, even at exhaustion',async()=>{
+  const h=harness();
+  await h.send(stop(1,3));
+  await h.send(disarm(1));
+  await h.send(1,275);
+  expect(h.seen).toHaveLength(27);
+  await h.send(stop(2,3));
+  await h.send(disarm(2));
+  await h.send(1,275,relay);
+  expect(h.seen.slice(27,29)).toEqual([3,17]);
+  expect(h.faults).toEqual([]);
+  await h.send(1);
+  expect(h.faults).toEqual(['ProtocolError']);
+});
+
+it('M59d a continuous 50/s sender exhausts both full buckets in the twelfth second',async()=>{
+  const h=harness();
+  for(let i=0;i<600 && !h.faults.length;i++) await h.send(1,1,direct,20);
+  expect(h.faults).toEqual(['ProtocolError']);
+  // First frame at 20 ms. Frame 570 closes at 11,400 ms.
+  expect(h.received()).toBe(569);
+});
+
+it('26/s for ten minutes stays connected with only 25/s delivered after the burst',async()=>{
+  const h=harness();
+  for(let i=0;i<600;i++) await h.send(1,26,direct,1000);
+  expect(h.faults).toEqual([]);
+  expect(h.received()).toBe(15600);
+  expect(h.seen).toHaveLength(15000);
 });
