@@ -31,8 +31,10 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
     t.decide(intent, deps.deny(reason, '', 'SAFETY §4.4a'));
     return;
   }
-  if (waitsForReads(t.s, request)) {
-    t.decide(intent, deps.deny('The connection is still being set up.', 'Wait a moment.', 'SAFETY §4.5b'));
+  const reads = waitsForReads(t.s, request);
+  if (reads !== null) {
+    const [reason, remedy] = reads === 'setup' ? ['The connection is still being set up.', 'Wait a moment.'] : ['Wait a moment.', ''];
+    t.decide(intent, deps.deny(reason, remedy, 'SAFETY §4.5b'));
     return;
   }
   // Probe Z (SAFETY §4.5c): nothing else moves the machine while it is open; no Start job or Spindle on with the plate out.

@@ -44,12 +44,13 @@ function homeAll(controls: Controls): HomeAction {
   };
 }
 
-function machineZero({ setAsking }: Controls): HomeAction {
+function machineZero({ setAsking, view }: Controls): HomeAction {
+  const wait = viewWait(view);
   return {
     aria: positionLabel('Set machine zero here, without homing'),
     onClick: () => setAsking({ kind: 'position', axes: POSITION_AXES }),
-    ok: true,
-    why: null,
+    ok: wait === null,
+    why: wait,
   };
 }
 

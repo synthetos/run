@@ -7,19 +7,26 @@ import type { MotionCommand } from '../src/machine-worker/rpc.ts';
 import { HomeQuick, HomeSection } from '../src/workspace/homing.ts';
 import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import { jogWait, pressWait } from '../src/workspace/pressWait.ts';
+import { uiLevel } from '../src/workspace/jobWorkflow.ts';
+import { ProbeZ } from '../src/workspace/probe/ProbeZ.ts';
+import { UnknownModal } from '../src/workspace/unknownModal.ts';
 import { JogSection, PositionPanel, ZeroSection } from '../src/workspace/views/RunView.tsx';
+import { PLAN } from './probeCardFixtures.ts';
+import { probeSnap } from './probeFixture.ts';
 import { snap, view } from './runMotionHarness.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 const SETTINGS = { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2 };
 const WAITS = [
-  ['Setting up the connection…', { connectionReads: true }],
+  ['Setting up the connection…', { connectionReads: 'setup' }],
+  ['Wait a moment.', { connectionReads: 'read' }],
   ['Checking the file…', { job: { phase: 'loading' } }],
 ] as const;
 
 function machine(extra: Record<string, unknown> = {}, settings: Record<string, number> = SETTINGS) {
   const model = createWorkspaceModel();
-  model.live.value = { ...view(snap(extra), true, [{ axis: 'x', machine: 0, work: 0 }]), readout: { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'x' }, settings } } as LiveView;
+  const usual = { values: { g92: { value: { x: 1 }, status: 0, at: 0 } } };
+  model.live.value = { ...view(snap({ ...usual, ...extra }), true, [{ axis: 'x', machine: 0, work: 0 }]), readout: { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'x' }, settings } } as LiveView;
   model.actions.value = { motion: vi.fn(async () => null) } as unknown as LiveActions;
   return model;
 }
@@ -28,10 +35,18 @@ type Model = ReturnType<typeof machine>;
 const panels: [string, (m: Model) => ComponentChild, RegExp][] = [
   ['jog', (m) => h(JogSection, { model: m, onGoToZero: () => undefined }), /aria-label="(?:X[+−]|Y[+−]|X[+−], Y[+−]|Z up|Z down|Go to X0 Y0)"/],
   ['Position', (m) => h(PositionPanel, { model: m }), /data-machine-control="zero"/],
-  ['Offsets', (m) => h(ZeroSection, { model: m }), /aria-label="(?:Set work zero for|Go to)/],
-  ['quick Home', (m) => h(HomeQuick, { model: m }), /aria-label="Home all/],
-  ['Home', (m) => h(HomeSection, { model: m }), /aria-label="Home (?:all|X)/],
+  ['Offsets', (m) => h(ZeroSection, { model: m }), /aria-label="(?:Set work zero for|Go to)|data-machine-control="offset"/],
+  ['quick Home', (m) => h(HomeQuick, { model: m }), /aria-label="(?:Home all|Set machine zero)/],
+  ['Home', (m) => h(HomeSection, { model: m }), /aria-label="(?:Home (?:all|X)|Set machine zero)/],
+  ['probe', (m) => h(ProbeZ, { model: probing(m) }), /data-action="probe-start"/],
 ];
+/** The same machine with the touch test passed. */
+function probing(m: Model): Model {
+  const { message, ...rest } = m.live.value;
+  const probeZ = probeSnap({ step: 'ready', plan: PLAN });
+  m.live.value = { ...rest, message: { ...message, snapshot: { ...message!.snapshot, probeZ } } } as LiveView;
+  return m;
+}
 const buttons = (html: string, which: RegExp) => (html.match(/<button[^>]*>/g) ?? []).filter((b) => which.test(b));
 /** The reason as a button's title, or in an icon button's own tip. */
 const tip = (reason: string) => new RegExp(`(?:title|data-tip)="[^"]*${reason}"`);
@@ -46,6 +61,36 @@ it.each(panels)('%s is off with the reason as a title only, and nothing appears 
     const html = renderToString(h('div', null, panel(machine(extra))));
     for (const b of buttons(html, which)) expect(b).toContain('disabled');
     expect(html).toMatch(tip(title));
+    expect(layout(html)).toBe(layout(usual));
+  }
+});
+
+it('the coordinate system in the Position panel is off with the reason', () => {
+  uiLevel.set('advanced');
+  onTestFinished(() => uiLevel.set('simple'));
+  const picker = (extra: Record<string, unknown>) => {
+    const model = machine(extra);
+    const { message, ...rest } = model.live.value;
+    model.live.value = { ...rest, message: { ...message, dro: { ...message!.dro, wcs: { code: 'G54', offsets: null, total: null } } } } as LiveView;
+    return buttons(renderToString(h(PositionPanel, { model })), /aria-label="Work coordinate system"/)[0];
+  };
+  expect(picker({})).not.toContain('aria-disabled');
+  for (const [title, extra] of WAITS) {
+    expect(picker(extra)).toContain('aria-disabled');
+    expect(picker(extra)).toContain(`title="${title}"`);
+  }
+});
+
+it('"Has the machine moved?" offers to set the position only while that press works; the other answers stay', () => {
+  const unknown = { base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN' };
+  const question = (extra: Record<string, unknown>) => renderToString(h(UnknownModal, { model: machine({ ...unknown, ...extra }) }));
+  const usual = question({});
+  expect(buttons(usual, /unknown-position/)[0]).not.toContain('disabled');
+  for (const [title, extra] of WAITS) {
+    const html = question(extra);
+    expect(buttons(html, /unknown-position/)[0]).toMatch(/disabled/);
+    expect(buttons(html, /unknown-position/)[0]).toMatch(tip(title));
+    for (const b of buttons(html, /unknown-(?:verify|later)/)) expect(b).not.toContain('disabled');
     expect(layout(html)).toBe(layout(usual));
   }
 });
@@ -98,7 +143,7 @@ it('never turns off the button that is being held, and takes no press while it w
   await draw();
 
   // The press was drawn as live, but the reads began before it landed.
-  model.live.value = view(snap({ connectionReads: true }));
+  model.live.value = view(snap({ connectionReads: 'setup' }));
   await down();
   expect(sent).toEqual([]);
   await act(() => { window.dispatchEvent(Object.assign(new Event('pointerup'), contact)); });
@@ -106,7 +151,7 @@ it('never turns off the button that is being held, and takes no press while it w
   await show({});
   await down();
   expect(sent).toMatchObject([{ op: 'jog', distanceMm: null }]);
-  for (const extra of [{ connectionReads: true }, { job: { phase: 'loading' } }, { live: { ...snap().live, xyzAt: undefined, awaitingAxes: 'read' } }]) {
+  for (const extra of [{ connectionReads: 'setup' }, { job: { phase: 'loading' } }, { live: { ...snap().live, xyzAt: undefined, awaitingAxes: 'read' } }]) {
     await show({ base: 'JOGGING', motion: { op: 'jog', hold: true }, ...extra });
     expect(plus()['disabled']).toBeUndefined();
     expect(plus()['onPointerUp']).toBeTypeOf('function');

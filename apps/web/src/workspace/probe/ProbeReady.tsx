@@ -19,6 +19,8 @@ export interface ProbeReadyProps {
   /** false: not homed, so soft limits won't check the move. */
   readonly homed: boolean | null;
   readonly advanced: boolean;
+  /** Why Start is off for a moment (pressWait.ts), or null. */
+  readonly wait: string | null;
   readonly onStart: () => void;
   readonly onCancel: () => void;
 }
@@ -27,7 +29,7 @@ export function ProbeReady(props: ProbeReadyProps): ComponentChild {
   const { plan, input } = props;
   const touching = input?.reading === 'touching';
   const clear = input?.reading === 'clear';
-  const canStart = plan !== null && clear;
+  const canStart = plan !== null && clear && props.wait === null;
   return h(
     ProbeCard,
     { title: 'Ready', stage: 'ready', step: 'ready' },
@@ -51,7 +53,7 @@ export function ProbeReady(props: ProbeReadyProps): ComponentChild {
       'div',
       { class: 'probe-actions' },
       h('button', { type: 'button', class: 'small', 'data-action': 'probe-cancel', ref: focusOnMount, onClick: props.onCancel }, 'Cancel'),
-      h('button', { type: 'button', class: 'small primary', 'data-action': 'probe-start', ...(canStart ? { onClick: props.onStart } : { disabled: true }) }, 'Start probe'),
+      h('button', { type: 'button', class: 'small primary', 'data-action': 'probe-start', title: props.wait ?? undefined, ...(canStart ? { onClick: props.onStart } : { disabled: true }) }, 'Start probe'),
     ),
   );
 }
