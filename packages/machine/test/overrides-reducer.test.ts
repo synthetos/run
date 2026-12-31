@@ -59,7 +59,10 @@ it('keeps the single pending override while its transport write has not complete
 });
 
 // Bench 201, 2026-12-31 (P1-5): two +10% in the same moment counted as one.
-const ask = (s: OverrideState, channel: 'feed' | 'spindle', percent: number) => reduceOverrides(CONFIG, s, { type: 'intent', request: { intent: 'jobRuntime', override: { channel, percent } }, at: 100 });
+const ask = (s: OverrideState, channel: 'feed' | 'spindle', percent: number) => {
+  const request = { intent: 'jobRuntime' as const, override: { channel, percent } };
+  return reduceOverrides(CONFIG, s, { type: 'intent', request, at: 100 });
+};
 const answer = (s: OverrideState, status: number) => {
   const line = s.overrides!.pending!;
   const waiting = { ...s, queue: [], writing: null, expected: [{ token: 'rt', purpose: 'jobRuntime' as const, line, late: false }] };
