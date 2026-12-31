@@ -32,6 +32,7 @@ export { probeKillWritable, probeLineWritable } from './probe/sync.ts';
 export { probeLineAllowed } from './probe/common.ts';
 export type { ProbeRun, ProbeSettings, ProbeZState } from './probe/state.ts';
 export type { ProbeBlock, ProbeInputReading, ProbeOutcome, ProbePlan, ProbeSnapshot, ProbeStep, ProbeTouch } from './probe/types.ts';
+export type { LiftBuild, LiftChance, LiftChoice, LiftSetting } from './stopLift/types.ts';
 
 export { FirmwareSession } from './firmwareSession.ts';
 export type { SessionExecutor } from './sessionExecutor.ts';

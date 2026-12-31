@@ -6,7 +6,7 @@ import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRe
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
-import type { JobLocationState } from './jobLocationState.ts';
+import type { JobLocationState } from './jobLocationState.ts'; import type { LiftConfig, LiftSettingEvent, StopOrigin } from './stopLift/types.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
@@ -130,7 +130,7 @@ export const MAX_PROBE_RESTARTS = 3;
 /** Reads queued at once by `read` requests (each is one line, sent one at a time). */
 export const MAX_QUEUED_READS = 64;
 
-export interface SessionConfig {
+export interface SessionConfig extends LiftConfig {
   /** The allow-matrix release the session enforces. Phase 1: `PHASE_1_RELEASE`. */
   readonly release: Release;
   /** The verified approved-builds manifest used to classify (`NO_APPROVED_BUILDS` keeps every board READ_ONLY). */
@@ -696,7 +696,7 @@ export type SessionIntent =
     & InterruptedRecords
   | { readonly intent: 'disconnect' }
   | { readonly intent: 'feedhold' }
-  | { readonly intent: 'stopJob' }
+  | { readonly intent: 'stopJob'; readonly origin?: StopOrigin }
   | { readonly intent: 'spindleOffNow' }
   | { readonly intent: 'ackFault' }
   | { readonly intent: 'acknowledgeLost' }
@@ -802,7 +802,7 @@ export type SessionEvent =
   | { readonly type: 'driftDetected'; readonly epoch: number }
   /** The user kept the board's settings as this computer's reference (C23, writes nothing): NEEDS_REVIEW is resolved (OD-13 §5). */
   | { readonly type: 'driftResolved'; readonly epoch: number }
-  | ({ readonly type: 'rotary' } & RotaryBinding)
+  | ({ readonly type: 'rotary' } & RotaryBinding) | LiftSettingEvent
   /** Phase 3 (H77): the page's remembered line mode for this board (0 or 1), or null when it remembers none. */
   | { readonly type: 'lineModeMemory'; readonly epoch: number; readonly remembered: number | null };
 

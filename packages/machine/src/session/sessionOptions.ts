@@ -1,6 +1,7 @@
 import type { ApprovedBuilds } from '@synthetos/protocol';
 import type { Release } from '@synthetos/safety';
 import type { TransportSource } from '../transport.ts';
+import type { LiftConfig } from './stopLift/types.ts';
 import type { SessionTimings } from './types.ts';
 
 /** The timer functions the session needs (a real clock in the worker, a virtual one in tests). */
@@ -12,7 +13,7 @@ export interface SessionClock {
   clearTimeout(id: number): void;
 }
 
-export interface MachineSessionOptions {
+export interface MachineSessionOptions extends LiftConfig {
   readonly source: TransportSource;
   readonly clock: SessionClock;
   /** Default `NO_APPROVED_BUILDS`: every board is classified READ_ONLY. */

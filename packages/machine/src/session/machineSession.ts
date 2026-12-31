@@ -1,5 +1,5 @@
 /** Workspace session: the shared executor with the full control reducer and byte gate. */
-import { profileBinding } from './profileBinding.ts';
+import { liftBinding, profileBinding } from './profileBinding.ts';
 import { SessionExecutor, type MachineSessionOptions } from './sessionExecutor.ts';
 import { workspaceRuntime } from './workspaceRuntime.ts';
 import { assertWorkspaceFeatures } from './workspaceFeatureContract.ts';
@@ -9,6 +9,7 @@ import type { LoadTicket } from './job/loadTicket.ts';
 import { PageWatch } from './pageWatch.ts';
 import { jobActive } from './jobState.ts';
 import { LoadRunner } from './job/loadRunner.ts';
+import type { StopOrigin } from './stopLift/types.ts';
 import type { SessionIntent, SessionEvent } from './types.ts';
 import type { Decision } from '@synthetos/safety';
 export { escape } from './sessionExecutor.ts';
@@ -83,8 +84,8 @@ export class MachineSession extends SessionExecutor {
   }
 
   /** Phase 1 / READ_ONLY: `!` plus "Use your E-stop" (SAFETY §4.4). */
-  stopJob(): Decision {
-    return this.request({ intent: 'stopJob' });
+  stopJob(origin?: StopOrigin): Decision {
+    return this.request(origin === undefined ? { intent: 'stopJob' } : { intent: 'stopJob', origin });
   }
 
   readonly #offWrites = new WeakMap<object, (done: boolean) => void>();
@@ -136,6 +137,9 @@ export class MachineSession extends SessionExecutor {
   }
 
   readonly bindRotary = profileBinding(this, event => this.dispatch(event));
+
+  /** The choice for the lift after Stop job on this machine and board (stopLift/chance.ts). Sends nothing. */
+  readonly bindLift = liftBinding(event => this.dispatch(event));
 
   /** Phase 3: the page's breakpoints for the loaded job. */
   setBreakpoints(lines: readonly number[]): Decision {
