@@ -1,3 +1,4 @@
+import type {PhoneControl} from './pairPage.ts';
 import {noteInvalidReport} from './reportHealth.ts';
 import {effect,type ReadonlySignal} from '@preact/signals';
 import type {LiveView} from '../workspace/model.ts';
@@ -10,7 +11,7 @@ export type Feed={
   machine:ReadonlySignal<{name:string|null}>;
 };
 
-export function watchFeed(feed:Feed,lockFor:(board:string)=>string,directPage?:(worker:Worker)=>()=>void){
+export function watchFeed(feed:Feed,lockFor:(board:string)=>string,directPage?:(worker:Worker)=>()=>void,control?:(state:PhoneControl)=>void){
   const read=reportSource(lockFor);
   return (worker:Worker)=>{
     const device=feed.worker?.();
@@ -45,6 +46,12 @@ export function watchFeed(feed:Feed,lockFor:(board:string)=>string,directPage?:(
         });
     }
     const listen=({data}:MessageEvent)=>{
+      if(data?.kind==='phoneControl'){
+        const {owner,needsFirmware}=data;
+        if(owner===null || owner==='unknown' || (typeof owner==='string' && /^[0-3]$/.test(owner)))
+          control?.({owner,needsFirmware:needsFirmware===true});
+        return;
+      }
       if(data?.invalidWatchReport===true) noteInvalidReport();
       if(!Number.isSafeInteger(data?.mark) || data.mark<=mark) return;
       mark=data.mark;
@@ -59,6 +66,7 @@ export function watchFeed(feed:Feed,lockFor:(board:string)=>string,directPage?:(
       publish();
     });
     return ()=>{
+      control?.({owner:null,needsFirmware:false});
       detach?.();
       revision++;
       stop();

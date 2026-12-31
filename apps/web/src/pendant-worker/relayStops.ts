@@ -43,7 +43,17 @@ type Listed={id:string;name:string;lastUsedAt:number};
 // The page receives one consistent view with row keys local to this list.
 // Neither the pairing handle nor the session nonce needs to leave this worker.
 function selection(clients:Map<string,Consumer>,changed:()=>void){
-  let current:string|null=null;
+  let current:string|null=null,needsFirmware=false;
+  let listed:readonly Listed[]=[];
+  function firmware(old:boolean){needsFirmware=old;changed();}
+  function show(peers:readonly Listed[]){
+    listed=peers.map(({id,name,lastUsedAt})=>({id,name,lastUsedAt}));
+    changed();
+    return phones(peers).rows;
+  }
+  function report(){
+    return {kind:'phoneControl',owner:phones(listed).owner,needsFirmware};
+  }
   function indicator(session:string|null){
     if(current===session) return;
     current=session;
@@ -56,7 +66,7 @@ function selection(clients:Map<string,Consumer>,changed:()=>void){
     const owner=current===null?null:rows[index]?.phone??'unknown';
     return {rows,owner};
   }
-  return {indicator,phones,owns:(id:string)=>current===id,drop(session:string){if(current===session) indicator(null);}};
+  return {indicator,phones,show,report,firmware,owns:(id:string)=>current===id,drop(session:string){if(current===session) indicator(null);}};
 }
 
 function listen(port:MessagePort,clients:Map<string,Consumer>,view:ReturnType<typeof selection>){
@@ -69,8 +79,10 @@ function listen(port:MessagePort,clients:Map<string,Consumer>,view:ReturnType<ty
     if(row && (row.id===67 || row.id===68)) client.output(row,data.channel==='rt');
   }
   port.onmessage=({data})=>{
-    if(data?.kind==='owner') return view.indicator(data.session);
-    const client=clients.get(data?.session);
+    if(!data) return;
+    if(data.kind==='firmware') return view.firmware(data.needsFirmware===true);
+    if(data.kind==='owner') return view.indicator(data.session);
+    const client=clients.get(data.session);
     if(!client) return;
     if(data.kind==='gesture'){client.gesture=data.gesture;return;}
     if(data.kind==='event') return client.output({id:70,code:data.code,arg:data.arg},false);
@@ -163,5 +175,5 @@ export function relayStops(port:MessagePort,channel:Channel|null=null,changed=()
     if(value==='network') for(const c of clients.values()) c.network();
     if(value==='freeze'||value==='resume'||value==='discarded') port.postMessage({kind:'page',event:value});
   }
-  return {open,event,phones:view.phones,indicator:view.indicator,enable(factory:()=>MessagePort,enabled=false){page=factory;control=enabled;},get control(){return control;},get direct(){return !!page;}};
+  return {open,event,show:view.show,report:view.report,phones:view.phones,indicator:view.indicator,enable(factory:()=>MessagePort,enabled=false){page=factory;control=enabled;},get control(){return control;},get direct(){return !!page;}};
 }

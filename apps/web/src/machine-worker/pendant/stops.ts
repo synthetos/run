@@ -1,5 +1,5 @@
 import {controlClients} from './controlClients.ts';
-import type {MachineSession} from '@synthetos/machine';
+import {phoneMotionBuild,type MachineSession} from '@synthetos/machine';
 import {controlBoard,type ControlOptions} from './controlBoard.ts';
 import {tickPort} from './tickPort.ts';
 import type {PhoneWrites} from './phoneWrites.ts';
@@ -78,7 +78,16 @@ export function stopPort(port:MessagePort,board:Board,install?:Install){
     ticks.receive(m,endpoint.post,(book,valid)=>clients?.receive(m,book,valid));
     if(m.kind==='records' && m.channel==='cmd') control?.sync();
   });
+  let needsFirmware=false;
   function sync(){
+    if(install){
+      const s=install.device.state;
+      const older=!!s.port && typeof s.identity?.fb==='number' && !phoneMotionBuild(s);
+      if(older!==needsFirmware){
+        needsFirmware=older;
+        endpoint.post({kind:'firmware',needsFirmware});
+      }
+    }
     ticks.check();
     clients?.sync();
     const name=board.lock();

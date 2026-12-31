@@ -113,6 +113,7 @@ export function controlPort(receive: (input: Input) => void) {
 
 type Output =
   | {kind:'owner';session:string|null}
+  | {kind:'firmware';needsFirmware:boolean}
   | {kind:'gesture';session:string;gesture:number}
   | {kind:'event';session:string;code:number;arg:number}
   | Close
