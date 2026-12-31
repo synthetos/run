@@ -156,6 +156,8 @@ export interface MatrixSnapshot {
   readonly classified: boolean;
   /** The classified dialect answers ENQ (`caps.enq`, `tinyg-en` only; T-S24b). */
   readonly enqCapable: boolean;
+  /** Stop job was pressed and the board reported the hold: the remaining identification questions may go out (SAFETY §4.4). */
+  readonly identifyAfterStop?: true;
 }
 
 export type Decision =

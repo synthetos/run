@@ -5,7 +5,7 @@ import {
   type SessionIntent
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
-import { noteStopWish } from './stopWish.ts';
+import { goOnAfterStop, noteStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 function startsMotionDuringLoad(request: SessionIntent): boolean {
@@ -108,6 +108,7 @@ function onIntentFeedhold(t: Tx, message: Omit<IntentMessage, 'request'> & { req
   writeFeedhold(t);
   noteStopWish(t, request.intent);
   t.set({ notices: { ...t.s.notices, pauseRequestedAt: at, adviseEstop: t.s.notices.adviseEstop || request.intent !== 'feedhold' } });
+  goOnAfterStop(t, deps);
   t.decide(intent, matrix);
   return;
 

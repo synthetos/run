@@ -75,7 +75,10 @@ export function decide(row: Row | undefined, snapshot: MatrixSnapshot, intent: I
 function checkIdentity(snapshot: MatrixSnapshot, intent: Intent, kind: IntentKind, overlays: ReadonlySet<Overlay>): Decision {
   // ORPHANED_MOTION on an unclassified board: only `!` and Reset controller (SAFETY §3, T-S86).
   // Disconnect writes nothing and changes nothing on the board (OD-12): never refused here.
-  if (overlays.has('ORPHANED_MOTION') && !snapshot.classified && (kind === 'read' || kind === 'session') && intent !== 'disconnect') {
+  // After Stop job and a reported hold also the remaining identification questions (SAFETY §4.4, amended 2026-12-31):
+  // the session refuses every other read until the board is classified.
+  const question = intent === 'read' && snapshot.identifyAfterStop === true;
+  if (overlays.has('ORPHANED_MOTION') && !snapshot.classified && (kind === 'read' || kind === 'session') && intent !== 'disconnect' && !question) {
     return deny('The board is not identified yet: only Pause can be sent.', "Press the controller's reset button or power-cycle it, then disconnect and connect again.", 'SAFETY §3 ORPHANED_MOTION; T-S86');
   }
   if (intent === 'enq' && !(snapshot.classified && snapshot.enqCapable)) {

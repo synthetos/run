@@ -41,7 +41,7 @@ function onGarbledSplice(t: Tx, _message: GarbledMessage, _deps: ReducerDeps): v
   // sr-bearing error in onAnswer may retry; uncertainty stops the probe.
   t.emit({ kind: 'log', text: 'probe: the answer to the first line ({sr:null}) arrived damaged: it cannot show the line was read as a status request, and a leftover partial line in the board\'s buffer may have joined it and run → ORPHANED_MOTION' });
   t.addOverlay('ORPHANED_MOTION');
-  t.set({ queue: [] });
+  t.set({ queue: [], secondTry: 'never' });
   return;
 
 }

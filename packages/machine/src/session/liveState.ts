@@ -102,6 +102,11 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly stopWanted?: boolean;
   /** This connection has sent a job line: from now on an answer that holds only `n` is one of its own (answers.ts). */
   readonly jobLineSent?: boolean;
+  /**
+   * The second identification after an unexpected response (secondTry.ts): `open` for a short time after the first one
+   * ended without a board type, `held` or `running` (after a `!` or not), or ruled out.
+   */
+  readonly secondTry?: 'open' | 'held' | 'running' | 'never';
 }
 
 export interface ConnectionNotices {

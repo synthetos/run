@@ -6,6 +6,8 @@ import {
   type TimerId
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { closeSecondTry, trying } from './secondTry.ts';
+import { expireStopWish, giveUpAfterStop } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -48,14 +50,20 @@ export function bindTimers(deps: ReducerDeps): Pick<ReducerDeps, 'onTimer'> {
 function settleTimer(t: Tx, at: number, deps: ReducerDeps): void {
   const { enterFault, startProbe } = deps;
   const probe = t.s.probe;
-  if (probe === null || probe.settling === 'none') return;
+  if (closeSecondTry(t) || probe === null) return;
+  if (probe.settling === 'none') {
+    expireStopWish(t, probe);
+    return;
+  }
   if (probe.restarts >= MAX_PROBE_RESTARTS) {
     t.set({ probe: { ...probe, settling: 'none' } });
     enterFault(t, 'resetLoop', 'integrity', `the board reset ${probe.restarts + 1} times while it was being identified`, at);
     return;
   }
+  const { footerRev } = t.s;
   startProbe(t, probe.restarts + 1, probe.banner, probe.normalized);
-  return;
+  // No reset lies between the two tries: another footer revision now is a changed footer.
+  if (trying(t)) t.set({ footerRev });
 }
 
 function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
@@ -69,6 +77,7 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   t.set({ expected: t.s.expected.map((e, i) => (i === index ? { ...e, late: true } : e)) });
   if (missed.purpose === 'splice' || missed.purpose === 'probe') {
     // A busy or silent board (PN §2.3 step 0): only stop-class bytes from now on.
+    giveUpAfterStop(t);
     t.addOverlay('ORPHANED_MOTION');
     t.set({ queue: [] });
     return;

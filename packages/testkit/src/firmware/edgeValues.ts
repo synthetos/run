@@ -31,7 +31,7 @@ export function readValue(board: EdgeState, key: string): OutValue | undefined {
     case 'cm_get_mots':
       return ['stop', 'run', 'hold'].indexOf(board.motionState);
     case 'cm_get_vel':
-      return fixed(board.motion.velocity(now) / unitFactor(board, undefined), p);
+      return fixed(board.motion.reportedVelocity(now, board.options.reportedRampMs) / unitFactor(board, undefined), p);
     case 'cm_get_feed':
       return fixed(board.gm.feed / unitFactor(board, undefined), p);
     case 'cm_get_line':
