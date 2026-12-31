@@ -112,18 +112,58 @@ it('filters both directions of embedded and trickled ICE without exposing addres
   const offers=performance.getEntriesByName('pendant-offer').map(e=>(e as PerformanceMark).detail);
   expect(offers).toEqual(details);
 });
-it('closes the peer if ICE switches to a peer-reflexive pair',()=>{
+function provisional(hung=false){
   const {peer,close}=page();
-  const candidate={address:'192.168.1.2',type:'host'};
-  const ice={getSelectedCandidatePair:()=>({local:candidate,remote:{...candidate}}),
+  const remote={type:'prflx',address:'redacted-ip.invalid'};
+  const ice={getSelectedCandidatePair:()=>({local:{type:'host',address:'192.168.1.2'},remote}),
     onselectedcandidatepairchange:vi.fn()};
+  const stats=new Map<string,unknown>([
+    ['transport',{type:'transport',selectedCandidatePairId:'pair'}],
+    ['pair',{type:'candidate-pair',remoteCandidateId:'phone'}],
+    ['unselected',{type:'remote-candidate',candidateType:'host'}],
+    ['phone',{type:'remote-candidate',candidateType:'prflx'}],
+  ]);
   const pc=Object.assign(peer,{connectionState:'connected',onconnectionstatechange:vi.fn(),
-    sctp:{transport:{iceTransport:ice}}});
-  const port={postMessage:vi.fn(),close:vi.fn()} as unknown as MessagePort;
-  pagePeer(port,()=>pc as unknown as RTCPeerConnection);
+    getStats:vi.fn(async()=>hung?new Promise(()=>{}):stats),sctp:{transport:{iceTransport:ice}}});
+  const send=vi.fn();
+  const port={postMessage:send,close:vi.fn()} as unknown as MessagePort;
+  const dispose=pagePeer(port,()=>pc as unknown as RTCPeerConnection);
   pc.onconnectionstatechange();
-  expect(close).not.toHaveBeenCalled();
-  candidate.type='prflx';
+  return {port,send,close,dispose,remote,stats,ice};
+}
+it('waits for the selected remote host in stats and checks again after migration',async()=>{
+  vi.useFakeTimers();
+  const {port,send,close,dispose,stats,ice}=provisional();
+  try{
+    await vi.advanceTimersByTimeAsync(900);
+    expect(close).not.toHaveBeenCalled();
+    port.onmessage!({data:{candidate:''}} as MessageEvent);
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(send).not.toHaveBeenCalledWith({pairOk:true});
+    stats.set('phone',{type:'remote-candidate',candidateType:'host'});
+    await vi.advanceTimersByTimeAsync(300);
+    expect(send).toHaveBeenCalledWith({pairOk:true});
+    stats.set('phone',{type:'remote-candidate',candidateType:'prflx'});
+    ice.onselectedcandidatepairchange();
+    expect(send).toHaveBeenLastCalledWith({pairOk:false});
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(close).toHaveBeenCalledOnce();
+  }finally{dispose();vi.useRealTimers();}
+});
+it.each(['relay','srflx'])('fails immediately on a selected %s',type=>{
+  const {remote,ice,close}=provisional();
+  remote.type=type;
   ice.onselectedcandidatepairchange();
   expect(close).toHaveBeenCalledOnce();
+});
+it('fails after two seconds even when getStats never settles',async()=>{
+  vi.useFakeTimers();
+  const {close,dispose,port}=provisional(true);
+  try{
+    port.onmessage!({data:{candidate}} as MessageEvent);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(close).toHaveBeenCalledOnce();
+  }finally{dispose();vi.useRealTimers();}
 });

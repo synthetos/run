@@ -27,6 +27,7 @@ class Path {
   #relay=true;
   #ready=false;
   #up=false;
+  #pairOk=false;
   #closed=false;
   #probe:number|undefined;
   #timer:Timer|undefined;
@@ -63,7 +64,7 @@ class Path {
     clearTimeout(this.#timer);
     const port=this.#port;
     this.#port=undefined;
-    this.#up=this.#ready=false;
+    this.#pairOk=this.#up=this.#ready=false;
     this.#probe=undefined;
     this.#hooks.state(++this.#gen,false,this.#relay);
     for(const c of this.#channels.values()) c.close();
@@ -91,11 +92,20 @@ class Path {
       }).catch(fail);
     });
     this.#deadline(fail);
+    const pair=(ok:boolean)=>{
+      this.#pairOk=ok;
+      if(!ok && this.#up){
+        this.#up=false;
+        this.#probe=undefined;
+        this.#deadline(fail);
+      }
+    };
     port.onmessageerror=fail;
     port.onmessage=({data})=>{
       if(gen!==this.#gen) return;
       try{
         if(data?.channels) this.#attach(data.channels,gen,fail);
+        else if(typeof data?.pairOk==='boolean') pair(data.pairOk);
         else if(typeof data?.offer==='string') stream.offer(data.offer);
         else if(typeof data?.candidate==='string') stream.candidate(data.candidate);
         else{
@@ -154,7 +164,7 @@ class Path {
     if(!this.#up && this.current(gen) && seq===0) this.#probe=probe;
   }
   tick(gen:number,probe:number,bytes:Bytes){
-    if(!this.current(gen)) return false;
+    if(!this.current(gen) || !this.#pairOk) return false;
     if(!this.#up && performance.now()>=this.#until){
       this.#drop();
       return false;
@@ -167,7 +177,7 @@ class Path {
     return true;
   }
   send(label:DirectChannel,gen:number,bytes:Bytes){
-    if(!this.current(gen)) return false;
+    if(!this.current(gen) || !this.#pairOk) return false;
     const channel=this.#channels.get(label)!;
     try{
       if(channel.readyState!=='open' || channel.bufferedAmount>65536) throw Error('Unavailable');

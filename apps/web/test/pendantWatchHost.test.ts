@@ -316,6 +316,7 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
     page.onmessage!({data:{offer:'v=0\r\n'}} as MessageEvent);
     expect(await phoneSide.read()).toMatchObject([{id:84,kind:1,negotiation:1}]);
     await phoneSide.write({id:37,negotiation:1,kind:2,part:0,parts:1,text:'v=0\r\n',length:5});
+    page.onmessage!({data:{pairOk:true}} as MessageEvent);
     const ctx={axes:7,features:4,channel:'rt' as const};
     async function keep(probe:number){
       const bytes=await phoneSide.tx.send({...ctx,from:'phone'},[{id:1,probe,tickSeq:0,challenge:[0,0]}]);

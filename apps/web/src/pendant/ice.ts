@@ -25,7 +25,9 @@ function localV4(parts:string[]){
 }
 
 export function localPair(pair:RTCIceCandidatePair|null){
-  return !!pair && [pair.local,pair.remote].every(c=>c?.type==='host' && !!c.address && localHost(c.address));
+  const host=(c?:RTCIceCandidate)=>c?.type==='host' && !!c.address && localHost(c.address);
+  // A provisional remote candidate must still resolve to a filtered host in stats.
+  return !!pair && host(pair.local) && (pair.remote?.type==='prflx' || host(pair.remote));
 }
 
 export function hostCandidate(text:string){

@@ -1,4 +1,4 @@
-import {localPair} from './ice.ts';
+import {pairCheck} from './pairCheck.ts';
 
 export function supported(origin:string,agent:string){
   const version=/\bChrome\/(\d+)\./.exec(agent);
@@ -12,10 +12,12 @@ type Factory=(config:RTCConfiguration)=>RTCPeerConnection;
 export function pagePeer(port:MessagePort,create:Factory,ended:(fn:()=>void)=>void=()=>{}){
   let pc:RTCPeerConnection|undefined;
   let closed=false;
+  let pair:ReturnType<typeof pairCheck>|undefined;
   const channels:RTCDataChannel[]=[];
   function close(){
     if(closed) return;
     closed=true;
+    pair?.close();
     ended(close);
     port.close();
     for(const c of channels) c.close();
@@ -32,28 +34,25 @@ export function pagePeer(port:MessagePort,create:Factory,ended:(fn:()=>void)=>vo
     channels.push(pc.createDataChannel('bulk',{ordered:true}));
     port.postMessage({channels:[...channels]},[...channels]);
     channels.length=0;
-    negotiate(pc,port,close,fail);
+    pair=pairCheck(pc,port,fail);
+    negotiate(pc,port,{close,fail,pair});
   }catch{fail();}
   return close;
 }
 
-function negotiate(pc:RTCPeerConnection,port:MessagePort,close:()=>void,fail:()=>void){
+function negotiate(pc:RTCPeerConnection,port:MessagePort,hooks:{close:()=>void;fail:()=>void;pair:ReturnType<typeof pairCheck>}){
+  const {close,fail,pair}=hooks;
   let tail=Promise.resolve();
-  function checkPair(){
-    if(pc.connectionState!=='connected') return;
-    const ice=pc.sctp?.transport.iceTransport;
-    if(!ice || !localPair(ice.getSelectedCandidatePair())) return fail();
-    ice.onselectedcandidatepairchange=checkPair;
-  }
   port.onmessage=({data})=>{
     if(data?.close) return close();
+    if(typeof data?.candidate==='string') pair.candidate();
     tail=tail.then(async()=>{
       if(typeof data?.answer==='string') await pc.setRemoteDescription({type:'answer',sdp:data.answer});
       else if(typeof data?.candidate==='string') await pc.addIceCandidate({candidate:data.candidate,sdpMLineIndex:0});
     }).catch(fail);
   };
   pc.onconnectionstatechange=()=>{
-    checkPair();
+    if(pc.connectionState==='connected') pair.check();
     if(['closed','failed','disconnected'].includes(pc.connectionState)) fail();
   };
   pc.onicecandidate=({candidate})=>port.postMessage({candidate:candidate?.candidate??''});

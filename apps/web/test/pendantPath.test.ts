@@ -11,13 +11,14 @@ function setup(){
   };
   const state=vi.fn(),failed=vi.fn(),input=vi.fn(),signal=vi.fn(async()=>{});
   const path=directPath(page,{state,failed,input,signal});
-  function ready(bad?:string,options:RTCDataChannelInit={}){
+  function ready(bad?:string,options:RTCDataChannelInit={},confirmed=true){
     const port=ports.at(-1)!;
     const channels=['rt','cmd','bulk'].map(label=>({
       label,ordered:label!=='rt',maxRetransmits:label==='rt'?0:null,maxPacketLifeTime:null,...(label===bad?options:{}),readyState:'open',close:vi.fn(),send:vi.fn(),onclose:vi.fn(),onmessage:vi.fn(),
     }));
     port.onmessage!({data:{channels}} as MessageEvent);
     port.onmessage!({data:{offer:'v=0\r\n'}} as MessageEvent);
+    if(confirmed) port.onmessage!({data:{pairOk:true}} as MessageEvent);
     return channels;
   }
   return {ports,path,state,failed,input,signal,ready};
@@ -134,5 +135,20 @@ it.each([
   const channels=ready(label,options);
   expect(state).not.toHaveBeenCalledWith(1,true,true);
   for(const c of channels) expect(c.close).toHaveBeenCalled();
+  path.close();
+});
+it('holds DirectUp until pair confirmation and withdraws it on reselection',()=>{
+  const {path,ready,ports}=setup();
+  ready(undefined,{},false);
+  const pair=(pairOk:boolean)=>ports[0]!.onmessage!({data:{pairOk}} as MessageEvent);
+  const tick=()=>path.tick(1,8,new Uint8Array(64));
+  path.keep(1,8,0);
+  expect(tick()).toBe(false);
+  expect(path.up()).toBe(false);
+  pair(true);
+  expect(tick()).toBe(true);
+  pair(false);
+  expect(path.up()).toBe(false);
+  expect(tick()).toBe(false);
   path.close();
 });

@@ -11,10 +11,13 @@ it('allows private or link-local host addresses and mDNS local names only',()=>{
     expect(localHost(address),address).toBe(false);
   }
 });
-it('rejects peer-reflexive and non-local selected candidates on either side',()=>{
+it('allows only a provisional remote prflx alongside local host pairs',()=>{
   const host={type:'host',address:'10.1.2.3'} as RTCIceCandidate;
   expect(localPair({local:host,remote:host})).toBe(true);
-  for(const bad of [{type:'prflx',address:'10.1.2.3'},{type:'host',address:'2001::2'},{type:'relay',address:'x.local'}]){
+  const provisional={type:'prflx',address:'redacted-ip.invalid'} as RTCIceCandidate;
+  expect(localPair({local:host,remote:provisional})).toBe(true);
+  expect(localPair({local:provisional,remote:host})).toBe(false);
+  for(const bad of [{type:'srflx',address:'10.1.2.3'},{type:'host',address:'2001::2'},{type:'relay',address:'x.local'}]){
     expect(localPair({local:host,remote:bad as RTCIceCandidate})).toBe(false);
     expect(localPair({local:bad as RTCIceCandidate,remote:host})).toBe(false);
   }
