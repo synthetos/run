@@ -209,8 +209,14 @@ it('distinguishes supported 450.07 from a newer read-only build even with an old
   expect(firmwareState(board(450.09, READ_ONLY_EN))).toEqual({ kind: 'newer' });
 });
 
-it('labels the optional firmware comparison as available', () => {
+it('an optional update: one line from the real values, and Update firmware plain so Next is the only blue button', () => {
   const model = createWorkspaceModel();
   const base = { updating: false, onUpdate: () => undefined, board: null, mismatch: null };
-  expect(renderToString(h(Firmware, { ...base, model, state: firmwareState(board(450.02)) }))).toContain('Firmware update available');
+  const html = renderToString(h(Firmware, { ...base, model, state: firmwareState(board(450.02)) }));
+  expect(html).toContain('data-firmware-step="text">450.06 is ready; this board has 450.02.<');
+  expect(html).not.toContain('wizard-facts');
+  expect(html).toMatch(/<button type="button" data-action="wizard-update">Update firmware</);
+  expect(html).not.toContain('primary');
+  // A needed update holds Next, so its Update firmware stays the blue button.
+  expect(renderToString(h(Firmware, { ...base, model, state: firmwareState(board(450.00, READ_ONLY_EN)) }))).toMatch(/class="primary" data-action="wizard-update"/);
 });

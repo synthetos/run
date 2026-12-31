@@ -11,7 +11,7 @@ async function demo(page: Page, skipFirmware = false) {
   await next(page).click();
   await expect(step(page, 3)).toContainText('450.08');
   await expect(step(page, 3).locator('[data-action=wizard-update]')).toBeVisible();
-  await expect(step(page, 3)).toContainText('Firmware update available');
+  await expect(step(page, 3)).toContainText('450.08 is ready; this board has 450.07.');
   if (skipFirmware) await page.locator('[data-action=wizard-skip]').click();
   else await next(page).click();
   await page.locator('input[name="wizard-homing"][value="none"]').check();

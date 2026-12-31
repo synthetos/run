@@ -66,7 +66,7 @@ test('walks all seven steps with the fake board, saves the setup record as it go
   expect(machine.bed?.width).toBe(425);
   expect(typeof machine.boardId).toBe('string');
   // 3 Firmware: the simulated board runs 450.07, the list names 450.08: available, skippable.
-  await expect(page.locator('[data-firmware-step="text"]')).toHaveText('This board runs 450.07. 450.08 is released.', { timeout: 15_000 });
+  await expect(page.locator('[data-firmware-step="text"]')).toHaveText('450.08 is ready; this board has 450.07.', { timeout: 15_000 });
   await expect(page.locator('[data-action="wizard-skip"]')).toBeVisible();
   await shot(page, 'step-3-light-1280');
   await next(page).click();
@@ -154,6 +154,25 @@ test('step 2 starts with no machine chosen and holds Next until one is picked (f
   await select.selectOption('shapeoko');
   await expect(page.locator('.wizard .wizard-name input')).toHaveValue('My Shapeoko');
   await expect(next(page)).toBeEnabled();
+});
+
+test('an optional firmware update and the Tools step leave Next the one blue button (first walk, finding 8)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { worker } = await open(page, [setupRecord({ step: 3, done: [1, 2] })], 3);
+  await connectBoard(worker);
+  const frame = wizard(page);
+  await expect(frame.locator('[data-firmware-step="text"]')).toHaveText('450.08 is ready; this board has 450.07.', { timeout: 15_000 });
+  await expect(frame.locator('table.wizard-facts')).toHaveCount(0);
+  await expect(frame.locator('[data-action="wizard-update"]')).toBeVisible();
+  await expect(frame.locator('button.primary')).toHaveCount(1);
+  await expect(frame.locator('button.primary')).toHaveAttribute('data-action', 'wizard-next');
+  await next(page).click();
+  await page.locator('input[name="wizard-homing"][value="none"]').check();
+  await next(page).click();
+  await expect(step(page, 5)).toBeVisible();
+  await expect(frame.locator('[data-action="wizard-catalog"]')).toBeVisible();
+  await expect(frame.locator('button.primary')).toHaveCount(1);
+  await expect(frame.locator('button.primary')).toHaveAttribute('data-action', 'wizard-next');
 });
 
 test('below 1024 px the frame fills the page under the strip, with the dots strip', async ({ page }) => {
