@@ -1,10 +1,11 @@
 import {environmentText} from '../src/report/collect.ts';
 import {expect,it,vi} from 'vitest';
+import {DEFAULT_TIMINGS} from '@synthetos/machine';
 import {encode} from '../../../packages/pendant-wire/src/index.ts';
 import {reportSource} from '../src/pendant/report.ts';
 import type {LiveView} from '../src/workspace/model.ts';
 
-import {idleReport} from './qr/idleReport.ts';
+import {idleReport,heldReports} from './qr/idleReport.ts';
 
 it('encodes a stationary 450.08 using the watchdog even when the display never ages',async()=>{
   const {sample,lag,silence,oldest}=await idleReport();
@@ -13,6 +14,17 @@ it('encodes a stationary 450.08 using the watchdog even when the display never a
   expect(sample?.info).toMatchObject({lagMs:silence*0.8,staleMs:silence});
   expect(encode('pc',sample!.info,sample!.info.axes)).not.toBeNull();
   expect(encode('pc',sample!.status,sample!.info.axes)).not.toBeNull();
+});
+
+it('holds a 450.08 job across two silent watchdog cycles',async()=>{
+  const reports=await heldReports();
+  expect(reports).toHaveLength(80);
+  expect(reports.every(r=>r?.status.state===4 && (r.status.valid&1)===1)).toBe(true);
+  expect(reports.filter(r=>r!.status.posAge>2500).length).toBeGreaterThan(4);
+  for(const sample of reports){
+    expect(sample!.info).toMatchObject({lagMs:3000,staleMs:3000+DEFAULT_TIMINGS.staleAfterMs});
+    expect(encode('pc',sample!.status,sample!.info.axes)).not.toBeNull();
+  }
 });
 
 const lockFor=(board:string)=>'synthetos-machine:'+board;
@@ -117,4 +129,19 @@ it.each([['done',1],['stopped',2],['failed',3]] as const)('reports %s only for a
   await sample(view());
   Object.assign(terminal.message!.snapshot,{epoch:2});
   expect((await sample(terminal))?.ended).toBeNull();
+});
+it('keeps job status encodable across malformed titles and out-of-range coordinates',async()=>{
+  const read=reportSource(lockFor);
+  for(const title of ['\u0085bad','\ufeffMill','A\ud800B','\udfff','Å'.repeat(26)]){
+    const sample=view();
+    Object.assign(sample.message!.dro.marker!,{x:-100000.001});
+    const r=(await read(sample,title,lockFor('one'),100))!;
+    expect(r.status).toMatchObject({valid:136,x:0,y:0,z:0,posAge:0,progress:2500});
+    expect(r.info.name).not.toMatch(/[\p{Cc}\p{Cs}\ufeff]/u);
+    expect(encode('pc',r.info,r.info.axes)).not.toBeNull();
+    expect(encode('pc',r.status,r.info.axes)).not.toBeNull();
+  }
+  const atLimit=view();
+  Object.assign(atLimit.message!.dro.marker!,{x:100000});
+  expect((await read(atLimit,null,lockFor('one'),100))?.status.x).toBe(100000000);
 });
