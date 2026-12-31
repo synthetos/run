@@ -15,12 +15,21 @@ export function zTravel(s: SessionState): (LiftBinding['travel'] & { readonly sl
   return z.kind === 'set' && z.min !== null && z.max !== null ? { min: z.min, max: z.max, slack: z.slack } : null;
 }
 
+const Z_HOMING = ['zam', 'zsn', 'zsx', 'zsv'];
+
+/** Whether the board's own settings home Z on the switch at the top of its travel; null: they were not all read. */
+export function homesAtTop(s: SessionState): boolean | null {
+  const settings = sessionSettings('tinyg-en', s.values);
+  if (Z_HOMING.some((key) => typeof settings[key] !== 'number')) return null;
+  return homingAxis(settings, 'z').end === 'max';
+}
+
 /**
  * Z was homed in this connection, on the switch at the top of its travel. That homing has shown which way is up, and
  * where the top is. A change of any Z setting since then ends it (reducers/settings.ts).
  */
 export function zHomedAtTop(s: SessionState): boolean {
-  return axisHomedHere(s, 'z') && homingAxis(sessionSettings('tinyg-en', s.values), 'z').end === 'max';
+  return axisHomedHere(s, 'z') && homesAtTop(s) === true;
 }
 
 /** The heights a lift may go to: from the bottom of Z travel to 1 mm below its top. */

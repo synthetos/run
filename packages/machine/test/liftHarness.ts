@@ -15,13 +15,15 @@ export interface LiftBoardOptions {
   readonly liftBuilds?: readonly LiftBuild[] | null;
   readonly home?: boolean;
   readonly choice?: LiftChoice | null;
+  /** Settings of the board other than the usual ones. */
+  readonly eeprom?: Readonly<Record<string, number>>;
 }
 
-export async function liftBoard({ liftBuilds = [TEST_BUILD], home = true, choice = 'automatic' }: LiftBoardOptions = {}): Promise<Harness> {
+export async function liftBoard({ liftBuilds = [TEST_BUILD], home = true, choice = 'automatic', eeprom = {} }: LiftBoardOptions = {}): Promise<Harness> {
   const h = await probeHarness({
     device: { build: { ...BUILD_450_02, fb: 450.09 } },
     session: { release: JOBS_RELEASE_NO_FI, manifest: MANIFEST, ...(liftBuilds === null ? {} : { liftBuilds }) },
-    eeprom: { xam: 1, yam: 1, zam: 1, aam: 0, xsx: 1, xsv: 1500, xtm: 200, ysx: 1, ysv: 1500, ytm: 200, zsn: 0, zsx: 1, zsv: 400, ztn: -20, ztm: 5 },
+    eeprom: { xam: 1, yam: 1, zam: 1, aam: 0, xsx: 1, xsv: 1500, xtm: 200, ysx: 1, ysv: 1500, ytm: 200, zsn: 0, zsx: 1, zsv: 400, ztn: -20, ztm: 5, ...eeprom },
   });
   h.session.read(['x', 'y', 'z', 'a']);
   await h.run(500);

@@ -1,6 +1,7 @@
 /** T-S147, part 2: a run has one chance to lift Z, and only its first Stop job can open it. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { JobState, SessionIntent, SessionState } from '../src/index.ts';
+import type { JobState, LiftChoice, SessionIntent, SessionState } from '../src/index.ts';
+import { withLiftChance } from '../src/session/stopLift/chance.ts';
 import { runUntil, start, writes, zigzag } from './jobHarness.ts';
 import { LiftDriver, TEST_BUILD, liftBoard, liftSetting, type LiftBoardOptions } from './liftHarness.ts';
 import type { Harness } from './sessionHarness.ts';
@@ -47,6 +48,18 @@ describe('at Start', () => {
   it('there is no height when Z was not homed here', async () => {
     const h = await running({ home: false });
     expect(lift(h)).toEqual({ state: 'closed', why: 'noTarget' });
+  });
+
+  it.each<[string, LiftChoice]>([['Automatic', 'automatic'], ['Custom', { z: 2 }]])('there is none with %s while the Z switches are not read, and nothing is said', async (_name, choice) => {
+    const h = await running({ choice });
+    const read = h.session.state;
+    const { z: _unread, ...values } = read.values;
+    const inPhase = (s: SessionState, name: JobState['phase']): SessionState => ({ ...s, job: { ...(s.job as JobState), phase: name, lift: undefined } });
+    const { config } = new LiftDriver(read);
+    const atStart = (s: SessionState) =>
+      withLiftChance(config, inPhase(s, 'checking'), { type: 'pageSilent', at: 1 }, { state: inPhase(s, 'preparing'), effects: [] }).state.job?.lift;
+    expect(atStart(read)?.state).toBe('armed');
+    expect(atStart({ ...read, values })).toBeUndefined();
   });
 
   it('a choice for another board counts as none', async () => {

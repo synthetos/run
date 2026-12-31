@@ -9,7 +9,7 @@ import type { JobState, SessionConfig, SessionEvent, SessionState, Transition } 
 import { afterEvent } from './doubt.ts';
 import { liftBuild } from './eligibility.ts';
 import { isCopy, mayLift, stopPress, type Press } from './press.ts';
-import { liftTarget } from './target.ts';
+import { homesAtTop, liftTarget } from './target.ts';
 import type { LiftBinding, LiftChance, LiftClosed, LiftSetting } from './types.ts';
 
 export function withLiftChance(config: SessionConfig, before: SessionState, event: SessionEvent, result: Transition): Transition {
@@ -51,6 +51,9 @@ function arm(config: SessionConfig, s: SessionState): LiftChance | undefined {
   const build = liftBuild(config, s);
   const setting = s.liftSetting;
   if (build === null || setting?.epoch !== s.epoch || setting.board !== s.identity?.id || setting.choice === 'off') return undefined;
+  const top = homesAtTop(s);
+  // No Automatic for a machine that cannot home Z at its top. Not read: nothing is known, so nothing is said.
+  if (top === null || (!top && setting.choice === 'automatic')) return undefined;
   const target = liftTarget(s, setting.choice);
   return target === null ? closed('noTarget') : { state: 'armed', bound: Object.freeze({ setting, build, ...target }) };
 }

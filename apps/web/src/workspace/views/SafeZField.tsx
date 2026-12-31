@@ -31,6 +31,7 @@ const isOutside = (z: number, range: LiftView['range']): boolean => range !== nu
 
 function note(choice: LiftChoice, { lift }: Shown, refused: boolean): string | null {
   if (lift === null) return SAFE_Z_TEXT.offline;
+  if (lift.homesAtTop === false) return SAFE_Z_TEXT.unavailable;
   if (choice === 'automatic') return SAFE_Z_TEXT.automaticDetail;
   if (choice === 'off') return null;
   return refused || isOutside(choice.z, lift.range) ? SAFE_Z_TEXT.outside : null;
@@ -43,7 +44,10 @@ export function SafeZField({ machine, view }: { readonly machine: MachineProfile
   if (shown === null) return null;
   const { board } = shown;
   const range = shown.lift?.range ?? null;
-  const choice = safeZChoice(machine.id, board);
+  // By its own settings this machine cannot home Z at its top: it has no Automatic, and no new height to choose.
+  const never = shown.lift?.homesAtTop === false;
+  const chosen = safeZChoice(machine.id, board);
+  const choice = never && chosen === 'automatic' ? 'off' : chosen;
   const choose = (next: LiftChoice): void => {
     setRefused(false);
     chooseSafeZ(machine.id, board, next);
@@ -58,8 +62,8 @@ export function SafeZField({ machine, view }: { readonly machine: MachineProfile
     h('label', { class: 'field' },
       h('span', null, SAFE_Z_TEXT.setting),
       h('span', { class: 'select-wrap' },
-        h('select', { value: custom ? 'custom' : choice, onChange: (e: Event) => pick((e.currentTarget as HTMLSelectElement).value) },
-          h('option', { value: 'automatic' }, SAFE_Z_TEXT.automatic),
+        h('select', { value: custom ? 'custom' : choice, disabled: never && !custom, onChange: (e: Event) => pick((e.currentTarget as HTMLSelectElement).value) },
+          h('option', { value: 'automatic', disabled: never }, SAFE_Z_TEXT.automatic),
           h('option', { value: 'custom', disabled: !custom && range === null }, SAFE_Z_TEXT.custom),
           h('option', { value: 'off' }, SAFE_Z_TEXT.off)))),
     !custom ? null : h('label', { class: 'field' },
@@ -69,5 +73,5 @@ export function SafeZField({ machine, view }: { readonly machine: MachineProfile
         h('i', null, 'mm'))),
     h('div', { class: 'wide-field' },
       said === null ? null : h('p', { class: 'fine', role: 'status' }, said),
-      h('p', { class: 'fine' }, SAFE_Z_TEXT.explanation)));
+      never ? null : h('p', { class: 'fine' }, SAFE_Z_TEXT.explanation)));
 }
