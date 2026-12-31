@@ -1,36 +1,14 @@
+import {pageGeneration} from '../src/machine-worker/pendant/pageGeneration.ts';
+import {PHONE_CONTROL} from '../src/machine-worker/pendant/controlSwitch.ts';
+import {workspaceRole} from '../src/machine-worker/workspaceRole.ts';
 import {stopPort} from '../src/machine-worker/pendant/stops.ts';
 import {PhoneWrites} from '../src/machine-worker/pendant/phoneWrites.ts';
 import {StopHistory} from '../src/machine-worker/stopHistory.ts';
-import {pack,unpack,type Context} from '../../../packages/pendant-wire/src/packing.ts';
+import {pack} from '../../../packages/pendant-wire/src/packing.ts';
 import {expect,it,vi} from 'vitest';
-import {harness} from '../../../packages/machine/test/sessionHarness.ts';
-import {JOBS_RELEASE_NO_FI} from '../../../packages/machine/test/jobHarness.ts';
-import {PORT} from '../../../packages/machine/test/simTransport.ts';
-import type {LockManagerLike} from '../src/machine-worker/stopChannel.ts';
 import {machineLockName} from '../src/machine-worker/stopChannel.ts';
-import {TickBook} from '../src/machine-worker/pendant/ticks.ts';
-import {PHONE_CONTROL} from '../src/machine-worker/pendant/controlSwitch.ts';
 import {controlBoard,phoneBoardState} from '../src/machine-worker/pendant/controlBoard.ts';
-
-async function device(id='SIM-A'){
-  const fb=450.09;
-  const h=harness('en',{device:{id,start:'ready',rxm:0,build:{fb,fv:0.97,hv:8,layout:10003}},
-    session:{release:JOBS_RELEASE_NO_FI,manifest:{environment:'staging',builds:[
-      {channel:'bench',dialect:'tinyg-en',fb,fbs:null,commit:'e'.repeat(40),note:'test'},
-    ]}}});
-  for(const key of ['xjm','yjm','zjm']) h.device.settings.setRam(key,20);
-  void h.session.connect(PORT);
-  await h.run(3500);
-  return h;
-}
-function exclusive():LockManagerLike{
-  const queues=new Map<string,Promise<void>>();
-  return {query:async()=>({}),request(name,options,callback){
-    const queue=(queues.get(name)??Promise.resolve()).then(async()=>{if(!options.signal?.aborted) await callback({});});
-    queues.set(name,queue);
-    return queue;
-  }};
-}
+import {device,exclusive,active,wired} from './phoneBoardFixture.ts';
 it('keeps the live installation off',()=>expect(PHONE_CONTROL).toBe(false));
 it('only the first eligible machine hosts, even with a second tab on another board',async()=>{
   const a=await device(),b=await device('SIM-B');
@@ -61,32 +39,6 @@ it('accepts the EN board at rest, never a stale, unknown or orphaned position',a
     expect(phoneBoardState({...s,overlays:[flag]}).safe).toBe(false);
   expect(phoneBoardState({...s,live:{...s.live,pos:{}}}).safe).toBe(false);
 });
-
-async function active(){
-  const h=await device();
-  const name=machineLockName('SIM-A','test');
-  const indicator=vi.fn(),result=vi.fn(),now=()=>h.clock.now();
-  let held=true;
-  const board=controlBoard(h.session,{locks:exclusive(),machine:()=>42,indicator,result,now,wall:now,
-    lock:()=>held?{kind:'held',name}:{kind:'contended',name}});
-  await h.run(200);
-  const host=board.host!;
-  function peer(session:string){
-    const send=vi.fn(),ticks=new TickBook({release:vi.fn(),end:vi.fn()});
-    const phone=host.open({session,pendantId:session,kind:2,features:5,n:1,admitted:()=>true,
-      send,ticks,repeat:vi.fn(),event:vi.fn()});
-    phone.path(1,true);
-    const tick=()=>ticks.tick(1,now(),now())!;
-    return {phone,send,echo:()=>ticks.echo(1,tick(),now()),
-      arm:()=>phone.arm({...tick(),cmdId:1,machine:42,grantGen:send.mock.calls.at(-1)![0].gen},1),
-      press:()=>phone.receive({...tick(),id:2,machine:42,gesture:1,dir:1,feed:432000},1)};
-  }
-  const a=peer('A'),b=peer('B');
-  for(let i=0;i<20;i++){a.echo();b.echo();await h.run(50);}
-  board.sync();
-  expect(a.arm()?.result).toBe(1);
-  return {h,a,b,board,indicator,result,lose(){held=false;board.sync();}};
-}
 
 it('requires fresh velocity and planner replies before the new owner appears',async()=>{
   const {h,b,board,indicator,result}=await active();
@@ -135,49 +87,6 @@ it('ends A’s actual jog before asking for the later rest witness for B',async(
   expect(indicator).toHaveBeenLastCalledWith('B');
   board.dispose();
 });
-
-async function wired(){
-  const h=await device(),now=()=>h.clock.now();
-  const name=machineLockName('SIM-A','test');
-  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(name));
-  const machine=new DataView(hash).getUint32(0,true)||1;
-  vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
-  vi.spyOn(performance,'now').mockImplementation(now);
-  vi.spyOn(Date,'now').mockImplementation(now);
-  const output=vi.fn();
-  const port={postMessage:output,close(){}} as unknown as MessagePort;
-  const indicator=vi.fn();
-  const gate=stopPort(port,{session:h.session,history:new StopHistory(),lock:()=>name,writes:new PhoneWrites(h.session)},
-    {device:h.session,options:{now,wall:now,indicator,result:vi.fn(),locks:exclusive(),lock:()=>({kind:'held',name})}});
-  await gate.sync();
-  await h.run(250);
-  function open(key:string){
-    const session=key.repeat(32);
-    const send=(data:object)=>port.onmessage!({data:{session,...data}} as MessageEvent);
-    send({kind:'open',features:5,clientKind:2,n:1,choices:0,pendantId:key.repeat(16)});
-    send({kind:'path',pathGen:1,direct:true,relay:true});
-    const context={features:5,axes:7};
-    function frame(channel:Context['channel'],row:object){
-      const bytes=pack({...context,from:'phone',channel},[row]);
-      expect(bytes).toBeTruthy();
-      send({kind:'records',channel,pathGen:1,bytes});
-    }
-    function last(id:number){
-      return output.mock.calls.flatMap(([data])=>data.session===session && data.bytes?
-        unpack({...context,from:'pc',channel:data.channel},data.bytes)??[]:[]).reverse().find(r=>r.id===id);
-    }
-    function echo(){
-      const tick=last(64);
-      return {challenge:tick?.['challenge']??[0,0],tickSeq:tick?.['tickSeq']??0};
-    }
-    let probe=0;
-    const keep=()=>frame('rt',{id:1,probe:++probe,...echo()});
-    const arm=(cmdId=1)=>frame('cmd',{id:16,cmdId,machine,grantGen:last(68)?.['gen'],...echo()});
-    const hold=()=>frame('rt',{id:2,machine,gesture:1,dir:1,feed:432000,probe:++probe,...echo()});
-    return {session,send,frame,last,keep,arm,hold,freeze:()=>port.onmessage!({data:{kind:'page',event:'freeze'}} as MessageEvent)};
-  }
-  return {open,h,machine,indicator,dispose(){gate.dispose();vi.restoreAllMocks();vi.useRealTimers();}};
-}
 
 it('requires admission, uses the published grant, answers Arm and releases only the named gesture',async()=>{
   const {open,h,machine,indicator,dispose}=await wired();
@@ -232,8 +141,15 @@ it('hands over through Pending, reports the terminal receipt, and rejects relay 
   }finally{dispose();}
 });
 
-it.each(['path','freeze','revoke'] as const)('ends a moving gesture on %s even if frames continue',async cause=>{
-  const {open,h,indicator,dispose}=await wired();
+function expectedEvent(cause:string){
+  if(cause==='timer') return {code:1,arg:10};
+  if(['jog','job start','job resume'].includes(cause)) return {code:2,arg:13};
+  if(['freeze','resume','discarded'].includes(cause)) return {code:1,arg:15};
+  return undefined;
+}
+
+it.each(['path','freeze','resume','discarded','revoke','jog','job start','job resume','timer','retire'] as const)('ends a moving gesture on %s even if frames continue',async cause=>{
+  const {open,h,indicator,output,gate,dispose}=await wired();
   try{
     const a=open('a');
     a.send({kind:'admission',pathGen:1,allowed:true});
@@ -245,11 +161,137 @@ it.each(['path','freeze','revoke'] as const)('ends a moving gesture on %s even i
     await h.run(75);
     expect(h.session.state.motion?.jog?.sent).toBeGreaterThan(0);
     if(cause==='path') a.send({kind:'path',pathGen:2,direct:false,relay:true});
-    else if(cause==='freeze') a.freeze();
-    else a.send({kind:'admission',pathGen:1,allowed:false});
+    else if(cause==='revoke') a.send({kind:'admission',pathGen:1,allowed:false});
+    else if(cause==='timer') vi.advanceTimersByTime(20);
+    else if(cause==='retire'){
+      gate.control!.dispose();
+      expect(output).toHaveBeenCalledWith({kind:'event',session:a.session,code:1,arg:15});
+    }else if(cause==='jog'){
+      workspaceRole.extra({v:3,kind:'motion',command:{op:'jog',axes:{x:1},feed:50,distanceMm:1}},h.session,()=>null);
+    }else if(cause==='job start' || cause==='job resume'){
+      const command=cause==='job start'?{op:'start',breakpoints:[],confirm:{unhomed:true,workZero:true,spindle:true,travel:null}} as const:
+        {op:'resume',skip:false,spindleRestart:false} as const;
+      void workspaceRole.extra({v:3,kind:'job',command},h.session,()=>null);
+    }else a.page(cause);
     expect(indicator).toHaveBeenLastCalledWith(null);
+    const event=expectedEvent(cause);
+    if(event) expect(output).toHaveBeenCalledWith({kind:'event',session:a.session,...event});
     a.send({kind:'received'});
     a.hold();
     expect(h.session.state.motion?.phase).not.toBe('feed');
   }finally{dispose();}
 });
+
+it('withdraws Hold on the actual settings gate before the write completes',async()=>{
+  const {h,board,indicator,a}=await active();
+  try{
+    expect(h.session.writeSetting('xvm',500).allowed).toBe(true);
+    expect(h.session.state.settingWrite?.phase).toBe('gate');
+    expect(phoneBoardState(h.session.state).safe).toBe(false);
+    expect(indicator).toHaveBeenLastCalledWith(null);
+    expect(a.send.mock.calls.at(-1)?.[0].caps).toBe(7);
+    await h.run(1000);
+    expect(h.session.snapshot.settingWrite?.outcome).toBe('verified');
+    expect(phoneBoardState(h.session.state).safe).toBe(true);
+  }finally{board.dispose();}
+});
+
+it('releases a hold and disarms on settings activity even with a cached limits sample',async()=>{
+  // The reducer refuses a simultaneous write. Present a real write's gate
+  // to the observer independently, without invalidating its measured limits.
+  const writer=await device('SIM-B');
+  expect(writer.session.writeSetting('xvm',500).allowed).toBe(true);
+  const {h,board,a,indicator}=await active(true);
+  try{
+    await h.run(50);
+    a.press();
+    await h.run(75);
+    expect(h.session.state.motion?.phase).toBe('feed');
+    const state={...h.session.state,settingWrite:writer.session.state.settingWrite};
+    const view=vi.spyOn(h.session,'state','get').mockReturnValue(state);
+    try{board.sync();}finally{view.mockRestore();}
+    expect(indicator).toHaveBeenLastCalledWith(null);
+    expect(h.session.state.motion?.phase).not.toBe('feed');
+  }finally{board.dispose();}
+});
+
+it.each([1,4])('installs stop action %i even if the optional host throws during startup',async action=>{
+  const h=await device();
+  const name=machineLockName('SIM-A','test'),now=()=>h.clock.now();
+  const port={postMessage:vi.fn(),close(){}} as unknown as MessagePort;
+  const session='a'.repeat(32),writes=new PhoneWrites(h.session);
+  const write=vi.spyOn(writes,'write');
+  let bound=false;
+  vi.spyOn(h.session,'subscribe').mockImplementationOnce(()=>{
+    bound=typeof port.onmessage==='function';
+    throw Error('control unavailable');
+  });
+  const gate=stopPort(port,{session:h.session,history:new StopHistory(),lock:()=>name,writes},
+    {device:h.session,options:{now,wall:now,indicator:vi.fn(),result:vi.fn(),locks:exclusive(),lock:()=>({kind:'held',name})}});
+  try{
+    expect(bound).toBe(true);
+    expect(gate.control).toBeUndefined();
+    await gate.sync();
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(name));
+    const machine=new DataView(hash).getUint32(0,true)||1;
+    const send=(data:object)=>port.onmessage!({data:{session,...data}} as MessageEvent);
+    send({kind:'open',features:5,clientKind:2,n:1,choices:0,pendantId:'b'.repeat(16)});
+    const bytes=pack({channel:'relay',from:'phone',features:5,axes:7},[{id:4,machine,opId:1,action,target:0}]);
+    send({kind:'records',channel:'relay',pathGen:1,bytes});
+    expect(write).toHaveBeenCalledExactlyOnceWith(session.slice(0,16),action===1?'feedhold':'stopJob');
+    await h.run(250);
+  }finally{gate.dispose();vi.restoreAllMocks();}
+});
+
+it.each(['observed','before notification'])('answers AlreadyOver when the jog ended %s',async timing=>{
+  const {open,h,machine,dispose}=await wired();
+  try{
+    const a=open('a');
+    a.send({kind:'admission',pathGen:1,allowed:true});
+    for(let i=0;i<23;i++){a.keep();await h.run(50);}
+    a.arm();
+    a.keep();
+    a.hold();
+    await h.run(75);
+    expect(h.session.state.motion?.jog?.sent).toBeGreaterThan(0);
+    if(timing==='observed'){
+      await h.run(1300);
+      expect(h.session.state.motion).toBeNull();
+    }else{
+      vi.spyOn(h.session,'state','get').mockReturnValue({...h.session.state,motion:null});
+    }
+    const sent=vi.spyOn(h.session,'stopWritten');
+    a.frame('relay',{id:4,opId:2,action:3,target:1,machine});
+    await h.run(10);
+    expect(a.last(66)).toMatchObject({opId:2,phase:5});
+    expect(sent).not.toHaveBeenCalled();
+  }finally{dispose();}
+});
+
+it.each(['goToZero','setZero','spindleOff','coolantOff','clearAlarm','positionVerify','load','breakpoints','raise','take'] as const)(
+  'routes page %s through the real port with the correct ownership effect',async op=>{
+    const {open,h,indicator,output,dispose}=await wired();
+    try{
+      const a=open('a');
+      a.send({kind:'admission',pathGen:1,allowed:true});
+      for(let i=0;i<23;i++){a.keep();await h.run(50);}
+      a.arm();
+      expect(indicator).toHaveBeenLastCalledWith(a.session);
+      a.keep();
+      a.hold();
+      await h.run(75);
+      expect(h.session.state.motion?.phase).toBe('feed');
+      if(op==='raise' || op==='take') pageGeneration.get(h.session)!(op==='take');
+      else if(op==='load' || op==='breakpoints'){
+        const command=op==='load'?{op,name:'file',text:'M30',c22:false}:{op,lines:[]};
+        void workspaceRole.extra({v:3,kind:'job',command},h.session,()=>null);
+      }else{
+        const command=op==='goToZero' || op==='setZero'?{op,axes:['x'],safeZ:0} as const:{op};
+        void workspaceRole.extra({v:3,kind:'motion',command},h.session,()=>null);
+      }
+      const takes=['take','goToZero','setZero'].includes(op);
+      expect(indicator).toHaveBeenLastCalledWith(takes?null:a.session);
+      if(takes) expect(output).toHaveBeenCalledWith({kind:'event',session:a.session,code:2,arg:13});
+      if(takes || op==='raise') expect(h.session.state.motion?.phase).not.toBe('feed');
+    }finally{dispose();}
+  });

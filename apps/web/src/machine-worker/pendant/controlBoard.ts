@@ -1,4 +1,4 @@
-import {sessionSettings,type MachineSession} from '@synthetos/machine';
+import {settingWriteActive,sessionSettings,type MachineSession} from '@synthetos/machine';
 import type {LockState} from '../machineLock.ts';
 import {machineLockName,type LockManagerLike} from '../stopChannel.ts';
 import {holdHost} from './holdHost.ts';
@@ -12,10 +12,11 @@ export type ControlOptions=Pick<Board,'now'|'wall'|'indicator'|'result'> & {
 
 function safeMachine(s:State){
   // A page lift or tool-change return can have more lines to come.
+  if(settingWriteActive(s)) return false;
   if(s.job?.phase==='resuming' || s.job?.resumeSteps.length) return false;
   if(s.motion && s.motion.op!=='stop' && typeof s.motion.jogOwner!=='object') return false;
   return ['idle','running','jogging','held','end','programStop'].includes(s.live.machineClass??'') &&
-    !['ALARM','SHUTDOWN','PANIC','INTERLOCK','SETTINGS_WRITE','HOMING'].includes(s.base);
+    !['ALARM','SHUTDOWN','PANIC','INTERLOCK','HOMING'].includes(s.base);
 }
 
 export function phoneBoardState(s:State){
@@ -94,7 +95,7 @@ export function controlBoard(device:MachineSession,o:ControlOptions){
     proof?.();
   }
   const unsubscribe=device.subscribe(()=>sync());
-  sync();
+  try{sync();}catch(error){closed=true;unsubscribe();retire();throw error;}
   return {get host(){return host;},sync,
     lapse(reason:Parameters<Host['lapse']>[0]){host?.lapse(reason);},
     dispose(){closed=true;unsubscribe();retire();}};

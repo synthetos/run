@@ -215,7 +215,7 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     expect((await book.load(Date.now()))?.peers).toEqual([]);
   }finally{host.close();controller.abort();await held;}
 });
-it('delivers a confirmed relay Stop to the same session as the page',async()=>{
+it('repeats restricted grants on rejoin and delivers a relay Stop to the page session',async()=>{
   const h=await runningBoard();
   await h.run(500);
   const stops=new MachineStopService({session:h.session,instance:'local',channel:null,locks:null});
@@ -233,7 +233,7 @@ it('delivers a confirmed relay Stop to the same session as the page',async()=>{
     await host.restore(await book.load(Date.now()));
     const client=await phone(sockets[0]!,mobile,pc.pub);
     expect(await client.read()).toMatchObject([{id:82}]);
-    for(const data of ['peer-joined','peer-signed-out']){
+    for(const data of ['peer-joined','peer-signed-out','peer-joined']){
       sockets[0]!.onmessage!({data});
       expect(await client.read()).toMatchObject([{id:68,caps:7,capX:0,capY:0,capZ:0,
         stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0}]);

@@ -8,7 +8,7 @@ import {PendantStops} from '../pendantStops.ts';
 import type {StopSession} from '../stopService.ts';
 import type {StopHistory} from '../stopHistory.ts';
 import {workerJobRun} from './jobRun.ts';
-import {bindControlPort} from './port.ts';
+import {bindControlPort,type Input} from './port.ts';
 
 export type Install={device:MachineSession;options:Omit<ControlOptions,'machine'>};
 type Board={session:StopSession;lock:()=>string|null;history:StopHistory;writes:PhoneWrites};
@@ -59,13 +59,10 @@ function phone(board:Board,session:string,machine:()=>number,{post,clients}:{pos
 export function stopPort(port:MessagePort,board:Board,install?:Install){
   let lock:string|null=null,machine=-1;
   const sessions=new Map<string,ReturnType<typeof phone>>();
-  const clients:ReturnType<typeof controlClients>|undefined=install && controlClients(m=>endpoint.post(m),()=>control?.host);
-  const control=install && controlBoard(install.device,{...install.options,machine:()=>machine,
-    indicator(session){endpoint.post({kind:'owner',session});install.options.indicator(session);},
-    result(session,row){clients?.result(session,row);install.options.result(session,row);},
-  });
-  const ticks=tickPort(board.session,control?.sync,()=>control?.lapse('pageMotion'));
-  const endpoint=bindControlPort(port,m=>{
+  let control:ReturnType<typeof controlBoard>|undefined;
+  let clients:ReturnType<typeof controlClients>|undefined;
+  let ticks:ReturnType<typeof tickPort>|undefined;
+  function dispatch(m:Input){
     if(m.kind==='open'){
       sessions.set(m.session,phone(board,m.session,()=>machine,{post:endpoint.post,clients}));
     }else if(m.kind==='close') sessions.delete(m.session);
@@ -73,14 +70,31 @@ export function stopPort(port:MessagePort,board:Board,install?:Install){
       const row=m.records[0];
       if(row?.id===4 && (clients?[1,2,3,4]:[1,4]).includes(Number(row['action']))) sessions.get(m.session)?.request(row);
     }
+  }
+  const endpoint=bindControlPort(port,m=>{
+    dispatch(m);
     // Clock bookkeeping must never prevent a stop from reaching the session.
     if(m.kind==='page') control?.lapse(m.event);
-    ticks.receive(m,endpoint.post,(book,valid)=>clients?.receive(m,book,valid));
+    ticks?.receive(m,endpoint.post,(book,valid)=>clients?.receive(m,book,valid));
     if(m.kind==='records' && m.channel==='cmd') control?.sync();
   });
+  // The stop endpoint must already be listening if optional control fails.
+  try{
+    ticks=tickPort(board.session,due=>control?.sync(due),()=>control?.lapse('pageMotion'));
+    if(install){
+      const peers=controlClients(endpoint.post,()=>control?.host);
+      control=controlBoard(install.device,{...install.options,machine:()=>machine,
+        indicator(session){endpoint.post({kind:'owner',session});install.options.indicator(session);},
+        result(session,row){peers.result(session,row);install.options.result(session,row);},
+      });
+      clients=peers;
+    }
+  }catch{
+    // No control clients or motion grants. Keep Pause and Stop job available.
+  }
   let needsFirmware=false;
   function sync(){
-    if(install){
+    if(control && install){
       const s=install.device.state;
       const older=!!s.port && typeof s.identity?.fb==='number' && !phoneMotionBuild(s);
       if(older!==needsFirmware){
@@ -88,7 +102,7 @@ export function stopPort(port:MessagePort,board:Board,install?:Install){
         endpoint.post({kind:'firmware',needsFirmware});
       }
     }
-    ticks.check();
+    ticks?.check();
     clients?.sync();
     const name=board.lock();
     if(lock!==name){
@@ -102,5 +116,5 @@ export function stopPort(port:MessagePort,board:Board,install?:Install){
     for(const entry of sessions.values()) entry.check();
     return undefined;
   }
-  return {sync,control,raise:ticks.raise,dispose(){control?.dispose();ticks.dispose();sessions.clear();endpoint.dispose();}};
+  return {sync,control,raise:()=>ticks?.raise(),dispose(){control?.dispose();ticks?.dispose();sessions.clear();endpoint.dispose();}};
 }

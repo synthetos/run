@@ -342,3 +342,13 @@ it.each([1,4])('dispatches stop action %i before processing a faulty clock event
     expect(written.mock.calls).toEqual([[action===1?'feedhold':'stopJob']]);
   }finally{make.mockRestore();}
 });
+it.each([1,4])('keeps working stop action %i when the tick service cannot start',async action=>{
+  const make=vi.spyOn(ticks,'tickPort').mockImplementationOnce(()=>{throw Error('tick startup');});
+  try{
+    const {h,ask,receipts}=await fixture();
+    ask(action);
+    await h.run(2000);
+    expect(h.session.snapshot.job?.phase).toBe(action===1?'paused':'stopped');
+    expect(receipts).toContainEqual(expect.objectContaining({opId:1,phase:3}));
+  }finally{make.mockRestore();}
+});

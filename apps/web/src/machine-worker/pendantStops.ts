@@ -7,7 +7,7 @@ type Send=(row:Receipt)=>Promise<void>;
 type Gate={
   nonce:string; machine:number; lockName:string; jobRun:()=>number;
   write:(intent:'feedhold'|'stopJob')=>Promise<StopAck['accepted']>;
-  release?:(target:number)=>Promise<boolean>|undefined;
+  release?:(target:number)=>Promise<StopAck['accepted']>|undefined;
   close:()=>void;
 };
 type Entry={row:Request;ack:Receipt;asPause:boolean};
@@ -80,7 +80,7 @@ export class PendantStops {
     const timer=setTimeout(()=>{void this.#publish(entry,4,send).catch(()=>{});},200);
     const ok=await writing.catch(()=>false);
     clearTimeout(timer);
-    return this.#publish(entry,ok?2:4,send);
+    return this.#publish(entry,ok==='not-needed'?5:ok?2:4,send);
   }
 
   #mapping({action,target,machine}:Request,fault:boolean){

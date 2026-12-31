@@ -37,7 +37,13 @@ function connect(host:Host,c:Client){
   const peer=controlPhone(gate,{...c,read:()=>read(host,c),now:board.now});
   const hold=phoneHolds(peer,{
     pendantId:c.pendantId,n:c.n,now:board.now,machine:()=>board.read().machine,
-    request:row=>device.request(row),written:async row=>await device.stopWritten(row)===true,
+    request:row=>device.request(row),
+    written(row){
+      // The reducer can finish before its observer retires the gesture.
+      const state=device.state;
+      if(!state.motion && !state.overlays.includes('LOST')) return;
+      return device.stopWritten(row);
+    },
     notify(gesture,reason){
       if(reason==='ended') c.event({id:70,code:11,arg:gesture});
       else c.event({id:70,code:10,arg:reason==='late'?23:reason==='refused'?8:reason});

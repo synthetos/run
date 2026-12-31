@@ -6,7 +6,7 @@ export type Hold={id:number;probe:number;gesture:number;machine:number;dir:numbe
 type Hooks={
   pendantId:string;n:number;now():number;machine():number;
   request(intent:SessionIntent):{allowed:boolean};
-  written?(row:Extract<SessionIntent,{release:true}>):Promise<boolean>;
+  written?(row:Extract<SessionIntent,{release:true}>):Promise<boolean|'not-needed'>|undefined;
   notify(gesture:number,reason:number|'ended'|'refused'|'late'):void;
 };
 type Press={row:Hold;gen:number;first:number;until:number;start?:number;latest:number};

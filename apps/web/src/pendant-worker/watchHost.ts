@@ -31,6 +31,7 @@ function admissions(){
   let admitted=false,revoked=false;
   let route:ReturnType<Route['open']>|undefined;
   return {
+    get restricted(){return revoked;},
     revoke(){revoked=true;route?.admit(false);},
     reset(){admitted=false;route=undefined;},
     start(link:Link,probe:number,endpoint:typeof route){
@@ -48,19 +49,21 @@ function admissions(){
 }
 
 function watchPeer(ctx:Context,local:Local,peer:Pair){
-  let closed=false,busy=false,confirmed=false;
+  let closed=false,busy=false,confirmed=false,controlled=false;
   let epoch=0,number=peer.n;
   let link:Link|undefined;
   let grants:unknown;
   const admission=admissions();
-  let controlled=false;
   // An attached relay gate handles Pause and Stop job. Outputs remain unavailable.
   const available=ctx.route?{...limits,caps:7}:limits;
   const room=ctx.owner.add(peer.id,{
     retainDirect:()=>!!confirmed && !!link?.relayLost(),
     frame,ended:()=>reset(false),signedOut:close,
     disarm:admission.revoke,
-    notice(value){admission.join(value,()=>room?.setGrants(available));},
+    notice(value){
+      if(value==='peer-joined' && admission.restricted && confirmed && link && grants && !controlled) publish(link);
+      admission.join(value,()=>room?.setGrants(available));
+    },
     grants(row){
       grants=row;
       if(confirmed && link && !controlled) publish(link);
