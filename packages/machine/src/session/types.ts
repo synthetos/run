@@ -1,4 +1,4 @@
-import type { JobHold } from './job/holdTypes.ts';
+import type { JobHold, ToolInConfirm, ToolReport } from './job/holdTypes.ts';
 import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
@@ -353,7 +353,7 @@ export interface JobEvent {
 }
 
 /** What the sanitiser said, as the page shows it (the lines themselves never leave the worker). */
-export interface JobReportSummary {
+export interface JobReportSummary extends ToolReport {
   readonly blocked: boolean;
   readonly counts: Readonly<Record<'block' | 'warn' | 'change' | 'info', number>>;
   /** The first blocking findings, in plain words with their file line. */
@@ -733,8 +733,8 @@ export type SessionIntent =
   // --- Phase 3 jobs (SAFETY §4.4a). Denied by the matrix and the session under any release without jobs.
   /** Load a job (the file text, sanitised here with the live board's values), or unload it (`job: null`). */
   | { readonly intent: 'loadJob'; readonly job: { readonly name: string; readonly text: string; readonly c22: boolean } | null }
-  /** Start the loaded job. `confirm`: the page's confirmations (C36 unhomed, C31 work zero, C32 spindle). */
-  | { readonly intent: 'startJob'; readonly breakpoints: readonly number[]; readonly confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel?: string | null } }
+  /** Start the loaded job. `confirm`: the page's confirmations (C36 unhomed, C31 work zero, C32 spindle, C42 tool). */
+  | { readonly intent: 'startJob'; readonly breakpoints: readonly number[]; readonly confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel?: string | null; readonly tool?: ToolInConfirm } }
   /** Resume a paused or stopped job. `skip`: continue past a refused line (C33). `spindleRestart`: C35 accepted. */
   | { readonly intent: 'resume'; readonly skip?: boolean; readonly spindleRestart?: boolean }
   | { readonly intent: 'jobBreakpoints'; readonly lines: readonly number[] }

@@ -27,7 +27,7 @@ export function onJobPause(t: JobLayerTx, at: number): boolean {
 export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): void {
   writeRealtime(t, 'feedhold', 'feedhold');
   t.set({ notices: { ...t.s.notices, pauseRequestedAt: at } });
-  patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at,
+  patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at, toolIn: undefined,
     repeatOn: why === 'pause' ? owedMove(t.s, job(t.s)) : null });
   if (why === 'pause') jobEvent(t, at, 'info', 'Pause: feedhold sent.');
   requestPoll(t);

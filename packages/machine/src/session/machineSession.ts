@@ -131,7 +131,7 @@ export class MachineSession extends SessionExecutor {
   }
 
   /** Phase 3: start the loaded job, with the page's breakpoints and confirmations. */
-  startJob(breakpoints: readonly number[], confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel?: string | null }): Decision {
+  startJob(breakpoints: readonly number[], confirm: Extract<SessionIntent, { intent: 'startJob' }>['confirm']): Decision {
     return this.request({ intent: 'startJob', breakpoints: [...breakpoints], confirm: { ...confirm } });
   }
 
