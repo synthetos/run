@@ -5,6 +5,7 @@ import {
 import { allowed, type Decision } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { forgetBoardModes } from '../boardModes.ts';
+import { clearStopNotice, needsStopJob } from '../stopNotice.ts';
 import { fullStopAfter } from '../faultStop.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import {
@@ -18,7 +19,7 @@ import type { Tx } from './transaction.ts';
 export function onAckFault(t: Tx, matrix: Decision, deps: ReducerDeps): void {
   const { dialectOf, deny, VERIFY_TOKENS } = deps;
   const dialect = dialectOf(t.s);
-  if (t.s.expected.some(e => e.stopBarrier)) {
+  if (needsStopJob(t.s)) {
     t.decide('ackFault', deny('Stop not confirmed.', 'Press Stop job, then acknowledge the fault.', 'SAFETY §4.4'));
     return;
   }
@@ -75,10 +76,7 @@ export function onVerifyAnswer(t: Tx, message: { token: string; value: number | 
     return;
   }
   // Verified twice: the fault is acknowledged. Identify the board again from `{sr:null}`; the position is not trusted.
-  if (t.s.fault?.cause === 'stopNotConfirmed') {
-    const { motion: _oldMotion, ...remaining } = t.s.notices;
-    t.set({ notices: remaining });
-  }
+  clearStopNotice(t);
   t.set({ fault: null, ackVerify: null, base: 'IDENTIFYING', queue: [] });
   t.removeOverlay('FAULT');
   t.removeOverlay('READ_ONLY');

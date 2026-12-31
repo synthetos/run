@@ -1,3 +1,4 @@
+import { snapshotOf } from '../src/session/snapshot.ts';
 import {w12} from '@synthetos/safety';
 import { expect, it } from 'vitest';
 import { answers, connected, motionLines, num, OK, realtimeNames } from './motionHarness.ts';
@@ -77,7 +78,12 @@ it.each([null,1])('lost travel reply, distance %s',distanceMm=>{
   expect(motionLines(d).slice(-3)).toEqual(['M5','M9','G90']);
   expect(d.state.notices.motion?.kind).toBe('failed');
   expect(d.state.expected).toEqual([]);
+  const view = snapshotOf(d.state);
+  const remedy = 'The machine did not answer a command. Acknowledge the fault.';
+  expect(view.fault?.detail).toBe(remedy);
+  expect(view.notices.motion?.text).toBe(remedy);
   expect(d.intent(step).allowed).toBe(false);
+  expect(d.intent({intent:'ackFault'}).allowed).toBe(true);
 });
 
 it('requires a flush even at rest and consumes a late reply before the barrier',()=>{

@@ -27,7 +27,8 @@ it.each(['M5','M9','G90','M5 M9','M5 G90','M9 G90','M5 M9 G90'])('continues afte
   expect(tail()).toEqual(['!','%',...closing]);
   expect(h.session.snapshot.job?.phase).toBe('stopped');
   expect(h.session.snapshot.overlays).toContain('FAULT');
-  expect(h.session.snapshot.job?.message).toBe('The machine did not answer a command. Press Stop job, then acknowledge the fault.');
+  expect(h.session.snapshot.fault?.detail).toBe('The machine did not answer a command. Press Stop job, then acknowledge the fault.');
+  expect(h.session.snapshot.job?.message).toBe(h.session.snapshot.fault?.detail);
   expect(h.session.state.motion).toBeNull();
   expect(h.session.request({intent:'ackFault'})).toMatchObject({
     allowed:false, reason:'Stop not confirmed.',remedy:'Press Stop job, then acknowledge the fault.',
@@ -37,9 +38,12 @@ it.each(['M5','M9','G90','M5 M9','M5 G90','M9 G90','M5 M9 G90'])('continues afte
   await h.run(3000);
   expect(tail().slice(-5)).toEqual(['!','%',...closing]);
   expect(h.session.state.expected.some(e=>e.stopBarrier)).toBe(false);
+  expect(h.session.snapshot.fault?.detail).toBe('The machine did not answer a command. Acknowledge the fault.');
+  expect(h.session.snapshot.job?.message).toBe(h.session.snapshot.fault?.detail);
   expect(h.session.request({intent:'ackFault'}).allowed).toBe(true);
   await h.run(2000);
   expect(h.session.snapshot.overlays).not.toContain('FAULT');
+  expect(h.session.snapshot.job?.message).toBe('The job ended. The machine did not answer a command.');
 });
 it('permits disconnect after all closing answers are lost',async()=>{
   const {h}=await stopped(closing);
