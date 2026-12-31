@@ -9,6 +9,7 @@ import { DialogWrap } from './dialogs/DialogWrap.tsx';
 import { h, type ComponentChild } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import type { FileTool } from '../gcode-worker/camTools.ts';
+import { jobTools } from './demoTools.ts';
 import { toolStore } from './library.ts';
 import { openToolNumber } from './toolNumbers.ts';
 import { toolMismatches, useFilePlan, type ToolMismatch } from './toolMismatch.ts';
@@ -36,7 +37,8 @@ export function mismatchNotes(list: readonly ToolMismatch[]): readonly Note[] {
 }
 
 export function ToolMismatchNotes({ fileTools, onView }: { readonly fileTools: readonly FileTool[]; readonly onView: (view: string) => void }): ComponentChild {
-  const table = toolStore.value.value;
+  // The demo program always matches its own tools, so the actions below only ever change My tools.
+  const table = jobTools.value;
   const list = useMemo(() => toolMismatches(fileTools, table), [fileTools, table]);
   const [asking, setAsking] = useState<number | null>(null);
   usePublishNotes('tools', mismatchNotes(list));

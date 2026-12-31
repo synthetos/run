@@ -14,6 +14,7 @@ import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
 import { FIRMWARE_CATALOG, stubFirmwareCatalog } from './firmwareCatalogFixture.ts';
 import { PORT } from './jobFlow.ts';
+import { ownTools } from './ownTools.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
 
@@ -90,6 +91,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`zebra rows, hover and selected distinct, release titles, every view (${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme: theme });
+    await ownTools(page);
     await connect(page);
 
     await rail(page, 'board');

@@ -4,13 +4,16 @@ import { expect, it } from 'vitest';
 import { ProjectsView } from '../src/projects/ProjectsView.tsx';
 import { projectsState } from '../src/projects/store.ts';
 import { toolStore } from '../src/workspace/library.ts';
+import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { ToolsView } from '../src/workspace/views/tools/ToolsView.tsx';
 import { PreferencesView } from '../src/workspace/views/PreferencesView.tsx';
 
 it('keeps a single native button in the tab order per tool', () => {
+  toolStore.value.value = SEED_TOOLS;
   const html = renderToString(h(ToolsView, null));
+  toolStore.value.value = [];
   const rows = html.match(/<tr[^>]*data-tool-row[^>]*>/g) ?? [];
-  expect(rows.length).toBeGreaterThan(0);
+  expect(rows).toHaveLength(SEED_TOOLS.length);
   expect(rows.join('')).not.toContain('tabindex="0"');
   expect(html.match(/class="row-link"/g)).toHaveLength(rows.length);
 });

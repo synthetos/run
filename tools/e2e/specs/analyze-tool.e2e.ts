@@ -1,13 +1,14 @@
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 import { stubAccount, fakeRecords, setupRecord } from './accountRecords.ts';
+import { ownToolRecords } from './ownTools.ts';
 
 for (const theme of ['light', 'dark'] as const) {
   test('Analyze keeps the assumed cutter editable in ' + theme, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: theme });
     await stubAccount(page, { canConnect: false });
-    await fakeRecords(page, [setupRecord({ dismissed: true })]);
+    await fakeRecords(page, [setupRecord({ dismissed: true }), ...ownToolRecords()]);
     await page.goto('/');
     await ready(page);
     await page.locator('[data-region=job] [data-preview=file]').setInputFiles({ name: 'implicit.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90 G17\nG1 X30 F600\nG1 Y40\nM30\n') });

@@ -10,6 +10,7 @@
  * Pure: it only queues reads on the reducer's transition.
  */
 import { refreshJog } from './motion/jogTravel.ts';
+import { JOB_LIMITS } from './job/limits.ts';
 import { prepReads } from './job/shared.ts';
 import { isReadAllowed } from '@synthetos/schema';
 import type { Dialect } from '@synthetos/protocol';
@@ -51,12 +52,16 @@ function canReviewStop(s: JobTx['s'], endedAt: number): boolean {
 // through the same quiet, one-shot read as homing, probe and job endpoints.
 function requestEndpoint(t: JobTx): boolean {
   const { live, motion, job } = t.s;
-  if ((readyForPosition(t.s) || (job?.phase === 'toolChange' && !motion && quiet(t.s))) && refreshJog(t)) return true;
+  const atChange = job?.phase === 'toolChange' && !motion && quiet(t.s);
+  if ((readyForPosition(t.s) || atChange) && refreshJog(t)) return true;
   const pending = live.awaitingAxes;
   if (pending !== 'read' && !Array.isArray(pending)) return false;
-  if (!readyForPosition(t.s)) return false;
+  // Resume at a tool change goes back from where the jog ended.
+  if (!readyForPosition(t.s) && !(atChange && !t.s.overlays.length)) return false;
   const missingAxes = pending === 'read' ? ['x', 'y', 'z'] : pending;
   t.set({ live: { ...live, missingAxes, awaitingAxes: 'requested' }, queue: [{ token: 'mpo', purpose: 'request' }] });
+  // Its answer can be refused or lost, and Resume waits for it: look again (job/readStop.ts).
+  if (atChange) t.arm('job', JOB_LIMITS.drainPollMs);
   return true;
 }
 

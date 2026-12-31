@@ -11,7 +11,9 @@ it('prerenders the separate update entry without workspace navigation or control
   expect(html).toContain('No account needed.');
   expect(html).not.toContain('data-region="safety-bar"');
   expect(html).not.toContain('E-stop');
-  expect(html).toContain('Switch off spindle mains.');
+  // The mains line is in the start card's needs and in C6 (texts approved 2026-12-31); the board fills the top bar.
+  expect(html).toContain('Loading the updater…');
+  expect(html).toContain('id="update-board"');
   expect(html).not.toContain('href="/"');
   expect(html).not.toContain('data-region="machine-strip"');
 });

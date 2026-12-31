@@ -16,7 +16,7 @@ import * as plans from '../src/workspace/jobUi.ts';
 import { ACTIVE_JOB_PHASES } from '../src/workspace/jobUi.ts';
 import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
 import type { LiveActions } from '../src/workspace/model.ts';
-import { job, liveModel, snap, view } from './jobFixtures.ts';
+import { withJobTools, job, liveModel, snap, view } from './jobFixtures.ts';
 import { byAttr, one, root, text } from './tree.ts';
 
 // Control the panel's six state slots and run effects explicitly. Commands go only to the fixture.
@@ -248,6 +248,7 @@ it.each(['ready', 'blocked'])('an empty preview does not close a %s job loaded d
 });
 
 it('pins the state × flag × tick matrix', async () => {
+  withJobTools();
   const sums: Record<string, string> = {};
   for (const base of BASE_STATES) {
     const digest = createHash('sha256');

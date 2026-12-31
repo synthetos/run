@@ -64,7 +64,7 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
   }
   return h(
     'aside',
-    { class: 'inspector run-inspector','aria-label': 'Machine', 'data-ui-level': 'advanced' },
+    { class: 'inspector run-inspector', 'aria-label': 'Machine', 'data-ui-level': 'advanced' },
     stop,
     h(PositionPanel, { model }),
     h(

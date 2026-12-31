@@ -3,7 +3,6 @@ import { RecordsError } from '../src/cloud/recordsClient.ts';
 import { emptyCache } from '../src/workspace/cloud/cloudCache.ts';
 import { fromRecords, toRecords } from '../src/workspace/cloud/libraryRecords.ts';
 import { drainQueue, enqueue, visibleRecords } from '../src/workspace/cloud/syncQueue.ts';
-import { personalTools } from '../src/workspace/libraryBackup.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { tool } from './cloudLibraryFixtures.ts';
 import { api, project, record } from './syncFixtures.ts';
@@ -14,7 +13,7 @@ function fixture() {
   return { cache, client, notice, drain };
 }
 
-it('reserves original and starter numbers before allocating a conflicting tool copy', async () => {
+it('reserves the original number before allocating a conflicting tool copy', async () => {
   const { cache, client, drain } = fixture();
   const original = { ...tool, firmwareSlot: { t: 7, lengthOffset: 1.25 } };
   cache.records.push(record('tool', original));
@@ -23,7 +22,7 @@ it('reserves original and starter numbers before allocating a conflicting tool c
   vi.mocked(client.put).mockRejectedValueOnce(new RecordsError(409, record('tool', winner, 2)));
   expect(await drain()).toBe('saved');
   const entries = fromRecords('tools.v2', visibleRecords(cache)) as typeof SEED_TOOLS;
-  expect(personalTools(entries).map(e => [e.tool.name, e.number])).toEqual([['Alpha', 7], ['Bravo (from this browser)', 8]]);
+  expect(entries.map(e => [e.tool.name, e.number])).toEqual([['Alpha', 7], ['Bravo (from this browser)', 8]]);
   expect(toRecords('tools.v2', entries)).toHaveLength(2);
   expect(entries.find(e => e.number === 8)?.tool.firmwareSlot).toEqual({ t: 8, lengthOffset: 1.25 });
 });

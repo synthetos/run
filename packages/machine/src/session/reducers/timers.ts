@@ -1,4 +1,5 @@
 import { failReadback } from '../changeReceipt.ts';
+import { onAnswerMissed } from '../owedLines.ts';
 import {
   MAX_PROBE_RESTARTS,
   type Expected,
@@ -76,6 +77,7 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   missedSetting(t, missed, deps);
   missedWork(t, { missed, at }, deps);
   finishTimeout(t, { missed, at }, deps);
+  onAnswerMissed(t, missed, deps.features.POLL_TOKENS);
 }
 
 function missedSetting(t: Tx, missed: Expected, deps: ReducerDeps): void {
@@ -93,7 +95,8 @@ function missedWork(t: Tx, message: { missed: Expected; at: number; }, deps: Red
   if (missed.purpose === 'jobPrep') features.abandonLoad?.(t, at, `the controller did not answer the ${missed.token} read in time`);
   if (missed.purpose === 'lineMode') features.onLineModeAnswer?.(t, null, at);
   // A tool change's M5/M9 or a resume step unanswered: the job layer fails closed (independent review 2026-11-03, R6).
-  if (missed.purpose === 'motion') features.onJobMotionTimeout?.(t, missed.line, at);
+  // The stop's own M5 and M9 are the stop's (motion/dropped.ts), at a tool change too.
+  if (missed.purpose === 'motion' && missed.intent !== 'stopJob') features.onJobMotionTimeout?.(t, missed.line, at);
   if (missed.purpose === 'probeZ') features.onProbeMissed?.(t, missed);
 
 }
@@ -105,6 +108,8 @@ function finishTimeout(t: Tx, message: { missed: Expected; at: number; }, deps: 
     failReports(t, `the board did not answer the ${missed.token} read in time`);
   }
   enterStale(t, at);
+  // Clear either timed out itself or is discarded below behind an unanswered Home poll.
+  if (t.s.live.homeAlarm === 'clearing') t.set({ live: { ...t.s.live, homeAlarm: 'failed' } });
   const pendingReading = t.s.queue.some((q) => q.purpose === 'reading') || missed.purpose === 'reading';
   dropQueue(t, missed, at, deps);
   if (missed.purpose === 'verify' || t.s.ackVerify !== null) {

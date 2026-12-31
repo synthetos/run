@@ -19,6 +19,7 @@ import type { FirmwareDownload } from '../src/workspace/model.ts';
 import type { BackupFile } from '../src/live/backup.ts';
 import { clearDraft, draftStore } from '../src/workspace/boardFacts.ts';
 import { boardView } from './boardViews.ts';
+import { INCOMPLETE_BACKUP } from '../src/firmware/backupGuard.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
 const IMAGE = readFileSync(join(REPO, 'firmware/tinyg-440.21.hex'));
@@ -55,21 +56,25 @@ function served(bodies: Record<string, Uint8Array | number> = { [PATH]: new Uint
   return { calls, fetch: fetchFn };
 }
 
-async function hub(server: Served, confirmBackup?: (file: import('../src/live/backup.ts').BackupFile | null) => Promise<boolean>, requirePersistent = false): Promise<{ hub: FirmwareHub; flashes: unknown[]; phases: string[]; release: FirmwareRelease }> {
+interface HubOptions {
+  readonly runBackup?: () => Promise<BackupFile>;
+  readonly requirePersistent?: boolean;
+}
+
+async function hub(server: Served, options: HubOptions = {}): Promise<{ hub: FirmwareHub; flashes: unknown[]; phases: string[]; release: FirmwareRelease }> {
   vi.stubGlobal('fetch', server.fetch);
   const flashes: unknown[] = [];
   const phases: string[] = [];
   let downloads: FirmwareDownload | null = null;
   const h = await mountFirmware({
     store: memoryDeviceSafety(),
-    requirePersistent,
-    ...(confirmBackup === undefined ? {} : { confirmBackup }),
+    requirePersistent: options.requirePersistent ?? false,
     flash: (command) => {
       flashes.push(command);
       return Promise.resolve(null);
     },
     read: () => Promise.resolve(null),
-    runBackup: () => Promise.reject(new Error('not read in this test')),
+    runBackup: options.runBackup ?? (() => Promise.reject(new Error('not read in this test'))),
     boardSettings: () => ({}),
     stageRestore: () => undefined,
     reread: () => undefined,
@@ -143,25 +148,27 @@ describe('firmware hub: downloading a listed release (OD-10)', () => {
   });
 
   it('the open page refuses to proceed when persistent backup storage cannot open', async () => {
-    await expect(hub(served(), undefined, true)).rejects.toBeDefined();
+    await expect(hub(served(), { requirePersistent: true })).rejects.toBeDefined();
   });
 
-  it('the open page waits for the backup decision, and cancellation never reaches boot entry', async () => {
-    for (const proceed of [false, true]) {
-      let answer: ((value: boolean) => void) | undefined;
-      const decide = async (file: unknown): Promise<boolean> => {
-        expect(file).toBeNull();
-        return new Promise<boolean>(resolve => { answer = resolve; });
-      };
-      const { hub: h, flashes, release } = await hub(served(), decide);
+  // The workspace tab and the open page both update through this hub: neither writes without a complete backup.
+  it('a connected board writes nothing until the backup taken at the start holds every setting', async () => {
+    const id = boardView().message!.snapshot.identity!;
+    for (const unanswered of [[{ token: 'xvm', reason: 'No answer.' }], []]) {
+      const file = { board: { id: id.id, hv: id.hv, fb: id.fb, fv: id.fv, dialect: 'tinyg-en' }, tokens: { st: 1 }, takenAt: '2026-12-31T10:00:00Z',
+        unanswered, units: { unit: 1 } } as unknown as BackupFile;
+      const { hub: h, flashes, release } = await hub(served(), { runBackup: async () => file });
       const got = await h.actions.downloadRelease(release); if (!got.ok) throw new Error(got.message);
-      h.onSnapshot({ snapshot: { base: 'NOT_CONNECTED', identity: null, epoch: 1 }, flash: { id: 1, phase: 'failed', boardId: null, board: { id: null, hv: 8, fb: null, fv: null }, bootloader: { startAllowed: true } } } as unknown as SnapshotMessage, false, 0);
-      const pending = h.actions.updateRelease(got.image);
-      await vi.waitFor(() => expect(answer).toBeDefined());
-      expect(flashes).toEqual([]);
-      answer!(proceed);
-      expect(await pending).toBeNull();
-      expect(flashes.length).toBe(proceed ? 1 : 0);
+      h.onSnapshot(boardView().message as SnapshotMessage, true, 1);
+      const refused = await h.actions.updateRelease(got.image);
+      const begun = flashes.filter((c) => (c as { op: string }).op === 'begin');
+      if (unanswered.length > 0) {
+        expect(refused).toBe(INCOMPLETE_BACKUP);
+        expect(begun).toEqual([]);
+      } else {
+        expect(refused).toBeNull();
+        expect(begun).toEqual([expect.objectContaining({ settingsBackup: 'saved', recovery: false })]);
+      }
     }
   });
 

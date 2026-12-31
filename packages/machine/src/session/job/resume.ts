@@ -6,12 +6,14 @@ import {
 import { forgetBoardModes } from '../boardModes.ts';
 import { jobEvent, patchJob } from '../jobState.ts';
 import { receipt, resumeSteps } from './resumeCheck.ts';
-import { requestPoll } from '../motion.ts';
+import { POLL_TOKENS, requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
+import { lineGivenUp, settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { owedMove } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
+import { onJobMotionTimeout } from './outputs.ts';
 import { sendJobFlag } from './runtime.ts';
 import { ALLOWED, deny, job, jobsCapable, queue, writeRealtime } from './shared.ts';
 
@@ -19,19 +21,42 @@ import { ALLOWED, deny, job, jobsCapable, queue, writeRealtime } from './shared.
 export function onJobPause(t: JobLayerTx, at: number): boolean {
   const j = t.s.job;
   if (j === null || !jobsCapable(t.s, t.config) || t.s.motion !== null) return false;
+  // Still preparing: the line mode is set to the end, then the job holds before its first line (lineMode.ts).
+  if (j.phase === 'preparing' && j.pauseAt === null) {
+    sendHold(t, at);
+    patchJob(t, { pauseAt: at });
+    jobEvent(t, at, 'info', 'Pause: feedhold sent.');
+    return true;
+  }
   if (j.phase !== 'running' && j.phase !== 'draining' && j.phase !== 'ending') return false;
   pauseJob(t, at, 'pause');
   return true;
 }
 
-export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): void {
+function sendHold(t: JobLayerTx, at: number): void {
   writeRealtime(t, 'feedhold', 'feedhold');
   t.set({ notices: { ...t.s.notices, pauseRequestedAt: at } });
+}
+
+export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): void {
+  sendHold(t, at);
   patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at,
     repeatOn: why === 'pause' ? owedMove(t.s, job(t.s)) : null });
   if (why === 'pause') jobEvent(t, at, 'info', 'Pause: feedhold sent.');
   requestPoll(t);
   t.arm('job', JOB_LIMITS.drainPollMs);
+}
+
+/**
+ * An answer is owed. That includes a G-code line that was given up: the job's next line would be taken for it, so the
+ * polls that settle it are asked for, and a second press goes on.
+ */
+function stillAnswering(t: JobLayerTx): boolean {
+  const s = t.s;
+  if (s.rxm.step !== null || s.expected.some((e) => !e.late && e.purpose !== 'job')) return true;
+  if (lineGivenUp(s) === undefined) return false;
+  if (!s.queue.some((q) => q.purpose === 'poll')) t.set({ queue: [...s.queue, ...settlingPolls(s, POLL_TOKENS)] });
+  return true;
 }
 
 /** Resume a paused or stopped job (the matrix has allowed `resume`: HELD or PROGRAM_PAUSED, no overlay). */
@@ -40,7 +65,7 @@ export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { int
   const j = s.job;
   /* c8 ignore next -- the reducer calls this only for an active job */
   if (j === null) return deny('No job is paused.', 'Nothing to do.');
-  if (s.rxm.step !== null || s.expected.some((e) => !e.late && e.purpose !== 'job')) return deny('The controller is still answering.', 'Wait a moment.');
+  if (stillAnswering(t)) return deny('The controller is still answering.', 'Wait a moment.');
   const held = s.live.hold !== undefined && s.live.hold !== 0;
   switch (j.phase) {
     case 'paused':
@@ -107,7 +132,9 @@ function returnToJob(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'r
   const steps: { line: string; intent: Intent }[] = [];
   const here = s.live.mpo;
   const back = tc.at;
-  const moved = (['x', 'y', 'z'] as const).some((a) => back[a] !== undefined && (here[a] === undefined || Math.abs((here[a] as number) - (back[a] as number)) > JOB_LIMITS.returnToleranceMm));
+  // A jog's end is read at rest too (jobOffsets.ts): the last report can be from while it still moved.
+  if (back === null || s.live.awaitingAxes !== undefined) return deny('The machine position is not known.', 'Wait for the position to be reported.');
+  const moved = tc.returnBegan === true || (['x', 'y', 'z'] as const).some((a) => back[a] !== undefined && (here[a] === undefined || Math.abs((here[a] as number) - (back[a] as number)) > JOB_LIMITS.returnToleranceMm));
   const returnRefusal = appendReturnSteps(steps, here, tc, moved);
   if (returnRefusal !== null) return returnRefusal;
   const spindleRefusal = appendSpindleSteps(steps, tc, request);
@@ -129,7 +156,13 @@ export function nextResumeStep(t: JobLayerTx, at: number): void {
     continueJob(t, at, 'Resumed after the tool change.');
     return;
   }
-  patchJob(t, { resumeSteps: rest, confirmed: 0 });
+  if (first.queued) {
+    // Dropped from the queue with a lost read, never sent: nothing after it may go out, and it is not sent late.
+    onJobMotionTimeout(t, first.line, at);
+    return;
+  }
+  const tc = j.toolChange as NonNullable<JobState['toolChange']>;
+  patchJob(t, { resumeSteps: [{ ...first, queued: true }, ...rest], confirmed: 0, ...(first.line === ABSOLUTE_MM_LINE ? { toolChange: { ...tc, returnBegan: true } } : {}) });
   queue(t, { token: 'gc', purpose: 'motion', line: first.line, intent: first.intent });
   requestPoll(t);
   t.arm('job', JOB_LIMITS.drainPollMs);
@@ -138,7 +171,7 @@ export function nextResumeStep(t: JobLayerTx, at: number): void {
 function appendReturnSteps(steps: { line: string; intent: Intent }[], here: SessionState['live']['mpo'], tc: NonNullable<JobState['toolChange']>, moved: boolean): Decision | null {
   const back = tc.at;
   if (moved) {
-    if (here.z === undefined || back.x === undefined || back.y === undefined || back.z === undefined) return deny('The machine position is not known.', 'Wait for the position to be reported.');
+    if (back === null || here.z === undefined || back.x === undefined || back.y === undefined || back.z === undefined) return deny('The machine position is not known.', 'Wait for the position to be reported.');
     // Explicit absolute millimetres on their own answered line first (R1): G53 keeps G91 and G20, under which the
     // "safe" Z would be a distance (down) or inches. Then the job's own modes are put back before it goes on.
     steps.push(

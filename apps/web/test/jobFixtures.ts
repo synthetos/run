@@ -1,9 +1,20 @@
 /** Shared job-card fixtures for the Run view's unit tests: a job, a session snapshot around it, a live view and a model. */
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
+import { toolStore } from '../src/workspace/libraryStores.ts';
+import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import { textHash, type JobSnapshot } from '../src/workspace/jobUi.ts';
 
 export type Snapshot = NonNullable<LiveView['message']>['snapshot'];
+
+/** A personal table with a 3.175 mm T1 and a 6 mm T2. New libraries start empty. */
+export function withJobTools(): void {
+  const previous = toolStore.value.peek();
+  onTestFinished(() => { toolStore.value.value = previous; });
+  toolStore.value.value = SEED_TOOLS.slice(0, 2).map(entry => ({
+    ...entry, tool: { ...entry.tool, id: 'mine.t' + entry.number },
+  }));
+}
 
 export function job(extra: Partial<JobSnapshot> = {}): JobSnapshot {
   return {

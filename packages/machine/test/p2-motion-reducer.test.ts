@@ -1,5 +1,5 @@
-import { STOP_TEXT } from '@synthetos/safety';
 import { describe, expect, it } from 'vitest';
+import { OUTPUTS_MAY_BE_ON } from '../src/session/outputsDropped.ts';
 import { answers, connected, motionLines, num, realtimeNames, req } from './motionHarness.ts';
 
 
@@ -41,12 +41,12 @@ describe('more branches', () => {
 });
 
 describe('more branches', () => {
-  it('a refused closing line still completes the stop, with the refusal kept', () => {
+  it('a refused closing line still completes the stop, and the outputs are not called off', () => {
     const d = connected();
     d.intent({ intent: 'stopJob' });
     d.answer(answers({ gc: '{"r":{"gc":"M5"},"f":[3,130,10]}' }));
     expect(d.state.motion).toBeNull();
-    expect(d.state.notices.motion?.text).toBe(STOP_TEXT.stopped);
+    expect(d.state.notices.motion).toMatchObject({ kind: 'failed', text: OUTPUTS_MAY_BE_ON });
   });
 });
 

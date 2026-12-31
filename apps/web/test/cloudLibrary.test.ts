@@ -229,73 +229,26 @@ it('names unnamed browser tool copies from their size and type', () => {
   expect(browserCopy({ ...tool, name: '' }, 'copy.unnamed').name).toBe('3.175 mm end mill (from this browser)');
   expect(browserCopy(BUILTIN_MATERIALS[0]!, 'copy.material').name).toBe(`${BUILTIN_MATERIALS[0]!.name} (from this browser)`);
 });
-it('keeps a deleted seed hidden pending upload, after archive, and after a fresh account read', async () => {
-  const seed = SEED_TOOLS[0]!.tool; const cache = emptyCache(); const api = client();
-  vi.mocked(api.archive).mockImplementation(async (_kind, _id, parent) => ({ ...rec(seed, parent + 1), archivedAt: 123 }));
-  enqueue(cache, 'tool', seed.id, null);
-  const ids = () => (fromRecords('tools.v2', visibleRecords(cache)) as typeof SEED_TOOLS).map(e => e.tool.id);
-  expect(ids()).not.toContain(seed.id);
-  expect(await drainQueue(cache, api, () => true, signal(), hooks())).toBe('saved');
-  expect(api.put).toHaveBeenCalledWith('tool', seed.id, null, seed, expect.any(AbortSignal));
-  expect(api.archive).toHaveBeenCalledWith('tool', seed.id, 1, expect.any(AbortSignal));
-  expect(ids()).not.toContain(seed.id);
-  const fresh = { ...emptyCache(), records: cache.records };
-  expect((fromRecords('tools.v2', visibleRecords(fresh)) as typeof SEED_TOOLS).some(e => e.tool.id === seed.id)).toBe(false);
-  enqueue(cache, 'tool', seed.id, seed);
-  expect(ids()).toContain(seed.id);
-});
-it.each([false, true])('resumes an initial seed tombstone after a lost create response (archived=%s)', async archived => {
-  const seed = SEED_TOOLS[0]!.tool; const cache = emptyCache(); const api = client();
-  enqueue(cache, 'tool', seed.id, null);
-  vi.mocked(api.put).mockRejectedValueOnce(new RecordsError(409, { ...rec(seed), archivedAt: archived ? 1 : null }));
-  vi.mocked(api.archive).mockImplementation(async () => ({ ...rec(seed, 2), archivedAt: 1 }));
-  expect(await drainQueue(cache, api, () => true, signal(), hooks())).toBe('saved');
-  expect(api.archive).toHaveBeenCalledTimes(archived ? 0 : 1);
-  expect((fromRecords('tools.v2', visibleRecords(cache)) as typeof SEED_TOOLS).some(e => e.tool.id === seed.id)).toBe(false);
-});
-it('retains the seed deletion when persistence fails after creation', async () => {
-  const cache = emptyCache(); const api = client(); const h = hooks();
-  enqueue(cache, 'tool', SEED_TOOLS[0]!.tool.id, null);
-  h.persist.mockReturnValueOnce(true).mockReturnValueOnce(false);
-  expect(await drainQueue(cache, api, () => true, signal(), h)).toBe('retry');
-  expect(cache.pending[0]).toMatchObject({ content: null, parent: 1 });
-});
-it('does not accept an initial seed creation after cancellation', async () => {
-  const cache = emptyCache(); const api = client(); const abort = new AbortController();
-  const seed = SEED_TOOLS[0]!.tool; enqueue(cache, 'tool', seed.id, null);
-  vi.mocked(api.put).mockImplementation(async () => { abort.abort(); return rec(seed); });
-  expect(await drainQueue(cache, api, () => true, abort.signal, hooks())).toBe('saving');
-  expect(cache.pending[0]).toMatchObject({ content: null, parent: null });
-});
-it('drops unsent material deletions without treating them as seed tombstones', async () => {
+it('drops unsent material deletions', async () => {
   const cache = emptyCache(); const material = BUILTIN_MATERIALS[0]!;
   enqueue(cache, 'material', material.id, null);
   expect(visibleRecords(cache)).toEqual([]);
   expect(await drainQueue(cache, client(), () => true, signal(), hooks())).toBe('saved');
 });
-it('deleting an unchanged seed through the signed-in store stays deleted after a fresh session', async () => {
-  const storage = memory(); const seed = SEED_TOOLS[0]!.tool;
-  const local = stored('tools.v2', SEED_TOOLS, (v): v is typeof SEED_TOOLS => Array.isArray(v), () => storage);
-  loadStoredLibraries(); const api = client(); let archived: CloudRecord | null = null;
-  vi.mocked(api.list).mockImplementation(async kind => kind === 'tool' && archived !== null ? [archived] : []);
-  vi.mocked(api.archive).mockImplementation(async () => { archived = { ...rec(seed), archivedAt: 1 }; return archived; });
+it('deleting an edited sample through the signed-in store stays deleted after a fresh session', async () => {
+  const storage = memory(); const seed = { ...SEED_TOOLS[0]!.tool, name: 'My edit' };
+  const local = stored('tools.v2', [], (v): v is typeof SEED_TOOLS => Array.isArray(v), () => storage);
+  loadStoredLibraries(); const api = client(); let account: CloudRecord = rec(seed);
+  vi.mocked(api.list).mockImplementation(async kind => kind === 'tool' ? [account] : []);
+  vi.mocked(api.archive).mockImplementation(async () => { account = { ...rec(seed, 2), archivedAt: 1 }; return account; });
   const options = { subject: 'seed-delete', display: '@a', storage, client: api, allowed: () => true, setTimeout: () => 1, clearTimeout: () => {} };
   const first = startLibrarySync(options); await settle();
+  expect(local.value.value.some(e => e.tool.id === seed.id)).toBe(true);
   local.set(local.value.value.filter(e => e.tool.id !== seed.id)); await settle();
   expect(api.archive).toHaveBeenCalledWith('tool', seed.id, 1, expect.any(AbortSignal));
   expect(local.value.value.some(e => e.tool.id === seed.id)).toBe(false); first.stop();
   const fresh = startLibrarySync({ ...options, storage: memory() }); await settle();
   expect(local.value.value.some(e => e.tool.id === seed.id)).toBe(false); fresh.stop();
-});
-
-it('does not archive a concurrent account edit when creating a seed tombstone conflicts', async () => {
-  const cache = emptyCache(); const seed = SEED_TOOLS[0]!.tool; const api = client(); const h = hooks();
-  enqueue(cache, 'tool', seed.id, null);
-  vi.mocked(api.put).mockRejectedValueOnce(new RecordsError(409, rec({ ...seed, name: 'Account edit' })));
-  expect(await drainQueue(cache, api, () => true, signal(), h)).toBe('saved');
-  expect(api.archive).not.toHaveBeenCalled();
-  expect(nameOf(visibleRecords(cache)[0])).toBe('Account edit');
-  expect(h.notice).toHaveBeenCalledOnce();
 });
 
 it('own cutting rows survive upload/download and a concurrent sync conflict copy', async () => {

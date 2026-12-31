@@ -2,9 +2,10 @@ import {
   BUILTIN_MATERIALS, readFork, readMaterial, readStock, readTool,
   type Fixture, type LibraryFork, type MachineProfile, type Material, type Stock,
 } from '@synthetos/library';
-import { SEED_TOOLS, type SeedTool } from './librarySeed.ts';
+import type { SeedTool } from './librarySeed.ts';
 import { afterLoad, isArray, isObject, stored } from './storage.ts';
 import { cleanSeedTool } from './tools/cleanSeedTool.ts';
+import { withoutSamples } from './tools/samples.ts';
 
 /** The setup as the Setup view kept it before jobs (storage `setup.v2`); read once, to migrate it into the draft job. */
 export interface SetupState {
@@ -31,12 +32,14 @@ const looksLikeFixture = (v: unknown): v is Fixture => isObject(v) && typeof v['
 const isSetup = (v: unknown): v is SetupState =>
   isObject(v) && isObject(v['bed']) && readStock(v['stock']).ok && (v['fixture'] === null || looksLikeFixture(v['fixture'])) && typeof v['clamps'] === 'boolean';
 
-export const toolStore = stored<readonly ToolEntry[]>('tools.v2', SEED_TOOLS, isToolList);
+/** My tools: only the person's own. The demo project brings its own list (demoTools.ts). */
+export const toolStore = stored<readonly ToolEntry[]>('tools.v2', [], isToolList);
 // Persist only changed copies. Retrying after blocked storage is safe; subsequent loads are no-ops.
 afterLoad(() => {
   const before = toolStore.value.peek();
-  const next = before.map(entry => { const tool = cleanSeedTool(entry.tool); return tool === entry.tool ? entry : { ...entry, tool }; });
-  if (next.some((entry, i) => entry !== before[i])) toolStore.set(next);
+  const own = withoutSamples(before);
+  const next = own.map(entry => { const tool = cleanSeedTool(entry.tool); return tool === entry.tool ? entry : { ...entry, tool }; });
+  if (own !== before || next.some((entry, i) => entry !== own[i])) toolStore.set(next);
 });
 export const myMaterialStore = stored<readonly LibraryFork[]>('materials.v2', [], isForks);
 const isOwnMaterials = (v: unknown): v is Material[] => isArray(v) && v.every((m) => readMaterial(m).ok);

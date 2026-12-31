@@ -172,6 +172,7 @@ describe('N5: the board modes while a job runs', () => {
     h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 600 });
     await runUntil(h, () => h.session.state.motion === null && h.session.snapshot.base === 'PROGRAM_PAUSED', 10_000);
     expect(h.session.snapshot.boardModes.dist).toBe(0); // the jog's own closing G90 (the job's G90 here)
+    await h.run(100); // where the jog ended is read
     expect(h.session.request({ intent: 'resume' })).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.job?.phase === 'running', 10_000, 1);
     expect(h.session.snapshot.boardModes).toMatchObject({ units: undefined, dist: undefined, text: 'Not read yet' });
