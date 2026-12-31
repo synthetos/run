@@ -9,11 +9,19 @@ import type { LoadTicket } from './job/loadTicket.ts';
 import { PageWatch } from './pageWatch.ts';
 import { jobActive } from './jobState.ts';
 import { LoadRunner } from './job/loadRunner.ts';
-import type { StopOrigin } from './stopLift/types.ts';
+import type { StopOrigin, StopSource } from './stopLift/types.ts';
 import type { SessionIntent, SessionEvent } from './types.ts';
 import type { Decision } from '@synthetos/safety';
 export { escape } from './sessionExecutor.ts';
 export type { ConnectOutcome, LogEntry, MachineSessionOptions, SessionClock, TranscriptExport } from './sessionExecutor.ts';
+
+type StopIntent = 'stopJob' | 'feedhold' | 'spindleOffNow';
+
+/** Only Stop job says where it was pressed. */
+function stopRequest(intent: StopIntent, from: StopSource | undefined): SessionIntent {
+  if (intent === 'stopJob') return { ...from, intent };
+  return intent === 'feedhold' ? { intent } : { intent: 'spindleOffNow' };
+}
 
 export class MachineSession extends SessionExecutor {
   readonly #page: PageWatch;
@@ -84,8 +92,8 @@ export class MachineSession extends SessionExecutor {
   }
 
   /** Phase 1 / READ_ONLY: `!` plus "Use your E-stop" (SAFETY §4.4). */
-  stopJob(origin?: StopOrigin): Decision {
-    return this.request(origin === undefined ? { intent: 'stopJob' } : { intent: 'stopJob', origin });
+  stopJob(origin?: StopOrigin, press?: string): Decision {
+    return this.request({ intent: 'stopJob', ...(origin === undefined ? {} : { origin }), ...(press === undefined ? {} : { press }) });
   }
 
   readonly #offWrites = new WeakMap<object, (done: boolean) => void>();
@@ -100,11 +108,11 @@ export class MachineSession extends SessionExecutor {
   }
 
   /** Delivery only. Physical standstill is verified separately by the polled sequence. */
-  async stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow' = 'stopJob'): Promise<boolean | 'not-needed'> {
+  async stopWritten(intent: StopIntent = 'stopJob',from?: StopSource): Promise<boolean | 'not-needed'> {
     const before = this.realtimeWrite;
     const { epoch, overlays, job } = this.state;
     const prior = new Set(this.#pendingOff());
-    const decision = this[intent]();
+    const decision = this.request(stopRequest(intent, from));
     const issued = this.realtimeWrite;
     const checking = job?.phase === 'checking' || job?.phase === 'preparing';
     if (!decision.allowed || overlays.includes('LOST')) return false;

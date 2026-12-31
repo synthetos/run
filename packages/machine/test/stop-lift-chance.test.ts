@@ -27,6 +27,7 @@ describe('at Start', () => {
   it('holds the height, the travel, the build and the choice', () => {
     expect(moving.job?.lift).toEqual({
       state: 'armed',
+      reportAt: expect.any(Number) as number,
       bound: { setting: liftSetting(moving, 'automatic', 1), build: TEST_BUILD, target: 4, travel: { min: -20, max: 5 } },
     });
   });

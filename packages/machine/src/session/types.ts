@@ -6,7 +6,7 @@ import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRe
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
-import type { JobLocationState } from './jobLocationState.ts'; import type { LiftConfig, LiftContext, LiftSettingEvent, StopOrigin } from './stopLift/types.ts';
+import type { JobLocationState } from './jobLocationState.ts'; import type { LiftConfig, LiftContext, LiftSettingEvent, StopSource } from './stopLift/types.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
@@ -696,7 +696,7 @@ export type SessionIntent =
     & InterruptedRecords
   | { readonly intent: 'disconnect' }
   | { readonly intent: 'feedhold' }
-  | { readonly intent: 'stopJob'; readonly origin?: StopOrigin }
+  | { readonly intent: 'stopJob' } & Partial<StopSource>
   | { readonly intent: 'spindleOffNow' }
   | { readonly intent: 'ackFault' }
   | { readonly intent: 'acknowledgeLost' }

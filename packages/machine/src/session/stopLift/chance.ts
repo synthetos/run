@@ -5,9 +5,10 @@
  *
  * It follows each transition of the reducer and writes nothing: no stop waits for it.
  */
-import type { JobState, SessionConfig, SessionEvent, SessionIntent, SessionState, Transition } from '../types.ts';
+import type { JobState, SessionConfig, SessionEvent, SessionState, Transition } from '../types.ts';
 import { afterEvent } from './doubt.ts';
 import { liftBuild } from './eligibility.ts';
+import { isCopy, mayLift, stopPress, type Press } from './press.ts';
 import { liftTarget } from './target.ts';
 import type { LiftBinding, LiftChance, LiftClosed, LiftSetting } from './types.ts';
 
@@ -42,8 +43,7 @@ function nextChance(config: SessionConfig, before: SessionState, event: SessionE
   const pressed = event.type === 'intent' ? stopPress(event.request) : null;
   if (pressed !== null) return afterPress(lift, before, pressed, (event as { readonly at: number }).at);
   if (job.endedAt !== null) return closed('ended');
-  if (lift.state === 'open') return afterEvent(lift, before, event, s);
-  return s.motion?.reason === 'stopJob' ? closed('thisStop') : lift;
+  return lift.state === 'open' ? afterEvent(lift, before, event, s) : stillArmed(lift, event, s);
 }
 
 /** The values the file was checked with are fresh here, and nothing of the job has been sent. */
@@ -61,26 +61,15 @@ function sameAsAtStart(s: SessionState, { setting, build }: LiftBinding): boolea
   return s.liftSetting === setting && s.epoch === setting.epoch && id?.id === setting.board && id.hv === build.hv && id.fb === build.fb && (id.fbs ?? null) === build.fbs;
 }
 
-type Press = Extract<SessionIntent, { intent: 'stopJob' | 'feedhold' | 'spindleOffNow' }>;
-
-/** A person's stop. The release of a jog button is none. */
-function stopPress(request: SessionIntent): Press | null {
-  if (request.intent !== 'stopJob' && request.intent !== 'feedhold' && request.intent !== 'spindleOffNow') return null;
-  return 'release' in request ? null : request;
-}
-
 function afterPress(lift: Exclude<LiftChance, { state: 'closed' }>, before: SessionState, press: Press, at: number): LiftChance {
-  if (lift.state === 'open') return closed('pressedAgain');
+  if (lift.state === 'open') return isCopy(before, lift.press, press) ? lift : closed('pressedAgain');
   if (press.intent === 'feedhold') return lift; // Pause ends no job
-  if (press.intent !== 'stopJob' || press.origin !== 'page' || !canLiftFrom(before)) return closed('thisStop');
-  return { state: 'open', bound: lift.bound, at, tick: at };
+  if (!mayLift(before, lift, press, at)) return closed('thisStop');
+  return { state: 'open', bound: lift.bound, at, tick: at, ...('press' in press ? { press: press.press } : {}) };
 }
 
-/** The file runs, or an ordinary Pause has fully stopped it. Not at a stop point, nor on the way into one. */
-function canLiftFrom(s: SessionState): boolean {
-  const j = s.job as JobState;
-  if (s.motion !== null || j.stopping || (j.stop !== null && j.stop.kind !== 'end')) return false;
-  if (j.phase === 'paused') return s.base === 'HELD';
-  // The board itself may stand at a stop Run has not shown yet.
-  return (j.phase === 'running' || j.phase === 'ending') && s.live.machineClass !== 'programStop' && !s.live.hold;
+/** While the job runs: the first stop that was no press ends it, and each status report is noted. */
+function stillArmed(lift: Extract<LiftChance, { state: 'armed' }>, event: SessionEvent, s: SessionState): LiftChance {
+  if (s.motion?.reason === 'stopJob') return closed('thisStop');
+  return event.type === 'inbound' && event.event.kind === 'StatusReport' ? { ...lift, reportAt: event.at } : lift;
 }

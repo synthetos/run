@@ -40,17 +40,26 @@ export interface LiftBinding {
   readonly travel: { readonly min: number; readonly max: number };
 }
 
-/** Who pressed Stop job. Without it no lift follows. */
-export type StopOrigin = 'page';
+/**
+ * Where Stop job was pressed: this worker's own page, a paired phone, or another tab, with the time from the press to
+ * its receipt on this computer's clock. Without it no lift follows.
+ */
+export type StopOrigin = 'page' | 'phone' | { readonly tabAgeMs: number };
+
+/** `press` is the same for every copy of one press. */
+export interface StopSource {
+  readonly origin: StopOrigin;
+  readonly press?: string;
+}
 
 /**
- * A run's one chance to lift. `armed`: the job runs, no stop yet. `open`: its first Stop job may be followed by the
- * lift; it was pressed at `at`, and `tick` is when the timer last ran since (doubt.ts). `closed`: used, lost or never
- * there; nothing opens it again.
+ * A run's one chance to lift. `armed`: the job runs, no stop yet; `reportAt` is when the board last sent a status
+ * report in this run. `open`: its first Stop job may be followed by the lift; it was pressed at `at` as `press`, and
+ * `tick` is when the timer last ran since (doubt.ts). `closed`: used, lost or never there; nothing opens it again.
  */
 export type LiftChance =
-  | { readonly state: 'armed'; readonly bound: LiftBinding }
-  | { readonly state: 'open'; readonly bound: LiftBinding; readonly at: number; readonly tick: number }
+  | { readonly state: 'armed'; readonly bound: LiftBinding; readonly reportAt?: number }
+  | { readonly state: 'open'; readonly bound: LiftBinding; readonly at: number; readonly tick: number; readonly press?: string }
   | { readonly state: 'closed'; readonly why: LiftClosed };
 
 export type LiftClosed =
