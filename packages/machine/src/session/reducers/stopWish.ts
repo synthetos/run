@@ -9,7 +9,7 @@
  * `askAfterStop`. When the hold is not reported in time, the board moves again or a question gets no answer, the wish
  * ends there and `!` is all that was sent.
  */
-import { MOTION_LIMITS } from '../motion/limits.ts';
+import { STOP_STEP_MS } from '../stopStep.ts';
 import type { LiveState, ProbeProgress, SessionIntent } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
@@ -26,7 +26,7 @@ export function noteStopWish(t: Tx, intent: SessionIntent['intent']): void {
  * the next identification keeps the timer: the board is asked again after it anyway.
  */
 function awaitHold(t: Tx, probe: ProbeProgress): void {
-  if (probe.settling === 'none') t.arm('settle', MOTION_LIMITS.stopStepMs);
+  if (probe.settling === 'none') t.arm('settle', STOP_STEP_MS);
 }
 
 /** That time is over. Questions already under way are bounded by their own answer times. */
