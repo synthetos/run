@@ -12,12 +12,14 @@ import { wizardConnected } from '../connection.ts';
 import type { WorkspaceModel } from '../../workspace/model.ts';
 import { boardLabel } from '../../workspace/status.ts';
 import { numberInput } from '../../workspace/views/numberField.ts';
-import { changeTemplate, MIN_BED_MM, type MachineDraft } from '../machineDraft.ts';
+import { changeTemplate, MIN_BED_MM, NO_TEMPLATE, type MachineDraft } from '../machineDraft.ts';
 
 export const MACHINE_TITLE = 'Your machine';
 export const MACHINE_LEAD = 'Tell Run what is on the bench, then connect once.';
 export const MORE_BOARDS = 'More boards? Add each one later from Machines, the same way.';
-export const BOARD_NOTE = 'More than one board on the bench? The browser asks which port. This machine binds to the board it connected to, by its id.';
+/** The top bar's word for the same state (TopBar.ts). */
+export const CHOOSE_MACHINE = 'Choose a machine';
+export const BOARD_NOTE ='More than one board on the bench? The browser asks which port. This machine binds to the board it connected to, by its id.';
 
 /** The step's draft while it is open; null until the step initialises it from the record or the first template. */
 export const machineDraft = signal<MachineDraft | null>(null);
@@ -40,7 +42,9 @@ export function liveBoardId(model: WorkspaceModel | null): string | null {
 }
 
 function numberField(label: string, key: 'width' | 'depth' | 'thickness', p: MachineProps): ComponentChild {
-  return h('label', { class: 'wizard-field wizard-num' }, h('span', null, label), h('span', { class: 'wizard-unit' }, h('input', numberInput({ value: p.draft[key], min: MIN_BED_MM, save: (n) => p.onDraft({ ...p.draft, edited: { ...p.draft.edited, [key]: true }, [key]: n }) })), h('i', null, 'mm')));
+  // No machine chosen yet: the sizes are not known, so the field is empty.
+  const value = Number.isFinite(p.draft[key]) ? p.draft[key] : undefined;
+  return h('label', { class: 'wizard-field wizard-num' }, h('span', null, label), h('span', { class: 'wizard-unit' }, h('input', numberInput({ value, min: MIN_BED_MM, save: (n) => p.onDraft({ ...p.draft, edited: { ...p.draft.edited, [key]: true }, [key]: n }) })), h('i', null, 'mm')));
 }
 
 export function Machine(p: MachineProps): ComponentChild {
@@ -56,7 +60,10 @@ export function Machine(p: MachineProps): ComponentChild {
     h(
       'div',
       { class: 'wizard-field-row' },
-      h('label', { class: 'wizard-field wizard-select' }, h('span', null, 'Machine'), h('select', { value: p.draft.templateId, onChange: pickTemplate }, CATALOGUE.map((t) => h('option', { key: t.id, value: t.id }, t.name)))),
+      h('label', { class: 'wizard-field wizard-select' }, h('span', null, 'Machine'), h('select', { value: p.draft.templateId, onChange: pickTemplate },
+        // Nothing preselected (first walk, finding 7): a wrong machine brings a wrong bed and travel.
+        p.draft.templateId === NO_TEMPLATE ? h('option', { key: 'none', value: NO_TEMPLATE, disabled: true, selected: true }, CHOOSE_MACHINE) : null,
+        CATALOGUE.map((t) => h('option', { key: t.id, value: t.id }, t.name)))),
       h('label', { class: 'wizard-field wizard-name' }, h('span', null, 'Machine name'), h('input', { value: p.draft.name, maxLength: 60, onInput: (e: Event) => p.onDraft({ ...p.draft, edited: { ...p.draft.edited, name: true }, name: (e.currentTarget as HTMLInputElement).value }) })),
     ),
     h('div', { class: 'wizard-field-row' }, numberField('Bed width', 'width', p), numberField('Bed depth', 'depth', p), numberField('Bed thickness', 'thickness', p)),

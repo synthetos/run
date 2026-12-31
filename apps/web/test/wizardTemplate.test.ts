@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { h } from 'preact';
 import { Machine } from '../src/wizard/steps/Machine.tsx';
-import { draftFromMachine, draftFromTemplate, machineFromDraft, type MachineDraft } from '../src/wizard/machineDraft.ts';
+import { renderToString } from 'preact-render-to-string';
+import { draftFromMachine, draftFromTemplate, draftValid, emptyDraft, machineFromDraft, type MachineDraft } from '../src/wizard/machineDraft.ts';
 import { CATALOGUE } from '../src/workspace/machineDrawings.ts';
-import { one, root } from './tree.ts';
+import { one, root, text } from './tree.ts';
 
 const shapeoko = CATALOGUE.find(t => t.id === 'shapeoko')!;
 const lead = CATALOGUE.find(t => t.id === 'lead')!;
@@ -16,6 +17,22 @@ function pick(draft: MachineDraft, id: string): MachineDraft {
   (select.props.onChange as (e: unknown) => void)({ currentTarget: { value: id } });
   return result;
 }
+
+it('starts with no machine chosen: Next stays off until one is picked, and what the person typed stays', () => {
+  const none = emptyDraft();
+  expect(draftValid(none)).toBe(false);
+  expect(draftValid({ ...none, name: 'Router', width: 500, depth: 500, thickness: 19 })).toBe(false);
+  const page = root(h(Machine, { model: null, draft: none, owner: null, onUseOwner: () => {}, onDraft: () => {} }));
+  expect(one(page, e => e.tag === 'select').props.value).toBe('');
+  const option = one(page, e => e.tag === 'option' && e.props.value === '');
+  expect(option.props.disabled).toBe(true);
+  expect(text(option)).toBe('Choose a machine');
+  expect(renderToString(h(Machine, { model: null, draft: none, owner: null, onUseOwner: () => {}, onDraft: () => {} }))).not.toContain('NaN');
+  expect(pick(none, shapeoko.id)).toEqual({ ...draftFromTemplate(shapeoko), edited: {} });
+  expect(draftValid(pick(none, shapeoko.id))).toBe(true);
+  const typed = pick({ ...none, name: 'Router', edited: { name: true } }, lead.id);
+  expect(typed).toMatchObject({ templateId: 'lead', name: 'Router', width: lead.travel.x, depth: lead.travel.y, thickness: 19 });
+});
 
 it('updates a suggested name until the person types, even if they type the same name', () => {
   const draft = draftFromTemplate(shapeoko);

@@ -16,6 +16,7 @@ import { MARK_TEXT, MARK_WORDS } from './runCopy.ts';
 function actionAttrs(id: ReadyActionId): Record<string, string> {
   if (id === 'connect' || id === 'disconnect') return { 'data-action': `ready-${id}` };
   if (id === 'home') return { 'data-action': 'ready-home', 'data-machine-control': 'home' };
+  if (id === 'machine-zero') return { 'data-action': 'ready-machine-zero', 'data-machine-control': 'home' };
   if (id === 'verify') return { 'data-action': 'ready-verify', 'data-machine-control': 'verify' };
   if (id === 'clear-alarm') return { 'data-action': 'ready-clear-alarm', 'data-machine-control': 'clear-alarm' };
   return { 'data-action': `ready-${id}` };
