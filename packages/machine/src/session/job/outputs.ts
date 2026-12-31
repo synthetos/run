@@ -104,7 +104,8 @@ export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobStat
     // A job is sanitised before it can start, so its report exists.
     const end = (j.report as JobReportSummary).endState;
     const outputs = end.spindle === 'off' && !end.mist && !end.flood ? 'spindle and coolant commanded off' : `spindle ${end.spindle === 'off' ? 'off' : 'ON'}, coolant ${end.mist || end.flood ? 'ON' : 'off'} (commanded)`;
-    const text = `Job finished: ${j.lines.length} controller lines, ${outputs}.`;
+    // No line count: the job card counts the file's lines, and this count (lines sent to the board) differs from it.
+    const text = `Job finished: ${outputs}.`;
     t.set({ base: idleBase(s) });
     patchJob(t, { phase: 'done', message: text, endedAt: at, stop: null });
     jobEvent(t, at, 'info', text);

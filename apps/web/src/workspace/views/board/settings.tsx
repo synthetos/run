@@ -11,7 +11,7 @@ export function SettingsTab({ model }: { readonly model: WorkspaceModel | null }
   return h(
     'div',
     { tabindex: 0, class: 'scroll-region settings-tab' },
-    settingsRead(view?.readout.phase ?? { kind: 'idle' }, () => model?.actions.value?.keepBoardSettings()),
+    settingsRead(view?.readout.phase ?? { kind: 'idle' }),
     h(AllSettings, { view, pagePerSetting: true }),
   );
 }
@@ -20,8 +20,8 @@ export function SettingsTab({ model }: { readonly model: WorkspaceModel | null }
  * The settings read's outcome. "Recorded" and "match" are only information, so they get a × (remembered per notice,
  * workspace/notes/Dismissable.ts); reading, incomplete and a drift (a review is needed) always show.
  */
-function settingsRead(phase: ReadoutPhase, onKeep: () => void): ComponentChild {
-  const body = h('div', { 'data-region': 'settings' }, h(SettingsStatus, { phase, onKeep }));
+function settingsRead(phase: ReadoutPhase): ComponentChild {
+  const body = h('div', { 'data-region': 'settings' }, h(SettingsStatus, { phase }));
   return phase.kind === 'recorded' || phase.kind === 'match'
     ? h(Dismissable, { id: `board/settings-${phase.kind}`, label: 'the settings read note', inNotes: false, class: 'settings-read dismissable-card' }, body)
     : h('div', { class: 'settings-read' }, body);

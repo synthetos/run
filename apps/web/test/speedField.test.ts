@@ -8,7 +8,7 @@ const LIMITS = { min: 10, max: 5000, default: 1000 };
 const MESSAGE = 'Jog speed must be 10 to 5000 mm/min.';
 
 /** One field over plain slots: each call to `now` is a new render. */
-function setup() {
+function setup(limits: () => typeof LIMITS = () => LIMITS) {
   const slots: unknown[] = [];
   let next = 0;
   const slot = <T,>(make: () => T): number => {
@@ -23,7 +23,7 @@ function setup() {
   };
   const doc: { activeElement: unknown } = { activeElement: null };
   const element = { value: '', ownerDocument: doc, select: vi.fn() };
-  const now = () => { next = 0; return speedField(hooks, LIMITS, MESSAGE, 'jog-feed-error'); };
+  const now = () => { next = 0; return speedField(hooks, limits(), MESSAGE, 'jog-feed-error'); };
   const fire = (name: string, extra: object = {}) =>
     (now().input(true) as unknown as Record<string, (e: unknown) => void>)[name]?.({ currentTarget: element, ...extra });
   return {
@@ -60,4 +60,16 @@ it('waits with a value that can still become right until the field is left', () 
   }
   field.fire('onBlur');
   expect(text(root(field.now().error))).toBe(MESSAGE);
+});
+
+it('shows a new default until something is typed, then keeps what was typed', () => {
+  let limits = LIMITS;
+  const field = setup(() => limits);
+  expect(field.now().value).toBe(1000);
+  limits = { ...LIMITS, default: 2000 };
+  expect(field.now()).toMatchObject({ value: 2000, valid: true });
+  expect(field.now().input(true)).toMatchObject({ value: '2000' });
+  field.type('1500');
+  limits = { ...LIMITS, default: 3000 };
+  expect(field.now().value).toBe(1500);
 });

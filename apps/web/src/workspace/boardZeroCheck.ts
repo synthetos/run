@@ -16,3 +16,12 @@ export function boardZeroCheck(s: JobUi['snapshot'], saved: ZeroPoint | null) {
   const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
   return { board, established, sp, zero: runZeroCheck(board, plan, sp, established) };
 }
+
+/**
+ * The last change on this connection was a Zero, read back from the board. A homing cycle or a set position after
+ * it moves the machine's frame, and a new connection clears the notices, so either ends it.
+ */
+export function zeroSetHere(s: JobUi['snapshot']): boolean {
+  const change = s?.notices.change;
+  return change?.kind === 'done' && change.workZero !== undefined;
+}
