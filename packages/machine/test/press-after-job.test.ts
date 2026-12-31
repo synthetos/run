@@ -190,14 +190,103 @@ function deafTo(h: Harness, token: string): { heard: () => void } {
 }
 const asked = (h: Harness, from: number, token: string) => writes(h).slice(from).filter((w) => w === `{"${token}":null}`).length;
 
-it.each(['unit', 'coor', 'ofs'])('no answer to %s, ever: one new try, then the usual reason and no more reads; a new file or connection helps', async (token) => {
+it.each(['unit', 'coor', 'ofs'])('two lost answers to %s: the zero is unknown, and the reads come once more when the board is heard from', async (token) => {
+  const h = await ended(G10);
+  const from = writes(h).length;
+  expect(h.session.state.values['ofs']).toMatchObject({ value: null });
+  const { heard } = deafTo(h, token);
+  expect(await runUntil(h, () => h.session.state.offsetsMissed === 2, 12_000, 1)).toBe(true);
+  expect(asked(h, from, token)).toBe(2);
+  expect(h.session.state.values['ofs']).toMatchObject({ value: null });
+  heard();
+  await h.run(3000);
+  expect(asked(h, from, token)).toBe(3);
+  expect(waiting(h)).toBe(false);
+  expect(h.session.state.values['ofs']?.value).toMatchObject({ x: 7, y: 8, z: -1 });
+  expect(h.session.state.values['g54']?.value).toMatchObject({ x: 7, y: 8, z: -1 });
+  await refreshPosition(h);
+  expect(h.session.request(go)).toEqual({ allowed: true });
+}, 60_000);
+
+/** Spindle on is taken and answered, and the first read that follows it has just gone out. */
+async function readAgainAfterSpindleOn(): Promise<Harness> {
+  const h = await ended();
+  await runUntil(h, () => !waiting(h) && positioned(h), 1000, 1);
+  expect(h.session.request(PRESSES[8]![1])).toEqual({ allowed: true });
+  await runUntil(h, () => writes(h).some((w) => w.startsWith('M3')), 1000, 1);
+  await runUntil(h, () => writes(h).at(-1) === '{"unit":null}', 1000, 1);
+  return h;
+}
+const TOKENS = ['coor', 'ofs', 'g92', 'plan', 'admo', 'g54', 'g55', 'g56', 'g57', 'g58', 'g59'];
+
+it.each([
+  ['spindle and coolant', undefined, ['M5', 'M9']],
+  ['spindle', 'spindle', ['M5']],
+  ['coolant', 'coolant', ['M9']],
+] as const)('%s off goes before the reads not sent yet, which then go on', async (_, outputs, lines) => {
+  const h = await readAgainAfterSpindleOn();
+  const from = writes(h).length;
+  expect(h.session.request({ intent: 'spindleOffNow', ...(outputs ? { outputs } : {}) })).toEqual({ allowed: true });
+  await h.run(3000);
+  const all = writes(h).slice(from);
+  expect(all.slice(0, lines.length)).toEqual(lines);
+  for (const token of TOKENS) expect(asked(h, from, token), token).toBe(1);
+  expect(offsetsUnread(h.session.state)).toBe(false);
+});
+
+it('Spindle off pressed before the M3 has gone out follows it', async () => {
+  const h = await ended();
+  await runUntil(h, () => !waiting(h) && positioned(h), 1000, 1);
+  const from = writes(h).length;
+  expect(h.session.request(PRESSES[8]![1])).toEqual({ allowed: true });
+  expect(h.session.spindleOffNow()).toEqual({ allowed: true });
+  await h.run(3000);
+  expect(writes(h).slice(from).filter((w) => /^M\d/.test(w))).toEqual(['M3 S8000', 'M5', 'M9']);
+});
+
+it('Stop job: all its own lines go before the reads not sent yet', async () => {
+  const h = await readAgainAfterSpindleOn();
+  const from = writes(h).length;
+  expect(h.session.stopJob()).toEqual({ allowed: true });
+  await h.run(3000);
+  const all = writes(h).slice(from);
+  const end = all.findIndex((w) => w.includes('G90'));
+  expect(all[0]).toBe('!');
+  expect(all.slice(0, end).filter((w) => /^M/.test(w))).toEqual(['M5', 'M9']);
+  expect(all.slice(0, end).filter((w) => TOKENS.some((token) => w === `{"${token}":null}`))).toEqual([]);
+  expect(offsetsUnread(h.session.state)).toBe(false);
+});
+
+it.each([0, 50, 150, 300, 600])('%s ms into the reads of a new connection, Stop job and Spindle off go before them too', async (after) => {
+  for (const press of ['stopJob', 'spindleOffNow'] as const) {
+    const h = await ended();
+    await h.run(3000);
+    await h.session.disconnect();
+    void h.session.connect(PORT);
+    await runUntil(h, () => h.session.state.base.startsWith('IDLE_'), 5000, 1);
+    // As the page does for its settings pages.
+    expect(h.session.read(['sys', '1', '2', '3', '4', 'x', 'y', 'z', 'a', 'p1'])).toEqual({ allowed: true });
+    await h.run(after);
+    const settings = () => h.session.state.queue.filter((q) => ['request', 'seed', 'probeZ', 'report'].includes(q.purpose)).length;
+    const waitingReads = settings();
+    expect(waitingReads).toBeGreaterThan(10);
+    const from = writes(h).length;
+    expect(h.session[press]()).toEqual({ allowed: true });
+    expect(await runUntil(h, () => writes(h).slice(from).includes('M9'), 5000, 1)).toBe(true);
+    // None of the waiting reads has gone out before the last off line.
+    expect(settings(), press).toBeGreaterThanOrEqual(waitingReads);
+  }
+}, 60_000);
+
+it.each(['unit', 'coor', 'ofs'])('no answer to %s, ever: two new tries, then the usual reason and no more reads; a new file or connection helps', async (token) => {
   for (const way of ['file', 'connection']) {
     const h = await ended();
     const from = writes(h).length;
     const { heard } = deafTo(h, token);
-    await h.run(12_000);
-    expect(asked(h, from, token)).toBe(2);
+    await h.run(25_000);
+    expect(asked(h, from, token)).toBe(3);
     expect(h.session.snapshot).toMatchObject({ connectionReads: 'silent', overlays: [] });
+    expect(h.session.state.values['ofs']).toMatchObject({ value: null });
     // Its other reads are unknown now, not the values from before the job.
     expect(h.session.state.values['g54']).toMatchObject({ value: null });
     for (const [, request] of [...PRESSES, TYPED]) expect(h.session.request(request)).toMatchObject({ allowed: false, reason: 'No status from the machine.', remedy: 'Wait for it to answer.' });
