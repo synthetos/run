@@ -13,6 +13,7 @@ import { toolDisplayName } from '../workspace/tools/displayName.ts';
  * carveTools.ts): their statement, not a guess.
  */
 import { activeToolAt, changeAt, type ToolChanges } from '@synthetos/gcode';
+import { UNNAMED_TOOL } from '../gcode-worker/unnamedTool.ts';
 import type { ToolShape, ToolTip } from '@synthetos/gcode-view';
 import type { Tool, ToolType } from '@synthetos/library';
 
@@ -30,8 +31,7 @@ export interface ActiveTool {
   readonly missing: number | null;
 }
 
-/** T0 is how some CAM programs (CamBam) say that the file names no tool. It is never a tool of the Library. */
-export const UNNAMED_TOOL = 0;
+export { UNNAMED_TOOL };
 
 /** The tool table's part this module reads. */
 export interface ToolTableEntry {
@@ -92,7 +92,8 @@ export function previewToolLine(scrubFileLine: number, changes: Pick<ToolChanges
  * at that change's line, the job's tool wins.
  */
 export function withJobChange(changes: ToolChanges, job: { readonly line: number; readonly tool: number | null } | null): ToolChanges {
-  if (job === null || job.tool === null) return changes;
+  // The job's T0 names no tool, so it says nothing the file's own table does not.
+  if (job === null || job.tool === null || job.tool === UNNAMED_TOOL) return changes;
   const i = changeAt(changes, job.line);
   if (i < 0 || changes.lines[i] !== job.line || changes.tools[i] === job.tool) return changes;
   const tools = changes.tools.slice();

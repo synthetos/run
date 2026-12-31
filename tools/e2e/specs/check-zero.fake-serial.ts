@@ -100,6 +100,21 @@ test('Zero says it is set on a board that was never homed, and stays done', asyn
   await expect(step(page, 'zero')).toHaveAttribute('data-state', 'done');
 });
 
+test('Zero set in G55 does not tick the step of a file that cuts in G54', async ({ page }) => {
+  const worker = await board(page);
+  expect(await motion(worker, { op: 'selectCoord', system: 2 })).toMatchObject({ ok: true });
+  await openFile(page, 'g54.nc', square('G54 T1 M6', 12));
+  await step(page, 'zero').click();
+  const card = page.locator('[data-job-panel="zero"]');
+  const press = page.getByRole('button', { name: 'Set X, Y and Z work zero here', exact: true });
+  await expect(press).toBeEnabled();
+  await press.click();
+  await expect.poll(async () => (await session(worker) as unknown as { notices: { workZeros?: object } }).notices.workZeros).toMatchObject({ 2: { x: 0, y: 0, z: 0 } });
+  await expect(card.locator('.zero-act')).toContainText('Jog the tool to the blue point');
+  await step(page, 'check').click();
+  await expect(step(page, 'zero')).not.toHaveAttribute('data-state', 'done');
+});
+
 for (const [name, width, depth] of [['20x20', 20, 20], ['150x15', 150, 15]] as const) {
   test(`small stock ${name} keeps every label outside the drawing and apart`, async ({ page }) => {
     await board(page);

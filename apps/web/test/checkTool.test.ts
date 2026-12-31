@@ -3,7 +3,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
-import { activeTool } from '../src/preview/activeTool.ts';
+import { activeTool, withJobChange } from '../src/preview/activeTool.ts';
 import { carvePlan } from '../src/preview/carveTools.ts';
 import { advisorOperations, setOperationField, spindleToolChoice } from '../src/workspace/advisorState.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
@@ -66,6 +66,24 @@ it('one answer covers every operation without a named tool', () => {
   pick(card(result), '1');
   expect(advisorOperations.value.operations.every(o => o.tool === null)).toBe(true);
   expect(missingCutter(result)).toBeNull();
+});
+
+const SECOND = 'G0 Z5\nM5\nT0 M6\nS12000 M3\nG0 X50\nG1 X60 F150\nM5\nM30\n';
+
+it.each([
+  ['another tool was named', 'G21 G90\nT1 M6\n' + CUT + SECOND, false],
+  ['a cut with no tool change', 'G21 G90\n' + CUT + SECOND, true],
+])('T0 after %s names no tool, and the answer is not used for it (CZ-2)', (_why, source, asks) => {
+  const result = open(source);
+  const { tools, sourceLines, segments } = result;
+  const last = tools.lines[tools.lines.length - 1]! + 3;
+  if (asks) pick(card(result), '1');
+  expect(missingCutter(result)).toMatchObject({ number: null, label: 'Tool size not known', way: null });
+  expect(activeTool(tools, last, SEED_TOOLS, 1)).toMatchObject({ number: null, shape: null });
+  expect(carvePlan(tools, sourceLines, segments!, SEED_TOOLS, 1).uncarved).toEqual([expect.stringContaining('names no tool')]);
+  // The job's own T0 at that line does not bring it back.
+  const line = tools.lines[tools.lines.length - 1]!;
+  expect(activeTool(withJobChange(tools, { line, tool: 0 }), last, SEED_TOOLS, 1)).toMatchObject({ number: null, shape: null });
 });
 
 it('shows T0 nowhere as a tool', () => {

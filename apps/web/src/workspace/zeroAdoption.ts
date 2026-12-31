@@ -1,5 +1,6 @@
 import { batch, computed, effect, signal } from '@preact/signals';
 import { fileKey } from '../preview/gcodeList.ts';
+import { zeroedHere } from './cutZero.ts';
 import { currentFile } from './fileBridge.ts';
 import { heldJob, keptAxes, XYZ, type Axes, type HeldZero } from './heldZero.ts';
 import { activeJob, updateActiveJob, type Job } from './jobModel.ts';
@@ -24,25 +25,36 @@ function established(s: Snapshot | null): s is Snapshot {
   return trusted(s) && placementHome(s) === 1;
 }
 
-/** G54 alone is in force. A running file may use other offsets; that is judged when it ends. */
-function inG54(view: LiveView, ui: JobUi): boolean {
-  if (ui.active) return true;
-  const { system, temporaryInForce } = offsetsView(view);
-  return (system === null || system === 'G54') && !temporaryInForce;
+/** No G92 is in force. A running file may use other offsets; that is judged when it ends. */
+function savedAlone(view: LiveView, ui: JobUi): boolean {
+  return ui.active || !offsetsView(view).temporaryInForce;
 }
 
-function sourceHolds({ model, epoch, bytes }: Source, stands: (s: Snapshot | null) => s is Snapshot = established): boolean {
+function inG54(view: LiveView, ui: JobUi): boolean {
+  const { system } = offsetsView(view);
+  return ui.active || system === null || system === 'G54';
+}
+
+/** The same connection and file, with a position that is not in doubt. */
+function sameSource({ model, epoch, bytes }: Source): boolean {
   const view = model.live.value;
   const ui = jobUi(view);
-  return stands(ui.snapshot) && ui.snapshot.epoch === epoch && currentFile.value?.bytes === bytes && inG54(view, ui);
+  return trusted(ui.snapshot) && ui.snapshot.epoch === epoch && currentFile.value?.bytes === bytes && savedAlone(view, ui);
+}
+
+function sourceHolds(source: Source): boolean {
+  const view = source.model.live.value;
+  const ui = jobUi(view);
+  return sameSource(source) && established(ui.snapshot) && inG54(view, ui);
 }
 
 /** The axes zeroed in Run for this job. A board that was never homed keeps them too: its zero cannot be compared with the plan. */
 interface Press { readonly source: Source; readonly job: Job; readonly axes: Axes }
 const pressed = signal<Press | null>(null);
 
+/** The axes pressed for the work as it is now. Whether the board has them is `zeroedHere`'s to say. */
 function pressedAxes({ source, job, axes }: Press): Axes {
-  if (!sourceHolds(source, trusted) || !completed(source.model.live.value.message?.snapshot.notices.change)) return [];
+  if (!sameSource(source)) return [];
   return keptAxes({ job, axes, point: { x: 0, y: 0, z: 0 }, saved: null, plans: false }, activeJob.value);
 }
 
@@ -50,11 +62,16 @@ function recordPress(source: Source, job: Job, axes: Axes, earlier: Axes): void 
   pressed.value = { source, job, axes: XYZ.filter(axis => axes.includes(axis) || earlier.includes(axis)) };
 }
 
-/** X, Y and Z were all zeroed in Run and read back: 'here' while the tool still stands there. Null until then. */
+/**
+ * X, Y and Z were all zeroed in Run, in the system the file cuts in, each read back, and the board still has them
+ * (cutZero.ts zeroedHere): 'here' while the tool still stands there. Null until then, and once any of it ends.
+ */
 export const zeroPress = computed<'here' | 'away' | null>(() => {
   const press = pressed.value;
   if (press === null || pressedAxes(press).length < XYZ.length) return null;
-  const shown = press.source.model.live.value.message?.dro.axes ?? [];
+  const message = press.source.model.live.value.message;
+  if (!zeroedHere(message?.snapshot ?? null, currentFile.value?.preview?.cutSystems)) return null;
+  const shown = message?.dro.axes ?? [];
   return XYZ.every(axis => Math.abs(shown.find(d => d.axis === axis)?.work ?? NaN) < 0.0005) ? 'here' : 'away';
 });
 

@@ -26,12 +26,17 @@ function shown(s: ReturnType<typeof snap>, work: Partial<Record<Axis, number>> =
   const axes = (['x', 'y', 'z'] as const).map(axis => ({ axis, work: work[axis] ?? null, machine: null, homed: null }));
   return { ...v, message: { ...v.message!, dro: { axes } } } as unknown as typeof v;
 }
-const done = (at: number) => ({ notices: { adviseEstop: false, change: { kind: 'done', at, text: 'Work zero set.', workZero: point } } });
+let set: Partial<Record<Axis, number>> = {};
+const done = (at: number) => ({
+  notices: { adviseEstop: false, change: { kind: 'done', at, text: 'Work zero set.', workZero: point }, workZeros: { 1: set } },
+  values: { coor: { value: 1, status: 0, at }, ofs: { value: point, status: 0, at } },
+});
 
 let model: ReturnType<typeof liveModel>['model'];
 let at = 0;
 async function press(...axes: Axis[]) {
   await sendWithPlan(model, async () => null, { op: 'setZero', axes });
+  set = { ...set, ...Object.fromEntries(axes.map(axis => [axis, point[axis]])) };
   model.live.value = shown(unhomed(done(++at)));
 }
 function card(): El {
@@ -47,6 +52,7 @@ function step() {
 
 beforeEach(() => {
   at = 0;
+  set = {};
   activeJobStore.value.value = reviseJob(SEED_JOB, { file });
   const bytes = new TextEncoder().encode('G21 G90\nG0 X0 Y0\nG1 X20 Y10 F600\nM30\n');
   currentFile.value = { name: file.name, bytes, preview: analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result };

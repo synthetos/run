@@ -419,6 +419,24 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
   await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
 });
 
+test('Run again pressed while the stopped file is still being checked: Start waits for the check, then runs it', async ({ page }) => {
+  test.setTimeout(90_000);
+  const worker = await connect(page);
+  // Long enough that the check is still running when the button is pressed.
+  await open(page, zigzag(20_000), 'long.nc');
+  await start(page);
+  await expect.poll(() => phase(worker)).toBe('running');
+  expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
+  await expect.poll(() => phase(worker), { timeout: 15_000, intervals: [20] }).toBe('loading');
+  await page.locator('[data-action="run-again"]').click();
+  await expect(page.locator('[data-ready-summary="file"]')).toHaveText('Checking with this board…');
+  await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
+  expect(await phase(worker)).toBe('loading');
+  await expect(page.locator('[data-ready-item="file"]')).toHaveAttribute('data-mark', 'done', { timeout: 30_000 });
+  await start(page);
+  await expect.poll(() => phase(worker)).toBe('running');
+});
+
 test('Stop outside X replaces the original Y warning before the first restart', async ({ page }) => {
   const worker = await connect(page);
   await open(page, 'G21 G90 G54\nG1 Y-2 F600\nG1 X-30\nG4 P5\nM30\n');
