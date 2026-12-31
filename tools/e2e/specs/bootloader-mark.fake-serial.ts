@@ -170,7 +170,13 @@ test('a marked board: press Reset during the countdown; the wait runs out, Try a
   await expect(note).toHaveCount(0);
   expect(await writesBeforeBanner(worker)).toEqual(['1b', '53', '0a']);
 
-  // Firmware runs and the mark is gone: the normal Update view, no Recovery card, and Update to 451.00 opens C6.
+  // The verified result owns this visit. Returning to Firmware restores the release choices.
+  await expect(update.locator('[data-region="flash-done"][data-version-check="ok"]')).toContainText('450.02');
+  await expect(update.locator('[data-region="firmware-releases"]')).toHaveCount(0);
+  await page.locator('[data-board-tab="overview"]').click();
+  await expect(update).toBeHidden();
+  await page.locator('[data-board-tab="firmware"]').click();
+  await expect(update.locator('[data-region="flash-done"]')).toHaveCount(0);
   await expect(recovery).toHaveCount(0);
   await page.locator('[data-action="ui-level-advanced"]').click();
   await page.locator('.fw-options > summary').click();
