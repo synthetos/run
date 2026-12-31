@@ -1,4 +1,12 @@
+import { h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
 import { afterEach, expect, it, vi } from 'vitest';
+import { gridHoles, XCARVE_HOLE_GRID } from '../src/workspace/bedHoleGrid.ts';
+import { outsideBedHoleNote } from '../src/workspace/bedHoles.ts';
+import { ToolBuyTab, ToolCuttingTab } from '../src/workspace/views/tools/ToolRecordsTabs.tsx';
+import { ToolDetailsTab } from '../src/workspace/views/tools/ToolDetailsTab.tsx';
+import { ToolModal } from '../src/workspace/views/tools/ToolModal.ts';
+import { ToolShapeTab } from '../src/workspace/views/tools/ToolShapeTab.tsx';
 import { AccountProject } from '../src/projects/AccountProject.tsx';
 import { DownloadProject } from '../src/projects/ProjectZipActions.tsx';
 import { ContextHelp } from '../src/shell/ContextHelp.tsx';
@@ -8,7 +16,7 @@ import { createWorkspaceModel } from '../src/workspace/model.ts';
 import { MyMachine, MachineArt } from '../src/workspace/views/MyMachine.tsx';
 import { MachineAxesField } from '../src/workspace/views/MachineAxesField.tsx';
 import { MachineCoolantField } from '../src/workspace/views/MachineCoolantField.tsx';
-import { machineStore, selectedMachineStore, toolStore } from '../src/workspace/library.ts';
+import { bedOf, machineStore, selectedMachineStore, toolStore } from '../src/workspace/library.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { BedGridForm } from '../src/workspace/views/BedGridForm.tsx';
 import { BedSection } from '../src/workspace/views/BedSection.tsx';
@@ -24,8 +32,13 @@ vi.mock('preact/hooks', async importOriginal => ({
   ...await importOriginal<typeof import('preact/hooks')>(),
   useState(initial: unknown) {
     const slot = state.index++;
-    if (!(slot in state.fields)) state.fields[slot] = initial;
-    return [state.fields[slot], (value: unknown) => { state.fields[slot] = value; }];
+    const from = (value: unknown, was: unknown): unknown => (typeof value === 'function' ? (value as (v: unknown) => unknown)(was) : value);
+    if (!(slot in state.fields)) state.fields[slot] = from(initial, undefined);
+    return [state.fields[slot], (value: unknown) => { state.fields[slot] = from(value, state.fields[slot]); }];
+  },
+  useRef(initial: unknown) {
+    const slot = state.index++;
+    return state.fields[slot] ??= { current: initial };
   },
 }));
 
@@ -162,6 +175,72 @@ it.each(['simple', 'advanced'] as const)('saves valid bed measurements and repor
   expect(current().bed?.revision).toBe(5);
 });
 
+it('arrow keys that end on the stored number take a refusal away', () => {
+  machineStore.set([machine]);
+  const render = replay(() => rootUntil(BedSection({ machine: machineStore.value.peek()[0]! }), [ContextHelp, BedGridForm]));
+  const top = () => one(render(), byAttr('aria-label', 'Bed top, machine Z, bed'));
+  type(top, 'abc');
+  expect(all(render(), byAttr('role', 'status'))).toHaveLength(1);
+  const input = { value: String(top().props['defaultValue']) };
+  const send = (event: string, key = '') => (top().props[event] as (e: object) => void)({ currentTarget: input, key, preventDefault: vi.fn() });
+  send('onKeyDown', 'ArrowUp');
+  send('onKeyDown', 'ArrowDown');
+  send('onBlur');
+  expect(all(render(), byAttr('role', 'status'))).toHaveLength(0);
+});
+
+it('the hole grid judges the numbers in its fields, also before the field is left', () => {
+  const render = replay(() => rootUntil(BedGridForm({ machine: { ...machine, templateId: 'xcarve' } }), [ContextHelp]));
+  const count = (label: string) => () => one(render(), byAttr('aria-label', `${label}, hole grid`));
+  const note = () => all(render(), byAttr('data-bed', 'outside-holes')).map(text).join('');
+  const saveOff = () => one(render(), byAttr('data-action', 'bed-grid-save')).props['disabled'];
+  const expected = (rows: number) => outsideBedHoleNote({ ...bedOf(machine), holes: gridHoles({ ...XCARVE_HOLE_GRID, columns: 12, rows }) });
+  type(count('Holes per row (X)'), '12');
+  const before = note();
+  const input = { value: '13' };
+  const send = (event: string, key = '') => (count('Rows (Y)')().props[event] as (e: object) => void)({ currentTarget: input, key, preventDefault: vi.fn() });
+  send('onInput');
+  expect(note()).toBe(expected(13));
+  expect(note()).not.toBe(before);
+  send('onKeyDown', 'ArrowUp');
+  expect(note()).toBe(expected(14));
+  input.value = '13.5';
+  send('onInput');
+  expect(saveOff()).toBe(true);
+  input.value = '13';
+  send('onInput');
+  expect(saveOff()).toBe(false);
+  // Text that is no number counts as the stored one, which comes back on leaving.
+  input.value = '1o';
+  send('onInput');
+  expect(note()).toBe(before);
+  // Once left, the typed number is the grid's own: a change of units converts it once.
+  type(count('Rows (Y)'), '13');
+  fire(one(render(), byAttr('data-action', 'bed-grid-in')), 'onClick');
+  expect(note()).toBe(expected(13));
+});
+
+it('the tool heading and the catalog line never say TNaN', () => {
+  const tool = { ...SEED_TOOLS[0]!.tool, partNumber: 'M42', manufacturer: 'Maker' };
+  const drawn = (props: Partial<Parameters<typeof ToolModal>[0]>) => replay(() => {
+    let el: El | undefined;
+    renderToString(h(() => { el = rootUntil(ToolModal({ entry: null, onClose: vi.fn(), ...props }), [ContextHelp, ToolShapeTab, ToolDetailsTab, ToolBuyTab, ToolCuttingTab]); return null; }, null));
+    return el!;
+  });
+  const enter = (render: () => El, n: number) => (one(render(), (el) => el.tag === 'ToolShapeTab').props['onNumber'] as (value: number) => void)(n);
+  const { number } = SEED_TOOLS[0]!;
+  const edit = drawn({ entry: SEED_TOOLS[0]! });
+  const heading = () => text(one(edit(), byAttr('id', 'tool-modal-title')));
+  enter(edit, NaN);
+  expect(heading()).toContain(`Edit T${number} `);
+  enter(edit, 41);
+  expect(heading()).toContain('Edit T41 ');
+  state.fields = [];
+  const add = drawn({ catalog: tool, initialNumber: 33 });
+  enter(add, NaN);
+  expect(text(one(add(), byAttr('class', 'catalog-banner')))).toContain('It becomes T33.');
+});
+
 it('a tool number that is no number stays in the field until it is corrected', () => {
   let number = 7;
   const field = replay(() => root(ToolNumberInput({ number, onNumber: (n) => { number = n; } })));
@@ -199,7 +278,7 @@ it('keeps the last valid travel and explains a refused measurement', () => {
   try {
     const render = replay(() => rootUntil(MyMachine({ model: null, onView: vi.fn() }), [MachineArt, MachineAxesField, MachineCoolantField, BedSection, ContextHelp]));
     fire(one(render(), el => el.tag === 'button' && text(el) === 'Edit'), 'onClick');
-    const travel = () => one(render(), el => el.tag === 'input' && el.props.defaultValue === 50);
+    const travel = () => one(render(), el => el.tag === 'input' && el.props.defaultValue === '50');
     type(travel, '-10');
     expect(machineStore.value.peek()[0]?.travel.z).toBe(50);
     expect(text(render())).toContain('Enter a valid positive number.');

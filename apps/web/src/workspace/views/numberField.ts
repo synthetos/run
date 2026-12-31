@@ -8,7 +8,7 @@ import { arrowStep, keypad, readNumber, stepNumber } from './fields/readNumber.t
 export function numberDraft(value: number | undefined) {
   const text = shown(value);
   return {
-    defaultValue: value ?? '',
+    defaultValue: text,
     ref(input: HTMLInputElement | null) {
       if (input && input.ownerDocument.activeElement !== input && input.value !== text) input.value = text;
     },
@@ -27,6 +27,8 @@ interface NumberInput {
   readonly refused?: (value: number | null) => void;
   /** Told on leaving that the stored number was entered again: nothing to save, but an earlier refusal is over. */
   readonly unchanged?: () => void;
+  /** Told while editing, for a panel that judges the number at once: the number in range, or null. Null again on leaving. */
+  readonly typed?: (value: number | null) => void;
   readonly step?: number | undefined;
   readonly min?: number;
   readonly max?: number | undefined;
@@ -41,7 +43,12 @@ const edited = new WeakSet<HTMLInputElement>();
  * Props of a text input for one number. Typing and arrow keys are saved on leaving the field or Enter. It is a
  * text input because a browser's number input hides what it dropped: a pasted "−5" arrives there as 5.
  */
-export function numberInput({ value, save, empty, refused, unchanged, step = 1, min = -Infinity, max = Infinity }: NumberInput) {
+export function numberInput({ value, save, empty, refused, unchanged, typed, step = 1, min = -Infinity, max = Infinity }: NumberInput) {
+  const edit = (input: HTMLInputElement): void => {
+    edited.add(input);
+    const n = readNumber(input.value);
+    typed?.(n === null || n < min || n > max ? null : n);
+  };
   const take = (input: HTMLInputElement): void => {
     stepped.delete(input);
     if (empty !== undefined && input.value.trim() === '') {
@@ -66,6 +73,7 @@ export function numberInput({ value, save, empty, refused, unchanged, step = 1, 
   const leave = (input: HTMLInputElement): void => {
     saveSteps(input);
     if (edited.delete(input) && readNumber(input.value) === value) unchanged?.();
+    typed?.(null);
   };
   return {
     type: 'text',
@@ -75,7 +83,7 @@ export function numberInput({ value, save, empty, refused, unchanged, step = 1, 
     min: Number.isFinite(min) ? min : undefined,
     max: Number.isFinite(max) ? max : undefined,
     onChange: (e: Event) => take(e.currentTarget as HTMLInputElement),
-    onInput: (e: Event) => void edited.add(e.currentTarget as HTMLInputElement),
+    onInput: (e: Event) => edit(e.currentTarget as HTMLInputElement),
     onBlur: (e: FocusEvent) => leave(e.currentTarget as HTMLInputElement),
     onKeyDown: (e: KeyboardEvent) => {
       const input = e.currentTarget as HTMLInputElement;
@@ -88,7 +96,7 @@ export function numberInput({ value, save, empty, refused, unchanged, step = 1, 
       if (next === null || next < min || next > max) return;
       input.value = String(next);
       stepped.add(input);
-      edited.add(input);
+      edit(input);
     },
   };
 }

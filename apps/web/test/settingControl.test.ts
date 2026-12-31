@@ -69,7 +69,7 @@ describe('SettingControl', () => {
     const el = render('xjd');
     expect(el.props['data-control-kind']).toBe('number');
     const input = one(el, (e) => e.tag === 'input');
-    expect(input.props).toMatchObject({ type: 'text', min: 0, max: 5, defaultValue: 0.05 });
+    expect(input.props).toMatchObject({ type: 'text', min: 0, max: 5, defaultValue: '0.05' });
     expect(input.props['title']).toBe('Greater than 0 and at most 5 mm');
     expect(text(el)).toContain('mm');
     (input.props['onChange'] as (e: unknown) => void)({ currentTarget: { value: '0.02' } });

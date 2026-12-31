@@ -165,10 +165,10 @@ it('a drawing keeps its scale and height when the new text is no number', () => 
   const enter = (name: string, value: string) => { fire(one(draw(), byAttr('data-import', name)), 'onChange', { value }); };
   const shown = () => [text(one(draw(), byAttr('data-import', 'size'))), one(draw(), byAttr('data-import', 'height')).props['defaultValue']];
   for (const typed of ['2,5', '−5', '']) { enter('scale', typed); enter('height', typed); }
-  expect(shown()).toEqual(['300 × 200 mm', 12]);
+  expect(shown()).toEqual(['300 × 200 mm', '12']);
   enter('scale', '2.5');
   enter('height', '15.5');
-  expect(shown()).toEqual(['750 × 500 mm', 15.5]);
+  expect(shown()).toEqual(['750 × 500 mm', '15.5']);
 });
 
 const backup = replay(() => root(LibraryBackup({ live: false, active: true })));

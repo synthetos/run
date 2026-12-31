@@ -17,7 +17,7 @@ it('applies the default minimum and a custom signed minimum inclusively', () => 
 it('preserves a focused numeric draft while reflecting external edits after blur', () => {
   const fieldNode = one(root(field('Corner X', 180, vi.fn())), item => item.tag === 'input');
   expect(fieldNode.props.value).toBeUndefined();
-  expect(fieldNode.props.defaultValue).toBe(180);
+  expect(fieldNode.props.defaultValue).toBe('180');
   const doc: { activeElement: unknown } = { activeElement: null };
   const input = { value: '1', ownerDocument: doc } as unknown as HTMLInputElement;
   doc.activeElement = input;
