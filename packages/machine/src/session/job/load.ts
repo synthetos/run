@@ -157,7 +157,7 @@ export function finishStart(t: JobLayerTx, at: number, result: NonNullable<LoadF
   }
   if (lineGivenUp(t.s) !== undefined) {
     // The polls at Start did not settle it: the first job line would be taken for it.
-    startFailed(t, at, 'The job did not start: the controller did not answer an earlier line in time.');
+    startFailed(t, at, 'The job did not start: the board did not answer in time.');
     return;
   }
   jobEvent(t, at, 'info', `${checkedText(result, report)} Checking the line mode.`);
