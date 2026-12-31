@@ -86,3 +86,34 @@ it('refuses a first Tick when the deadline passed before the timer ran',async()=
     expect(state).toHaveBeenLastCalledWith(2,false,true);
   }finally{vi.restoreAllMocks();path.close();}
 });
+it('uses authenticated relay activity for retries at most every five seconds while down',async()=>{
+  const {path,ready,ports}=setup();
+  const channels=ready();
+  channels[0]!.onclose();
+  await vi.advanceTimersByTimeAsync(4999);
+  path.relayActivity();
+  expect(ports).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  path.relayActivity();
+  expect(ports).toHaveLength(2);
+  const next=ready();
+  path.relayActivity();
+  next[1]!.onclose();
+  path.relayActivity();
+  expect(ports).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(5000);
+  path.relayActivity();
+  expect(ports).toHaveLength(3);
+  path.close();
+});
+it('retries a failed connection once immediately after DirectUp',()=>{
+  const {path,ready,ports}=setup();
+  ready();
+  path.keep(1,7,0);
+  expect(path.tick(1,7,new Uint8Array(64))).toBe(true);
+  ports[0]!.onmessage!({data:{failed:true}} as MessageEvent);
+  expect(ports).toHaveLength(2);
+  ports[1]!.onmessage!({data:{failed:true}} as MessageEvent);
+  expect(ports).toHaveLength(2);
+  path.close();
+});

@@ -71,7 +71,10 @@ export function traffic(room:Room,options:Options){
     });
   }
   const receiver=new Receiver(options.open,{
-    deliver:(rows,c,g)=>rows.forEach(row=>dispatch(row,c,g)),
+    deliver:(rows,c,g)=>{
+      rows.forEach(row=>dispatch(row,c,g));
+      if(c==='relay' && !stopped) path?.relayActivity();
+    },
     reply:(row,_kind,c,g)=>dispatch(row,c,g),
     end:()=>{if(!stopped) options.fail();},
   });

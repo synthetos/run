@@ -25,6 +25,7 @@ class Path {
   #probe:number|undefined;
   #timer:Timer|undefined;
   #until=0;
+  #retryAt=0;
   constructor(page:()=>MessagePort,hooks:Hooks){
     this.#page=page;
     this.#hooks=hooks;
@@ -34,6 +35,9 @@ class Path {
   current(gen:number){return this.#ready && gen===this.#gen;}
   generation(){return this.#gen;}
   network(){if(!this.#port && this.#relay && !this.#closed) this.#start();}
+  relayActivity(){
+    if(performance.now()>=this.#retryAt) this.network();
+  }
   relayLost(){
     if(!this.#up) return false;
     this.#relay=false;
@@ -59,6 +63,7 @@ class Path {
     port.close();
     if(this.#closed) return;
     if(!this.#relay) return this.#hooks.failed();
+    this.#retryAt=performance.now()+5000;
     this.#timer=setTimeout(()=>this.network(),30000);
   }
   #start(){
@@ -84,7 +89,11 @@ class Path {
         if(data?.channels) this.#attach(data.channels,gen,fail);
         else if(typeof data?.offer==='string') stream.offer(data.offer);
         else if(typeof data?.candidate==='string') stream.candidate(data.candidate);
-        else fail();
+        else{
+          const retry=this.#up && data?.failed===true;
+          fail();
+          if(retry) this.network();
+        }
       }catch{fail();}
     };
   }

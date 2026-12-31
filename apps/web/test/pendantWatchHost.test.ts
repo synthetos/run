@@ -11,7 +11,7 @@ import {start} from '../src/cloud/pendantV2/noise.ts';
 import {PairBook} from '../src/cloud/pendantV2/pairBook.ts';
 import type {Snapshot} from '../src/cloud/pendantV2/pairStore.ts';
 import {watchHost} from '../src/pendant-worker/watchHost.ts';
-import {Sender} from '../../../packages/pendant-wire/src/frames.ts';
+import {counterOf,Sender} from '../../../packages/pendant-wire/src/frames.ts';
 import {Receiver} from '../../../packages/pendant-wire/src/receiver.ts';
 import {firstReport} from './qr/firstReport.ts';
 
@@ -67,9 +67,9 @@ async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,re
     if(typeof bytes==='string') throw new Error(bytes);
     socket.onmessage!({data:bytes.buffer});
   }
-  async function read(){
+  async function read(bytes?:Bytes){
     rows=[];
-    await rx.receive({...ctx,from:'pc'},1,await socket.read());
+    await rx.receive({...ctx,from:'pc'},1,bytes??await socket.read());
     return rows;
   }
   await write({id:35,probe:42});
@@ -240,10 +240,15 @@ it('delivers a confirmed relay Stop to the same session as the page',async()=>{
     }
     const row={id:4,action:4,machine,target:workerJobRun(h.session),opId:1};
     await client.write(row);
-    expect(await client.read()).toMatchObject([{id:66,phase:1}]);
+    // Concurrent seals can finish out of order. Verify the sender's allocation order.
+    const socket=sockets[0]!;
+    const receipts=[await socket.read()];
     await h.run(2000);
-    expect(await client.read()).toMatchObject([{id:66,phase:2}]);
-    expect(await client.read()).toMatchObject([{id:66,phase:3}]);
+    receipts.push(await socket.read(),await socket.read());
+    receipts.sort((a,b)=>counterOf(a)!-counterOf(b)!);
+    for(const [index,bytes] of receipts.entries()){
+      expect(await client.read(bytes)).toMatchObject([{id:66,opId:1,phase:index+1}]);
+    }
     expect(h.session.snapshot.job?.phase).toBe('stopped');
     await client.write(row);
     expect(await client.read()).toMatchObject([{id:66,phase:3}]);
@@ -334,7 +339,7 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
     if(typeof pause==='string') throw Error(pause);
     rt.onmessage!({data:pause.buffer});
     await phoneSide.rx.receive({...ctx,from:'pc'},1,await rt.read());
-    expect(phoneSide.rows()).toMatchObject([{id:66,phase:1}]);
+    expect(phoneSide.rows()).toMatchObject([{id:66,opId:1,phase:expect.toBeOneOf([1,2])}]);
     await h.run(1500);
     expect(h.session.snapshot.job?.phase).toBe('paused');
     expect((await book.load(Date.now()))?.peers[0]?.n).toBe(2);
