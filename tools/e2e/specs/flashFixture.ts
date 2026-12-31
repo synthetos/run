@@ -14,7 +14,20 @@ interface Status {
 
 export async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return;
-  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: false });
+  if (name.startsWith('update-progress-')) {
+    await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+    return;
+  }
+  const size = page.viewportSize();
+  const previous = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: previous });
+  if (size) await page.setViewportSize(size);
 }
 
 export async function serveSim(page: Page): Promise<void> {

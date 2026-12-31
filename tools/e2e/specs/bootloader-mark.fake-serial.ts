@@ -230,3 +230,24 @@ test('setup, Machine step: a marked board gets the countdown, Try again, and con
   await expect(step(page, 2)).toBeVisible();
   expect(await writesBeforeBanner(worker)).toEqual(['1b', '53', '0a']);
 });
+
+test('Install firmware needs a deliberate choice of the printed hardware version', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await serveSim(page);
+  const worker = await machineWorker(page);
+  await flashableBoard(worker, 'bootloader');
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: false });
+  await page.locator('[data-region="rail"] [data-view="board"]').click();
+  await page.locator('[data-board-tab="firmware"]').click();
+  const panel = page.locator('[data-region="bootloader-found"]');
+  await expect(panel).toContainText('Your board is in its bootloader');
+  await shots(page, 'fw-bootloader');
+  await panel.getByRole('button', { name: 'Install firmware' }).click();
+  const choice = panel.getByRole('combobox', { name: 'Hardware version printed on the board' });
+  await expect(choice).toHaveValue('');
+  const confirm = panel.getByRole('button', { name: 'Confirm and install' });
+  await expect(confirm).toBeDisabled();
+  await shots(page, 'fw-hardware');
+  await choice.selectOption('8');
+  await expect(confirm).toBeEnabled();
+});

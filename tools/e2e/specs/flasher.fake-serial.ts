@@ -13,7 +13,7 @@
  * - Putting a firmware backup back.
  * - Custom firmware: read-only without trust, approved with it.
  *
- * With RUN_FLASHER_SHOTS set to a directory, screenshots at 1440 px are
+ * With RUN_FLASHER_SHOTS set to a directory, screenshots at 1280 × 800 are
  * written there.
  */
 import { readFileSync } from 'node:fs';
@@ -156,6 +156,7 @@ test('recovery: USB pulled mid-flash leaves no application; unplug and replug du
   await expect(card).toBeVisible({ timeout: 30_000 });
   // Pages were written, so the application may be gone: the card says so, and keeps saying so during recovery.
   await expect(card).toContainText('No firmware running');
+  await shot(page, 'update-interrupted');
   await page.locator('[data-action="flash-recover"]').click();
   await expect(page.locator('[data-safety="W49"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-safety="W49"]')).toContainText("Press Reset on the board now, or switch the board's power off and on.");

@@ -91,3 +91,14 @@ it('keeps the verified result for this visit and offers releases again on the ne
   expect(show(true, 'awaitingRead', 2)).toBe(false);
   expect(show(true, 'clear', 2)).toBe(true);
 });
+
+it('a failed update still owns the page even when the version check belongs to an earlier connection', () => {
+  const view = board({
+    snapshot: { epoch: 2, base: 'IDLE_UNHOMED', overlays: [], identity: { fb: 450.02, hv: 99 }, classification: { dialectId: 'tinyg-en' }, values: {} },
+    flash: { id: 72, checkedEpoch: 1, phase: 'failed', result: null, message: null,
+      versionCheck: { expected: 450.02, reported: 450.02, ok: true } },
+  });
+  const out = renderToString(h(FirmwareTab, { view }));
+  expect(out).toContain('data-region="flash-failed"');
+  expect(out).not.toContain('data-region="firmware-releases"');
+});
