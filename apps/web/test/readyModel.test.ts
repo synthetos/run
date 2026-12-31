@@ -199,6 +199,19 @@ it('lists the tools and optional feed check before the tick items, without chang
   expect(model.tick).toEqual(['workZero','unhomed','spindle']);
 });
 
+it('says an override the board still holds in its own row, never at 100 % or when it was not read', () => {
+  const rows = (overrides?: ReadyInput['overrides']) => {
+    const { items, blocked, tick } = readyModel({ ...READY, spindle: { starts: true, speeds: '12 000 rpm' }, overrides });
+    return { spindle: items.find(i => i.id === 'spindle')?.summary, feeds: items.find(i => i.id === 'feeds')?.summary, blocked, tick };
+  };
+  const plain = { spindle: 'Run turns it on. 12 000 rpm.', feeds: 'Within range', blocked: false, tick: ['spindle'] };
+  expect(rows({ feed: 100, spindle: 110 })).toEqual({ ...plain, spindle: 'Run turns it on. 12 000 rpm. 110 % override still set.' });
+  expect(rows({ feed: 90, spindle: 100 })).toEqual({ ...plain, feeds: 'Within range. 90 % override still set.' });
+  for (const none of [undefined, { feed: null, spindle: null }, { feed: 100, spindle: 100 }]) expect(rows(none)).toEqual(plain);
+  const unchecked = readyModel({ ...READY, feeds: 'Feeds: needs review in Analyze', overrides: { feed: 120, spindle: 100 } });
+  expect(unchecked.items.find(i => i.id === 'feeds')?.summary).toBe('Not checked. Optional. 120 % override still set.');
+});
+
 import { zeroComparison, spindleSpeeds } from '../src/workspace/run/readyFacts.ts';
 it('shows only differing axes in Simple, and both triples in Advanced', () => {
   const check = { state: 'differs' as const, board:{x:52,y:47,z:-58.65}, plan:{x:57,y:47,z:-58.65}, text:'' };

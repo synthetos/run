@@ -201,6 +201,13 @@ it('asks before homing and sends only the requested travel axis', async () => {
   await Promise.resolve();
 });
 
+it('shows an override the board kept after Stop job in the Spindle and feed rows (bench 201)', () => {
+  const s = snap({ ...snapshot('IDLE_HOMED', 'spindle'), overrides: { standing: { feed: 90, spindle: 110 } } });
+  const node = root(panel('IDLE_HOMED', 'spindle', false, { s })());
+  expect(text(one(node, byAttr('data-ready-summary', 'spindle')))).toBe('Run turns it on. 12 000, then 18 000 rpm. 110 % override still set.');
+  expect(text(one(node, byAttr('data-ready-summary', 'feeds')))).toMatch(/\. 90 % override still set\.$/);
+});
+
 it('pins the questions, safety details and refusal dialogs', () => {
   const dialogs = [
     ['past', 'travel'], ['unchecked', 'travel'], ['spindle', 'start'],

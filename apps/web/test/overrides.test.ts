@@ -30,7 +30,7 @@ it('hides older firmware and no-job states, and shows confirmed request/effect a
 // Bench 201, 2026-12-31 (P1-5): two +10% in one moment counted as one, and so did four −10%.
 it('counts every quick press, from the newest value asked for', () => {
   const row = (requested: number) => ({ requested, effective: requested, permitted: true, capped: false });
-  const view = (feed: number, busy: boolean, error: string | null = null) => ({ feed: row(feed), spindle: row(100), busy, error });
+  const view = (feed: number, busy: boolean, error: string | null = null) => ({ feed: row(feed), spindle: row(100), standing: { feed, spindle: 100 }, busy, error });
   const p = new OverridePresses();
   expect([p.press('feed', 10, view(100, false), 0), p.press('feed', 10, view(100, false), 1), p.press('feed', 10, view(100, true), 150)]).toEqual([110, 120, 130]);
   expect(p.press('spindle', -10, view(100, true), 151)).toBe(90);

@@ -59,6 +59,8 @@ export interface ReadyInput {
   readonly feeds: string;
   readonly toolSequence?: readonly number[];
   readonly spindle: { readonly starts: boolean; readonly speeds: string } | null;
+  /** The override factors the board still holds, in %; null where it was not read. */
+  readonly overrides?: { readonly feed: number | null; readonly spindle: number | null } | undefined;
   /**
    * The file's tools against the tool table (workspace/toolMismatch.ts): the first mismatched T number and the row's
    * words ("T1 doesn't match the file."), or null. Never blocking: the board runs what the file says.
@@ -139,10 +141,20 @@ function toolMismatchItem(m: { readonly number: number; readonly summary: string
   return { id: 'tool', label: 'Tools', mark: 'needs', summary: m.summary, actions: [{ id: 'edit-tool', label: `Edit T${m.number}` }, { id: 'use-file-tool', label: 'Use the file’s tool' }], note: `tool-mismatch/${m.number}` };
 }
 
-function feedsItem(feeds: string): ReadyItem {
+/** The row's words, then the override the board kept from an earlier job (Stop job does not reset it). */
+function withOverride(summary: string, percent: number | null | undefined): string {
+  return percent == null || percent === 100 ? summary : `${summary.replace(/\.$/, '')}. ${percent} % override still set.`;
+}
+
+function feedsItem({ feeds, overrides }: ReadyInput): ReadyItem {
   const review = /needs review|open a cutting file/.test(feeds);
   const summary = review ? 'Not checked. Optional.' : feeds.replace(/^Feeds: /,'').replace(/^./,c => c.toUpperCase());
-  return { id: 'feeds', label: 'Feeds and speeds', mark: 'info', summary, actions: [{ id: 'analyze', label: 'Check feeds' }] };
+  return { id: 'feeds', label: 'Feeds and speeds', mark: 'info', summary: withOverride(summary, overrides?.feed), actions: [{ id: 'analyze', label: 'Check feeds' }] };
+}
+
+function spindleItem({ spindle, overrides }: ReadyInput): ReadyItem[] {
+  if (spindle?.starts !== true) return [];
+  return [{ id: 'spindle', label: 'Spindle', mark: 'needs', summary: withOverride(`Run turns it on. ${spindle.speeds}.`, overrides?.spindle), actions: [] }];
 }
 
 function toolItems(input: ReadyInput): ReadyItem[] {
@@ -170,10 +182,10 @@ export function readyModel(input: ReadyInput): ReadyModel {
     travelItem(input),
     ...(input.modes === null ? [] : [{ id: 'modes' as const, label: 'Board modes', mark: 'done' as const, summary: `${input.modes}.`, actions: [], note: 'modes' }]),
     ...toolItems(input),
-    feedsItem(input.feeds),
+    feedsItem(input),
     positionItem(input),
     zeroItem(input),
-    ...(spindle?.starts === true ? [{ id: 'spindle' as const, label: 'Spindle', mark: 'needs' as const, summary: `Run turns it on. ${spindle.speeds}.`, actions: [] }] : []),
+    ...spindleItem(input),
   ];
   const tick: TickPart[] = !fileReady || machine !== null
     ? []

@@ -231,8 +231,13 @@ function position({ s }: Session, { zero, established }: Facts) {
   };
 }
 
+/** What the board keeps from one job to the next. */
+function boardHolds({ s }: Session) {
+  return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing };
+}
+
 function checklist(session: Session, facts: Facts) {
-  const { ui, state, s, job } = session;
+  const { ui, state, job } = session;
   const { block, wait, canHome, report, homeable, zero, firstMismatch, mismatches } = facts;
   const input: ReadyInput = {
     connected: ui.connected,
@@ -246,7 +251,7 @@ function checklist(session: Session, facts: Facts) {
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
     travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
-    modes: s?.boardModes.text ?? null,
+    ...boardHolds(session),
     feeds: advisorSummary.value,
     unknownTool: session.result ? missingCutter(session.result)?.label ?? null : null,
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],
