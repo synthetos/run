@@ -28,7 +28,7 @@ describe('at Start', () => {
     expect(moving.job?.lift).toEqual({
       state: 'armed',
       reportAt: expect.any(Number) as number,
-      bound: { setting: liftSetting(moving, 'automatic', 1), build: TEST_BUILD, target: 4, travel: { min: -20, max: 5 } },
+      bound: { setting: liftSetting(moving, 'automatic', 1), build: TEST_BUILD, target: 4, travel: { min: -20, max: 5 }, slack: 0.001 },
     });
   });
 
@@ -152,6 +152,7 @@ describe('the first Stop job', () => {
     ['while resuming', {}, { phase: 'resuming' }],
     ['paused but not held', { base: 'RUNNING' }, { phase: 'paused' }],
     ['while a stop is under way', {}, { stopping: true }],
+    ['while Run moves the machine itself', { motion: { op: 'jog', phase: 'moving', reason: null, steps: [], axes: null } as never }, {}],
     ['while the board shows a program stop', { live: { pos: {}, mpo: {}, machineClass: 'programStop' } }, {}],
     ['while the board shows a hold', { live: { pos: {}, mpo: {}, hold: 3 } }, {}],
   ])('does not open it %s', (_name, patch, job) => {

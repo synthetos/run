@@ -4,6 +4,7 @@
  *
  * Pure. The caller reads `LIFT_TOKENS`, counts the polls at rest and keeps the time limit.
  */
+import { homReads } from '../homedAxes.ts';
 import { interruptedRest } from '../motion/model.ts';
 import { mm, safeZLine } from '../motionLines.ts';
 import { sessionSettings } from '../settingWrite.ts';
@@ -78,12 +79,17 @@ function outputsOff(s: SessionState): boolean {
   return OUTPUTS.every((k) => s.values[k]?.value === 0 && s.live[k] === 0);
 }
 
+/** The two fresh reads themselves, not only what this session made of them. */
+function homedAsRead(s: SessionState): boolean {
+  return s.values['home']?.value === 1 && homReads(s)['z'] === 1;
+}
+
 /** Z is a working linear axis, homed here at its top, in the travel the height was checked against, and G90 holds. */
-function zAsBound(s: SessionState, { travel }: LiftBinding): boolean {
+function zAsBound(s: SessionState, { travel, slack }: LiftBinding): boolean {
   const now = zTravel(s);
-  if (now === null || !zHomedAtTop(s) || s.values['dist']?.value !== 0) return false;
+  if (now === null || !homedAsRead(s) || !zHomedAtTop(s) || s.values['dist']?.value !== 0) return false;
   // Each of the two may have been printed in inches, so rounded.
-  const same = (a: number, b: number): boolean => Math.abs(a - b) <= 2 * now.slack;
+  const same = (a: number, b: number): boolean => Math.abs(a - b) <= slack + now.slack;
   return same(now.min, travel.min) && same(now.max, travel.max) && sessionSettings('tinyg-en', s.values)['zam'] === 1;
 }
 

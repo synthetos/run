@@ -75,6 +75,8 @@ describe('the lift', () => {
     expect(now(ready)).toMatchObject({ kind: 'lift', line: UP });
     expect(now({ ...ready, values: { ...values, [token]: { value, status: 0, at } as never } })).toEqual({ kind: 'unavailable' });
     expect(now({ ...ready, values: { ...values, [token]: { ...values[token as 'unit' | 'dist'], at: at - 1 } } })).toEqual({ kind: 'unavailable' });
+    const { [token]: _gone, ...without } = values as SessionState['values'];
+    expect(now({ ...ready, values: without })).toEqual({ kind: 'unavailable' });
   });
 
   it('writes no move when the board answered G90 G21 and is in inches all the same', async () => {

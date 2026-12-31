@@ -38,6 +38,8 @@ export interface LiftBinding {
   readonly target: number;
   /** The Z travel it was checked against, mm. */
   readonly travel: { readonly min: number; readonly max: number };
+  /** How far each end may be off as printed: more when the board printed inches. */
+  readonly slack: number;
 }
 
 /**

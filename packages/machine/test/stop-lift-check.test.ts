@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { LiftChance, SessionState } from '../src/index.ts';
 import type { ReadValue } from '../src/session/readTypes.ts';
 import { LIFT_TOKENS, liftCheck } from '../src/session/stopLift/check.ts';
+import { liftTarget } from '../src/session/stopLift/target.ts';
 import { runUntil, start, zigzag } from './jobHarness.ts';
 import { LiftDriver, liftBoard } from './liftHarness.ts';
 
@@ -38,6 +39,12 @@ const live = (patch: Partial<SessionState['live']>): SessionState => ({ ...stopp
 const value = (token: string, patch: Partial<ReadValue>): SessionState => ({ ...stopped, values: { ...stopped.values, [token]: { ...(stopped.values[token] as ReadValue), ...patch } } });
 const fields = (token: string, patch: Record<string, unknown>): SessionState => value(token, { value: { ...(stopped.values[token]!.value as object), ...patch } as never });
 const at = (z: number): SessionState => ({ ...fields('mpo', { z }), live: { ...stopped.live, mpo: { ...stopped.live.mpo, z } } });
+/** The same board, printing in inches, with this top of Z travel. */
+const inInches = (tm: number): SessionState => {
+  const inch = value('unit', { value: 0 });
+  const z = stopped.values['z']!;
+  return { ...inch, values: { ...inch.values, z: { ...z, value: { ...(z.value as object), tn: -0.787, tm, vm: 100 } } } };
+};
 
 describe('with everything known', () => {
   it('one line, straight up to the height of the run', () => {
@@ -50,10 +57,15 @@ describe('with everything known', () => {
   });
 
   it('the same limits printed in inches', () => {
-    const inch = value('unit', { value: 0 });
-    const z = stopped.values['z']!;
-    const group = { ...(z.value as object), tn: -0.787, tm: 0.197, vm: 100 };
-    expect(check({ ...inch, values: { ...inch.values, z: { ...z, value: group } } })).toMatchObject({ kind: 'lift', ms: (6 / 2540) * 60_000 });
+    expect(check(inInches(0.197))).toMatchObject({ kind: 'lift', ms: (6 / 2540) * 60_000 });
+    expect(check(inInches(0.198))).toEqual(NO);
+  });
+
+  it('a job started while the board was in inches', () => {
+    const open = stopped.job?.lift as Extract<LiftChance, { state: 'open' }>;
+    const inches = liftTarget(inInches(0.197), 'automatic')!;
+    expect(inches.travel.max).toBeCloseTo(5.0038, 4);
+    expect(check({ ...stopped, job: { ...stopped.job!, lift: { ...open, bound: { ...open.bound, ...inches } } } })).toMatchObject({ kind: 'lift', line: 'G53 G0 Z4.003' });
   });
 });
 
@@ -103,6 +115,15 @@ describe('Z stays put', () => {
 
   it('when Z does not home on the switch at its top', () => {
     for (const patch of [{ sn: 1, sx: 0 }, { sn: 1 }, { sx: 0 }, { sx: 2 }]) expect(check(fields('z', patch)), JSON.stringify(patch)).toEqual(NO);
+  });
+
+  it('when the board says it is not homed, whatever was reported before', () => {
+    expect(check(value('home', { value: 0 }))).toEqual(NO);
+  });
+
+  it('when a limit differs by more than its printing, in millimetres 0.002', () => {
+    expect(check(fields('z', { tm: 5.0015 }))).toMatchObject({ kind: 'lift' });
+    expect(check(fields('z', { tm: 5.003 }))).toEqual(NO);
   });
 
   it('when a limit has changed or is off', () => {

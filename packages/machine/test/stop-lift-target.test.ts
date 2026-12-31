@@ -69,13 +69,13 @@ describe('the height', () => {
     return { ...homed, values: { ...homed.values, z: { ...z, value: { ...(z.value as object), ...fields } } } };
   };
 
-  it('Automatic: 1 mm below the top of Z travel, to three decimals', () => {
-    expect(liftTarget(homed, 'automatic')).toEqual({ target: 4, travel });
-    expect(liftTarget(withZ({ tm: 5.12345 }), 'automatic')?.target).toBe(4.123);
+  it('Automatic: 1 mm below the top of Z travel, to three decimals, never less than 1 mm', () => {
+    expect(liftTarget(homed, 'automatic')).toEqual({ target: 4, travel, slack: 0.001 });
+    for (const [tm, target] of [[5.12345, 4.123], [5.0038, 4.003], [5.123, 4.123], [4.35, 3.35]] as const) expect(liftTarget(withZ({ tm }), 'automatic')?.target).toBe(target);
   });
 
   it('Custom: that machine Z, within the same limits', () => {
-    expect(liftTarget(homed, { z: -2.5 })).toEqual({ target: -2.5, travel });
+    expect(liftTarget(homed, { z: -2.5 })).toEqual({ target: -2.5, travel, slack: 0.001 });
     expect(liftTarget(homed, { z: 4 })?.target).toBe(4);
     expect(liftTarget(homed, { z: -20 })?.target).toBe(-20);
     for (const z of [4.001, -20.001, NaN, Infinity]) expect(liftTarget(homed, { z })).toBeNull();
