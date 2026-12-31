@@ -14,7 +14,7 @@ test('Library changes recalculate T8 clearance without reopening the file', asyn
     name: 'eight.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nT8 M6\nS12000 M3\nG0 Z5\nG1 X7 F150\nM5\nM30\n'),
   });
   await step('check');
-  await summary.getByText('Add T8 to your tool table').click();
+  await summary.getByRole('button', { name: 'Library', exact: true }).click();
   await page.locator('[data-tool-field=diameter]').fill('6.35');
   await page.locator('[data-action=save-tool]').click();
   await nav('job');

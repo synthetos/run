@@ -94,9 +94,11 @@ test('typed jog feed is preserved, invalid drafts cannot jog', async ({ page }) 
   await tab(page, 'jog');
   const speed = page.getByLabel('Jog speed, mm per minute');
   const plus = page.getByRole('button', { name: 'X+', exact: true });
+  // A click into the field selects the old value: typing replaces it.
   for (const value of ['25', '100', '50']) {
-    await speed.selectText();
-    await speed.pressSequentially(value);
+    await speed.click();
+    await page.keyboard.type(value);
+    await speed.blur();
     await expect(speed).toHaveValue(value);
   }
   const from = (await writes(worker)).length;

@@ -2,6 +2,7 @@ import { sanitizeSteps, spindleStartSpeed, type SanitizeResult, type SentLine } 
 import { withTravel } from '../jobTravel.ts';
 import { travelSteps } from '../travelCheck.ts';
 import type { JobReportSummary, SessionState } from '../types.ts';
+import { markLowerZero } from '../zeroTooHigh.ts';
 import { liveStart, liveMotion } from './model.ts';
 import { dialect, job } from './shared.ts';
 
@@ -49,7 +50,9 @@ export function* prepare(s: SessionState) {
   const axes = previousEnd ? { ...s, values: axisReadings ?? {} } : s;
   const motion = liveMotion(axes);
   const result = yield* sanitizeSteps(text, dialect(s), { motion, start: liveStart(s), c22 });
-  const report = withTravel(yield* summary(result, motion.k), yield* travelSteps(s, result.extents, 1, axes));
+  const facts = yield* summary(result, motion.k);
+  const travel = yield* travelSteps(s, result.extents, 1, axes);
+  const report = withTravel(facts, yield* markLowerZero(s, result, travel, axes));
   const lines = result.lines;
   const secondsFrom = new Array<number>(lines.length + 1);
   secondsFrom[lines.length] = 0;

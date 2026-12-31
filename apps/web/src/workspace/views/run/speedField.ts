@@ -14,13 +14,21 @@ export function speedField(hk: Hooks, limits: Limits, message: string, id: strin
   const [committed, setCommitted] = hk.state(false);
   const value = Number(text);
   const valid = Number.isInteger(value) && value >= limits.min && value <= limits.max;
-  const show = committed && !valid;
+  // More digits cannot bring a value back below the limit: say so at once. A short draft may still grow.
+  const show = !valid && (committed || value > limits.max);
+  const entry = hk.memo(() => ({ click: false }), []);
   const field = {
     type: 'number', min: limits.min, max: limits.max, step: 1, value: text,
     'aria-invalid': show, 'aria-describedby': show ? id : undefined,
   };
   const input = (enabled: boolean) => !enabled ? { ...field, disabled: true } : {
     ...field,
+    // The click that enters the field selects the old value, so typing replaces it. The next one places the caret.
+    onMouseDown: ({ currentTarget: input }: MouseEvent) => { entry.click = (input as HTMLInputElement).ownerDocument.activeElement !== input; },
+    onClick: (e: MouseEvent) => {
+      if (entry.click) (e.currentTarget as HTMLInputElement).select();
+      entry.click = false;
+    },
     onInput: (e: Event) => { setText((e.currentTarget as HTMLInputElement).value); setCommitted(false); },
     onBlur: () => setCommitted(true),
     onKeyDown: (e: KeyboardEvent) => {

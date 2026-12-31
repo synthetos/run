@@ -35,12 +35,15 @@ export function jobActive(job: JobSnapshot): boolean {
   return !['ready', 'blocked', 'loading', 'done', 'stopped', 'failed'].includes(job.phase);
 }
 
-/** The paused job's Resume row, at the top of the card; `help` sits beside the words it explains. */
+/**
+ * The paused job's Resume row, at the top of the card; `help` sits beside the words it explains. Only the words are a
+ * live region, so neither the help's copy nor the button is read out as news (review RA-S1).
+ */
 function resumeRow(spindleOn: boolean, onResume: () => void, help: ComponentChild): ComponentChild {
   return h(
     'div',
-    { class: 'job-resume-row', 'data-job': 'resume-row', role: 'status' },
-    h('span', null, spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, help === null ? null : ' ', help),
+    { class: 'job-resume-row', 'data-job': 'resume-row' },
+    h('span', null, h('span', { role: 'status' }, spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused), help === null ? null : ' ', help),
     h('button', { type: 'button', class: 'small primary', 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
   );
 }
