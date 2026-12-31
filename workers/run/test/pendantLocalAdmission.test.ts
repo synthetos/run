@@ -190,3 +190,36 @@ it('a delayed answer for a retired phone cannot reach or evict its successor',as
   await h.room.webSocketMessage(h.pc,tagged(h.id()));
   expect(next.sent).toEqual(['joined',bytes(64)]);
 });
+
+it('keeps the computer open on account refusal and restores its own alarm',async()=>{
+  const h=await open();
+  await h.claim();
+  await h.prove();
+  const candidate=h.id();
+  vi.spyOn(h.ledger,'fetch').mockResolvedValueOnce(new Response(null,{status:429}));
+  await h.room.webSocketMessage(h.pc,'confirm:'+candidate);
+  expect(h.pc.sent.at(-1)).toBe('left:'+candidate);
+  expect(h.phone().closed).toBeTruthy();
+  expect(h.pc.closed).toBeNull();
+  expect(h.count()).toBe(0);
+  expect(h.state.alarm).toBe(43200000);
+  expect((await h.claim()).ok).toBe(true);
+});
+
+it('never admits a replacement on the departed phone’s in-flight charge',async()=>{
+  const h=await charging();
+  const id=h.id();
+  await h.room.webSocketClose(h.phone(),1000,'',true);
+  expect(h.pc.sent.at(-1)).toBe('left:'+id);
+  expect(h.state.alarm).toBe(43200000);
+  await h.claim();
+  const candidate=h.id();
+  expect(candidate).not.toBe(id);
+  await h.finish();
+  expect(h.pc.sent.at(-1)).toBe('candidate:'+candidate);
+  expect(h.state.alarm).toBe(10000);
+  await h.prove();
+  await h.room.webSocketMessage(h.pc,'confirm:'+candidate);
+  expect(h.pc.sent.at(-1)).toBe('peer-joined');
+  expect(h.phone().closed).toBeNull();
+});
