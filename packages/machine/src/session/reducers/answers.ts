@@ -17,7 +17,12 @@ import type { Tx } from './transaction.ts';
 export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: ReducerDeps): void {
   const { r, at } = message;
   const { enterFault, owedAnswers, isDataEntry, consumeOwed, onAnswer } = deps;
-  if (answerBeforeReset(t)) return; // answers a line from before the reset
+  if (answerBeforeReset(t)) {
+    // Answers a line from before the reset, or comes in the 500 ms before a second identification: there the late
+    // answer to the check's `S` is the one it may still give (secondTry.ts), so it is dropped as that answer.
+    dropCheckAnswer(t, r);
+    return;
+  }
   if (t.s.footerRev === undefined) {
     t.set({ footerRev: r.footer.rev });
   } else if (r.footer.rev !== t.s.footerRev) {
