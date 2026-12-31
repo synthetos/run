@@ -89,13 +89,15 @@ it('labels only the confirmed phone, even with two identical names and a reorder
   const list=(owner:string|null)=>renderToString(h(PairPopover,{
     owner,act:vi.fn(),state:{phase:'list',rows,full:false,select:vi.fn()},
   }));
+  const controlled=()=>list('a').split('</li>').filter(row=>row.includes('>Remove</button>'))
+    .map(row=>row.includes('In control'));
   for(const owner of [null,'missing','']){
     expect(list(owner)).not.toContain('In control');
     expect(list(owner).match(/>Watch</g)).toHaveLength(2);
   }
-  expect(list('a').split('</li>').map(row=>row.includes('In control'))).toEqual([false,true,false]);
+  expect(controlled()).toEqual([false,true]);
   rows.reverse();
-  expect(list('a').split('</li>').map(row=>row.includes('In control'))).toEqual([true,false,false]);
+  expect(controlled()).toEqual([true,false]);
   expect(list('a')).not.toContain('phone="a"');
 });
 
