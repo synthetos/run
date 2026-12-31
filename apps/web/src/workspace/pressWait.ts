@@ -8,6 +8,11 @@ export const SETTING_UP = 'Setting up the connection…';
 export const CHECKING_FILE = 'Checking the file…';
 const READING = 'Wait a moment.';
 
+/** A press is under way and moves nothing: a change (a zero, an offset), or a move not sent yet. */
+export function stillWait(motion: Snapshot['motion'] | undefined): string | null {
+  return motion?.waiting || motion?.op === 'change' ? READING : null;
+}
+
 /**
  * Why Start and the presses that move the machine or change where zero is are off for a moment, or null (SAFETY
  * §4.5b): a press now would be refused, never kept for later. It is only ever a button's title: nothing appears or

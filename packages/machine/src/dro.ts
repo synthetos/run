@@ -54,6 +54,8 @@ export interface DroAxis {
   readonly work: number | null;
   /** From a read of `hom`; null when not read. */
   readonly homed: boolean | null;
+  /** Display only: the numbers before a press that still waits to be sent, while `machine` and `work` are null. */
+  readonly last?: { readonly machine: number | null; readonly work: number | null };
 }
 
 export interface DroWcs {
@@ -144,14 +146,14 @@ export function droView(s: SessionSnapshot, now: number): DroView {
 }
 
 function axisRows(s: SessionSnapshot, mpo: SessionSnapshot['live']['mpo'] | null, hom: ReturnType<typeof numbers>, missing: readonly string[]) {
-  return DRO_AXES.map((axis) =>
-    Object.freeze({
+  return DRO_AXES.map((axis) => {
+    const sample = Object.freeze({ machine: mpo?.[axis] ?? null, work: s.live.pos[axis] ?? null });
+    return Object.freeze({
       axis,
-      machine: missing.includes(axis) ? null : mpo?.[axis] ?? null,
-      work: missing.includes(axis) ? null : s.live.pos[axis] ?? null,
+      ...(missing.includes(axis) ? { machine: null, work: null, ...(s.motion?.waiting ? { last: sample } : {}) } : sample),
       homed: hom === null ? null : hom[axis] === 1 && s.notices.homedAxes?.some(a => a === axis) === true,
-    }),
-  );
+    });
+  });
 }
 
 // After settling, mask only the unresolved coordinates. During motion the

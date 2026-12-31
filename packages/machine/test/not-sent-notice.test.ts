@@ -1,0 +1,86 @@
+/**
+ * A press that waits behind a lost read, and then is not sent: while it waits nothing moves, so the snapshot says it
+ * waits and the last numbers stay known as old ones; then its notice is marked, and goes with the next press.
+ */
+import { expect, it } from 'vitest';
+import { droView } from '../src/index.ts';
+import { LOST_MS, boardIn, expectIdle, gcode, lostRead } from './droppedPressHarness.ts';
+import { runUntil } from './jobHarness.ts';
+
+const NO_ANSWER = 'Not sent: the board did not answer in time.';
+const NO_READS = 'Not sent: the board did not answer the check reads in time.';
+const SWITCHES = { __layout: 10002, xsn: 1, xsv: 1500, xtm: 100, ysn: 1, ysv: 1500, ytm: 100, zsx: 1, zsv: 1500, ztm: 60 };
+const setZero = { intent: 'setWorkZero', axes: ['x'] } as const;
+const PRESSES = [
+  ['Set zero', setZero, 'change', NO_ANSWER],
+  ['Home', { intent: 'home', axes: ['x', 'y', 'z'] }, 'change', NO_ANSWER],
+  ['Go to zero', { intent: 'goToZero', axes: ['x', 'y'], safeZ: 5 }, 'motion', NO_READS],
+  ['a jog step', { intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 }, 'motion', NO_READS],
+] as const;
+
+async function board() {
+  const h = await boardIn('', SWITCHES);
+  h.session.read(['x', 'y', 'z']);
+  await h.run(1000);
+  return h;
+}
+
+it.each(PRESSES)('%s waits behind a lost read: it says it waits, then that it was not sent', async (_, press, notice, text) => {
+  const h = await board();
+  await lostRead(h);
+  expect(h.session.request(press)).toEqual({ allowed: true });
+  await h.run(500);
+  expect(gcode(h)).toEqual([]);
+  expect(h.session.snapshot.motion).toMatchObject({ waiting: true });
+  await h.run(LOST_MS);
+  expect(h.session.snapshot.notices[notice]).toMatchObject({ kind: 'refused', text, ...(notice === 'change' ? { unsent: true } : {}) });
+  await h.run(10_000);
+  expectIdle(h);
+});
+
+it.each([
+  ['a jog step', PRESSES[3][1]],
+  ['Mist on', { intent: 'spindleOn', output: 'mist' }],
+  ['Spindle on', { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 1000 }],
+] as const)('the notice of a Set zero that was not sent goes with the next press: %s', async (_, next) => {
+  const h = await board();
+  await lostRead(h);
+  h.session.request(setZero);
+  await h.run(LOST_MS + 10_000);
+  expect(h.session.snapshot.notices.change).toMatchObject({ unsent: true });
+  expect(h.session.request(next)).toEqual({ allowed: true });
+  expect(h.session.snapshot.notices.change).toBeUndefined();
+});
+
+it('any other result of a change stays when the next press starts', async () => {
+  const h = await board();
+  h.session.request(setZero);
+  await h.run(5000);
+  const done = h.session.snapshot.notices.change;
+  expect(done).toMatchObject({ kind: 'done' });
+  expect(h.session.request(PRESSES[3][1])).toEqual({ allowed: true });
+  expect(h.session.snapshot.notices.change).toEqual(done);
+});
+
+it('a press on its way to the board no longer waits', async () => {
+  const h = await board();
+  expect(h.session.request(PRESSES[3][1])).toEqual({ allowed: true });
+  expect(await runUntil(h, () => gcode(h).length > 0, 2000, 1)).toBe(true);
+  expect(h.session.snapshot.motion).not.toHaveProperty('waiting');
+});
+
+it('while Set zero waits, the position is not known, and its last numbers are kept as old ones', async () => {
+  const h = await board();
+  const x = () => droView(h.session.snapshot, h.clock.now()).axes.find((a) => a.axis === 'x');
+  const known = x();
+  expect(known).toMatchObject({ machine: 0, work: 0 });
+  expect(known).not.toHaveProperty('last');
+  await lostRead(h);
+  h.session.request(setZero);
+  await h.run(500);
+  expect(x()).toMatchObject({ machine: null, work: null, last: { machine: 0, work: 0 } });
+  // Not sent: the position is read again at once, and nothing old is shown after that.
+  expect(await runUntil(h, () => h.session.snapshot.motion === null, LOST_MS, 5)).toBe(true);
+  expect(await runUntil(h, () => x()?.machine === 0, 500, 5)).toBe(true);
+  expect(x()).not.toHaveProperty('last');
+});

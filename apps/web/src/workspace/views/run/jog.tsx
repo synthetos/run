@@ -11,6 +11,7 @@ import { JOG_FEED, JogController, jogKey, MM_PER_IN, motionUi, STEPS_IN, STEPS_M
 import { atToolChange, jogBlocked } from '../../toolChangeControls.ts';
 import { jogTravelNote, refusedPress } from './jogTravelNote.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
+import { jogLine, unsentNote } from './unsentNote.ts';
 
 const PAD: readonly { readonly label: string; readonly text: string; readonly axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>> | null }[] = [
   { label: 'X−, Y+', text: '↖', axes: { x: -1, y: 1 } },
@@ -39,7 +40,7 @@ function editing(target: EventTarget | null): boolean {
  * and keyboard jog while the panel has focus. Without a LIVE motion session every control is disabled and
  * carries no handler.
  */
-function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
+function jogBody({ model, onGoToZero, inTab = false }: JogProps, hk: Hooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = motionUi(view);
   const snapshot = view?.message?.snapshot;
@@ -76,7 +77,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   // A held jog keeps its buttons live so the release always arrives (a disabled button gets no pointer-up).
   const wait = jogWait(view);
   const travel = jogTravelNote(snapshot, ui);
-  const reason = () => blocked ?? travel ?? (enabled ? wait.line : null) ?? note ?? refused.note;
+  const reason = () => blocked ?? travel ?? jogLine({ unsent: inTab ? unsentNote(view) : null, wait: enabled ? wait.line : null, said: note ?? refused.note });
   const live = padLive(controller, ui, available, feed.valid && wait.why === null);
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
     if (!contacts.pointer(e) || notTaken() || !feed.valid || jogWait(model?.live.peek() ?? null).why !== null) return;
@@ -119,7 +120,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   );
 }
 
-type JogProps = { readonly model?: WorkspaceModel | null; readonly onGoToZero?: (axes: readonly MotionAxis[]) => void };
+type JogProps = { readonly model?: WorkspaceModel | null; readonly onGoToZero?: (axes: readonly MotionAxis[]) => void; /** Advanced: the panel is the open tab, so it also says that a zero was not sent. */ readonly inTab?: boolean };
 
 function jogPad({ live, ui, wait, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }: { readonly live: boolean; readonly ui: MotionUi; readonly wait: string | null; readonly onKeyDown: (e: KeyboardEvent) => void; readonly onKeyUp: (e: KeyboardEvent) => void; readonly controller: JogController; readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild; readonly steps: readonly number[]; readonly units: string; readonly stepIndex: number | null; readonly setStepIndex: (v: number | null) => void; readonly setUnits: (v: "mm" | "in") => void; readonly feed: SpeedField }): ComponentChild {
   return h(

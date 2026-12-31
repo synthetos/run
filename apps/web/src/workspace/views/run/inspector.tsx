@@ -15,6 +15,7 @@ import { JogSection } from './jog.tsx';
 import { ZeroSection } from './offsets.tsx';
 import { PositionPanel } from './position.tsx';
 import { SpindleSection } from './spindle.tsx';
+import { UnsentLine } from './unsentNote.ts';
 
 export type InspTab = 'jog' | 'home' | 'zero' | 'spindle' | 'live';
 
@@ -63,7 +64,7 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
   }
   return h(
     'aside',
-    { class: 'inspector run-inspector', 'aria-label': 'Machine', 'data-ui-level': 'advanced' },
+    { class: 'inspector run-inspector','aria-label': 'Machine', 'data-ui-level': 'advanced' },
     stop,
     h(PositionPanel, { model }),
     h(
@@ -89,12 +90,13 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
         ],
       }),
     ),
-    h(TabPane, { prefix: 'insp', id: 'spindle', current: tab, class: 'tpane insp-pane' }, h(SpindleSection, { model })),
+    h(TabPane, { prefix: 'insp', id: 'spindle', current: tab, class: 'tpane insp-pane' }, h(SpindleSection, { model }), h(UnsentLine, { model })),
     h(
       TabPane,
       { prefix: 'insp', id: 'jog', current: tab, class: 'tpane insp-pane' },
       h(JogSection, {
         model,
+        inTab: true,
         onGoToZero: (axes) => {
           go.current?.(axes);
           setTab('zero');
@@ -103,6 +105,6 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
     ),
     h(TabPane, { prefix: 'insp', id: 'home', current: tab, class: 'tpane insp-pane' }, h(HomeSection, { model })),
     h(TabPane, { prefix: 'insp', id: 'zero', current: tab, class: 'tpane insp-pane' }, h(ZeroSection, { model, go })),
-    h(TabPane, { prefix: 'insp', id: 'live', current: tab, class: 'tpane insp-pane' }, h(MachineInsight, { model, fileTool })),
+    h(TabPane, { prefix: 'insp', id: 'live', current: tab, class: 'tpane insp-pane' }, h(MachineInsight, { model, fileTool }), h(UnsentLine, { model })),
   );
 }
