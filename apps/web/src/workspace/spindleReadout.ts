@@ -135,12 +135,17 @@ function feedDisplay(vel: number | null, programmed: number | null) {
   return programmed === null ? actual : actual + ' / ' + num(programmed);
 }
 
+/** The feed as the strip and the Live job tab show it. */
+export function feedReadout(snapshot: Snapshot | null | undefined) {
+  const { live } = spindleState(snapshot);
+  const programmed = typeof live?.feed === 'number' && !reportedRapid(snapshot) ? live.feed : null;
+  return { programmed, value: feedDisplay(typeof live?.vel === 'number' ? live.vel : null, programmed) };
+}
+
 export function readouts(view: LiveView, coolant: MachineCoolant | null | undefined): readonly Readout[] {
   const { live, text } = spindleState(view.message?.snapshot);
-  const programmed = typeof live?.feed === 'number' && !reportedRapid(view.message?.snapshot) ? live.feed : null;
-  const vel = typeof live?.vel === 'number' ? live.vel : null;
   const line = typeof live?.line === 'number' && live.line > 0 ? live.line : null;
-  const feedValue = feedDisplay(vel, programmed);
+  const { programmed, value: feedValue } = feedReadout(view.message?.snapshot);
   return [
     {
       label: 'Feed',
