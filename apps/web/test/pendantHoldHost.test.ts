@@ -11,7 +11,7 @@ import {TickBook} from '../src/machine-worker/pendant/ticks.ts';
 const wire={from:'pc',channel:'cmd',axes:7,features:5} as const;
 async function setup(extraMs=0,known=true,armFirst=true,fb=450.09){
   const h=harness('en',{device:{start:'ready',rxm:0,build:{fb,fv:0.97,hv:8,layout:10003}},
-    session:{release:JOBS_RELEASE_NO_FI,manifest:{environment:'staging',builds:[
+    session:{phoneControl:true,release:JOBS_RELEASE_NO_FI,manifest:{environment:'staging',builds:[
       {channel:'bench',dialect:'tinyg-en',fb,fbs:null,commit:'e'.repeat(40),note:'test'},
     ]}},faults:{faults:[{kind:'latency',direction:'toHost',fromMs:4500,toMs:5500,extraMs}]}});
   if(known) for(const axis of ['x','y','z']) h.device.settings.setRam(axis+'jm',20);

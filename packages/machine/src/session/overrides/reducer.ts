@@ -66,7 +66,7 @@ export function reduceOverrides(config: SessionConfig, state: OverrideState, eve
   const at = 'at' in event && typeof event.at === 'number' ? event.at : state.live.lastRxAt ?? 0;
   const before = prepare(state, at, event.type !== 'intent');
   if (event.type === 'intent' && event.request.intent === 'jobRuntime' && 'override' in event.request) return request(config, before, event, event.request.override);
-  const result = sendNext(config, ended(before, answered(before, core(config, before, event), event, at), at), at);
+  const result = sendNext(config, ended(before, answered(before, core(config, before, event), event, at), at, config.phoneControl === true), at);
   // Faulted controllers cannot be polled safely: hide the old value until fresh reads succeed.
   return result.state.base === 'ALARM' ? { ...result, state: Object.freeze({ ...result.state, overrides: undefined }) } : result;
 }
@@ -74,14 +74,15 @@ export function reduceOverrides(config: SessionConfig, state: OverrideState, eve
 function needsRead(s: OverrideState, m: OverrideMemory): boolean {
   // The lift after Stop job is written only while nothing else waits (stopLift/check.ts), so this read waits for it.
   if (s.job?.lift?.state === 'open' || s.motion?.phase === 'lift') return false;
-  // After normal completion or unloading, read the new zero first. Stop recovery keeps its own order.
+  // A live feed check needs a fresh read, including at a tool change. Without phone
+  // control, ending a job creates no such check and the offset reads keep priority.
   if (awaitingFeed(s)) return (s.job !== null && s.job.phase !== 'done') || (s.motion === null && !offsetsUnread(s));
   if (s.job && ['running', 'draining', 'ending', 'paused', 'breakpoint', 'programStop'].includes(s.job.phase)) return true;
   // Never in the middle of a motion, where they would hold up its next line, nor before the offsets after a job.
   return s.motion === null && !offsetsUnread(s) && !OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
 }
-function ended(before: OverrideState, result: Transition, at: number): Transition {
+function ended(before: OverrideState, result: Transition, at: number, phoneControl: boolean): Transition {
   const s: OverrideState = result.state;
   if (!s.job || s.job.phase === before.job?.phase || !['done', 'stopped', 'failed'].includes(s.job.phase)) return result;
-  return { ...result, state: Object.freeze({ ...s, overrides: { ...memory(s, at), since: at, feedCheck: { at }, nextRead: 0, next: undefined } }) };
+  return { ...result, state: Object.freeze({ ...s, overrides: { ...memory(s, at), since: at, ...(phoneControl ? { feedCheck: { at } } : {}), nextRead: 0, next: undefined } }) };
 }

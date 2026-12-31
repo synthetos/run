@@ -41,27 +41,27 @@ exports[`a stop Spindle off > on a board not on the list: the same bytes at the 
 211 G90
 215 {"mpo":null}
 215 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-226 {"mfo":null}
-232 {"mfc":null}
-238 {"mcp":null}
-244 {"mfe":null}
-250 {"sso":null}
-256 {"ssc":null}
-264 {"scp":null}
-270 {"sse":null}
-275 {"unit":null}
-280 {"coor":null}
-286 {"ofs":null}
-296 {"g92":null}
-307 {"dist":null}
-312 {"plan":null}
-317 {"admo":null}
-323 {"g54":null}
-333 {"g55":null}
-344 {"g56":null}
-354 {"g57":null}
-365 {"g58":null}
-375 {"g59":null}"
+226 {"unit":null}
+232 {"coor":null}
+238 {"ofs":null}
+249 {"g92":null}
+260 {"dist":null}
+269 {"plan":null}
+274 {"admo":null}
+279 {"g54":null}
+290 {"g55":null}
+300 {"g56":null}
+311 {"g57":null}
+321 {"g58":null}
+332 {"g59":null}
+1338 {"mfo":null}
+1343 {"mfc":null}
+1349 {"mcp":null}
+1354 {"mfe":null}
+1359 {"sso":null}
+1365 {"ssc":null}
+1370 {"scp":null}
+1375 {"sse":null}"
 `;
 
 exports[`a stop Spindle off > with Off: the same bytes at the same time as before 1`] = `
@@ -105,27 +105,27 @@ exports[`a stop Spindle off > with Off: the same bytes at the same time as befor
 211 G90
 215 {"mpo":null}
 215 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-226 {"mfo":null}
-232 {"mfc":null}
-238 {"mcp":null}
-244 {"mfe":null}
-250 {"sso":null}
-256 {"ssc":null}
-264 {"scp":null}
-270 {"sse":null}
-275 {"unit":null}
-280 {"coor":null}
-286 {"ofs":null}
-296 {"g92":null}
-307 {"dist":null}
-312 {"plan":null}
-317 {"admo":null}
-323 {"g54":null}
-333 {"g55":null}
-344 {"g56":null}
-354 {"g57":null}
-365 {"g58":null}
-375 {"g59":null}"
+226 {"unit":null}
+232 {"coor":null}
+238 {"ofs":null}
+249 {"g92":null}
+260 {"dist":null}
+269 {"plan":null}
+274 {"admo":null}
+279 {"g54":null}
+290 {"g55":null}
+300 {"g56":null}
+311 {"g57":null}
+321 {"g58":null}
+332 {"g59":null}
+1338 {"mfo":null}
+1343 {"mfc":null}
+1349 {"mcp":null}
+1354 {"mfe":null}
+1359 {"sso":null}
+1365 {"ssc":null}
+1370 {"scp":null}
+1375 {"sse":null}"
 `;
 
 exports[`a stop after a full Pause > on a board not on the list: the same bytes at the same time as before 1`] = `
@@ -174,15 +174,7 @@ exports[`a stop after a full Pause > on a board not on the list: the same bytes 
 253 {"g56":null}
 264 {"g57":null}
 275 {"g58":null}
-286 {"g59":null}
-1316 {"mfo":null}
-1321 {"mfc":null}
-1327 {"mcp":null}
-1332 {"mfe":null}
-1337 {"sso":null}
-1343 {"ssc":null}
-1348 {"scp":null}
-1353 {"sse":null}"
+286 {"g59":null}"
 `;
 
 exports[`a stop after a full Pause > with Off: the same bytes at the same time as before 1`] = `
@@ -231,15 +223,7 @@ exports[`a stop after a full Pause > with Off: the same bytes at the same time a
 253 {"g56":null}
 264 {"g57":null}
 275 {"g58":null}
-286 {"g59":null}
-1316 {"mfo":null}
-1321 {"mfc":null}
-1327 {"mcp":null}
-1332 {"mfe":null}
-1337 {"sso":null}
-1343 {"ssc":null}
-1348 {"scp":null}
-1353 {"sse":null}"
+286 {"g59":null}"
 `;
 
 exports[`a stop in inches > on a board not on the list: the same bytes at the same time as before 1`] = `
@@ -283,27 +267,27 @@ exports[`a stop in inches > on a board not on the list: the same bytes at the sa
 209 G90 G20
 213 {"mpo":null}
 213 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-224 {"mfo":null}
-230 {"mfc":null}
-236 {"mcp":null}
-242 {"mfe":null}
-248 {"sso":null}
-254 {"ssc":null}
-262 {"scp":null}
-268 {"sse":null}
-273 {"unit":null}
-278 {"coor":null}
-284 {"ofs":null}
-294 {"g92":null}
-305 {"dist":null}
-310 {"plan":null}
-316 {"admo":null}
-321 {"g54":null}
-332 {"g55":null}
-342 {"g56":null}
-353 {"g57":null}
-363 {"g58":null}
-374 {"g59":null}"
+224 {"unit":null}
+230 {"coor":null}
+236 {"ofs":null}
+247 {"g92":null}
+258 {"dist":null}
+267 {"plan":null}
+272 {"admo":null}
+277 {"g54":null}
+288 {"g55":null}
+298 {"g56":null}
+309 {"g57":null}
+319 {"g58":null}
+330 {"g59":null}
+1336 {"mfo":null}
+1342 {"mfc":null}
+1347 {"mcp":null}
+1352 {"mfe":null}
+1358 {"sso":null}
+1363 {"ssc":null}
+1368 {"scp":null}
+1373 {"sse":null}"
 `;
 
 exports[`a stop in inches > with Off: the same bytes at the same time as before 1`] = `
@@ -347,27 +331,27 @@ exports[`a stop in inches > with Off: the same bytes at the same time as before 
 209 G90 G20
 213 {"mpo":null}
 213 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-224 {"mfo":null}
-230 {"mfc":null}
-236 {"mcp":null}
-242 {"mfe":null}
-248 {"sso":null}
-254 {"ssc":null}
-262 {"scp":null}
-268 {"sse":null}
-273 {"unit":null}
-278 {"coor":null}
-284 {"ofs":null}
-294 {"g92":null}
-305 {"dist":null}
-310 {"plan":null}
-316 {"admo":null}
-321 {"g54":null}
-332 {"g55":null}
-342 {"g56":null}
-353 {"g57":null}
-363 {"g58":null}
-374 {"g59":null}"
+224 {"unit":null}
+230 {"coor":null}
+236 {"ofs":null}
+247 {"g92":null}
+258 {"dist":null}
+267 {"plan":null}
+272 {"admo":null}
+277 {"g54":null}
+288 {"g55":null}
+298 {"g56":null}
+309 {"g57":null}
+319 {"g58":null}
+330 {"g59":null}
+1336 {"mfo":null}
+1342 {"mfc":null}
+1347 {"mcp":null}
+1352 {"mfe":null}
+1358 {"sso":null}
+1363 {"ssc":null}
+1368 {"scp":null}
+1373 {"sse":null}"
 `;
 
 exports[`a stop pressed twice > on a board not on the list: the same bytes at the same time as before 1`] = `
@@ -412,27 +396,27 @@ exports[`a stop pressed twice > on a board not on the list: the same bytes at th
 211 G90
 215 {"mpo":null}
 215 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-226 {"mfo":null}
-232 {"mfc":null}
-238 {"mcp":null}
-244 {"mfe":null}
-250 {"sso":null}
-256 {"ssc":null}
-264 {"scp":null}
-270 {"sse":null}
-275 {"unit":null}
-280 {"coor":null}
-286 {"ofs":null}
-296 {"g92":null}
-307 {"dist":null}
-312 {"plan":null}
-317 {"admo":null}
-323 {"g54":null}
-333 {"g55":null}
-344 {"g56":null}
-354 {"g57":null}
-365 {"g58":null}
-375 {"g59":null}"
+226 {"unit":null}
+232 {"coor":null}
+238 {"ofs":null}
+249 {"g92":null}
+260 {"dist":null}
+269 {"plan":null}
+274 {"admo":null}
+279 {"g54":null}
+290 {"g55":null}
+300 {"g56":null}
+311 {"g57":null}
+321 {"g58":null}
+332 {"g59":null}
+1338 {"mfo":null}
+1343 {"mfc":null}
+1349 {"mcp":null}
+1354 {"mfe":null}
+1359 {"sso":null}
+1365 {"ssc":null}
+1370 {"scp":null}
+1375 {"sse":null}"
 `;
 
 exports[`a stop pressed twice > with Off: the same bytes at the same time as before 1`] = `
@@ -477,27 +461,27 @@ exports[`a stop pressed twice > with Off: the same bytes at the same time as bef
 211 G90
 215 {"mpo":null}
 215 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-226 {"mfo":null}
-232 {"mfc":null}
-238 {"mcp":null}
-244 {"mfe":null}
-250 {"sso":null}
-256 {"ssc":null}
-264 {"scp":null}
-270 {"sse":null}
-275 {"unit":null}
-280 {"coor":null}
-286 {"ofs":null}
-296 {"g92":null}
-307 {"dist":null}
-312 {"plan":null}
-317 {"admo":null}
-323 {"g54":null}
-333 {"g55":null}
-344 {"g56":null}
-354 {"g57":null}
-365 {"g58":null}
-375 {"g59":null}"
+226 {"unit":null}
+232 {"coor":null}
+238 {"ofs":null}
+249 {"g92":null}
+260 {"dist":null}
+269 {"plan":null}
+274 {"admo":null}
+279 {"g54":null}
+290 {"g55":null}
+300 {"g56":null}
+311 {"g57":null}
+321 {"g58":null}
+332 {"g59":null}
+1338 {"mfo":null}
+1343 {"mfc":null}
+1349 {"mcp":null}
+1354 {"mfe":null}
+1359 {"sso":null}
+1365 {"ssc":null}
+1370 {"scp":null}
+1375 {"sse":null}"
 `;
 
 exports[`a stop then Pause > on a board not on the list: the same bytes at the same time as before 1`] = `
@@ -542,27 +526,27 @@ exports[`a stop then Pause > on a board not on the list: the same bytes at the s
 211 G90
 215 {"mpo":null}
 215 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-226 {"mfo":null}
-232 {"mfc":null}
-238 {"mcp":null}
-244 {"mfe":null}
-250 {"sso":null}
-256 {"ssc":null}
-264 {"scp":null}
-270 {"sse":null}
-275 {"unit":null}
-280 {"coor":null}
-286 {"ofs":null}
-296 {"g92":null}
-307 {"dist":null}
-312 {"plan":null}
-317 {"admo":null}
-323 {"g54":null}
-333 {"g55":null}
-344 {"g56":null}
-354 {"g57":null}
-365 {"g58":null}
-375 {"g59":null}"
+226 {"unit":null}
+232 {"coor":null}
+238 {"ofs":null}
+249 {"g92":null}
+260 {"dist":null}
+269 {"plan":null}
+274 {"admo":null}
+279 {"g54":null}
+290 {"g55":null}
+300 {"g56":null}
+311 {"g57":null}
+321 {"g58":null}
+332 {"g59":null}
+1338 {"mfo":null}
+1343 {"mfc":null}
+1349 {"mcp":null}
+1354 {"mfe":null}
+1359 {"sso":null}
+1365 {"ssc":null}
+1370 {"scp":null}
+1375 {"sse":null}"
 `;
 
 exports[`a stop then Pause > with Off: the same bytes at the same time as before 1`] = `
@@ -607,27 +591,27 @@ exports[`a stop then Pause > with Off: the same bytes at the same time as before
 211 G90
 215 {"mpo":null}
 215 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-226 {"mfo":null}
-232 {"mfc":null}
-238 {"mcp":null}
-244 {"mfe":null}
-250 {"sso":null}
-256 {"ssc":null}
-264 {"scp":null}
-270 {"sse":null}
-275 {"unit":null}
-280 {"coor":null}
-286 {"ofs":null}
-296 {"g92":null}
-307 {"dist":null}
-312 {"plan":null}
-317 {"admo":null}
-323 {"g54":null}
-333 {"g55":null}
-344 {"g56":null}
-354 {"g57":null}
-365 {"g58":null}
-375 {"g59":null}"
+226 {"unit":null}
+232 {"coor":null}
+238 {"ofs":null}
+249 {"g92":null}
+260 {"dist":null}
+269 {"plan":null}
+274 {"admo":null}
+279 {"g54":null}
+290 {"g55":null}
+300 {"g56":null}
+311 {"g57":null}
+321 {"g58":null}
+332 {"g59":null}
+1338 {"mfo":null}
+1343 {"mfc":null}
+1349 {"mcp":null}
+1354 {"mfe":null}
+1359 {"sso":null}
+1365 {"ssc":null}
+1370 {"scp":null}
+1375 {"sse":null}"
 `;
 
 exports[`a stop while the file runs > on a board not on the list: the same bytes at the same time as before 1`] = `
@@ -671,27 +655,27 @@ exports[`a stop while the file runs > on a board not on the list: the same bytes
 211 G90
 215 {"mpo":null}
 215 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-226 {"mfo":null}
-232 {"mfc":null}
-238 {"mcp":null}
-244 {"mfe":null}
-250 {"sso":null}
-256 {"ssc":null}
-264 {"scp":null}
-270 {"sse":null}
-275 {"unit":null}
-280 {"coor":null}
-286 {"ofs":null}
-296 {"g92":null}
-307 {"dist":null}
-312 {"plan":null}
-317 {"admo":null}
-323 {"g54":null}
-333 {"g55":null}
-344 {"g56":null}
-354 {"g57":null}
-365 {"g58":null}
-375 {"g59":null}"
+226 {"unit":null}
+232 {"coor":null}
+238 {"ofs":null}
+249 {"g92":null}
+260 {"dist":null}
+269 {"plan":null}
+274 {"admo":null}
+279 {"g54":null}
+290 {"g55":null}
+300 {"g56":null}
+311 {"g57":null}
+321 {"g58":null}
+332 {"g59":null}
+1338 {"mfo":null}
+1343 {"mfc":null}
+1349 {"mcp":null}
+1354 {"mfe":null}
+1359 {"sso":null}
+1365 {"ssc":null}
+1370 {"scp":null}
+1375 {"sse":null}"
 `;
 
 exports[`a stop while the file runs > with Off: the same bytes at the same time as before 1`] = `
@@ -735,25 +719,25 @@ exports[`a stop while the file runs > with Off: the same bytes at the same time 
 211 G90
 215 {"mpo":null}
 215 stopped: Stopped at line 3: queue cleared, spindle and coolant off
-226 {"mfo":null}
-232 {"mfc":null}
-238 {"mcp":null}
-244 {"mfe":null}
-250 {"sso":null}
-256 {"ssc":null}
-264 {"scp":null}
-270 {"sse":null}
-275 {"unit":null}
-280 {"coor":null}
-286 {"ofs":null}
-296 {"g92":null}
-307 {"dist":null}
-312 {"plan":null}
-317 {"admo":null}
-323 {"g54":null}
-333 {"g55":null}
-344 {"g56":null}
-354 {"g57":null}
-365 {"g58":null}
-375 {"g59":null}"
+226 {"unit":null}
+232 {"coor":null}
+238 {"ofs":null}
+249 {"g92":null}
+260 {"dist":null}
+269 {"plan":null}
+274 {"admo":null}
+279 {"g54":null}
+290 {"g55":null}
+300 {"g56":null}
+311 {"g57":null}
+321 {"g58":null}
+332 {"g59":null}
+1338 {"mfo":null}
+1343 {"mfc":null}
+1349 {"mcp":null}
+1354 {"mfe":null}
+1359 {"sso":null}
+1365 {"ssc":null}
+1370 {"scp":null}
+1375 {"sse":null}"
 `;

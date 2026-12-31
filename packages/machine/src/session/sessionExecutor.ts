@@ -92,7 +92,7 @@ export class SessionExecutor extends SessionCommands {
     this.#clock = options.clock;
     this.transcript = new TranscriptReader(options.clock, () => this.#wire);
     this.#config = Object.freeze({
-      release: options.release ?? PHASE_1_RELEASE,
+      release: options.release ?? PHASE_1_RELEASE, phoneControl: options.phoneControl === true,
       manifest: options.manifest ?? NO_APPROVED_BUILDS,
       timings: Object.freeze({ ...DEFAULT_TIMINGS, ...options.timings }),
       ...(options.liftBuilds === undefined ? {} : { liftBuilds: options.liftBuilds }),

@@ -6,7 +6,7 @@ import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRe
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
-import type { JobLocationState } from './jobLocationState.ts'; import type { LiftConfig, LiftContext, LiftSettingEvent, StopSource } from './stopLift/types.ts';
+import type { JobLocationState } from './jobLocationState.ts'; import type { LiftContext, LiftSettingEvent, StopSource } from './stopLift/types.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
@@ -28,8 +28,8 @@ import type { JobLocationState } from './jobLocationState.ts'; import type { Lif
  */
 import type { StartMode } from './fileModes.ts';
 import type { TravelCheck, TravelFinding } from './travelTypes.ts';
-import type { ApprovedBuilds, ClassifyReason, Dialect, DialectId, FooterRev, Inbound } from '@synthetos/protocol';
-import type { BaseState, Decision, Intent, Overlay, Release, SentLine } from '@synthetos/safety';
+import type { ClassifyReason, Dialect, DialectId, FooterRev, Inbound } from '@synthetos/protocol';
+import type { BaseState, Decision, Intent, Overlay, SentLine } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
 import type { ReportStep } from './reports.ts';
 import type { ProbeZState } from './probe/state.ts';
@@ -130,13 +130,7 @@ export const MAX_PROBE_RESTARTS = 3;
 /** Reads queued at once by `read` requests (each is one line, sent one at a time). */
 export const MAX_QUEUED_READS = 64;
 
-export interface SessionConfig extends LiftConfig {
-  /** The allow-matrix release the session enforces. Phase 1: `PHASE_1_RELEASE`. */
-  readonly release: Release;
-  /** The verified approved-builds manifest used to classify (`NO_APPROVED_BUILDS` keeps every board READ_ONLY). */
-  readonly manifest: ApprovedBuilds;
-  readonly timings: SessionTimings;
-}
+export type { SessionConfig } from './sessionOptions.ts';
 
 export type { ChangeReceipt, Expected, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 

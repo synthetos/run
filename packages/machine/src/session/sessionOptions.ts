@@ -13,7 +13,19 @@ export interface SessionClock {
   clearTimeout(id: number): void;
 }
 
-export interface MachineSessionOptions extends LiftConfig {
+export interface SessionFeatures extends LiftConfig {
+  readonly phoneControl?: boolean;
+}
+
+export interface SessionConfig extends SessionFeatures {
+  /** The allow-matrix release the session enforces. Phase 1: `PHASE_1_RELEASE`. */
+  readonly release: Release;
+  /** The verified approved-builds manifest used to classify (`NO_APPROVED_BUILDS` keeps every board READ_ONLY). */
+  readonly manifest: ApprovedBuilds;
+  readonly timings: SessionTimings;
+}
+
+export interface MachineSessionOptions extends SessionFeatures {
   readonly source: TransportSource;
   readonly clock: SessionClock;
   /** Default `NO_APPROVED_BUILDS`: every board is classified READ_ONLY. */

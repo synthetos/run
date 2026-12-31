@@ -1,6 +1,6 @@
 /**
  * T-S147: where no lift is offered, a stop is what it was before the lift existed. Every byte of a stop, with the
- * millisecond it was written at, recorded on 1c004379, where no code for the lift itself existed.
+ * millisecond it was written at, recorded with the approved stop and zero reads, without the phone and lift changes.
  */
 import { describe, expect, it } from 'vitest';
 import type { SessionIntent } from '../src/index.ts';

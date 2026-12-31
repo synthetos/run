@@ -38,7 +38,7 @@ interface WorkerScope {
 const origin = (globalThis as unknown as { location: { origin: string } }).location.origin;
 // Machine abilities match on staging and production. The server gates production Web Serial by run.connect;
 // unknown origins remain read-only. Account state never enters this worker.
-const host = new MachineWorkerHost(createTransportSource(), realClock(), workerPlatform(), { file: null, origin, releases: releaseSource({ postMessage: (message, transfer) => postMessage(message, { transfer }) }, origin) }, releaseFor(origin));
+const host = new MachineWorkerHost(createTransportSource(), realClock(), workerPlatform(), { file: null, origin, releases: releaseSource({ postMessage: (message, transfer) => postMessage(message, { transfer }) }, origin) }, releaseFor(origin), undefined, PHONE_CONTROL);
 const stops = new MachineStopService({
   session: host.session, onLock: host.lockChanged,
   channel: openStopChannel(),
