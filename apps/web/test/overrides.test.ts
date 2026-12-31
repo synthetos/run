@@ -3,7 +3,8 @@ import { renderToString } from 'preact-render-to-string';
 import { signal } from '@preact/signals';
 import { expect, it } from 'vitest';
 import { initialState, snapshotOf } from '@synthetos/machine';
-import { OverrideControls, nextOverride, overrideVisible } from '../src/workspace/views/OverrideControls.tsx';
+import { OverrideControls, overrideVisible } from '../src/workspace/views/OverrideControls.tsx';
+import { nextOverride, OverridePresses } from '../src/workspace/views/overridePresses.ts';
 import type { WorkspaceModel } from '../src/workspace/model.ts';
 import { parseJobCommand } from '../src/machine-worker/jobRpc.ts';
 const base = snapshotOf(initialState());
@@ -25,6 +26,27 @@ it('hides older firmware and no-job states, and shows confirmed request/effect a
   expect(html(false, false)).toMatch(/disabled/);
   expect(html(true, false)).toContain('120% requested · 110% in effect');
   expect(html(true, false)).not.toContain('Rapid');
+});
+// Bench 201, 2026-12-31 (P1-5): two +10% in one moment counted as one, and so did four −10%.
+it('counts every quick press, from the newest value asked for', () => {
+  const row = (requested: number) => ({ requested, effective: requested, permitted: true, capped: false });
+  const view = (feed: number, busy: boolean, error: string | null = null) => ({ feed: row(feed), spindle: row(100), busy, error });
+  const p = new OverridePresses();
+  expect([p.press('feed', 10, view(100, false), 0), p.press('feed', 10, view(100, false), 1), p.press('feed', 10, view(100, true), 150)]).toEqual([110, 120, 130]);
+  expect(p.press('spindle', -10, view(100, true), 151)).toBe(90);
+  // Answered, but not read back yet.
+  expect(p.press('feed', -10, view(110, false), 300)).toBe(120);
+  expect(p.press('feed', null, view(120, false), 400)).toBe(100);
+  // Later the board's own value counts, also after a refusal.
+  expect(p.press('feed', 10, view(140, false), 5000)).toBe(150);
+  p.refused('feed');
+  expect(p.press('feed', 10, view(120, false), 5001)).toBe(130);
+  expect(p.press('feed', 10, view(120, false, 'refused'), 5002)).toBe(130);
+});
+it('keeps the buttons usable while an override is in flight', () => {
+  const reading = { requested: 120, effective: 110, permitted: true, capped: false };
+  const model = { live: signal({ message: { snapshot: { ...snapshot(), overrides: { feed: reading, spindle: reading, busy: true, error: null } } } }), actions: signal({ job: async () => null }) } as unknown as WorkspaceModel;
+  expect(renderToString(h(OverrideControls, { model }))).not.toMatch(/disabled/);
 });
 it('clamps both control directions and strictly validates the RPC', () => {
   expect(nextOverride(10, -10)).toBe(10); expect(nextOverride(150, 10)).toBe(150);

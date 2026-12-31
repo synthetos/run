@@ -19,6 +19,8 @@ export interface OverrideMemory {
   readonly since: number;
   readonly nextRead: number;
   readonly pending: string | null;
+  /** The newest value asked for per control while another one is in flight. Sent, checked again, after its answer. */
+  readonly next?: Readonly<Partial<Record<OverrideChannel, number>>> | undefined;
   readonly error: string | null;
 }
 export type OverrideState = SessionState & { readonly overrides?: OverrideMemory | undefined };
