@@ -22,22 +22,35 @@ export function watchFeed(feed:Feed,lockFor:(board:string)=>string){
     }
     const detach=device?directPage(worker):undefined;
     let mark=0,revision=0,last=-Infinity;
+    let previous:{message:LiveView['message'];key:string;at:number}|undefined;
     function publish(){
       if(!mark) return;
       const id=++revision;
-      last=performance.now();
+      const at=performance.now();
+      const view=feed.view.peek();
+      const name=feed.machine.peek().name;
       const own=feed.locks.peek().own;
       const capture=mark;
-      void read(feed.view.peek(),feed.machine.peek().name,own.length===1?own[0]:undefined,last)
+      const lock=own.length===1?own[0]:undefined;
+      void read(view,name,lock,at)
         .catch(()=>null).then(sample=>{
-          if(id===revision) worker.postMessage({mark:capture,sample});
+          if(id!==revision) return;
+          // A new worker snapshot always wins, even at the same coordinates.
+          // A DRO repaint of the same snapshot matters only at a trust or
+          // validity boundary, on a fresh probe or after a heartbeat interval.
+          const key=JSON.stringify([capture,lock,name,sample?.info?.axes,sample?.status?.state,
+            sample?.status?.trust,sample?.status?.valid]);
+          if(previous && previous.message===view.message && key===previous.key && at-previous.at<1000) return;
+          previous={message:view.message,key,at};
+          worker.postMessage({mark:capture,sample});
         });
     }
     const listen=({data}:MessageEvent)=>{
       if(data?.invalidWatchReport===true) noteInvalidReport();
       if(!Number.isSafeInteger(data?.mark) || data.mark<=mark) return;
       mark=data.mark;
-      if(performance.now()-last>=100) publish();
+      const now=performance.now();
+      if(now-last>=100){last=now;publish();}
     };
     worker.addEventListener('message',listen);
     const stop=effect(()=>{
