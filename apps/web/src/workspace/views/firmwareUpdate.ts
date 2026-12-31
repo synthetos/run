@@ -73,6 +73,12 @@ function useCatalogRetry(actions: WorkspaceModel['actions']['value']) {
   useEffect(() => { if (visible) void retry?.(); }, [visible, retry]);
 }
 
+function progressFile(hub: LiveView['firmware'] | null, flash: FlashView | null) {
+  if (flash?.source !== 'release' || !hub?.releases.ok) return undefined;
+  const board = hub.releases.list.boards.find(b => b.hv === flash.board?.hv);
+  return board?.releases.find(r => r.sha256 === flash.target.sha256 && r.fb === flash.target.fb)?.file;
+}
+
 export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
   const hub = view?.firmware ?? null;
   useCatalogRetry(actions);
@@ -103,7 +109,7 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
     releases: { hub, shown, advanced, focusRelease, blocked, running, fetching, enabled: actions?.firmware !== undefined, pick, pickLocal, rejectLocal: (message?: string) => setMsg(message ?? "Run can't match this to a release, so it can't be put back.") },
     inspector: {
       download, retry, hub, mark: m?.flash ?? null,
-      progress: { flash, running, cancel: () => void actions?.firmware?.cancel().then(setMsg) },
+      progress: { flash, running, advanced, file: progressFile(hub, flash), cancel: () => void actions?.firmware?.cancel().then(setMsg) },
       bootloader: {
         flash, flasher, setChooseHardware,
         startFirmware: () => void actions?.firmware?.startFirmware().then(setMsg),
@@ -121,7 +127,6 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
 type Update = ReturnType<typeof useFirmwareUpdate>;
 export type BoardSummary = Update['board'];
 export type InspectorPanels = Update['inspector'];
-export type FlashProgress = InspectorPanels['progress'];
 export type BootloaderControls = InspectorPanels['bootloader'];
 export type HardwarePicker = InspectorPanels['hardware'];
 export type UpdatePlan = InspectorPanels['plan'];

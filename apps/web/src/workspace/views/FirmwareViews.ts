@@ -1,7 +1,7 @@
 import { viewRequest } from '../boardNavigation.ts';
 import { unknownApplies } from '../homing.ts';
 import { comparisonDetails } from '../../firmware/comparisonDetails.ts';
-import { ConfirmFlash, Progress } from '../../firmware/FlashViews.tsx';
+import { ConfirmFlash } from '../../firmware/FlashViews.tsx';
 /**
  * The Board view's Firmware tab (the Update panel, then the firmware image backups, custom firmware and trusted
  * builds) and its Backups tab (settings backups); until 2026-11-09 these were the Firmware and Firmware & Backups
@@ -20,11 +20,12 @@ import { ConfirmFlash, Progress } from '../../firmware/FlashViews.tsx';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { bootloaderHardwareVersions } from '../../firmware/bootloaderHardware.ts';
-import { boardText, c38, w11, w45, w46 } from '@synthetos/safety';
+import { boardText, c38, w45, w46 } from '@synthetos/safety';
 import { signalText } from '../../shell/signal.tsx';
 import { stageMissingSwitch } from '../settings/missingSwitch.ts';
 import { draftStore } from '../boardFacts.ts';
 import { reviewOpen } from '../settings/reviewState.ts';
+import { UpdateProgress } from './firmware/UpdateProgress.tsx';
 import { UpdateCard } from './firmware/UpdateCard.tsx';
 import { trustOffered } from '../trustOffer.ts';
 import { type FirmwareActions, type FirmwareHubView, type LiveView, type WorkspaceModel } from '../model.ts';
@@ -32,7 +33,7 @@ import { BootloaderMarkNote } from './BootloaderMarkNote.tsx';
 import { FlashDoneCard, FlashFailedCard, RecoveryCard } from './flashCards.tsx';
 
 
-import { flashBlocked, useFirmwareUpdate, type InspectorPanels, type FlashProgress, type BootloaderControls, type HardwarePicker } from './firmwareUpdate.ts';
+import { flashBlocked, useFirmwareUpdate, type InspectorPanels, type BootloaderControls, type HardwarePicker } from './firmwareUpdate.ts';
 import type { FlashView } from '../../machine-worker/flashService.ts';
 import type { MotionCommand } from '../../machine-worker/rpc.ts';
 
@@ -169,19 +170,6 @@ function TrustOffer({ view, hub }: { readonly view: LiveView; readonly hub: Firm
   );
 }
 
-function updateProgress({ flash, running, cancel }: FlashProgress): ComponentChild {
-  return flash !== null && running && flash.phase !== 'recovery'
-    ? h(
-        'section',
-        { class: 'insp', 'data-region': 'firmware-update' },
-        h('header', null, h('h2', null, 'Updating'), h('span', { class: 'tag warn' }, 'Do not unplug')),
-        h('p', { class: 'flash-danger', 'data-safety': 'W11' }, ...signalText(w11())),
-        h(Progress, { flash }),
-        flash.cancelling ? h('p', { role: 'status' }, 'Stopping') : flash.wrote || flash.canCancel === false ? null : h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', onClick: cancel }, 'Cancel (nothing written yet)'),
-      )
-    : null;
-}
-
 function hardwarePicker({ chooseHardware, hardwareChoice, setHardwareChoice, hub, confirm }: HardwarePicker): ComponentChild {
   return chooseHardware ? h('div', null,
     h('label', null, 'Hardware version printed on the board', h('select', { value: hardwareChoice, onChange: (event: Event) => setHardwareChoice((event.currentTarget as HTMLSelectElement).value) },
@@ -230,7 +218,7 @@ function updateInspector(panels: InspectorPanels, view: LiveView | null, actions
     { class: 'fw-stack' },
 
     download !== null && plan.target === null && !flash ? downloadLine(download, panels.retry) : null,
-    updateProgress(progress),
+    flash && progress.running && h(UpdateProgress, { flash, cancel: progress.cancel, advanced: progress.advanced, file: progress.file }),
     bootloaderPanel(bootloader, hardware),
 
     recoveryCard(flash, actions),

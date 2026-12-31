@@ -253,3 +253,24 @@
 .fw-column:has(.fw-download) .fw-body { padding-block: 12px; }
 .fw-column:has(.fw-download) .fw-pair { margin-block: 6px; }
 .fw-column:has(.fw-download) .fw-options { padding-block: 7px; margin-top: 6px; }
+
+.fw-progress-title, .fw-progress { display: flex; align-items: center; gap: 16px; }
+.fw-progress-title { flex-wrap: wrap; }
+.fw-progress-title > span { color: var(--muted); font-family: var(--mono); }
+.fw-progress { gap: 28px; margin: 18px 0 12px; }
+.fw-ring { width: 160px; height: 160px; }
+.fw-progress > div { flex: 1; min-width: 0; }
+.fw-progress ol { padding: 0; margin: 0; list-style: none; }
+.fw-progress li { display: grid; grid-template-columns: 26px 1fr auto; gap: 5px 10px; align-items: center; padding-block: 7px; }
+.fw-progress li + li { border-top: 1px solid var(--rule); }
+.fw-dot { border: 1px solid var(--rule); text-align: center; border-radius: 50%; line-height: 24px; }
+.fw-progress li[aria-current] { color: var(--blue); font-weight: 600; }
+.fw-progress li[aria-current] .fw-dot { background: var(--blue); color: var(--on-blue); }
+.fw-progress progress, .fw-progress small { grid-column: 2 / -1; }
+.fw-progress progress { width: 100%; height: 8px; accent-color: var(--blue); }
+.fw-progress small, .fw-eta { color: var(--muted); font-weight: 400; }
+.fw-eta { margin: 6px 0 0 36px; min-height: 22px; }
+@media (max-width: 650px) {
+  .fw-progress { display: block; }
+  .fw-ring { display: block; width: 72px; height: 72px; margin: auto; }
+}

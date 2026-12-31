@@ -8,7 +8,7 @@ import type { LiveView, ReleaseImage, FirmwareDownload } from '../workspace/mode
 import type { FlashView } from '../machine-worker/flashService.ts';
 const fbText = (fb: number | null | undefined): string => typeof fb === 'number' ? fb.toFixed(2) : 'unknown';
 const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
-const PHASE_WORDS: Readonly<Record<string, string>> = {
+export const PHASE_WORDS: Readonly<Record<string, string>> = {
   authorizing: 'Checking the image',
   entering: 'Restarting the board into its bootloader',
   recovery: 'Waiting for the bootloader',

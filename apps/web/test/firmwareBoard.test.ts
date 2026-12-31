@@ -71,7 +71,10 @@ describe('Board → Firmware during an update', () => {
       firmware: { releases: { ok: true, list: { env: 'staging', issuedMs: 0, expiresMs: Number.MAX_SAFE_INTEGER, boards: [{ hv: 8, minimumFb: 440.2, releases: [release] }] } }, download: null, trust: [], settings: [], firmware: [], installed: null, pollingSwitches: false, notice: null, step: { kind: 'idle' } },
     } as unknown as LiveView;
     const html = renderToString(h(FirmwareTab, { view }));
-    expect(html).toContain('Updating');
+    expect(html).toContain('Updating to 450.02');
+    expect(html).toContain('Writing has started.');
+    expect(html).toContain('data-safety="W11"');
+    expect(html).not.toContain('flash-cancel');
     expect(html).not.toContain('data-region="firmware-releases"');
     expect(html).not.toContain('Firmware not read');
     expect(html).not.toContain('Connect a board');
@@ -99,4 +102,18 @@ it('uses a partial live identity only while connected and formats the supplied f
     kind: 'none', heading: 'Firmware not read', detail: 'Connect a board to read its firmware version.',
     fb: null, hv: null, id: null,
   });
+});
+
+it('offers Cancel only while the worker permits it before the first write', async () => {
+  const { UpdateProgress } = await import('../src/workspace/views/firmware/UpdateProgress.tsx');
+  const card = (patch: Partial<FlashView>) => renderToString(h(UpdateProgress, {
+    flash: flashView({ phase: 'backup', wrote: false, ...patch }), advanced: true, cancel: () => {},
+  }));
+  expect(card({})).toContain('data-action="flash-cancel"');
+  expect(card({ canCancel: false })).not.toContain('flash-cancel');
+  expect(card({ wrote: true })).not.toContain('flash-cancel');
+  expect(card({ cancelling: true })).toContain('Stopping');
+  expect(card({ phase: 'write' })).not.toContain('flash-cancel');
+  expect(card({ phase: 'verify' })).toContain('page 40 of 385');
+  expect(card({ phase: 'recovery' })).toBe('');
 });

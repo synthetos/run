@@ -12,7 +12,7 @@ it('both release views escape GitHub notes, label prereleases and unknown contro
   const hub = { releases: { ok: true as const, list: verdict.releases } } as Choices['hub'];
   const views = [
     renderToString(h(ReleaseChoices, { list: verdict.releases.boards[0]!, failure: null, blocked: null, busy: false, pick })),
-    renderToString(h(OtherVersions, { current: 450.06, minimum: 450.07, rows: verdict.releases.boards[0]!.releases, releases: { hub, enabled: true, blocked: null, pick } as unknown as Choices })),
+    renderToString(h(OtherVersions, { featured: null, current: 450.06, minimum: 450.07, rows: verdict.releases.boards[0]!.releases, releases: { hub, enabled: true, blocked: null, pick } as unknown as Choices })),
   ];
   for (const html of views) {
     expect(html).not.toContain('Recommended');
@@ -36,7 +36,7 @@ it('an older release Run reads only as read-only still carries the downgrade not
   if (!verdict.ok) throw Error('bad fixture');
   const hub = { releases: { ok: true as const, list: verdict.releases } } as Choices['hub'];
   const pick = () => undefined;
-  const html = renderToString(h(OtherVersions, { current: 450.10, minimum: 450.07, rows: verdict.releases.boards[0]!.releases, releases: { hub, enabled: true, blocked: null, pick } as unknown as Choices }));
+  const html = renderToString(h(OtherVersions, { featured: null, current: 450.10, minimum: 450.07, rows: verdict.releases.boards[0]!.releases, releases: { hub, enabled: true, blocked: null, pick } as unknown as Choices }));
   expect(html).toContain('data-release-note="downgrade"');
   expect(html).toContain('Run will connect read-only to this version until Run is updated.');
 });

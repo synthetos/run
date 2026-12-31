@@ -124,6 +124,30 @@ async function waitDone(page: Page): Promise<void> {
   await expect(page.locator('[data-version-check="ok"]')).toBeVisible({ timeout: 30_000 });
 }
 
+async function checkProgress(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const card = page.locator('[data-region="firmware-update"]');
+  await expect(card.locator('[data-action="flash-cancel"]')).toHaveCount(0);
+  await expect(card.locator('[data-safety="W11"]')).toBeVisible();
+  await expect(card.locator('.fw-ring circle')).toHaveCount(8);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const level of ['advanced', 'simple'] as const) {
+      await page.locator(`[data-action=ui-level-${level}]`).click();
+      const fit = await card.evaluate(el => {
+        const col = el.closest('.fw-column')!;
+        return { spare: Math.min(innerHeight, col.getBoundingClientRect().bottom) - el.getBoundingClientRect().bottom,
+          overflow: Math.max(document.documentElement.scrollHeight - innerHeight, col.scrollHeight - col.clientHeight) };
+      });
+      expect(fit.spare).toBeGreaterThanOrEqual(20);
+      expect(fit.overflow).toBeLessThanOrEqual(0);
+      await shot(page, 'update-progress-' + level + '-' + theme);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
 test('a full update across an EEPROM layout change: backups, progress, version check, required restore, switch check, unlocked', async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -145,7 +169,7 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   await confirmFlash(page);
   await expect(page.locator('[data-region="firmware-update"]')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-flash-phase="write"], [data-flash-phase="verify"]')).toBeVisible({ timeout: 90_000 });
-  await shot(page, 'update-progress');
+  await checkProgress(page);
   await waitDone(page);
   expect(await eraseCount(worker)).toBe(0);
   expect((await status(worker)).session.identity?.fb).toBe(451);
