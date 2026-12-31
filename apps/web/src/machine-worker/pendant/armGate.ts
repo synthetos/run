@@ -23,7 +23,7 @@ type Hooks = {
   indicator(text:'Pendant has control.'|null):void;
 };
 type Phone = {
-  session:string; read:()=>Peer; closed:boolean; through:number;
+  session:string; read:(now:number)=>Peer; advance:()=>void; closed:boolean; through:number;
   highest:number; seen:Set<number>; replies:Map<number,Receipt>;
 };
 type Claim = {
@@ -41,9 +41,9 @@ function boardRefusal(claim:Claim,state:ArmState){
   return state.safe ? 0 : 15;
 }
 
-function refusal(claim:Claim,state:ArmState) {
+function refusal(claim:Claim,state:ArmState,now:number) {
   const {phone,arm}=claim;
-  const p=phone.read();
+  const p=phone.read(now);
   if(phone.closed || arm.cmdId<=phone.through) return 24;
   if(p.kind!==2 && p.kind!==3) return 12;
   if(!state.staging || (p.features&5)!==5 || p.grant!==arm.grantGen || !(p.caps&16)) return 2;
@@ -81,8 +81,8 @@ export class ArmGate {
   #after:number|null|undefined;
   constructor(hooks:Hooks){this.#hooks=hooks;}
 
-  open(session:string,read:()=>Peer) {
-    const phone:Phone={session,read,closed:false,through:0,highest:0,seen:new Set(),replies:new Map()};
+  open(session:string,read:(now:number)=>Peer,advance=()=>this.#hooks.raise(session)) {
+    const phone:Phone={session,read,advance,closed:false,through:0,highest:0,seen:new Set(),replies:new Map()};
     return {
       arm:(arm:Arm,now:number)=>this.#arm(phone,arm,now),
       query:(id:number)=>query(phone,id),
@@ -110,7 +110,7 @@ export class ArmGate {
     remember(phone,input.cmdId);
     const state=this.#hooks.state();
     const claim={phone,arm:{...input},epoch:state.epoch,frame:now,active:now};
-    const reason=refusal(claim,state);
+    const reason=refusal(claim,state,now);
     if(reason) return this.#reply(claim,2,reason);
     if(!input.current || !(input.age>=0 && input.age<=1000)) return this.#reply(claim,3,3);
     if(this.#waiting || this.#armed?.phone===phone) return this.#reply(claim,2,4);
@@ -132,7 +132,7 @@ export class ArmGate {
     this.#waiting=null;
     this.#armed=c;
     c.active=now;
-    this.#hooks.raise(c.phone.session);
+    c.phone.advance();
     this.#hooks.indicator('Pendant has control.');
     return this.#reply(c,1);
   }
@@ -143,7 +143,7 @@ export class ArmGate {
     this.#armed=null;
     if(this.#hooks.state().motion) this.#after=null;
     this.#hooks.indicator(null);
-    this.#hooks.raise(c.phone.session);
+    c.phone.advance();
     this.#hooks.release(c.phone.session,reason);
   }
 
@@ -151,7 +151,7 @@ export class ArmGate {
     const c=this.#waiting?.claim;
     if(!c) return;
     this.#waiting=null;
-    this.#hooks.raise(c.phone.session);
+    c.phone.advance();
     this.#reply(c,2,reason);
   }
 
@@ -189,7 +189,7 @@ export class ArmGate {
     }
     const c=this.#armed ?? this.#waiting?.claim;
     if(!c) return;
-    const reason=refusal(c,state);
+    const reason=refusal(c,state,now);
     if(reason || !(now>=c.frame && now-c.frame<2000 && now-c.active<300000)){
       this.#cancel(reason || 4);
       this.#release(reason || 24);

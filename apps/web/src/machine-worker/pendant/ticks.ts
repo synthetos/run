@@ -29,8 +29,9 @@ export class TickBook {
     this.clear();
   }
 
+  advance(){this.#g++;}
   raise(){
-    this.#g++;
+    this.advance();
     this.#hooks.release();
   }
   clear(){
