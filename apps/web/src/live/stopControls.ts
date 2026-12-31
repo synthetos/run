@@ -250,6 +250,8 @@ export class StopControls {
     const response = homeAnswer(this.#snapshot, snapshot, this.#homingAnswer);
     this.#homingAnswer = response.answered;
     this.#updateReceipts(snapshot);
+    // A full stop runs, or has just ended: what an earlier Pause came to is no longer what happened.
+    if (crossesStop(this.#snapshot, snapshot)) this.#setPausePhase('none');
     this.#snapshot = snapshot;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
       if (this.#held() || response.ended) this.#setPausePhase('none');
@@ -331,6 +333,10 @@ export class StopControls {
 function jobStarted(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
   const job = now?.job;
   return !!job && job.startedAt !== null && job.startedAt !== before?.job?.startedAt;
+}
+
+function crossesStop(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
+  return now?.base === 'STOPPING_JOB' || before?.base === 'STOPPING_JOB';
 }
 
 /** A Stop job sequence has just finished. */
