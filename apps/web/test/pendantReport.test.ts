@@ -103,3 +103,19 @@ it('projects only the active base name and keeps it out of diagnostics',async()=
   Object.assign(job,{phase:'done'});
   expect((await sample())?.job).toBeNull();
 });
+it.each([['done',1],['stopped',2],['failed',3]] as const)('reports %s only for a known run',async(phase,arg)=>{
+  const read=reportSource(lockFor);
+  const sample=(v:LiveView)=>read(v,null,lockFor('one'),100);
+  const terminal=view('one',phase);
+  expect((await sample(terminal))?.ended).toBeNull();
+  const current=await sample(view());
+  const end={jobRun:current!.status.jobRun,arg};
+  expect((await sample(terminal))?.ended).toEqual(end);
+  expect((await sample(terminal))?.ended).toEqual(end);
+  expect((await sample(view()))?.ended).toBeNull();
+  await sample({...view(),message:null});
+  expect((await sample(terminal))?.ended).toBeNull();
+  await sample(view());
+  Object.assign(terminal.message!.snapshot,{epoch:2});
+  expect((await sample(terminal))?.ended).toBeNull();
+});

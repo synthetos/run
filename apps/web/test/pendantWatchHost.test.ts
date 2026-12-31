@@ -198,3 +198,34 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     expect((await book.load(Date.now()))?.peers).toEqual([]);
   }finally{host.close();controller.abort();await held;}
 });
+it.each([1,2,3])('sends end %i once and only to a session that saw the job',async arg=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const host=watchHost(owner,()=>{},()=>{throw new Error('packing');});
+  try{
+    await host.restore(await book.load(Date.now()));
+    const sample=await firstReport(0);
+    const socket=sockets[0]!;
+    const first=await phone(socket,mobile,pc.pub);
+    await first.read();
+    const end={info:sample.info,job:null,ended:{jobRun:1,arg},
+      status:{...sample.status,state:2,valid:0,posAge:0,trust:0,feed:0,progress:0,jobRun:0,x:0,y:0,z:0}};
+    async function report(client:typeof first,value:typeof sample|typeof end){
+      host.publish(value,0);
+      await vi.advanceTimersByTimeAsync(100);
+      return client.read();
+    }
+    expect(await report(first,sample)).toMatchObject([{id:71},{id:72},{id:65,jobRun:1}]);
+    expect(await report(first,end)).toMatchObject([{id:71},{id:70,code:6,arg},{id:65,jobRun:0}]);
+    expect(await report(first,end)).toMatchObject([{id:71},{id:65}]);
+    await reconnect(socket,false);
+    await vi.advanceTimersByTimeAsync(1000);
+    const second=await phone(sockets[1]!,mobile,pc.pub);
+    await second.read();
+    expect(await report(second,end)).toMatchObject([{id:71},{id:65}]);
+    expect(await report(second,sample)).toMatchObject([{id:71},{id:72},{id:65,jobRun:1}]);
+  }finally{host.close();controller.abort();await held;}
+});
