@@ -3,7 +3,9 @@ import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 
 // Never focus an element programmatically. A visible control might be unreachable.
+// What Enter opened may still be on its way: 60 quick Tabs can pass before it is there, so wait to see it first.
 async function tabTo(page: Page, selector: string, reverse = false): Promise<void> {
+  await expect(page.locator(selector).first()).toBeVisible();
   for (let i = 0; i < 60; i++) {
     if (await page.evaluate(css => document.activeElement?.matches(css), selector)) return;
     await page.keyboard.press(reverse ? 'Shift+Tab' : 'Tab');
@@ -28,7 +30,6 @@ test('keyboard only from a new library to project, placement, Check and Analyze'
   await press('Escape');
   await expect(page.locator('[data-action="add-tool"]')).toBeFocused();
   await press('Enter');
-  await expect(page.locator('[data-action="save-tool"]')).toBeVisible();
   await enter('[data-action="save-tool"]');
   await expect(page.locator('[data-action="add-tool"]')).toBeFocused();
   await expect(page.locator('[data-tool-row="1"]')).toBeVisible();
@@ -51,14 +52,12 @@ test('keyboard only from a new library to project, placement, Check and Analyze'
   await expect(page.locator('#library-pane-materials')).toContainText('Maple');
   await enter('#library-tab-machines', true);
   await enter('#mach-tab-catalogue');
-  await expect(page.locator('[data-action="copy-machine"]').first()).toBeVisible();
   await enter('[data-action="copy-machine"]');
   await expect(page.locator('#mach-tab-mine')).toBeFocused();
 
   await enter('button[data-view="projects"]', true);
   await expect(page.locator('[data-action="project-new"]')).toBeEnabled();
   await enter('[data-action="project-new"]');
-  await expect(page.locator('[data-project-tab=overview]')).toBeVisible();
   await tabTo(page, '[data-project-tab=overview]');
   await press('ArrowRight');
   await expect(page.locator('[data-project-tab=files]')).toBeFocused();
@@ -81,7 +80,6 @@ test('keyboard only from a new library to project, placement, Check and Analyze'
   await enter('[data-action="job-step-next"]');
   await expect(panel).toHaveAttribute('aria-label', 'Zero');
   await enter('[data-job-panel="zero"] .job-more > button');
-  await expect(page.locator('[data-setup="place-offset"] input').first()).toBeVisible();
   await tabTo(page, '[data-setup="place-offset"] input');
   await press('ArrowUp');
   await press('Tab');
