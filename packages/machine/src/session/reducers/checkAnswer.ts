@@ -5,13 +5,20 @@
  */
 import type { Response } from '@synthetos/protocol';
 import type { SessionEffect, SessionState } from '../types.ts';
-import type { Tx } from './transaction.ts';
+
+/** The reducer's transition, as this module uses it (transaction.ts imports this file: no cycles). */
+interface CheckTx {
+  readonly s: SessionState;
+  readonly fx: readonly SessionEffect[];
+  set(patch: Partial<SessionState>): void;
+  emit(effect: SessionEffect): void;
+}
 
 /** The firmware's status for a line it could not read as a command. */
 const UNRECOGNIZED = 102;
 
 /** Drops `r` when it is the answer the check did not get. It never counts as the answer to a read. */
-export function dropCheckAnswer(t: Tx, r: Response): boolean {
+export function dropCheckAnswer(t: CheckTx, r: Response): boolean {
   if (!isCheckAnswer(t.s, r)) return false;
   t.set({ checkAnswerOwed: false });
   t.emit({ kind: 'log', text: `the late answer to the S of the bootloader check, dropped: ${r.line.slice(0, 80)}` });
@@ -23,7 +30,7 @@ function isCheckAnswer(s: SessionState, r: Response): boolean {
 }
 
 /** Run at the end of every transition: a write that is not a read or `!` ends the wait. */
-export function endCheckAnswer(t: Tx): void {
+export function endCheckAnswer(t: CheckTx): void {
   if (t.s.checkAnswerOwed === true && t.fx.some(endsWait)) t.set({ checkAnswerOwed: false });
 }
 
