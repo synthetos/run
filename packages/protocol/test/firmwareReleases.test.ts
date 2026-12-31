@@ -11,7 +11,9 @@ it('validates fixed-repo metadata and retains plain notes, dates and prerelease 
   expect(board.releases[0]).toMatchObject({ fb: 450.06, prerelease: true, changelog: '<b>plain text</b>', date: '2026-11-15', sha256: row.sha256 });
   expect(releasePath(board.releases[0]!)).toBe('/firmware/synthetos/TinyG/450.06/tinyg-450.06.hex');
   expect(releasesForHardware(result.releases, 99)).toBeNull();
-  expect(belowMinimum(result.releases, 8, 440.21)).toEqual({ below: true, minimumFb: 450.01 });
+  expect(belowMinimum(result.releases, 8, 440.21)).toEqual({ below: true, minimumFb: 450.07 });
+  expect(belowMinimum(result.releases, 8, 450.06).below).toBe(true);
+  expect(belowMinimum(result.releases, 8, 450.07).below).toBe(false);
 });
 it.each([{ repo: 'other/TinyG' }, { tag: '../escape' }, { file: '../bad.hex' }, { date: 'no' }, { notes: 4 }, { prerelease: 1 }, { sha256: 'bad' }, { size: 0 }, { size: 2 * 1024 * 1024 + 1 }])('rejects malformed metadata %j', async change => {
   expect((await verifyFirmwareReleases(file([{ ...row, ...change }]), options)).ok).toBe(false);

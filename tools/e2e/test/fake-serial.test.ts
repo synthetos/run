@@ -126,7 +126,7 @@ describe('the fake-serial transport source', () => {
     expect(device.settings.get('prbp')).toBe(0);
     expect(device.eepromWrites).toBe(0);
     expect(FAKE_PLATE_Z).toBeLessThan(0);
-    registry.next = { eeprom: { __layout: 10002, zsn: 1 } };
+    registry.next = { eeprom: { __layout: 10003, zsn: 1 } };
     await source.request(FAKE_GRANTED_PORT);
     expect(registry.devices?.at(-1)?.settings.get('zsn')).toBe(1);
     expect(registry.devices).toHaveLength(2);

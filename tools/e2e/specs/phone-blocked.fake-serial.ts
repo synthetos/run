@@ -5,7 +5,7 @@ import { session } from './jobFlow.ts';
 import { connect } from './boardSetup.ts';
 
 async function phone(page: Page) {
-  const worker = await connect(page, { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
+  const worker = await connect(page, { eeprom: { __layout: 10003, xjm: 0, xsx: 2 } });
   await page.setViewportSize({ width: 390, height: 844 });
   return worker;
 }

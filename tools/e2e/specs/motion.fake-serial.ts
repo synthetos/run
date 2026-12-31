@@ -187,7 +187,7 @@ test('keyboard jog only while the panel has focus; a held key is released when t
 });
 
 test('jog keys edit fields without sending motion or moving focus', async ({ page }) => {
-  const worker = await connected(page, { __layout: 10002, zsn: 4, zjh: 40, prbp: 0 });
+  const worker = await connected(page, { __layout: 10003, zsn: 4, zjh: 40, prbp: 0 });
   await tab(page, 'jog');
   const from = (await writes(worker)).length;
   const initial = (await board(worker)).position;
@@ -287,7 +287,7 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only
 });
 
 test('board speed limits appear at the rpm input without rewriting the requested speed', async ({ page }) => {
-  await connected(page, { __layout: 10002, p1csl: 1000, p1csh: 2000, p1wsl: 900, p1wsh: 3500 });
+  await connected(page, { __layout: 10003, p1csl: 1000, p1csh: 2000, p1wsl: 900, p1wsh: 3500 });
   await tab(page, 'spindle');
   const speed = page.getByLabel('Spindle speed, rpm (commanded)');
   await speed.fill('8000');
