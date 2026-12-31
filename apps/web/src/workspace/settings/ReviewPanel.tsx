@@ -11,6 +11,7 @@ import type { PlannedChange } from '@synthetos/schema';
 import { CHECK_BOARD } from '../../machine-worker/settingGuard.ts';
 import { draftStore, plainValue, setDraft } from '../boardFacts.ts';
 import { uiLevel } from '../jobWorkflow.ts';
+import { focusOnMount } from '../dialogs/refs.ts';
 import type { LiveView, WorkspaceModel } from '../model.ts';
 import { ApplyProgress, riskTag } from './ApplyProgress.tsx';
 import { boardBuild } from './defs.ts';
@@ -133,7 +134,8 @@ export function ReviewPanel({ model }: { readonly model: WorkspaceModel | null }
   const { gate, blocked } = reviewBlock(view, changes);
   return h(
     'section',
-    { class: 'review-panel', 'data-region': 'pending-changes', 'aria-labelledby': 'review-title' },
+    // The bar's button goes away when the drawer opens, so the drawer takes the focus.
+    { class: 'review-panel', 'data-region': 'pending-changes', 'aria-labelledby': 'review-title', tabindex: -1, ref: focusOnMount },
     h(ReviewHead, { blocked, running, count: changes.length, idle: apply.kind === 'idle' }),
     reversing ? null : h(PlanNotes, { plan }),
     changes.length === 0 ? null : h(DiffTable, { changes, view, running }),

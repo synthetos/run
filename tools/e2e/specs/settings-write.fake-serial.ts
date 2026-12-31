@@ -103,6 +103,19 @@ test('edit a setting, apply: backup downloaded first, written once and read back
   const dialog = page.locator('[data-dialog="apply-confirm"]');
   await expect(dialog.locator('[data-risk-key="st"]')).toContainText('always pressed or never pressed');
   await expect(dialog.locator('[data-action="confirm-apply"]')).toBeDisabled();
+  // C5 starts at the strip's bottom edge: the strip's stop controls stay the topmost thing at their centre.
+  const strip = page.locator('[data-region="machine-strip"]');
+  const stripBox = await strip.boundingBox();
+  expect(Math.abs((await dialog.boundingBox())!.y - (stripBox!.y + stripBox!.height))).toBeLessThanOrEqual(1);
+  for (const stop of ['.stop-button.pause', '[data-action="stop-job"]']) {
+    expect(await strip.locator(stop).evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+    }), stop).toBe(true);
+  }
+  // The write button is in view without scrolling, and the bar below offers no second main button.
+  await expect(dialog.locator('[data-action="confirm-apply"]')).toBeInViewport({ ratio: 1 });
+  await expect(bar.locator('[data-action="review-apply"]')).toHaveCount(0);
   if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/settings-high-risk-confirm-1440.png` });
   await dialog.locator('[data-action="cancel-apply"]').click();
   await tray.locator('[data-pending-key="st"] [data-action="remove-pending"]').click();
