@@ -1,3 +1,4 @@
+import * as ticks from '../src/machine-worker/pendant/tickPort.ts';
 import {PhoneWrites} from '../src/machine-worker/pendant/phoneWrites.ts';
 import {droView,lagThresholds} from '@synthetos/machine';
 import {reportSource} from '../src/pendant/report.ts';
@@ -225,4 +226,14 @@ it('never forwards a delayed Pause into another connection',async()=>{
     expect(await pending).toBe(false);
     expect(written).toHaveBeenCalledTimes(1);
   }finally{vi.useRealTimers();}
+});
+it.each([1,4])('dispatches stop action %i before processing a faulty clock event',async action=>{
+  const make=vi.spyOn(ticks,'tickPort');
+  try{
+    const {ask,written}=await fixture();
+    const port=make.mock.results[0]!.value as ReturnType<typeof ticks.tickPort>;
+    vi.spyOn(port,'receive').mockImplementationOnce(()=>{throw Error('tick fault');});
+    expect(()=>ask(action)).toThrow('tick fault');
+    expect(written.mock.calls).toEqual([[action===1?'feedhold':'stopJob']]);
+  }finally{make.mockRestore();}
 });

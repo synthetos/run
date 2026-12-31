@@ -151,3 +151,17 @@ it('checks the clocks before Keep and clears evidence on freeze, resume and disc
     expect(post.mock.calls.map(args=>args[0])).toMatchObject([{kind:'send'},{kind:'close',reason:8}]);
   }finally{port.dispose();clear.mockRestore();vi.useRealTimers();}
 });
+it('retires the current path on a same-generation disconnect and ignores a late open',()=>{
+  const {book,release}=fixture();
+  const first=book.tick(1,1,0)!;
+  book.echo(1,first,20);
+  book.path(1,false);
+  expect(release).toHaveBeenCalledOnce();
+  expect(book.samples(21)).toEqual([]);
+  book.path(1,true);
+  book.path(1,false);
+  expect(release).toHaveBeenCalledOnce();
+  expect(book.tick(1,2,50)).toBeNull();
+  book.path(2,true);
+  expect(book.tick(2,3,100)?.probe).toBe(3);
+});

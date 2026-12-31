@@ -18,7 +18,9 @@ export class TickBook {
   constructor(hooks:Hooks){this.#hooks=hooks;}
 
   path(gen:number,up:boolean){
-    if(this.#ended || gen<=this.#path) return;
+    if(this.#ended || gen<this.#path) return;
+    // A disconnect can retire the current generation. Only a new one can reopen.
+    if(gen===this.#path && (up || !this.#up)) return;
     this.#path=gen;
     this.#up=up;
     this.clear();
