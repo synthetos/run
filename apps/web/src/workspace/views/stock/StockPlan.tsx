@@ -45,7 +45,7 @@ function well(p: Props, axis: Axis, left: number, top: number) {
 }
 
 export function cutBox(p: Props) {
-  const { cut, zero, margins } = p.placement;
+  const { cut, pathZero: zero, margins } = p.placement;
   if (!cut || !margins) return null;
   const radius = margins.radius ?? 0;
   const { stock, bed } = p.job.setup;
