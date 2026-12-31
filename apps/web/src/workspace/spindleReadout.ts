@@ -129,25 +129,24 @@ export function spindleState(snapshot: Snapshot | null | undefined) {
   return { live, lost, text: spindleText(live), spin: lost ? null : spinDirection(live) };
 }
 
-function feedDisplay(vel: number | null, feed: number | null, rapid: boolean) {
+/** `programmed` is null in a rapid, and until the board reports one: then only the actual speed is shown. */
+function feedDisplay(vel: number | null, programmed: number | null) {
   const actual = vel === null ? 'Unknown' : num(vel);
-  if (rapid || (feed === null && vel === null)) return actual;
-  return actual + ' / ' + (feed === null ? 'Unknown' : num(feed));
+  return programmed === null ? actual : actual + ' / ' + num(programmed);
 }
 
 export function readouts(view: LiveView, coolant: MachineCoolant | null | undefined): readonly Readout[] {
   const { live, text } = spindleState(view.message?.snapshot);
-  const feed = typeof live?.feed === 'number' ? live.feed : null;
+  const programmed = typeof live?.feed === 'number' && !reportedRapid(view.message?.snapshot) ? live.feed : null;
   const vel = typeof live?.vel === 'number' ? live.vel : null;
   const line = typeof live?.line === 'number' && live.line > 0 ? live.line : null;
-  const rapid = reportedRapid(view.message?.snapshot);
-  const feedValue = feedDisplay(vel, feed, rapid);
+  const feedValue = feedDisplay(vel, programmed);
   return [
     {
       label: 'Feed',
       value: feedValue,
       unit: feedValue === 'Unknown' ? '' : feedUnits(view),
-      title: rapid ? 'Actual feed reported by the controller.' : 'Actual / commanded feed reported by the controller.',
+      title: programmed === null ?'Actual feed reported by the controller.' : 'Actual / commanded feed reported by the controller.',
     },
     { label: 'Spindle', value: text, title: SPINDLE_TITLE },
     coolantReadoutOf(live, coolant),
