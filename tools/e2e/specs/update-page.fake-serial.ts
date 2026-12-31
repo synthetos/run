@@ -80,7 +80,7 @@ async function checklist(page: Page) {
   await tickAll(page);
   await shot(page, '03b-checklist-ticked');
   await page.locator('[data-action=confirm-flash]').click();
-  // No second backup question: the stored backup is complete, or nothing is written (update/backupGuard.ts).
+  // No second backup question: the stored backup is complete, or nothing is written (firmware/backupGuard.ts).
   await expect(page.locator('[data-step=progress]')).toBeVisible({ timeout: 30_000 });
 }
 test('clearing a firmware prerequisite requires every later step again in order', async ({ page }) => {

@@ -79,6 +79,8 @@
 /apps/web/src/cloud/pendantV2/ice.ts @ril3y
 /apps/web/src/cloud/pendantV2/pairCheck.ts @ril3y
 /apps/web/src/channel/                   @ril3y
+# No firmware update writes without a complete settings backup of this board.
+/apps/web/src/firmware/backupGuard.ts    @ril3y
 /workers/run/src/index.ts                @ril3y
 /workers/run/src/routes.ts               @ril3y
 # The phone pendant relay (SAFETY §4.10 rule 1: it carries frames, never drives).

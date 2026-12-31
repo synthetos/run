@@ -11,6 +11,7 @@ import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE } from '../machine-worker/bootload
 import { signalText } from '../shell/signal.tsx';
 import { connectButton } from './StartCard.ts';
 import { backupBlocked } from '../live/backup.ts';
+import { checklistTakesBackup } from './checklistBackup.ts';
 
 const sheet = (step: string, ...body: ComponentChild[]) =>
   h('section', { class: 'fw-sheet', 'data-step': step }, h('div', { class: 'fw-body' }, ...body));
@@ -44,7 +45,8 @@ export function checklistStep(
           wide: true,
           view: { message: m },
           target: { kind: 'release', image },
-          ...(backup ? { backupDownloaded: state.checklistDownloaded } : {}),
+          // Locked in the same render the backup goes away (a new connection clears it); a board in its bootloader has none.
+          ...(checklistTakesBackup(m) ? { backupDownloaded: backup !== null && state.checklistDownloaded } : {}),
           onCancel: () => setImage(null),
           onConfirm: () => {
             const chosen = image;

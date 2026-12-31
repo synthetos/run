@@ -1,6 +1,7 @@
 import { checklistStep } from '../src/update/FlashSteps.ts';
 import { updateView } from '../src/update/updateView.ts';
-import { h } from 'preact';
+import { h, type ComponentChild, type VNode } from 'preact';
+import { ConfirmFlash } from '../src/firmware/FlashViews.tsx';
 import { renderToString } from 'preact-render-to-string';
 import { signal } from '@preact/signals';
 import { expect, it } from 'vitest';
@@ -51,6 +52,36 @@ it('asks for the checklist backup download and no second backup question', () =>
   expect(out).toContain('data-action="checklist-backup"');
   expect(out).toContain('7. I have downloaded the settings backup.');
   expect(out).not.toContain('backup-continue');
+});
+
+/** The props the checklist step hands to the C6 card (flash-checklist.test.ts checks that false locks box 7). */
+function confirmProps(node: ComponentChild): Record<string, unknown> | null {
+  if (node === null || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const child of node as ComponentChild[]) {
+      const found = confirmProps(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  const v = node as VNode<Record<string, unknown>>;
+  return v.type === ConfirmFlash ? v.props : confirmProps(v.props.children as ComponentChild);
+}
+
+it('locks box 7 in the same render the checklist backup goes away; a board in its bootloader keeps box 7 as on the tab', () => {
+  const backup = { board: { id: 'board' }, takenAt: '2026-12-31T10:00:00Z', unanswered: [] } as unknown as NonNullable<UpdateState['checklistBackup']>;
+  const m = { ...message(null), flasher: true, snapshot: { ...message(null).snapshot, base: 'IDLE_UNHOMED' as const } };
+  const image = { release: { file: 'release.hex', fb: 450.06, sha256: 'a'.repeat(64) } } as NonNullable<Parameters<typeof checklistStep>[1]>;
+  const props = (patch: Partial<UpdateState>) => confirmProps(checklistStep(updateView(null, { ...initialUpdateState(), ...patch }), image, () => {}));
+  expect(props({ message: m, checklistBackup: backup, checklistDownloaded: true })?.['backupDownloaded']).toBe(true);
+  expect(props({ message: m, checklistBackup: backup, checklistDownloaded: false })?.['backupDownloaded']).toBe(false);
+  expect(props({ message: m, checklistBackup: null, checklistDownloaded: false })?.['backupDownloaded']).toBe(false);
+  expect(props({ message: m, checklistBackup: null, checklistDownloaded: true })?.['backupDownloaded']).toBe(false);
+  const boot = { ...m, snapshot: { ...m.snapshot, base: 'NOT_CONNECTED' as const },
+    flash: { id: 1, phase: 'failed', boardId: null, board: { id: null, hv: 8, fb: null, fv: null }, bootloader: { startAllowed: true }, message: null } } as unknown as SnapshotMessage;
+  const inBootloader = props({ message: boot });
+  expect(inBootloader).not.toBeNull();
+  expect(inBootloader).not.toHaveProperty('backupDownloaded');
 });
 
 it('keeps Update off until the initial probe permits a settings backup', () => {

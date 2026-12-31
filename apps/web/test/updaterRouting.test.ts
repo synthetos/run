@@ -9,10 +9,11 @@ import type { FlashCommand, SnapshotMessage } from '../src/machine-worker/rpc.ts
 import { memoryRepository, pendingKey } from '../src/firmware/store.ts';
 import { FirmwareUpdater, type UpdaterDeps } from '../src/firmware/updater.ts';
 import { simHex, simImage } from '@synthetos/testkit';
-import { INCOMPLETE_BACKUP, requireCompleteBackup } from '../src/update/backupGuard.ts';
+import { INCOMPLETE_BACKUP } from '../src/firmware/backupGuard.ts';
 
 const BOARD = { id: '3Y2462-WWR', hv: 8, fb: 449.01, fv: 0.97 };
 const STALE = { phase: 'failed', bootloader: { startAllowed: false }, board: BOARD, recoveryOffered: true, marked: true };
+const backupOf = (unanswered: { token: string }[] = []) => ({ board: { ...BOARD, dialect: 'tinyg-en' }, tokens: { st: 1 }, takenAt: '2026-12-31T10:00:00Z', unanswered, units: { unit: 1 } }) as never;
 
 function updater(message: SnapshotMessage, deps: Partial<UpdaterDeps> = {}) {
   const sent: FlashCommand[] = [];
@@ -20,7 +21,7 @@ function updater(message: SnapshotMessage, deps: Partial<UpdaterDeps> = {}) {
   const m = new Map<string, unknown>();
   const u = new FirmwareUpdater({
     flash: (c) => { sent.push(c); return Promise.resolve(null); },
-    settingsBackup: () => { backups++; return Promise.resolve(null); },
+    settingsBackup: () => { backups++; return Promise.resolve(backupOf()); },
     repo: memoryRepository(),
     store: { get: (k: string) => Promise.resolve(m.get(k)), set: (k: string, v: unknown) => Promise.resolve(void m.set(k, v)), delete: (k: string) => Promise.resolve(void m.delete(k)), keys: () => Promise.resolve([]) } as never,
     now: () => new Date('2026-11-20T10:00:00Z'),
@@ -62,19 +63,26 @@ it.each(['restoreRequired', 'switchCheck'])('reports the outstanding %s without 
   expect(r.sent).toEqual([]);
 });
 
-it('the open page writes nothing until the backup it stored holds every setting', async () => {
-  const file = (unanswered: string[]) => ({ board: { ...BOARD, dialect: 'tinyg-en' }, tokens: {}, takenAt: '2026-12-31T10:00:00Z', unanswered, units: { unit: 1 } }) as never;
-  const incomplete = updater(connected, { settingsBackup: async () => file(['xvm']), confirmBackup: requireCompleteBackup });
+it('every update writes nothing until the backup it stored holds every setting', async () => {
+  const incomplete = updater(connected, { settingsBackup: async () => backupOf([{ token: 'xvm' }]) });
   expect(await incomplete.u.start(request)).toBe(INCOMPLETE_BACKUP);
   expect(incomplete.sent.some(c => c.op === 'begin')).toBe(false);
-  const complete = updater(connected, { settingsBackup: async () => file([]), confirmBackup: requireCompleteBackup });
+  expect(incomplete.m.has(pendingKey(BOARD.id))).toBe(false);
+  const complete = updater(connected, { settingsBackup: async () => backupOf() });
   expect(await complete.u.start(request)).toBeNull();
-  expect(complete.sent).toContainEqual(expect.objectContaining({ op: 'begin', recovery: false }));
+  expect(complete.sent).toContainEqual(expect.objectContaining({ op: 'begin', settingsBackup: 'saved', recovery: false }));
+});
+
+it('a connected board whose settings could not be read writes nothing; only the bootloader goes without', async () => {
+  const unread = updater(connected, { settingsBackup: async () => null });
+  expect(await unread.u.start(request)).toBe(INCOMPLETE_BACKUP);
+  expect(unread.sent.some(c => c.op === 'begin')).toBe(false);
+  expect(unread.m.has(pendingKey(BOARD.id))).toBe(false);
 });
 
 it('a thrown begin releases its own pending record for retry', async () => {
   const r = updater(connected, {
-    settingsBackup: async () => ({ board: BOARD, tokens: {}, takenAt: '2026-11-19T10:00:00Z' }) as never,
+    settingsBackup: async () => backupOf(),
     flash: async command => { if (command.op === 'checkFlash') return null; throw new Error('send failed'); },
   });
   expect(await r.u.start(request)).toBe('send failed');
@@ -126,8 +134,7 @@ it.each(['absent', 'missing member', 'missing group', 'inches'])('does not start
 });
 
 it('a cancelled backup cannot leave a restore obligation and the next update starts in the same tab', async () => {
-  const file = { board: BOARD, takenAt: '2026-12-30T08:00:00Z', units: { unit: 1 }, tokens: { zsn: 1 } };
-  const r = updater(connected, { settingsBackup: async () => file as never });
+  const r = updater(connected, { settingsBackup: async () => backupOf() });
   expect(await r.u.start(request)).toBeNull();
   await r.u.cancel();
   r.u.onSnapshot({ ...connected, flash: { ...STALE, wrote: false, message: 'Cancelled' } } as SnapshotMessage, false, '');

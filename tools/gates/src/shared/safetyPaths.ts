@@ -33,6 +33,8 @@ export const SAFETY_REVIEW_PATHS: readonly string[] = [
   '/apps/web/src/panels/jog/',
   '/apps/web/src/panels/control/',
   '/apps/web/src/panels/firmware/',
+  // No firmware update writes without a complete settings backup of this board (the tab and the open page).
+  '/apps/web/src/firmware/backupGuard.ts',
   // H91: the terminal decides which path a typed line takes to the board.
   '/apps/web/src/terminal/',
   '/apps/web/src/workers/',
