@@ -2,6 +2,7 @@ import { sameOwner } from '../jogFeed.ts';
 import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
 import { orphanStopAfter } from '../faultStop.ts';
 import { queueModeReads } from '../modes.ts';
+import { passSlowRead } from '../stopReads.ts';
 import { afterHold, piecesLeft } from '../typedPieces.ts';
 import type { HoldReason, MotionCtx, SessionConfig, SessionIntent, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
@@ -48,6 +49,7 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   // A stop with no motion of ours (a job's Stop job, a Stop job from idle) reads the units it puts back with its
   // closing G90 (§4.4 step 5), answered ahead of the polls that confirm the hold, so before any `%` (modes.ts).
   if (s.motion === null) queueModeReads(t, 'motion');
+  passSlowRead(t, at);
   requestPoll(t);
   tick(t);
 }

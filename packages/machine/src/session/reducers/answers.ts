@@ -12,6 +12,7 @@ import {
 import { onAnswerBootGate, onAnswerGate, onAnswerJob, onAnswerJobPrep, onAnswerJobRuntime, onAnswerLineMode, onAnswerLiveness, onAnswerModes, onAnswerMotion, onAnswerNormalize, onAnswerPoll, onAnswerProbe, onAnswerProbeZ, onAnswerReadback, onAnswerReading, onAnswerReport, onAnswerRequest, onAnswerSeed, onAnswerSetting, onAnswerSplice, onAnswerVerify, type AnswerMessage } from './answerCases.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
+import { armAnswer } from './writing.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: ReducerDeps): void {
@@ -53,7 +54,7 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
   const entry = owed[index] as Expected;
   consumeOwed(t, owed, index, data);
   if (entry.late) return;
-  if (entry.purpose !== 'job') t.cancel('answer');
+  if (entry.purpose !== 'job') armAnswer(t, at, deps);
   onAnswer(t, entry, r, at);
 }
 
@@ -213,7 +214,7 @@ function matchingAnswer(message: { owed: readonly Expected[]; r: Response; data:
       index = i;
       break;
     }
-    if (!e.late) break;
+    if (!e.late && !e.passed) break;
   }
 
   return index;

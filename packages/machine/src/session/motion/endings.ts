@@ -11,7 +11,7 @@ import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeExpectation } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
-import { changeNotice, message, queueLine, readBack, setMotion } from './effects.ts';
+import { changeNotice, dropPolls, message, queueLine, readBack, setMotion } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
 
 /** Queues the closing lines (SAFETY §4.4 Phase 2 step 5, §4.5b). */
@@ -29,7 +29,10 @@ export function finish(t: MotionTx, at: number): void {
   setMotion(t, { phase: 'finish', confirmed: 0, deadline: null });
   // Phase 3: the hold and the flush are confirmed, so every job line the board still had is gone (`%` dropped its
   // line buffers) and every one it ran has been answered: none is owed any more, and M5's answer is M5's.
-  if (stop) t.set({ expected: t.s.expected.filter((e) => e.purpose !== 'job') });
+  if (stop) {
+    t.set({ expected: t.s.expected.filter((e) => e.purpose !== 'job') });
+    dropPolls(t);
+  }
   for (const line of lines) queueLine(t, line, stop ? 'stopJob' : ctx.op === 'goToZero' ? 'goToZero' : 'jog');
   t.cancel('motion');
   if (lines.length === 0) complete(t, at);

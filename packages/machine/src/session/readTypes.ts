@@ -153,4 +153,8 @@ export interface Expected extends PendingRead {
   readonly late: boolean;
   /** A late G-code line: complete polls at rest since, in a row. The second one drops it as lost (owedLines.ts). */
   readonly restPolls?: number;
+  /** When it was written (a job line has none: it has no answer timer). */
+  readonly writtenAt?: number;
+  /** The next read of a Stop job may go out before this one is answered (stopReads.ts). Its answer still counts. */
+  readonly passed?: true;
 }

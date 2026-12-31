@@ -67,7 +67,8 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   if (index < 0) return;
   const missed = t.s.expected[index] as Expected;
   if (missed.receipt) failReadback(t, missed, at);
-  t.set({ expected: t.s.expected.map((e, i) => (i === index ? { ...e, late: true } : e)) });
+  // A read that went past it (stopReads.ts) is given up with it: the link has been silent for the whole time.
+  t.set({ expected: t.s.expected.map((e) => (e.purpose === 'job' ? e : { ...e, late: true })) });
   if (missed.purpose === 'splice' || missed.purpose === 'probe') {
     // A busy or silent board (PN §2.3 step 0): only stop-class bytes from now on.
     t.addOverlay('ORPHANED_MOTION');

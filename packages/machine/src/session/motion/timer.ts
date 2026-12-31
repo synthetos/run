@@ -1,4 +1,5 @@
 import { FAILED_HOME_ADVICE } from '@synthetos/safety';
+import { passSlowRead } from '../stopReads.ts';
 import { typedCheckTimedOut } from '../typedNotice.ts';
 import type { MotionCtx } from '../types.ts';
 import { type MotionDeps, type MotionTx } from './contract.ts';
@@ -51,6 +52,7 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
     return;
   }
   if (expireHold(t, at)) return;
+  passSlowRead(t, at);
   requestPoll(t);
   tick(t, at);
 }
