@@ -10,6 +10,7 @@ import { noteModeLine } from '../boardModes.ts';
 import { observeDwellPoll } from '../dwell.ts';
 import { allSwitchHomed, noteHomingRead } from '../homedAxes.ts';
 import { onModesAnswer } from '../modes.ts';
+import { onPollAnswered } from '../owedLines.ts';
 import { takeStopPosition } from '../stopPosition.ts';
 import { JV_LINE } from '../reports.ts';
 import {
@@ -294,7 +295,11 @@ export function onAnswerModes(t: Tx, message: AnswerMessage, _deps: ReducerDeps)
 function completePoll(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
   const { e, at } = message;
   const { features } = deps;
-  if (e.token === 'qr') observeDwellPoll(t, (features.completedPoll?.(t.s) ?? null), at);
+  if (e.token === 'qr') {
+    const polled = features.completedPoll?.(t.s) ?? null;
+    onPollAnswered(t, polled);
+    observeDwellPoll(t, polled, at);
+  }
   if (e.token === 'qr' && features.checkAlarm?.(t, at)) {
     features.onPollDone?.(t, at);
     features.onJobPoll?.(t, at);

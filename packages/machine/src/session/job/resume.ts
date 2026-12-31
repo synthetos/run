@@ -6,8 +6,9 @@ import {
 import { forgetBoardModes } from '../boardModes.ts';
 import { jobEvent, patchJob } from '../jobState.ts';
 import { receipt, resumeSteps } from './resumeCheck.ts';
-import { requestPoll } from '../motion.ts';
+import { POLL_TOKENS, requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
+import { lineGivenUp, settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { owedMove } from './earlyHold.ts';
@@ -35,13 +36,25 @@ export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): v
   t.arm('job', JOB_LIMITS.drainPollMs);
 }
 
+/**
+ * An answer is owed. That includes a G-code line that was given up: the job's next line would be taken for it, so the
+ * polls that settle it are asked for, and a second press goes on.
+ */
+function stillAnswering(t: JobLayerTx): boolean {
+  const s = t.s;
+  if (s.rxm.step !== null || s.expected.some((e) => !e.late && e.purpose !== 'job')) return true;
+  if (lineGivenUp(s) === undefined) return false;
+  if (!s.queue.some((q) => q.purpose === 'poll')) t.set({ queue: [...s.queue, ...settlingPolls(s, POLL_TOKENS)] });
+  return true;
+}
+
 /** Resume a paused or stopped job (the matrix has allowed `resume`: HELD or PROGRAM_PAUSED, no overlay). */
 export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
   const s = t.s;
   const j = s.job;
   /* c8 ignore next -- the reducer calls this only for an active job */
   if (j === null) return deny('No job is paused.', 'Nothing to do.');
-  if (s.rxm.step !== null || s.expected.some((e) => !e.late && e.purpose !== 'job')) return deny('The controller is still answering.', 'Wait a moment.');
+  if (stillAnswering(t)) return deny('The controller is still answering.', 'Wait a moment.');
   const held = s.live.hold !== undefined && s.live.hold !== 0;
   switch (j.phase) {
     case 'paused':
