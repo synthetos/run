@@ -182,6 +182,64 @@ it.each(['unit', 'coor', 'ofs', 'g56'])('a lost answer to %s: the usual reason w
   expect(h.session.request(go)).toEqual({ allowed: true });
 }, 30_000);
 
+/** From now on the board gets none of these reads. */
+function deafTo(h: Harness, token: string): { heard: () => void } {
+  const send = h.endpoint.hostWrite.bind(h.endpoint);
+  h.endpoint.hostWrite = (bytes) => { if (new TextDecoder().decode(bytes).trim() !== `{"${token}":null}`) send(bytes); };
+  return { heard: () => { h.endpoint.hostWrite = send; } };
+}
+const asked = (h: Harness, from: number, token: string) => writes(h).slice(from).filter((w) => w === `{"${token}":null}`).length;
+
+it.each(['unit', 'coor', 'ofs'])('no answer to %s, ever: one new try, then the usual reason and no more reads; a new file or connection helps', async (token) => {
+  for (const way of ['file', 'connection']) {
+    const h = await ended();
+    const from = writes(h).length;
+    const { heard } = deafTo(h, token);
+    await h.run(12_000);
+    expect(asked(h, from, token)).toBe(2);
+    expect(h.session.snapshot).toMatchObject({ connectionReads: 'silent', overlays: [] });
+    // Its other reads are unknown now, not the values from before the job.
+    expect(h.session.state.values['g54']).toMatchObject({ value: null });
+    for (const [, request] of [...PRESSES, TYPED]) expect(h.session.request(request)).toMatchObject({ allowed: false, reason: 'No status from the machine.', remedy: 'Wait for it to answer.' });
+    for (const stop of [h.session.feedhold(), h.session.stopJob(), h.session.spindleOffNow()]) expect(stop).toEqual({ allowed: true });
+    heard();
+    await h.run(3000);
+    if (way === 'file') expect(h.session.loadJob({ name: 'next.nc', text: JOB })).toEqual({ allowed: true });
+    else {
+      await h.session.disconnect();
+      void h.session.connect(PORT);
+    }
+    await h.run(4000);
+    expect(waiting(h), way).toBe(false);
+  }
+}, 60_000);
+
+it('no answer to g56, ever: no press waits for it, and it is unknown after one new try', async () => {
+  const h = await ended(G10);
+  const from = writes(h).length;
+  deafTo(h, 'g56');
+  await h.run(12_000);
+  expect(asked(h, from, 'g56')).toBe(2);
+  expect(h.session.state.values['g54']?.value).toMatchObject({ x: 7, y: 8, z: -1 });
+  expect(h.session.state.values['g56']).toMatchObject({ value: null });
+  expect(h.session.snapshot).toMatchObject({ connectionReads: null, overlays: [] });
+  // The override reads, which come after them, are not held up.
+  expect(h.session.state.values['mfo']?.at).toBeGreaterThan(h.session.state.offsetsDue!);
+  await refreshPosition(h);
+  expect(h.session.request(go)).toEqual({ allowed: true });
+}, 30_000);
+
+it('after a stopped job without those answers the file is not checked again from old offsets', async () => {
+  const h = await running('G21 G90\n' + 'G1 X10 F600\nG1 X0\n'.repeat(20) + 'M30');
+  await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 5);
+  deafTo(h, 'ofs');
+  expect(h.session.stopJob()).toEqual({ allowed: true });
+  await h.run(15_000);
+  expect(h.session.snapshot.connectionReads).toBe('silent');
+  expect(h.session.state.job).toMatchObject({ phase: 'stopped', offsetsReread: true });
+  expect(h.session.state.job?.previousEnd).toBeUndefined();
+}, 30_000);
+
 it('a limit in the middle of the three: the usual reason, and they are read after Clear alarm', async () => {
   const h = await ended();
   await runUntil(h, () => writes(h).at(-1) === '{"coor":null}', 1000, 1);
@@ -205,9 +263,9 @@ it('a read the board refuses counts as read, with no value: it is not asked for 
   await h.run(3000);
   const s = h.session.state;
   const refused = (token: string, at: number) => ({ ...s, values: { ...s.values, [token]: { value: null, status: 100, at } } });
-  expect(zeroUnread(refused('ofs', s.offsetsDue!))).toBe(false);
-  expect(zeroUnread(refused('ofs', s.offsetsDue! - 1))).toBe(true);
-  expect(zeroUnread(refused('g56', s.offsetsDue! - 1))).toBe(false);
+  expect(zeroUnread(refused('ofs', s.offsetsDue!))).toBeNull();
+  expect(zeroUnread(refused('ofs', s.offsetsDue! - 1))).toBe('read');
+  expect(zeroUnread(refused('g56', s.offsetsDue! - 1))).toBeNull();
   expect(offsetsUnread(refused('g56', s.offsetsDue! - 1))).toBe(true);
   expect(offsetsUnread({ ...s, values: {} })).toBe(true);
   expect(offsetsUnread({ ...s, dialect: null })).toBe(true);

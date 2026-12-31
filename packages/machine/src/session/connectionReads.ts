@@ -15,8 +15,11 @@ import { zeroUnread } from './zeroReads.ts';
 /** Single reads and the override poll are short, and wait for nothing. */
 const SHORT: ReadonlySet<string> = new Set(['mpo', ...OVERRIDE_TOKENS]);
 
-/** `setup`: the connection is still being set up. `read`: something else is read, and the setup is over. */
-export type ReadsRunning = 'setup' | 'read';
+/**
+ * `setup`: the connection is still being set up. `read`: something else is read, and the setup is over. `silent`: the
+ * board did not say where zero is after a job, and is not asked again.
+ */
+export type ReadsRunning = 'setup' | 'read' | 'silent';
 
 /** A settings group this connection has no answer for yet is part of its setup. */
 function firstRead(s: SessionState, token: string): boolean {
@@ -30,7 +33,7 @@ function firstRead(s: SessionState, token: string): boolean {
 export function connectionReads(s: SessionState): ReadsRunning | null {
   if (s.reports.phase === 'seeding' || s.reports.phase === 'configuring') return 'setup';
   const reads = s.queue.filter((q) => q.purpose === 'request' && !SHORT.has(q.token));
-  if (reads.length === 0) return zeroUnread(s) ? 'read' : null;
+  if (reads.length === 0) return zeroUnread(s);
   return reads.some((q) => firstRead(s, q.token)) ? 'setup' : 'read';
 }
 

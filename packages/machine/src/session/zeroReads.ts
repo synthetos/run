@@ -18,27 +18,37 @@ import type { SessionState } from './types.ts';
 const ZERO_TOKENS: readonly string[] = ['unit', 'coor', 'ofs'];
 const JOB_END_TOKENS: readonly string[] = [...ZERO_TOKENS, 'g92', 'g54', 'g55', 'g56', 'g57', 'g58', 'g59', 'dist', 'plan', 'admo'];
 
-const allowed = (s: SessionState, tokens: readonly string[]) => tokens.filter((token) => isReadAllowed((s.dialect as Dialect).id, token));
+/** A lost answer gets one new try. */
+const TRIES = 2;
 
 export function jobEndTokens(s: SessionState): readonly string[] {
-  return allowed(s, JOB_END_TOKENS);
+  return JOB_END_TOKENS.filter((token) => isReadAllowed((s.dialect as Dialect).id, token));
 }
 
-function unread(s: SessionState, tokens: readonly string[]): boolean {
+/** Without a dialect the board is being identified again, after a fault: nothing is read yet. */
+function unread(s: SessionState): readonly string[] {
   const due = s.offsetsDue;
-  // Without a dialect the board is being identified again, after a fault: nothing is read yet.
-  return due !== undefined && (s.dialect === null || allowed(s, tokens).some((token) => (s.values[token]?.at ?? -1) < due));
+  if (due === undefined) return [];
+  return s.dialect === null ? JOB_END_TOKENS : jobEndTokens(s).filter((token) => (s.values[token]?.at ?? -1) < due);
 }
+
+const givenUp = (s: SessionState): boolean => (s.offsetsMissed as number) >= TRIES;
 
 /** Some of the reads after a job are still to come. */
 export function offsetsUnread(s: SessionState): boolean {
-  return unread(s, JOB_END_TOKENS);
+  return !givenUp(s) && unread(s).length > 0;
+}
+
+/** After the last try: the reads without an answer that no press waits for. */
+export function unanswered(s: SessionState): readonly string[] {
+  return givenUp(s) ? unread(s).filter((token) => !ZERO_TOKENS.includes(token)) : [];
 }
 
 /**
- * The three are being read. Only at rest with nothing wrong: otherwise a press is refused for that reason, and they
- * are read once it is over.
+ * `read`: the three are being read. `silent`: one of them got no answer twice; connecting again or the check of a file
+ * reads them. Only at rest with nothing wrong: otherwise a press is refused for that reason.
  */
-export function zeroUnread(s: SessionState): boolean {
-  return s.base.startsWith('IDLE_') && s.overlays.length === 0 && unread(s, ZERO_TOKENS);
+export function zeroUnread(s: SessionState): 'read' | 'silent' | null {
+  if (!s.base.startsWith('IDLE_') || s.overlays.length > 0 || !unread(s).some((token) => ZERO_TOKENS.includes(token))) return null;
+  return givenUp(s) ? 'silent' : 'read';
 }

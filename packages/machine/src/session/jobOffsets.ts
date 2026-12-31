@@ -6,7 +6,7 @@
  * first because g92 and g54..g59 are printed in it (@cite EN json_parser.c:828, config_app.c:858-871); with `dist`
  * it is also what the job card shows as the board's modes after the job, and with `plan` and `admo` what its start
  * line forecasts from (OD-19, boardModes.ts, jobModes.ts). The group is read again as a whole when a press went before
- * it (afterJobReads.ts) or an answer was lost, until every value is newer than the job (zeroReads.ts).
+ * it (afterJobReads.ts), and once more when an answer was lost, until every value is newer than the job (zeroReads.ts).
  *
  * Pure: it only queues reads on the reducer's transition.
  */
@@ -14,19 +14,20 @@ import { refreshJog } from './motion/jogTravel.ts';
 import { prepReads } from './job/shared.ts';
 import { jobActive, patchJob, type JobTx } from './jobState.ts';
 import type { PendingRead } from './types.ts';
-import { jobEndTokens, offsetsUnread } from './zeroReads.ts';
+import { jobEndTokens, offsetsUnread, unanswered, zeroUnread } from './zeroReads.ts';
 
 export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   noteJobEnd(t);
   if (!allowedNow || requestEndpoint(t) || refreshPrep(t) || !settled(t.s)) return;
   const { job } = t.s;
-  if (offsetsUnread(t.s)) readOffsets(t);
-  else if (job?.offsetsReread === 'reviewAfterStop') reviewStop(t, job);
+  if (offsetsUnread(t.s)) return readOffsets(t);
+  forgetUnanswered(t);
+  if (job?.offsetsReread === 'reviewAfterStop') reviewStop(t, job);
 }
 
 function noteJobEnd(t: JobTx): void {
   const ended = t.s.job?.endedAt ?? null;
-  if (ended !== null && ended > (t.s.offsetsDue ?? -1)) t.set({ offsetsDue: ended });
+  if (ended !== null && ended > (t.s.offsetsDue ?? -1)) t.set({ offsetsDue: ended, offsetsMissed: 0 });
 }
 
 function settled(s: JobTx['s']): boolean {
@@ -44,6 +45,14 @@ function readOffsets(t: JobTx): void {
   t.emit({ kind: 'log', text: `job: ended; the work offsets it may have changed are read again (${reads.map((r) => r.token).join(', ')})` });
 }
 
+/** After the second try: what no press waits for is unknown, never the value from before the job. */
+function forgetUnanswered(t: JobTx): void {
+  const tokens = unanswered(t.s);
+  if (tokens.length === 0) return;
+  const at = t.s.offsetsDue as number;
+  t.set({ values: { ...t.s.values, ...Object.fromEntries(tokens.map((token) => [token, { value: null, status: -1, at }])) } });
+}
+
 function reviewStop(t: JobTx, job: NonNullable<JobTx['s']['job']>): void {
   // Use the settled position and the offsets just read, without extra traffic.
   // An incomplete endpoint is no basis for a new preview. Start always checks again.
@@ -54,7 +63,7 @@ function reviewStop(t: JobTx, job: NonNullable<JobTx['s']['job']>): void {
 }
 
 function canReviewStop(s: JobTx['s'], endedAt: number): boolean {
-  if (s.job?.phase !== 'stopped' || !s.job.axisReadings || !readyForPosition(s)) return false;
+  if (s.job?.phase !== 'stopped' || !s.job.axisReadings || !readyForPosition(s) || zeroUnread(s)) return false;
   const read = s.values['mpo'];
   return s.live.awaitingAxes === undefined && read?.status === 0 && read.at >= endedAt;
 }

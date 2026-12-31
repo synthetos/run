@@ -104,6 +104,8 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly jobLineSent?: boolean;
   /** The end of the last job on this connection: work offsets read before it may be old (zeroReads.ts). */
   readonly offsetsDue?: number;
+  /** How many of the reads after that job got no answer. */
+  readonly offsetsMissed?: number;
 }
 
 export interface ConnectionNotices {

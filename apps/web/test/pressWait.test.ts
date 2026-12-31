@@ -20,6 +20,7 @@ const SETTINGS = { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2 };
 const WAITS = [
   ['Setting up the connection…', { connectionReads: 'setup' }],
   ['Wait a moment.', { connectionReads: 'read' }],
+  ['No status from the machine. Wait for it to answer.', { connectionReads: 'silent' }],
   ['Checking the file…', { job: { phase: 'loading' } }],
 ] as const;
 
@@ -53,7 +54,10 @@ const tip = (reason: string) => new RegExp(`(?:title|data-tip)="[^"]*${reason}"`
 /** What is laid out: tags, classes and words. Home is blue only while it can be pressed; `primary` is only its colour. */
 const layout = (html: string) => html.replaceAll(' primary"', '"').replace(/<(\/?\w+)([^>]*)>/g, (_, tag: string, rest: string) => `<${tag}${/ class="[^"]*"/.exec(rest)?.[0] ?? ''}>`);
 
-it.each(panels)('%s is off with the reason as a title only, and nothing appears or goes', (_, panel, which) => {
+/** The line jog has always had for this reason: this wait does not end by itself. */
+const SILENT_LINE = '<p class="motion-note" data-jog="note" role="status">No status from the machine. Wait for it to answer.</p>';
+
+it.each(panels)('%s is off with the reason as a title only, and nothing appears or goes while it ends by itself', (name, panel, which) => {
   const usual = renderToString(h('div', null, panel(machine())));
   expect(buttons(usual, which).length).toBeGreaterThan(0);
   for (const b of buttons(usual, which)) expect(b).not.toContain('disabled');
@@ -61,7 +65,9 @@ it.each(panels)('%s is off with the reason as a title only, and nothing appears 
     const html = renderToString(h('div', null, panel(machine(extra))));
     for (const b of buttons(html, which)) expect(b).toContain('disabled');
     expect(html).toMatch(tip(title));
-    expect(layout(html)).toBe(layout(usual));
+    const silentJog = name === 'jog' && 'connectionReads' in extra && extra.connectionReads === 'silent';
+    expect(html.includes(SILENT_LINE)).toBe(silentJog);
+    expect(layout(html.replace(SILENT_LINE, ''))).toBe(layout(usual));
   }
 });
 
