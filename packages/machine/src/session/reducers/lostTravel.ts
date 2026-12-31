@@ -2,6 +2,7 @@ import { w12 } from '@synthetos/safety';
 import type { Expected, MotionCtx, PendingRead } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
+import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import { unanswered } from '../stopNotice.ts';
 
 // The fault path abandons the move and discards the entire queue. Preserve
@@ -12,17 +13,20 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
   if (missed.purpose !== 'motion' || !motion) return false;
   if (!['jog', 'goToZero', 'typed', 'stop'].includes(motion.op)) return false;
   const failure = motion.phase === 'finish' ? unanswered : w12();
-  const recovery = jobRecovery(t, deps, { motion, missed, at, failure });
+  // A closing timeout bypasses dropQueue. Preserve an earlier failed output through a later G90 timeout.
+  const outputsUnconfirmed = motion.outputsUnconfirmed || (missed.intent === 'stopJob' && (missed.line === 'M5' || missed.line === 'M9'));
+  const text = outputsUnconfirmed ? OUTPUTS_MAY_BE_ON : failure;
+  const recovery = jobRecovery(t, deps, { motion, missed, at, failure: text });
   if (recovery === 'jobLayer') return false;
   t.set({ expected: expected.map((e,i) => i === index ? { ...e, stopBarrier: true } : e) });
   const closing = motion.phase === 'finish' && recovery !== 'fullStop';
   // At confirmed rest do not inject a new feedhold behind the flush.
   if (closing) deps.features.abandonMotion?.(t);
   deps.enterFault(t, 'stopNotConfirmed', 'integrity', failure, at);
-  t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: failure, at } } });
+  t.set({ notices: { ...t.s.notices, adviseEstop: t.s.notices.adviseEstop || outputsUnconfirmed, motion: { kind: 'failed', text, at } } });
   if (closing) {
     const remaining = queue.filter(closingLine);
-    if (remaining.length) t.set({ base, motion: { ...motion, lostAnswer: true }, queue: remaining });
+    if (remaining.length) t.set({ base, motion: { ...motion, outputsUnconfirmed, lostAnswer: true }, queue: remaining });
   } else {
     const stop = stopping(motion, at);
     if (recovery === 'fullStop') t.set({ base: 'STOPPING_JOB', motion: { ...stop, reason: 'stopJob' } });
