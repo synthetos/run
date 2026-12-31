@@ -1,7 +1,7 @@
 import type { onAlarmRestoreAnswered } from '../alarmRestore.ts';
 import type { abandonLoad, maybeRestoreLineMode, onFeedLimit, onJobAnswer, onJobBreakpoints, onJobFault, onJobLinkLost, onJobMotionAnswer, onJobMotionTimeout, onJobPause, onJobPoll, onJobPrepAnswer, onJobReset, onJobResume, onJobRuntimeAnswer, onJobStop, onJobTimer, onLineModeAnswer, onLineModeMemory, onLoadJob, onStartJob, pumpJob, rxmLine } from '../job.ts';
 import type { maybeRereadOffsets } from '../jobOffsets.ts';
-import type { jobActive, jobFlagUnsent, patchJob } from '../jobState.ts';
+import type { jobActive, patchJob } from '../jobState.ts';
 import type { POLL_TOKENS, abandonMotion, checkAlarm, completedPoll, idleBase, motionCapable, onFollowUp, onMotionAnswer, onMotionIntent, onMotionReport, onMotionStop, onMotionTimer, onPollDone } from '../motion.ts';
 import type { onPressDropped } from '../pressDropped.ts';
 import type { onProbeIntent, probeRefusal } from '../probe/intents.ts';
@@ -51,7 +51,6 @@ export interface ReducerFeatures {
   readonly pumpJob?: typeof pumpJob;
   readonly rxmLine?: typeof rxmLine;
   readonly jobActive?: typeof jobActive;
-  readonly jobFlagUnsent?: typeof jobFlagUnsent;
   readonly patchJob?: typeof patchJob;
   readonly completedPoll?: typeof completedPoll;
   readonly maybeRereadOffsets?: typeof maybeRereadOffsets;

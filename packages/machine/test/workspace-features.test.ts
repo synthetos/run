@@ -45,7 +45,6 @@ const EXPECTED = [
   'pumpJob',
   'rxmLine',
   'jobActive',
-  'jobFlagUnsent',
   'patchJob',
   'completedPoll',
   'maybeRereadOffsets',

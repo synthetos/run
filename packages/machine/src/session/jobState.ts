@@ -8,7 +8,7 @@
 import { STOP_TEXT, w42 } from '@synthetos/safety';
 import type { SentLine } from '@synthetos/safety';
 import { OUTPUTS_MAY_BE_ON } from './outputsDropped.ts';
-import type { JobEvent,JobPhase, JobState, PendingRead, SessionEffect, SessionState, TimerId } from './types.ts';
+import type { JobEvent,JobPhase, JobState, SessionEffect, SessionState, TimerId } from './types.ts';
 
 /** The transition, as the job layer uses it (the reducer's `Tx`). */
 export interface JobTx {
@@ -48,15 +48,6 @@ export function forgetJobLines(t: JobTx): void {
   if (t.s.job?.repeatOn) patchJob(t, { repeatOn: null });
   if (!t.s.expected.some((e) => e.purpose === 'job' && !e.late)) return;
   t.set({ expected: t.s.expected.map((e) => (e.purpose === 'job' ? { ...e, late: true } : e)) });
-}
-
-/**
- * `jobFlag` is noted as its line is queued. When a stop drops lines that were never written, the board still has what
- * it had before the first of them: off before a start or a Resume, on before the flag goes off.
- */
-export function jobFlagUnsent(t: JobTx, dropped: readonly PendingRead[]): void {
-  const first = dropped.find((q) => q.purpose === 'jobRuntime' && q.line?.startsWith('{"rt":{"job":'));
-  if (first !== undefined && t.s.job !== null) patchJob(t, { jobFlag: first.line === '{"rt":{"job":0}}' ? 1 : 0 });
 }
 
 /** `%` was written: it clears the board's job flag (edge-next runtime.c, rt_job_end). */
