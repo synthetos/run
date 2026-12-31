@@ -98,7 +98,7 @@ export interface PreviewRenderer {
   readonly turnsBit: boolean;
   /** The scene solids under the path (bed, stock, fixture, clamps), in the drawing's frame, or null for none. */
   setScene(scene: SceneLayers | null): void;
-  /** Where the path's origin sits in the drawing's frame (the work zero); [0, 0, 0] by default. Keeps the view: set it before a new scene, which is framed with it. */
+  /** Where the path's origin sits in the drawing's frame (the work zero); [0, 0, 0] by default. Keeps the view while the path stays in it: set it before a new scene, which is framed with it. */
   setPathOffset(offset: Vec3): void;
   /** The carved stock (carve/mesh.ts, in the path's frame), drawn in place of the flat stock solid; null for none. */
   setCarve(surface: CarveSurface | null): void;

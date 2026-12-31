@@ -185,7 +185,7 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
 function useScene(props: Preview3DProps, { renderer, budget }: DrawingState): void {
   const scene = props.scene ?? null;
   const offset = props.pathOffset ?? null;
-  // The offset first: only a new scene refits the view, with the path where it now is.
+  // The offset first: a new scene refits the view, with the path where it now is.
   useEffect(() => { renderer.current?.setPathOffset(offset ?? [0, 0, 0]); }, [offset?.[0], offset?.[1], offset?.[2], offset === null]);
   useEffect(() => { budget.current?.warmUp(); renderer.current?.setScene(scene); }, [scene]);
 }

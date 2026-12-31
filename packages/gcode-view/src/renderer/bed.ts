@@ -1,6 +1,7 @@
 import { gridLayout, gridLines } from '../grid.ts';
 import { offsetBox, ringSegments, sceneBounds, solidTriangles, unionBox } from '../scene.ts';
 import { lineCount, type Vec3 } from '../segments.ts';
+import { pathInView } from './camera.ts';
 import { OVERLAY } from './constants.ts';
 import { type RendererContext } from './context.ts';
 import { type PreviewRenderer } from './contract.ts';
@@ -107,8 +108,9 @@ export function sceneApi(ctx: RendererContext): Pick<PreviewRenderer, "setScene"
     },
     setPathOffset(offset) {
       if (offset[0] === ctx.pathOffset[0] && offset[1] === ctx.pathOffset[1] && offset[2] === ctx.pathOffset[2]) return;
-      // No refit: the board moved the path, and the stock must not slide across the canvas for it.
       ctx.pathOffset = offset;
+      // The stock must not slide across the canvas because the board moved the path, unless the path would be lost.
+      if (ctx.autoFit && !pathInView(ctx)) ctx.view = ctx.fitView();
       ctx.rebuildOverlay();
       ctx.requestRender();
     },
