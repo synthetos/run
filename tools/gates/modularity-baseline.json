@@ -158,7 +158,7 @@
       "max-params $/FunctionDeclaration:firmwareWrite#1": 5
     },
     "packages/machine/src/session/jobSnapshot.ts": {
-      "complexity $/FunctionDeclaration:jobView#1": 23
+      "complexity $/FunctionDeclaration:jobView#1": 22
     },
     "packages/machine/src/session/jobState.ts": {
       "max-params $/FunctionDeclaration:jobEvent#1": 5
@@ -218,7 +218,7 @@
       "max-lines-per-function $/ArrowFunctionExpression:describe('GuardedTransport defensive copy')[1]#1": 105
     },
     "packages/machine/test/independent-review-2026-11-03.test.ts": {
-      "max-lines $file": 648,
+      "max-lines $file": 647,
       "max-lines-per-function $/ArrowFunctionExpression:describe('R3: Start reads the board again and checks the file again before anything is sent')[1]#1": 95,
       "max-lines-per-function $/ArrowFunctionExpression:describe('R5: a poll cycle confirms nothing unless every read was answered with status 0')[1]#1": 114,
       "max-lines-per-function $/ArrowFunctionExpression:describe('R6: the tool-change card comes only after M5 and M9 are answered')[1]#1": 100
