@@ -2,18 +2,21 @@ import { w12 } from '@synthetos/safety';
 import type { SessionState } from './types.ts';
 
 type Update = { s: SessionState; set(patch: Partial<SessionState>): void };
-export const unanswered = 'The machine did not answer a command. Press Stop job, then acknowledge the fault.';
+const missingAnswer = 'The machine did not answer a command.';
+export const unanswered = missingAnswer + ' Press Stop job, then acknowledge the fault.';
 
-export function needsStopJob(state: SessionState): boolean {
-  return state.expected.some(e => e.stopBarrier);
+export function ackStage(state: SessionState): 'closing' | 'verify' | 'stop' | 'ready' {
+  if (state.motion !== null || state.job?.stopping) return 'closing';
+  if (state.ackVerify !== null) return 'verify';
+  return state.expected.some(e => e.stopBarrier) ? 'stop' : 'ready';
 }
 
 export function stopText(state: SessionState, text: string): string {
   if (text !== unanswered) return text;
   if (state.fault?.detail === w12()) return state.fault.detail;
-  return !needsStopJob(state)
-    ? 'The machine did not answer a command. Acknowledge the fault.'
-    : text;
+  const stage = ackStage(state);
+  if (stage === 'stop') return unanswered;
+  return stage === 'ready' ? missingAnswer + ' Acknowledge the fault.' : missingAnswer;
 }
 
 export function stopNotices(state: SessionState): SessionState['notices'] {

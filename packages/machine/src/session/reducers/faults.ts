@@ -5,7 +5,7 @@ import {
 import { allowed, type Decision } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { forgetBoardModes } from '../boardModes.ts';
-import { clearStopNotice, needsStopJob } from '../stopNotice.ts';
+import { ackStage, clearStopNotice } from '../stopNotice.ts';
 import { fullStopAfter } from '../faultStop.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import {
@@ -19,15 +19,16 @@ import type { Tx } from './transaction.ts';
 export function onAckFault(t: Tx, matrix: Decision, deps: ReducerDeps): void {
   const { dialectOf, deny, VERIFY_TOKENS } = deps;
   const dialect = dialectOf(t.s);
-  if (needsStopJob(t.s)) {
+  const stage = ackStage(t.s);
+  if (stage === 'stop') {
     t.decide('ackFault', deny('Stop not confirmed.', 'Press Stop job, then acknowledge the fault.', 'SAFETY §4.4'));
     return;
   }
-  if (t.s.motion !== null || t.s.job?.stopping) {
+  if (stage === 'closing') {
     t.decide('ackFault', deny('Another move is still running.', 'Wait for it to finish, or use Pause or Stop job.', 'SAFETY §3 FAULT exits'));
     return;
   }
-  if (t.s.ackVerify !== null) {
+  if (stage === 'verify') {
     t.decide('ackFault', deny('The fault is already being verified.', 'Wait for the verification to finish.', 'SAFETY §3 FAULT exits'));
     return;
   }

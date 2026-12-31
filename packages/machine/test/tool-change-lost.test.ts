@@ -111,3 +111,20 @@ it('does not repeat the flush when Stop job loses its M9 answer during a tool-ch
   expect(h.session.snapshot.job?.phase).toBe('stopped');
   expect(h.session.state.motion).toBeNull();
 });
+
+it('keeps W12 first and asks for no action during the automatic tool-change flush',async()=>{
+  const {h,dropped}=await change('travel');
+  expect(h.session.request(jog('step')).allowed).toBe(true);
+  expect(await runUntil(h,dropped,3000)).toBe(true);
+  expect(await runUntil(h,()=>h.session.snapshot.fault!==null,3000)).toBe(true);
+  expect(h.session.snapshot.fault?.detail).toBe(w12());
+  expect(await runUntil(h,()=>h.session.state.motion?.phase==='flush',1000,5)).toBe(true);
+  expect(h.session.state.expected.some(e=>e.stopBarrier)).toBe(true);
+  const {fault,notices}=h.session.snapshot;
+  expect(fault?.detail).toBe('The machine did not answer a command.');
+  expect(notices.motion?.text).toBe(fault?.detail);
+  expect(h.session.ackFault().allowed).toBe(false);
+  expect(await runUntil(h,()=>h.session.state.motion===null,2000)).toBe(true);
+  expect(h.session.snapshot.fault?.detail).toBe('The machine did not answer a command. Acknowledge the fault.');
+  expect(h.session.ackFault().allowed).toBe(true);
+});
