@@ -18,6 +18,7 @@
  * one, and such code has the worker's full power anyway. The fake-serial
  * Playwright test drives the worker that way (docs/testing/fake-serial.md).
  */
+import { PHONE_CONTROL } from './pendant/controlSwitch.ts';
 import { sendReply } from './reply.ts';
 import { releaseSource } from './releaseSource.ts';
 import { MachineWorkerHost, realClock, workerPlatform } from './host.ts';
@@ -52,7 +53,11 @@ function phoneBootstrap(event: MessageEvent) {
   const reply = event.ports[0];
   if (reply && event.data?.kind === 'pendant-port' && event.ports.length === 1 &&
       globalThis.location.hostname === 'staging.run.synthetos.com' && globalThis.location.protocol === 'https:') {
-    void stops.attachPhone(reply);
+    // Arm/Hold dispatch is not installed yet. The stop path is unconditional.
+    void stops.attachPhone(reply, PHONE_CONTROL && host.pendantLimits ? {
+      device: host.session, reads: host.pendantLimits, now: () => performance.now(), wall: Date.now,
+      indicator() {}, result() {},
+    } : undefined);
     return true;
   }
   return false;

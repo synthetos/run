@@ -7,7 +7,7 @@ import {phoneHolds} from '../src/machine-worker/pendant/phoneHolds.ts';
 function fixture(percent=100){
   const state={machine:7,staging:true,safe:true,locked:true,epoch:1,report:0,motion:false};
   const gate=new ArmGate({state:()=>state,release:()=>hold?.end(),raise:vi.fn(),indicator:vi.fn(),result:vi.fn()});
-  const input={...state,kind:2,features:5,axes:7,quality:true,direct:true,percent,admitted:true,
+  const input={...state,kind:2,features:5,axes:7,quality:true,direct:true,percent,firmware:true,admitted:true,
     limits:{jm:20,vm:500,fr:600}};
   const ticks=new TickBook({release:vi.fn(),end:vi.fn()});
   const send=vi.fn();

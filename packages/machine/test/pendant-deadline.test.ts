@@ -1,6 +1,6 @@
 import { PHASE_2_RELEASE } from '@synthetos/safety';
 import { expect, it, vi } from 'vitest';
-import { answers, connected, EN_APPROVED, motionLines, realtimeNames } from './motionHarness.ts';
+import { answers, connected, phoneBoard, EN_APPROVED, motionLines, realtimeNames } from './motionHarness.ts';
 import { harness } from './sessionHarness.ts';
 import { PORT, shown } from './simTransport.ts';
 
@@ -9,7 +9,7 @@ const owner = { pendantId: 'one', n: 4, gesture: 1 };
 const page = { owner: 'workspace', holdId: 'a' };
 
 it('wakes exactly at the newest echo deadline, including a partial poll interval', () => {
-  const d = connected();
+  const d = phoneBoard();
   d.intent({ ...hold, owner, until: 180 });
   d.at = 50;
   d.intent({ intent: 'jog', owner, renew: true, until: 235 });
@@ -26,7 +26,7 @@ it('wakes exactly at the newest echo deadline, including a partial poll interval
 for (const identity of [page, { owner, until: 173 }]) {
   const expiry = 'until' in identity ? identity.until : 500;
   it('checks the queue behind the last mode read with timers stalled at ' + expiry, () => {
-    const d = connected();
+    const d = 'until' in identity ? phoneBoard() : connected();
     d.intent({ ...hold, ...identity });
     d.answer(answers(), token => token === 'dist');
     const mark = d.effects.length;
@@ -39,9 +39,16 @@ for (const identity of [page, { owner, until: 173 }]) {
   });
 
   it('expires between emission and the actual transport write at ' + expiry, async () => {
-    const h = harness('en', { device: { start: 'ready' }, session: { manifest: EN_APPROVED, release: PHASE_2_RELEASE } });
+    const fb = 'until' in identity ? 450.09 : 450.01;
+    const manifest = { ...EN_APPROVED, builds: EN_APPROVED.builds.map(build => ({ ...build, fb })) };
+    const h = harness('en', { device: { start: 'ready', build: {fb,fv:0.97,hv:8,layout:10003} },
+      session: { manifest, release: PHASE_2_RELEASE } });
     void h.session.connect(PORT);
     await h.run(3000);
+    if ('until' in identity) {
+      h.session.read(['mfo']);
+      await h.run(100);
+    }
     const start = h.clock.now();
     const from = h.transports[0]!.writes.length;
     let issued = 0;

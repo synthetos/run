@@ -2,7 +2,7 @@ import { classifyLine } from '@synthetos/protocol';
 import { PHASE_2_RELEASE } from '@synthetos/safety';
 import { expect, it } from 'vitest';
 import { JOBS_RELEASE_NO_FI, writes } from './jobHarness.ts';
-import { answers, connected, motionLines, num, OK, realtimeNames } from './motionHarness.ts';
+import { answers, connected, phoneBoard, motionLines, num, OK, realtimeNames } from './motionHarness.ts';
 import { BUILD_450_02, PROBE_EEPROM } from './probeHarness.ts';
 import { harness } from './sessionHarness.ts';
 import { PORT } from './simTransport.ts';
@@ -22,7 +22,7 @@ it('the press expires while waiting for the first speed read', () => {
 });
 
 it('a phone hold skips the page startup read and sends piece two on the first answer', () => {
-  const d = connected();
+  const d = phoneBoard();
   const owner = { pendantId: 'one', n: 4, gesture: 1 };
   expect(d.intent({ ...press, owner, feed: 300, until: 200 }).allowed).toBe(true);
   d.answer(answers({ x: '{"r":{"x":{"am":1,"fr":300}},"f":[3,0,10]}' }), () => motionLines(d).some(l => l.includes('G91 G1')));

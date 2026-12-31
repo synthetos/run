@@ -1,4 +1,4 @@
-import type {MachineSession} from '@synthetos/machine';
+import {phoneMotionBuild,type MachineSession} from '@synthetos/machine';
 import {ArmGate,type ArmState} from './armGate.ts';
 import {ClockGuard} from './clockGuard.ts';
 import {controlPhone} from './holdGrant.ts';
@@ -15,7 +15,7 @@ type Board=Pick<Hooks,'indicator'|'result'> & {
 };
 type Client=Pick<Source,'session'|'ticks'|'send'|'repeat'> & {
   pendantId:string;n:number;kind:number;features:number;admitted():boolean;
-  event(row:{id:70;code:10|11;arg:number}):void;
+  event(row:{id:70;code:1|2|10|11;arg:number}):void;
 };
 type Host={
   board:Board;gate:ArmGate;device:MachineSession;reads:ReturnType<typeof pendantReads>;
@@ -27,7 +27,7 @@ function read(host:Host,c:Client){
   const {axes,locked,safe,staging}=board.read();
   const keys=(['x','y','z'] as const).filter((_,i)=>axes&(1<<i));
   const override=device.snapshot.overrides;
-  return {axes,locked,safe,staging,kind:c.kind,features:c.features,admitted:c.admitted(),
+  return {axes,locked,safe,staging,firmware:phoneMotionBuild(device.state),kind:c.kind,features:c.features,admitted:c.admitted(),
     direct:c.ticks.direct,quality:true,revision:device.state.settingWrite?.id??0,
     overridePending:override?.busy===true || override?.standing.feed==null,percent:override?.standing.feed??0,limits:reads.forAxes(keys)};
 }
@@ -38,6 +38,12 @@ function connect(host:Host,c:Client){
   const hold=phoneHolds(peer,{
     pendantId:c.pendantId,n:c.n,now:board.now,machine:()=>board.read().machine,
     request:row=>device.request(row),
+    written(row){
+      // The reducer can finish before its observer retires the gesture.
+      const state=device.state;
+      if(!state.motion && !state.overlays.includes('LOST')) return;
+      return device.stopWritten(row);
+    },
     notify(gesture,reason){
       if(reason==='ended') c.event({id:70,code:11,arg:gesture});
       else c.event({id:70,code:10,arg:reason==='late'?23:reason==='refused'?8:reason});
@@ -53,7 +59,7 @@ function connect(host:Host,c:Client){
     hold.check();
   }
   return {
-    update,end:hold.end,clear:()=>c.ticks.clear(),close:peer.close,release:hold.release,
+    update,event:c.event,end:hold.end,get gesture(){return hold.gesture;},clear:()=>c.ticks.clear(),close:peer.close,release:hold.release,
     disarm:peer.disarm,query:peer.query,
     path(gen:number,up:boolean){check();peer.path(gen,up,board.now());},
     received(){if(check()) peer.frame(board.now());},
@@ -70,12 +76,13 @@ function connect(host:Host,c:Client){
 }
 
 // Isolated composition for one machine. No live port installs this adapter.
-export function holdHost(device:MachineSession,board:Board){
+export function holdHost(device:MachineSession,board:Board,sharedReads?:Host['reads']){
   const clients=new Map<string,ReturnType<typeof connect>>();
-  const reads=pendantReads(device);
-  function release(id:string){
+  const reads=sharedReads??pendantReads(device);
+  function release(id:string,reason:number){
     const jog=device.state.motion?.jog;
     const slow=jog?.phone && board.now()>jog.phone.due+50;
+    clients.get(id)?.event({id:70,code:reason===13?2:1,arg:reason});
     clients.get(id)?.end(slow?(jog.sent?10:19):'ended');
   }
   const gate=new ArmGate({
@@ -107,20 +114,20 @@ export function holdHost(device:MachineSession,board:Board){
     if(clients.has(c.session)) throw new Error('Duplicate session');
     const client=connect({board,gate,device,reads,check},c);
     clients.set(c.session,client);
-    return {...client,close(){
+    return {...client,get gesture(){return client.gesture;},close(){
       if(clients.get(c.session)!==client) return;
       client.close();
       clients.delete(c.session);
     }};
   }
-  return {open,check,lapse:(reason:Parameters<typeof gate.lapse>[0])=>gate.lapse(reason),
+  return {open,check,get needsRest(){return gate.needsRest;},lapse:(reason:Parameters<typeof gate.lapse>[0])=>gate.lapse(reason),
     report(row:Parameters<typeof gate.report>[0]){
       if(check()) gate.report(row,board.now());
     },
     dispose(){
       unsubscribe();
       detach();
-      reads.close();
+      if(!sharedReads) reads.close();
       for(const c of clients.values()) c.close();
       clients.clear();
     }};

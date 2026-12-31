@@ -23,6 +23,7 @@ export const ADDITIONAL_REQUIRED_PATHS: readonly string[] = [
   'packages/safety/src/matrixPolicy.ts', 'packages/safety/src/matrixStates.ts',
   'packages/machine/src/session/motion/',
   'packages/machine/src/session/jogFeed.ts',
+  'packages/machine/src/session/holdDeadline.ts',
   'packages/machine/src/session/missingSwitch.ts',
   'packages/machine/src/session/reducers/events.ts',
   'apps/web/src/live/liveActions.ts',

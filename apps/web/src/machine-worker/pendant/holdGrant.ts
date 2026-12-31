@@ -6,7 +6,7 @@ type Limits=ReturnType<typeof holdLimits>;
 type Conditions={
   revision?:number;overridePending?:boolean;
   kind:number;features:number;axes:number;limits:Limits;percent:number;
-  staging:boolean;admitted:boolean;locked:boolean;safe:boolean;direct:boolean;quality:boolean;
+  firmware:boolean;staging:boolean;admitted:boolean;locked:boolean;safe:boolean;direct:boolean;quality:boolean;
 };
 
 const stops=Object.freeze({caps:7,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0});
@@ -27,7 +27,7 @@ export function holdSpeed(limits:Limits,percent:number){
 }
 
 function eligible(c:Conditions){
-  return c.staging && c.admitted && c.locked && c.safe && c.direct && c.quality;
+  return c.firmware && c.staging && c.admitted && c.locked && c.safe && c.direct && c.quality;
 }
 
 export function holdGrant(c:Conditions){

@@ -9,8 +9,7 @@ import {holdHost} from '../src/machine-worker/pendant/holdHost.ts';
 import {TickBook} from '../src/machine-worker/pendant/ticks.ts';
 
 const wire={from:'pc',channel:'cmd',axes:7,features:5} as const;
-async function setup(extraMs=0,known=true,armFirst=true){
-  const fb=450.08;
+async function setup(extraMs=0,known=true,armFirst=true,fb=450.09){
   const h=harness('en',{device:{start:'ready',rxm:0,build:{fb,fv:0.97,hv:8,layout:10003}},
     session:{release:JOBS_RELEASE_NO_FI,manifest:{environment:'staging',builds:[
       {channel:'bench',dialect:'tinyg-en',fb,fbs:null,commit:'e'.repeat(40),note:'test'},
@@ -46,7 +45,7 @@ async function setup(extraMs=0,known=true,armFirst=true){
   return {h,host,refresh,grant,arm,indicator,press,phone,event,board,send,now,ticks};
 }
 
-it('takes the actual 450.08 jerk read through Grants into the machine queue',async()=>{
+it('takes the actual 450.09 jerk read through Grants into the machine queue',async()=>{
   const {h,grant,arm,press,phone}=await setup();
   expect(grant.capX).toBe(432000);
   expect(arm?.result).toBe(1);
@@ -309,4 +308,13 @@ it('uses the confirmed post-M6 factor to check each new press at the grant bound
   expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({intent:'jog',feed:288}));
   expect(indicator).toHaveBeenCalledExactlyOnceWith('session');
   view.mockRestore();
+});
+
+it.each([[450.08,7],[450.09,23]])('firmware %f publishes caps %i',async(fb,caps)=>{
+  const {grant,arm,h,press}=await setup(0,true,true,fb);
+  expect(grant.caps).toBe(caps);
+  expect(arm?.result===1).toBe(caps===23);
+  const request=vi.spyOn(h.session,'request');
+  press();
+  expect(request.mock.calls.length).toBe(caps===23?1:0);
 });

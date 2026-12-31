@@ -1,4 +1,5 @@
-import { overrideView } from '../overrides/model.ts';
+import { phoneMotionBuild } from './phoneMotionBuild.ts';
+import { phoneFeed } from '../holdDeadline.ts';
 import { jogLine, type MotionAxisLetter } from '../motionLines.ts';
 import type { JogFeed, SessionState } from '../types.ts';
 import type { MotionTx } from './contract.ts';
@@ -9,12 +10,11 @@ import { JOG_AXES, LETTER } from './limits.ts';
 import { atRestPolled, completedPoll, machineClass, planner } from './model.ts';
 import { beginHold, expireHold } from './stops.ts';
 
-export function phoneStart(s: SessionState, jog: JogFeed): boolean {
-  const override = overrideView(s);
-  if (override && (override.busy || override.standing.feed === null)) return false;
+export function phoneStart(s: SessionState, jog: JogFeed): number | null {
+  if (!phoneMotionBuild(s)) return null;
   const { axes, feed } = jog;
   return s.dialect?.id === 'tinyg-en' && jog.remainingMm === null && Number.isInteger(feed) &&
-    feed <= 500 && !axes.a && (!axes.z || (!axes.x && !axes.y));
+    feed <= 500 && !axes.a && (!axes.z || (!axes.x && !axes.y)) ? phoneFeed(s) : null;
 }
 
 // Round down to the wire's 0.0001 mm grid, including both legs of a diagonal.
@@ -27,7 +27,7 @@ function distance(s: SessionState, jog: JogFeed): number {
   for (const axis of JOG_AXES) {
     if (jog.axes[axis]) speed = Math.min(speed, axisRate(s, axis) ?? 0);
   }
-  const percent = Math.min(100, overrideView(s)?.standing.feed ?? 100);
+  const percent = Math.min(100, jog.phone!.percent);
   return phonePiece(speed, percent, Object.keys(jog.axes).length);
 }
 
@@ -106,7 +106,7 @@ export function phonePoll(t: MotionTx, at: number, qr?: number): void {
   // Time this connection's four ordered preflight answers. Leave room for
   // the next full poll and a line in the five-piece horizon, including override.
   const elapsed = at - phone.fullAt;
-  const override = Math.max(100, overrideView(t.s)?.standing.feed ?? 100);
+  const override = Math.max(100, phone.percent);
   if (!jog.sent && !smoothStart(elapsed, override)) {
     beginHold(t, 'release', at);
     setMotion(t, { phoneRefusal: 'slowBoard', refusal: 'Finish this on the computer.' });

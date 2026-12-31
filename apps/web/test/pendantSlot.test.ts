@@ -125,14 +125,20 @@ it('translates the armed session to one phone without exposing session or pairin
     const list=renderToString(h(PairPopover,{owner,act:vi.fn(),state:{phase:'list',rows,full:false,select:vi.fn()}}));
     return [chip.includes('A phone has control.'),...list.split('</li>').slice(0,2).map(row=>row.includes('In control'))];
   }
-  route.indicator('session-a');
+  route.show(peers);
+  port.onmessage!({data:{kind:'owner',session:'session-a'}} as MessageEvent);
+  expect(route.report()).toEqual({kind:'phoneControl',owner:'0',needsFirmware:false});
   expect(show()).toEqual([true,true,false]);
-  route.indicator(null);
+  port.onmessage!({data:{kind:'owner',session:null}} as MessageEvent);
+  expect(route.report().owner).toBeNull();
   expect(show()).toEqual([false,false,false]);
-  route.indicator('session-b');
+  port.onmessage!({data:{kind:'owner',session:'session-b'}} as MessageEvent);
+  expect(route.report().owner).toBe('1');
   a.close();
   expect(show()).toEqual([true,false,true]);
   peers.reverse();
+  route.show(peers);
+  expect(route.report().owner).toBe('0');
   expect(show()).toEqual([true,true,false]);
   changed.mockClear();
   b.close();
@@ -140,4 +146,15 @@ it('translates the armed session to one phone without exposing session or pairin
   expect(show()).toEqual([false,false,false]);
   route.indicator('session-b');
   expect(show()).toEqual([true,false,false]);
+  port.onmessage!({data:{kind:'firmware',needsFirmware:true}} as MessageEvent);
+  expect(route.report().needsFirmware).toBe(true);
+});
+
+it('shows the old firmware explanation only in the Phones list with a known older board',()=>{
+  const rows=[{name:'iPhone',phone:'0',lastUsedAt:1}];
+  for(const needsFirmware of [false,true]){
+    const list=renderToString(h(PairPopover,{state:{phase:'list',rows,select:vi.fn(),full:false},
+      owner:null,needsFirmware,act:vi.fn()}));
+    expect(list.includes('Moving from a phone needs TinyG 450.09 or later.')).toBe(needsFirmware);
+  }
 });

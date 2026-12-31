@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { answers, connected, motionLines, num, realtimeNames } from './motionHarness.ts';
+import { answers, phoneBoard, motionLines, num, realtimeNames } from './motionHarness.ts';
 
 const owner = { pendantId: 'a', n: 1, gesture: 7 };
 const press = { intent: 'jog', owner, until: 250, feed: 500, distanceMm: null, axes: { x: 1 } } as const;
@@ -7,7 +7,7 @@ const reply = answers({ x: '{"r":{"x":{"am":1,"fr":600}},"f":[3,0,10]}' });
 
 it.each([[true,0,false],[true,1,false],[false,0,false],[false,1,false],[true,0,true],[false,0,true]] as const)(
   'unanswered travel cannot strand the stop, Stop job %s, %i replies, late %s', (stop,replies,late) => {
-  const d = connected();
+  const d = phoneBoard();
   d.intent(press);
   d.answer(reply, () => motionLines(d).some(line => line.includes('G91 G1')));
   d.written();

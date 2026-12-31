@@ -7,7 +7,7 @@ import {holdGrant,holdSpeed,controlPhone} from '../src/machine-worker/pendant/ho
 
 const limits={jm:20,vm:1200,fr:1500};
 const context={kind:2,features:5,axes:7,limits,percent:100,staging:true,
-  admitted:true,locked:true,safe:true,direct:true,quality:true};
+  firmware:true,admitted:true,locked:true,safe:true,direct:true,quality:true};
 const stops={caps:7,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0};
 
 it.each([[20,432],[50,496],[52,499],[53,500],[100,500]])('rounds down using the slowest jerk %i', (jm,speed)=>{
