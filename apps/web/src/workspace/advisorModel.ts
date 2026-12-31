@@ -7,6 +7,7 @@ import { planOperation, type AdvisorContext, type FeedRegime, type MachineCaps, 
 import type { Material } from '@synthetos/library';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
 import type { MachineProfile, ToolEntry } from './library.ts';
+import { readNumber } from './views/fields/readNumber.ts';
 
 export type AdvisorFields = Readonly<Record<string, string>>;
 export interface FileOperation {
@@ -44,8 +45,11 @@ export function advisorFile(result: PreviewResult): AdvisorFile {
   return { operations, problem: result.summary.blocked ? 'The file has blocking findings. Resolve them in Job before using cutting advice.' : null };
 }
 
-const positive = (s: string | undefined): number | null => s !== undefined && s.trim() !== '' && Number.isFinite(Number(s)) && Number(s) > 0 ? Number(s) : null;
-const nonnegative = (s: string | undefined): number | null => s !== undefined && s.trim() !== '' && Number.isFinite(Number(s)) && Number(s) >= 0 ? Number(s) : null;
+const nonnegative = (s: string | undefined): number | null => {
+  const n = readNumber(s ?? '');
+  return n !== null && n >= 0 ? n : null;
+};
+export const positive = (s: string | undefined): number | null => nonnegative(s) || null;
 
 /** Missing profile fields are explicit user inputs, keyed by that profile, never inferred from its name. */
 export function advisorMachine(profile: MachineProfile | null, fields: AdvisorFields): { machine: MachineCaps | null; problem: string | null } {

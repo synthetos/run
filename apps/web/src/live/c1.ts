@@ -56,5 +56,5 @@ export async function recordC1(store: DeviceSafetyStore, form: C1Form, now: Date
 
 /** The checklist a form shows: the full list, or nothing. */
 export function c1Checklist(form: C1Form): Checklist {
-  return form === 'full' ? c1Full() : { ...c1Full(), boxes: [] };
+  return form === 'full' ? c1Full() : { boxes: [] };
 }
