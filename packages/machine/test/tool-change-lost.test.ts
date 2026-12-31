@@ -98,3 +98,16 @@ it.each(['M5','M9'].flatMap(line=>[false,true].map(press=>({line,press}))))(
   expect(h.session.snapshot.job?.message).toContain('use your E-stop');
   expect(h.session.snapshot.notices.adviseEstop).toBe(true);
 });
+
+it('does not repeat the flush when Stop job loses its M9 answer during a tool-change jog',async()=>{
+  const {h,tail,dropped}=await change('M9');
+  expect(h.session.request(jog('hold')).allowed).toBe(true);
+  expect(await runUntil(h,()=>tail().some(line=>line.includes('G91 G1')))).toBe(true);
+  expect(h.session.stopJob().allowed).toBe(true);
+  expect(await runUntil(h,dropped)).toBe(true);
+  await h.run(5000);
+  expect(tail().filter(line=>stopLines.includes(line) && line!=='!')).toEqual(['%','M5','M9','G90']);
+  expect(h.session.snapshot.overlays).toContain('FAULT');
+  expect(h.session.snapshot.job?.phase).toBe('stopped');
+  expect(h.session.state.motion).toBeNull();
+});
