@@ -193,3 +193,31 @@ it('counts 150 percent once against the 432 mm/min physical cap',()=>{
   hold.receive({...frame(1100,2),feed:288000},1);
   expect(request).toHaveBeenCalledWith(expect.objectContaining({intent:'jog',feed:288}));
 });
+
+it('retires a gesture across direct reconnection and rearming in the same session',()=>{
+  const {hold,frame,request,peer,ticks,send,at}=fixture();
+  hold.receive(frame(1050,7),1);
+  expect(request).toHaveBeenCalledOnce();
+  at(1100);
+  peer.path(1,false,1100);
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({intent:'feedhold'}));
+  peer.path(2,true,1150);
+  // Rebuild the sample window and satisfy the two-second recovery interval.
+  for(let t=1150;t<4150;t+=50){
+    const tick=ticks.tick(2,t,t)!;
+    peer.echo(2,tick,t+20);
+  }
+  peer.refresh(4150);
+  const arm=ticks.tick(2,4150,4150)!;
+  const grantGen=send.mock.calls.at(-1)![0].gen;
+  expect(peer.arm({...arm,cmdId:2,machine:7,grantGen},2,4180)?.result).toBe(1);
+  for(const [gesture,t] of [[7,4200],[6,4250],[8,4300]] as const){
+    const tick=ticks.tick(2,t,t)!;
+    at(t+30);
+    hold.receive({...tick,id:2,gesture,dir:1,feed:432000,machine:7},2);
+    expect(request).toHaveBeenCalledTimes(gesture===8?3:2);
+  }
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({
+    intent:'jog',owner:{pendantId:'a',n:5,gesture:8},
+  }));
+});
