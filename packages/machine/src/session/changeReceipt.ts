@@ -33,6 +33,13 @@ export function failReadback(t: Tx, e: PendingRead, at: number): false {
   return false;
 }
 
+/** The rest of the read-back never comes: a change still waiting for it is not verified. */
+export function endPendingChange(t: Tx, at: number): void {
+  if (t.s.notices.change?.kind !== 'pending') return;
+  const change: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
+  t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
+}
+
 function receiptText(batch: ChangeReceipt, answers: Readonly<Record<string, ReadValue>>): string {
   const before = batch.temporaryBefore;
   if (!batch.settingTemporary) return batch.text;
@@ -42,14 +49,6 @@ function receiptText(batch: ChangeReceipt, answers: Readonly<Record<string, Read
   const prior = before && valid('g92', before) && reportedOffsets(before.value)!;
   const same = prior && TRAVEL_AXES.every(axis => prior.axes[axis] === now.axes[axis]);
   return same ? 'G92 was sent. Its value is 0, so nothing shifted.' : 'G92 was sent. Its value is 0.';
-
-}
-
-/** The rest of the read-back never comes: a change still waiting for it is not verified. */
-export function endPendingChange(t: Tx, at: number): void {
-  if (t.s.notices.change?.kind !== 'pending') return;
-  const change: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
-  t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
 }
 
 /** Publish groups together only after the last successful answer. */

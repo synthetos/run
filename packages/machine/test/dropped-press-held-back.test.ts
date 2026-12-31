@@ -52,6 +52,9 @@ it.each<[string, SessionIntent, 'motion' | 'change' | 'typed']>([
   ['a jog step', step, 'motion'],
   ['a typed move', typed, 'typed'],
   ['Set zero', { intent: 'setWorkZero', axes: ['x'] }, 'change'],
+  ['Set machine position', { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }, 'change'],
+  ['a temporary offset', { intent: 'tempOffset', axes: ['x'] }, 'change'],
+  ['clear the temporary offset', { intent: 'tempOffset', clear: true }, 'change'],
   ['another coordinate system', { intent: 'selectCoordSystem', system: 2 }, 'change'],
   ['Spindle on', { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 }, 'motion'],
   ['Mist on', { intent: 'spindleOn', output: 'mist' }, 'motion'],
@@ -62,7 +65,7 @@ it.each<[string, SessionIntent, 'motion' | 'change' | 'typed']>([
   holdBack(d);
   settle(d);
   expect(motionLines(d)).toHaveLength(1);
-  expect(d.state.notices[notice]).toMatchObject({ kind: 'refused', text: press.intent === 'spindleOn' ? 'Not sent.' : HELD_BACK });
+  expect(d.state.notices[notice]).toMatchObject({ kind: 'refused', text: notice === 'change' || press.intent === 'spindleOn' ? 'Not sent.' : HELD_BACK });
   expect(d.state.motion).toBeNull();
   expect(d.state.live.manualDirection).toBeUndefined();
   expect(d.intent(press)).toEqual({ allowed: true });
@@ -144,6 +147,15 @@ it('Go to zero held back by a Pause: it is not called finished', () => {
   d.intent({ intent: 'feedhold' });
   holdBack(d);
   expect(d.state.motion).toMatchObject({ reason: 'pause', refusal: STOPPED });
+});
+
+it('Set zero held back by a Pause: it was not sent', () => {
+  const d = connected();
+  d.intent({ intent: 'setWorkZero', axes: ['x'] });
+  toLine(d, 1);
+  d.intent({ intent: 'feedhold' });
+  holdBack(d);
+  expect(d.state.motion).toMatchObject({ op: 'change', refusal: 'Not sent.' });
 });
 
 it.each<[string, SessionIntent, string, 'motion' | 'typed']>([

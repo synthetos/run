@@ -190,7 +190,8 @@ export function onAnswerMotion(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     features.onAlarmRestoreAnswered?.(t, e.line, r.footer.status, at);
     return;
   }
-  if (!features.onJobMotionAnswer?.(t, e.line, r.footer.status, at)) features.onMotionAnswer?.(t, e, r.footer.status, at);
+  // A line that belongs to the stop is answered by the stop, not by the tool change.
+  if (e.intent === 'stopJob' || !features.onJobMotionAnswer?.(t, e.line, r.footer.status, at)) features.onMotionAnswer?.(t, e, r.footer.status, at);
   return;
 }
 

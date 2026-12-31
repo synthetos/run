@@ -53,26 +53,27 @@ it('before the card, with the answer to the position read lost', async () => {
   await stops(h);
 });
 
-// R6 holds after the press too: an M5 or M9 that fails ends the job, and it never says that the spindle is off.
-const FAILS = ['M5', 'M9'].flatMap((line) => (['lost', 'refused'] as const).flatMap((how) => (['before', 'after'] as const).map((when) => [line, how, when] as const)));
+// R6 holds after the press too: when the change's own M5 or M9 fails, the job ends with the E-stop advice at once. The
+// stop's own M5 and M9 are in tool-change-stop-own.test.ts.
+const FAILS = ['M5', 'M9'].flatMap((line) => (['lost', 'refused'] as const).map((how) => [line, how] as const));
 
-it.each(FAILS)('%s %s, Stop job pressed %s it is written: the job ends with the E-stop advice', async (line, how, when) => {
+it.each(FAILS)("the change's own %s is on its way and then %s: the job ends with the E-stop advice", async (line, how) => {
   const h = await jobHarness({ rxm: 1 });
   await start(h, FILE);
   expect(await runUntil(h, () => phase(h) === 'outputsOff', 20_000, 1)).toBe(true);
   if (how === 'lost') loseOnce(h, line);
   else (h.device as TinyGEdgeNextModel).injectRefusal(new RegExp(`^${line}$`), 100, 1);
-  const there = () => (when === 'after' ? onWire(h, line) : h.session.state.queue.some((q) => q.line === line));
-  expect(await runUntil(h, there, 5000, 1)).toBe(true);
+  expect(await runUntil(h, () => onWire(h, line), 5000, 1)).toBe(true);
   expect(h.session.request({ intent: 'stopJob' })).toEqual({ allowed: true });
   const phases = new Set<string | undefined>();
-  expect(await runUntil(h, () => { phases.add(phase(h)); return phase(h) === 'failed'; }, 2500)).toBe(true);
-  await h.run(5000);
-  expect([...phases, phase(h)]).toEqual(['outputsOff', 'failed', 'failed']);
-  expect(h.session.state.base).toBe('IDLE_UNHOMED');
-  expect(h.session.state.notices.adviseEstop).toBe(true);
+  expect(await runUntil(h, () => { phases.add(phase(h)); return phase(h) === 'failed'; }, 2500, 1)).toBe(true);
   const why = how === 'lost' ? `did not answer ${line} in time` : `refused ${line} (status 100)`;
   expect(h.session.state.job?.message).toContain(`the controller ${why}. The spindle and coolant may still be on: use your E-stop`);
+  await h.run(10_000);
+  expect([...phases, phase(h)]).toEqual(['outputsOff', 'failed', 'failed']);
+  expect(h.session.state).toMatchObject({ base: 'IDLE_UNHOMED', motion: null, job: { stopping: false } });
+  expect(h.session.state.notices.adviseEstop).toBe(true);
+  expect(h.session.state.job?.message).toContain(`the controller ${why}.`);
 });
 
 it.each([false, true])('at the card, with the end of a jog asked for (its answer lost: %s)', async (lost) => {
