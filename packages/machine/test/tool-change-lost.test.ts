@@ -133,3 +133,15 @@ it('keeps W12 first and asks for no action during the automatic tool-change flus
   expect(h.session.snapshot.fault?.detail).toBe('The machine did not answer a command. Acknowledge the fault.');
   expect(h.session.ackFault().allowed).toBe(true);
 });
+
+it('a lost setup G21 at the tool card sends no travel and leaves the card for an explicit Resume',async()=>{
+  const {h,tail,file,dropped}=await change('G21');
+  expect(h.session.request(jog('step')).allowed).toBe(true);
+  await h.run(8000);
+  expect(dropped()).toBe(true);
+  expect(tail().filter(l=>/^[GM]/.test(l))).toEqual(['G21','G91']);
+  expect(h.session.snapshot.job?.phase).toBe('toolChange');
+  expect(h.session.snapshot.fault).toBeNull();
+  expect(h.session.state.motion).toBeNull();
+  expect(file()).toHaveLength(2);
+});

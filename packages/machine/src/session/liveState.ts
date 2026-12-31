@@ -24,6 +24,8 @@ export interface LiveState {
   readonly lastRestAt?: number;
   readonly posAt?: number;
   readonly xyzAt?: number;
+  /** Lost travel reply. Keep the outcome separate from the stop warning until a fresh position is verified. */
+  readonly positionWarning?: string;
   readonly pairedAxes?: readonly ('x' | 'y' | 'z')[];
   /** Endpoints omitted from the final status, retained across a read attempt. */
   readonly missingAxes?: readonly string[];

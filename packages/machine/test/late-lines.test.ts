@@ -207,10 +207,8 @@ describe('outside a stop', () => {
     h.loseAnswers('G21');
     expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
     expect(await runUntil(h, () => h.session.state.motion === null, 8000)).toBe(true);
-    expect(h.session.state.notices.motion?.kind).toBe('failed');
-    // G21 is a jog line. The existing lost-travel rule latches FAULT and automatically flushes.
-    expect(writes(h)).toContain('%');
-    await recover(h, false);
+    expect(h.session.state.notices.motion?.kind).toBe('refused');
+    expect(h.session.state.fault).toBeNull();
     await h.run(500);
     await jogs(h);
   });

@@ -137,3 +137,14 @@ it('a lost travel answer during an X jog retires the old Y and Z baseline too', 
   expect(d.state.live.xyzAt).toBeUndefined();
   expect(d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);
 });
+
+it('only a fresh complete position retires the warning left by a lost final answer', () => {
+  const d = connected();
+  const { xyzAt: _old, ...live } = d.state.live;
+  d.state = { ...d.state, live: { ...live, positionWarning: 'Position not verified.' } };
+  d.line('{"sr":{"stat":1,"vel":0,"mpox":1}}');
+  expect(d.state.live.positionWarning).toBe('Position not verified.');
+  d.line('{"sr":{"stat":1,"vel":0,"mpox":1,"mpoy":2,"mpoz":3}}');
+  expect(d.state.live.xyzAt).toBeDefined();
+  expect(d.state.live.positionWarning).toBeUndefined();
+});

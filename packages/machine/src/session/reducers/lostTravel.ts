@@ -1,3 +1,6 @@
+import { ABSOLUTE_MM_LINE, motionLineKind, UNITS_LINE } from '../motionLines.ts';
+import { NOT_VERIFIED, hasMore } from '../remainingMove.ts';
+import { TYPED_TEXT } from '../typedNotice.ts';
 import { w12 } from '@synthetos/safety';
 import type { Expected, MotionCtx, PendingRead } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
@@ -11,7 +14,7 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
   const { motion, queue, base, expected } = t.s;
   const missed = expected[index] as Expected;
   if (missed.purpose !== 'motion' || !motion) return false;
-  if (!['jog', 'goToZero', 'typed', 'stop'].includes(motion.op)) return false;
+  if (!travelOrClosing(motion, missed)) return false;
   const failure = motion.phase === 'finish' ? unanswered : w12();
   const outputsUnconfirmed = outputsAtRisk(motion, missed);
   const text = outputsUnconfirmed ? OUTPUTS_MAY_BE_ON : failure;
@@ -26,7 +29,7 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
   if (closing) {
     resumeClosing(t, { motion, queue, base }, outputsUnconfirmed);
   } else {
-    const stop = stopping(motion, at);
+    const stop = stopping(t, motion, at);
     if (recovery === 'fullStop') t.set({ base: 'STOPPING_JOB', motion: { ...stop, reason: 'stopJob' } });
     else t.set({ base, motion: stop });
     deps.features.onMotionTimer?.(t, deps.MOTION_DEPS, at);
@@ -58,8 +61,19 @@ function closingLine(line: PendingRead): boolean {
     ['M9', 'G90', 'G90 G20'].includes(line.line!);
 }
 
-function stopping(ctx: MotionCtx, at: number): MotionCtx {
-  return { ...ctx, lostAnswer: true, phase: 'hold', reason: ctx.reason ?? 'release',
+// §4.5b and OD-31. A new Stop can change the phase before the old reply
+// expires. Only the pre-move restore is sent with the typedMove intent.
+function travelOrClosing(ctx: MotionCtx, missed: Expected): boolean {
+  if (!['jog', 'goToZero', 'typed', 'stop'].includes(ctx.op)) return false;
+  if (missed.line === UNITS_LINE || missed.line === ABSOLUTE_MM_LINE) return false;
+  return missed.intent !== 'typedMove' || motionLineKind(missed.line!) !== 'restore';
+}
+
+function stopping(t: Tx, ctx: MotionCtx, at: number): MotionCtx {
+  const positionWarning = hasMore(ctx) ? TYPED_TEXT.stopped : NOT_VERIFIED;
+  t.set({ live: { ...t.s.live, positionWarning } });
+  const refusal = ctx.op === 'typed' ? positionWarning : ctx.refusal;
+  return { ...ctx, refusal, lostAnswer: true, phase: 'hold', reason: ctx.reason ?? 'release',
     deadline: ctx.deadline ?? at + 3000, confirmed: 0, holdPolls: 0, steps: [], jog: null };
 }
 

@@ -9,7 +9,8 @@
 import type { Intent } from '@synthetos/safety';
 import { ABSOLUTE_MM_LINE, UNITS_LINE } from '../motionLines.ts';
 import { TYPED_TEXT, typedNotice } from '../typedNotice.ts';
-import { afterHold, piecesLeft } from '../typedPieces.ts';
+import { NOT_VERIFIED, hasMore } from '../remainingMove.ts';
+import { afterHold } from '../typedPieces.ts';
 import { PLAIN_UNSENT, unsentText, type UnsentWords } from '../unanswered.ts';
 import type { MotionCtx, PendingRead, TypedMoveCtx } from '../types.ts';
 import type { MotionTx } from './contract.ts';
@@ -23,8 +24,6 @@ import { beginHold } from './stops.ts';
 /** The intents of the lines a motion context owns. An output, a clear or a job's line has its own owner. */
 const OWNED: ReadonlySet<Intent | undefined> = new Set<Intent>(['jog', 'goToZero', 'home', 'setWorkZero', 'setMachinePosition', 'tempOffset', 'selectCoordSystem', 'typedMove']);
 
-const NOT_VERIFIED = 'Position not verified.';
-
 function owns(entry:PendingRead): boolean {
   return entry.purpose === 'motion' && OWNED.has(entry.intent);
 }
@@ -36,12 +35,6 @@ function unsent(ctx: MotionCtx, dropped: readonly PendingRead[]): boolean {
   if (ctx.op !== 'typed') return true; // a change and a homing are one line
   const typed = ctx.typed as TypedMoveCtx;
   return typed.raise.length > 0 ? !typed.raised && ctx.steps.length === typed.raise.length - 1 : typed.next === 1;
-}
-
-/** This press has more to send: steps, the rest of a typed move, or the rest of a jog (a held one always has). */
-function hasMore(ctx: MotionCtx): boolean {
-  if (ctx.op === 'typed') return ctx.steps.length > 0 || !(ctx.typed as TypedMoveCtx).raised || piecesLeft(ctx);
-  return ctx.steps.length > 0 || (ctx.jog !== null && (ctx.jog.remainingMm ?? 1) > 1e-9);
 }
 
 /**
