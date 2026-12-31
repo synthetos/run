@@ -67,7 +67,11 @@ function checkIdentity(path, data, report) {
     if (!publicKeys(data)) report('expected public ES256 signing keys with distinct IDs');
     return;
   }
-  const expected = { webcredentials: { apps: ['YJ6Y72HALX.com.synthetos.pendant.staging'] } };
+  const apps = ['YJ6Y72HALX.com.synthetos.pendant.staging'];
+  const expected = {
+    applinks: { details: [{ appIDs: apps, components: [{ '/': '/p/' }] }] },
+    webcredentials: { apps },
+  };
   if (JSON.stringify(data) !== JSON.stringify(expected)) report('unexpected iPhone association');
 }
 

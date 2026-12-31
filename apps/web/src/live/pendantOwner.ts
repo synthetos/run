@@ -3,8 +3,22 @@ import {watchFeed,type Feed} from '../pendant/watchFeed.ts';
 import {effect,signal,type ReadonlySignal} from '@preact/signals';
 import {accountIdentity} from './account.ts';
 import {retired} from '../memberScope.ts';
-import {livePage,pairOnce,pairAccount,type PairTicket} from '../pendant/pairPage.ts';
+import {livePage,pairOnce,pairAccount,type PageState,type PairTicket} from '../pendant/pairPage.ts';
 
+// Only an instruction to open the local dialog. The lock owner rechecks
+// the signed-in session in its worker before showing any pairing material.
+function dialogChannel(){
+  try{return new BroadcastChannel('run-pendant-dialog');}
+  catch{return null;}
+}
+
+
+function idleForDialog(feed?:Feed){
+  const state=feed?.view.peek().message?.snapshot;
+  if(!state || (state.base!=='IDLE_UNHOMED' && state.base!=='IDLE_HOMED')) return false;
+  if(state.motion || state.live.vel!==0) return false;
+  return !state.job || ['done','failed','stopped'].includes(state.job.phase);
+}
 
 function hasBoard(feed?:Feed){
   if(!feed) return true;
@@ -23,6 +37,14 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
   window.addEventListener('pageshow',show);
   let host:ReturnType<typeof livePage>|undefined;
   let subject:string|null=null;
+  const channel=dialogChannel();
+  function listen(id:string,open:()=>void){
+    const receive=({data}:MessageEvent)=>{
+      if(data==='open-pairing' && host?.ready && subject===id && idleForDialog(feed)) open();
+    };
+    if(channel) channel.onmessage=receive;
+    return ()=>{if(channel?.onmessage===receive) channel.onmessage=null;};
+  }
   const stop=effect(()=>{
     const eligible=visible.value && live.value && !retired.value
       ? pairAccount(location.hostname,accountIdentity.value):null;
@@ -34,14 +56,22 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
     host=next?livePage(next,spawn,feed?watchFeed(feed,id=>machineLockName(id,'')):undefined):undefined;
   });
   const pair:PairTicket=(id,change)=>{
-    if(host && subject===id) return host.pair(change);
+    function show(state:PageState){
+      if(state.phase==='elsewhere' && visible.peek() && !retired.peek()){
+        try{channel?.postMessage('open-pairing');}
+        catch{ /* Keep the local notice if the channel closed. */ }
+      }
+      change(state);
+    }
+    if(host && subject===id) return host.pair(show);
     if(visible.peek() && !retired.peek() && id===pairAccount(location.hostname,accountIdentity.peek())){
-      return pairOnce(id,spawn,change);
+      return pairOnce(id,spawn,show);
     }
     change({phase:'notSaved'});
     return ()=>{};
   };
-  return Object.assign(pair,{dispose(){
+  return Object.assign(pair,{listen,dispose(){
+    channel?.close();
     stop();
     window.removeEventListener('pagehide',hide);
     window.removeEventListener('pageshow',show);

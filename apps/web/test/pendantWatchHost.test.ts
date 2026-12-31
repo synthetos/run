@@ -9,7 +9,13 @@ import {Sender} from '../../../packages/pendant-wire/src/frames.ts';
 import {Receiver} from '../../../packages/pendant-wire/src/receiver.ts';
 import {firstReport} from './qr/firstReport.ts';
 
+function signal(){
+  let resolve!:()=>void;
+  const ready=new Promise<void>(done=>{resolve=done;});
+  return {ready,resolve};
+}
 const sockets:Socket[]=[];
+let dialed=signal();
 class Socket {
   protocol='run-pendant.v2';
   frames:Bytes[]=[];
@@ -20,17 +26,21 @@ class Socket {
   constructor(url:string){
     this.room=new URL(url).pathname.split('/').at(-2)!;
     sockets.push(this);
+    dialed.resolve();
   }
-  send(bytes:Bytes){this.frames.push(bytes);}
+  arrived=signal();
+  send(bytes:Bytes){
+    this.frames.push(bytes);
+    this.arrived.resolve();
+    this.arrived=signal();
+  }
   close(){}
-  count=0;
   async read(){
-    const index=++this.count;
-    await vi.waitFor(()=>expect(this.frames.length,`frame ${index}`).toBeGreaterThan(0));
+    if(!this.frames.length) await this.arrived.ready;
     return this.frames.shift()!;
   }
 }
-afterEach(()=>{vi.unstubAllGlobals();sockets.length=0;});
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();sockets.length=0;});
 
 async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes){
   socket.onopen!();
@@ -59,7 +69,15 @@ async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,re
   return {read,write,first};
 }
 
-it('restores the saved phone, advances on Hello, and keeps watch read-only across room changes',async()=>{
+async function reconnect(socket:Socket,backoff:boolean){
+  dialed=signal();
+  socket.onclose!();
+  if(backoff) await vi.advanceTimersToNextTimerAsync();
+  await dialed.ready;
+}
+
+function fixture(){
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','performance']});
   vi.stubGlobal('location',{origin:'https://run.example'});
   vi.stubGlobal('WebSocket',Socket);
   vi.stubGlobal('fetch',async()=>Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
@@ -68,18 +86,37 @@ it('restores the saved phone, advances on Hello, and keeps watch read-only acros
   let owner!:Parameters<Parameters<typeof hostRooms>[3]>[0];
   const held=hostRooms({subject:'a',pendantV2:true},controller.signal,locks,h=>{owner=h;});
   let data:Snapshot|null=null;
+  let failAfter=false;
   const book=new PairBook({read:async()=>structuredClone(data),
-    commit:async(_,next)=>{data=structuredClone(next);}},'pc',()=> 'a');
+    commit:async(_,next)=>{data=structuredClone(next);if(failAfter) throw new Error('after commit');}},'pc',()=> 'a');
   vi.spyOn(owner,'pairings','get').mockReturnValue(book);
+  return {owner,book,controller,held,fail(){failAfter=true;}};
+}
+
+it.each(['session','commit then throw','remove during restore'])('restores only saved phones and keeps watch read-only: %s',async mode=>{
+  const {owner,book,controller,held,fail}=fixture();
   const pc=await generate(),mobile=await generate();
   await book.create(pc);
   const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
   let last=0;
-  const host=watchHost(owner,n=>{last=n;});
+  const fresh=signal();
+  const host=watchHost(owner,n=>{last=n;if(n===2) fresh.resolve();});
   try{
     await host.restore(await book.load(Date.now()));
     expect(sockets).toHaveLength(0);
     await book.confirm(pending.id,Date.now());
+    if(mode==='remove during restore'){
+      const second=await book.pair({pub:(await generate()).pub,h:new Uint8Array(32),name:'other',kind:3},Date.now());
+      await book.confirm(second.id,Date.now());
+      const snapshot=(await book.load(Date.now()))!;
+      expect(snapshot.peers.map(p=>p.id)).toEqual([pending.id,second.id]);
+      const add=vi.spyOn(owner,'add');
+      await Promise.all([host.restore(snapshot),host.remove(second.id)]);
+      expect((await book.load(Date.now()))!.peers.map(p=>p.id)).toEqual([pending.id]);
+      expect(add.mock.calls.map(([id])=>id)).toEqual([pending.id]);
+      expect(sockets).toHaveLength(1);
+      return;
+    }
     const saved=(await book.load(Date.now()))!;
     saved.peers.unshift({...saved.peers[0]!,id:'bad',n:0});
     await host.restore(saved);
@@ -88,8 +125,8 @@ it('restores the saved phone, advances on Hello, and keeps watch read-only acros
     const early=sockets.shift()!;
     early.onopen!();
     early.onmessage!({data:'peer-joined'});
-    early.onclose!();
-    await vi.waitFor(()=>expect(sockets).toHaveLength(1),{timeout:4000});
+    await reconnect(early,true);
+    expect(sockets).toHaveLength(1);
     const socket=sockets[0]!;
     expect(socket.room).toBe(early.room);
     const client=await phone(socket,mobile,pc.pub);
@@ -104,19 +141,35 @@ it('restores the saved phone, advances on Hello, and keeps watch read-only acros
     socket.onmessage!({data:'peer-joined'});
     expect(await client.read()).toMatchObject([{id:68,caps:1}]);
     const sample=await firstReport(0);
-    const before=last;
+    // Keep and Hello marks are spaced by 40 ms. No wall-clock work can age the probe.
+    await vi.advanceTimersByTimeAsync(40);
     await client.write({id:1,probe:43,tickSeq:0,challenge:[0,0]});
-    await vi.waitFor(()=>expect(last).toBeGreaterThan(before));
+    await fresh.ready;
     host.publish(sample,last);
+    await vi.advanceTimersByTimeAsync(0);
     expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:65,probe:43,state:3}]);
     host.publish(null,last);
+    await vi.advanceTimersByTimeAsync(100);
     expect((await client.read()).at(-1)).toMatchObject({id:65,state:0,x:0,y:0,z:0});
-    socket.onclose!();
-    await vi.waitFor(()=>expect(sockets).toHaveLength(2));
+    await reconnect(socket,false);
+    expect(sockets).toHaveLength(2);
     expect(sockets[1]!.room).not.toBe(socket.room);
-    await new Promise(resolve=>setTimeout(resolve,1050));
+    await vi.advanceTimersByTimeAsync(1000);
     const second=await phone(sockets[1]!,mobile,pc.pub);
     expect(await second.read()).toMatchObject([{id:82,n:3}]);
     expect((await book.load(Date.now()))?.peers[0]?.n).toBe(3);
+    vi.spyOn(book,'remove').mockRejectedValueOnce(new Error('storage'));
+    await expect(host.remove(pending.id)).rejects.toThrow('storage');
+    expect(sockets[1]!.frames).toHaveLength(0);
+    expect((await book.load(Date.now()))?.peers[0]?.n).toBe(3);
+    if(mode==='commit then throw') fail();
+    const remove=vi.spyOn(owner,'remove');
+    await host.remove(pending.id);
+    expect(remove).toHaveBeenCalledWith(pending.id);
+    saved.peers.shift();
+    await host.restore(saved);
+    expect(sockets).toHaveLength(2);
+    expect(await second.read()).toMatchObject([{id:83,reason:2}]);
+    expect((await book.load(Date.now()))?.peers).toEqual([]);
   }finally{host.close();controller.abort();await held;}
 });

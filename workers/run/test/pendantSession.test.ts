@@ -20,13 +20,13 @@ it('only opts eligible staging PCs into v2, independently of v1', async () => {
   expect((await read(h.cookie,{...v2,RUN_ENV:'production'},PRODUCTION_ORIGIN)).pendantV2).toBeUndefined();
 });
 
-it('advertises pairing only to an eligible staging session with the relay on', async () => {
+it('never advertises the legacy switch', async () => {
   const h = await harness();
   const read = async (cookie: string, env = h.env, host = STAGING_ORIGIN) => {
     const response = await route(new Request(host + '/api/session', { headers: { cookie } }), env);
     return (await response.json() as { pendant?: boolean }).pendant;
   };
-  expect(await read(h.cookie)).toBe(true);
+  expect(await read(h.cookie)).toBeUndefined();
   expect(await read(h.memberCookie)).toBeUndefined();
   expect(await read('')).toBeUndefined();
   const { PENDANT: _switch, ...off } = h.env;

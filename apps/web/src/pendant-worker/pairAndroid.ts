@@ -71,7 +71,7 @@ export async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchan
   };
   await Promise.race([cancelled,Promise.all([local(),remote()])]);
   w.signal.throwIfAborted();
-  const name=pair.kind===2?'Run app on iPhone':'Run app on Android';
+  const name=pair.kind===2?'iPhone':'Android phone';
   const pending=await book.pair({pub:pair.pub,h:pair.h,kind:pair.kind,name},Date.now());
   try {
     w.timeout(10000);
