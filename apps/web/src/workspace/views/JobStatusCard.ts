@@ -73,6 +73,8 @@ function jobMessage(job: JobSnapshot, note: string | null, repeated: string | nu
   const message = note ?? job.message;
   if (message === repeated) return null;
   if (job.phase === 'toolChange' && job.toolChange && message === w37()) return null;
+  // The program stop's card has the warning (W17), and the Line fact its line: said once (bench 201, O-1).
+  if (job.phase === 'programStop' && note === null) return null;
   return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(message));
 }
 

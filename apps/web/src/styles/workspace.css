@@ -941,6 +941,7 @@ body { background-image: none; }
 .statebar .state-band .band-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .statebar .state-band.warn { color: var(--warn); }
 .statebar .state-band[data-state="held"] { color: var(--state-hold); }
+.statebar .state-band[data-stop="program"] .resume { margin-left: auto; }
 .statebar .state-band strong { font-weight: 600; }
 .stop-group .stop-button, .stop-group .stop { min-height: 42px; width: 118px; padding: 0 12px; gap: 8px; font: 600 14px/1 var(--sans); border-radius: var(--r); background: var(--band-bg); border: 1px solid var(--band-fg); color: var(--band-fg); box-shadow: none; transition: none; }
 .stop-group .stop { width: 128px; }
