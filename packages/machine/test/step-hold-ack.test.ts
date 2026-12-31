@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
-import { answers, connected, motionLines, num, OK, phoneBoard, realtimeNames } from './motionHarness.ts';
+import { answers, connected, motionLines, num, OK, realtimeNames } from './motionHarness.ts';
 
 const move = { intent: 'jog', axes: { x: 1 }, feed: 500 } as const;
 const held = answers({ stat: num('stat', 6), hold: num('hold', 6), qr: num('qr', 31) });
 
 function firstLine(phone = false) {
-  const d = phone ? phoneBoard() : connected();
+  const d = connected();
   const owner = { pendantId: 'one', n: 1, gesture: 1 };
   const request = phone ? { ...move, distanceMm: null, owner, until: 250 } : { ...move, distanceMm: 102 };
   expect(d.intent(request).allowed).toBe(true);
