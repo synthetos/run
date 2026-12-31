@@ -581,6 +581,8 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .machine-axes .axis-list span { font-weight: 600; }
 .machine-axes summary { cursor: pointer; width: fit-content; }
 .machine-axes [data-axis-choice] { margin-top: 6px; }
+/* Its choice and height share the row with Coolant output; its words take the next one. */
+.safe-z-field { display: contents; }
 @media (max-width: 700px) {
   .my-machine .machine-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .my-machine .machine-edit .field:has(select) { grid-column: 1 / -1; }

@@ -54,7 +54,7 @@ export function SafeZField({ machine, view }: { readonly machine: MachineProfile
   };
   const custom = typeof choice === 'object';
   const said = note(choice, shown, refused);
-  return h('div', { class: 'wide-field safe-z-field', 'data-machine-field': 'safe-z' },
+  return h('div', { class: 'safe-z-field', 'data-machine-field': 'safe-z' },
     h('label', { class: 'field' },
       h('span', null, SAFE_Z_TEXT.setting),
       h('span', { class: 'select-wrap' },
@@ -67,6 +67,7 @@ export function SafeZField({ machine, view }: { readonly machine: MachineProfile
       h('span', { class: 'unit-input' },
         h('input', numberInput({ value: choice.z, ...(range ?? {}), save: (z) => choose({ z }), refused: () => setRefused(true), unchanged: () => setRefused(false) })),
         h('i', null, 'mm'))),
-    said === null ? null : h('p', { class: 'fine', role: 'status' }, said),
-    h('p', { class: 'fine' }, SAFE_Z_TEXT.explanation));
+    h('div', { class: 'wide-field' },
+      said === null ? null : h('p', { class: 'fine', role: 'status' }, said),
+      h('p', { class: 'fine' }, SAFE_Z_TEXT.explanation)));
 }

@@ -148,6 +148,7 @@ export class MachineWorkerCore {
       },
       clock,
       release: { ...release, get reports() { return canConfigure(); } },
+      ...(source.kind === 'fake' && source.liftBuilds !== undefined ? { liftBuilds: source.liftBuilds } : {}),
     });
     this.#flash = new FlashService({
       // Bounded: the flash service is busy (and holds the machine lock) until each call returns.

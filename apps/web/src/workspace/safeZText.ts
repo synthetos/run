@@ -17,8 +17,14 @@ export const SAFE_Z_TEXT = Object.freeze({
   remedy: 'Check clearance before restarting.',
 });
 
-/** How the lift after the last Stop job ended; null while there is nothing to say. */
-export function liftResult(lift: { readonly outcome?: LiftOutcome } | undefined): string | null {
+interface AfterStop {
+  readonly lift?: { readonly outcome?: LiftOutcome };
+  readonly notices: { readonly motion?: { readonly kind: string } | null };
+}
+
+/** How the lift after Stop job ended, as long as that stop is the last thing that moved; null: nothing to say. */
+export function liftResult({ lift, notices }: AfterStop): string | null {
+  if (notices.motion?.kind !== 'stopped') return null;
   if (lift?.outcome === 'atHeight') return SAFE_Z_TEXT.atHeight;
   return lift?.outcome === 'unavailable' ? `${SAFE_Z_TEXT.unavailable} ${SAFE_Z_TEXT.remedy}` : null;
 }

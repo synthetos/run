@@ -8,7 +8,8 @@ import { chooseSafeZ, hasSafeZChoice, safeZChanges, safeZChoice, safeZSetting } 
 import { stripStatus } from '../src/workspace/status.ts';
 import { SafeZField } from '../src/workspace/views/SafeZField.tsx';
 import type { StorageLike } from '../src/workspace/storage.ts';
-import { liveModel, snap } from './jobFixtures.ts';
+import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
+import { job, liveModel, snap } from './jobFixtures.ts';
 
 const BOARD = 'SIM-EN-0001';
 const RANGE = { min: -20, max: 4 };
@@ -136,6 +137,17 @@ describe('the strip', () => {
   it('says when Z lifts, and before that what a stop always says', () => {
     expect(strip({ base: 'STOPPING_JOB', lift: { range: RANGE, outcome: 'lifting' } })).toBe('Lifting to Safe Z…');
     expect(strip({ base: 'STOPPING_JOB' })).toBe('Clearing the queue, then spindle and coolant off.');
+  });
+
+  it('the job card has the whole sentence, for a stopped job only, until something else moves', () => {
+    const card = (more: Record<string, unknown>, phase = 'stopped') =>
+      renderToString(h(JobStatus, { model: liveModel(board({ job: job({ phase, startedAt: 1, message: 'Stopped at line 8' } as never), notices: stopped, ...more })).model }));
+    const not = { lift: { range: RANGE, outcome: 'unavailable' } };
+    expect(card(not)).toContain('Stopped at line 8<br/>Safe Z lift unavailable. Check clearance before restarting.');
+    expect(card({ lift: { range: RANGE, outcome: 'atHeight' } })).toContain('<br/>Z is at or above Safe Z.');
+    expect(card({})).not.toContain('Safe Z');
+    expect(card(not, 'done')).not.toContain('Safe Z');
+    expect(card({ ...not, notices: { motion: { kind: 'done', text: 'Jog done', at: 2 } } })).not.toContain('Safe Z');
   });
 
   it('says how it ended, until something else moves', () => {
