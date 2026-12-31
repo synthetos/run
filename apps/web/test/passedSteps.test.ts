@@ -4,7 +4,7 @@ import { renderToString } from 'preact-render-to-string';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
-import { activeJobStore, reviseJob, SEED_JOB, withDatum, withSetup, type Job } from '../src/workspace/jobModel.ts';
+import { activeJobStore, plannedZero, reviseJob, SEED_JOB, withDatum, withSetup, type Job } from '../src/workspace/jobModel.ts';
 import { jobStep, type JobStep } from '../src/workspace/jobWorkflow.ts';
 import { nextStep, passStep } from '../src/workspace/passedSteps.ts';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
@@ -43,6 +43,10 @@ describe('Stock and Zero in the step bar', () => {
     expect(states()).toEqual({ stock: 'done', zero: 'done' });
     activeJobStore.value.value = withSetup(job, { stock: { ...job.setup.stock, width: 210 } });
     expect(states()).toEqual({ stock: 'todo', zero: 'done' });
+    activeJobStore.value.value = withSetup(job, { stock: { ...job.setup.stock, thickness: 9 } });
+    expect(states().stock).toBe('todo');
+    activeJobStore.value.value = { ...job, placement: { ...job.placement, zeroFrom: 'machine', plannedZero: plannedZero(job) } };
+    expect(states()).toEqual({ stock: 'done', zero: 'todo' });
     activeJobStore.value.value = withDatum(job, { corner: 'front-left', height: 'bottom' });
     expect(states()).toMatchObject({ stock: 'done' });
     expect(states().zero).not.toBe('done');
@@ -87,6 +91,9 @@ describe('the zero Run reads from the cuts', () => {
   };
   it('is called a guess, unless the file states it', () => {
     open(CUTS);
+    expect(words()).toBe("Run's guess from the cuts: front-left corner, top.");
+    // The height is still a guess when the file names only the point.
+    open('(Work zero: front-left corner.)\n' + CUTS);
     expect(words()).toBe("Run's guess from the cuts: front-left corner, top.");
     open(STATED + CUTS);
     expect(words()).toBe("Your file's zero: front-left corner, top.");
