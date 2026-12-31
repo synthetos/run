@@ -135,9 +135,17 @@ it.each(['yes','no','signout'])('rechecks the same account before confirming %s'
   if(choice==='signout') grant.mockResolvedValue({signedIn:null});
   send({ticket:1,answer:choice!=='no'});
   await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(choice==='yes'
-    ?{phase:'saved',names:['Run app on iPhone']}:{phase:'notSaved'},1));
+    ?{phase:'saved',names:['Run app on iPhone']}:{phase:choice==='no'?'declined':'notSaved'},1));
   expect(pair).toHaveBeenCalledOnce();
   expect(grant).toHaveBeenCalledTimes(choice==='no'?2:3);
+});
+
+it('says nothing was paired when the phone answers No first',async()=>{
+  const {post,start}=await setup();
+  pair.mockRejectedValue(new Error('Declined'));
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'declined'},1));
+  expect(post).not.toHaveBeenCalledWith({phase:'notSaved'},1);
 });
 
 it('keeps the same host across cancelled and completed dialogs and ignores stale answers',async()=>{

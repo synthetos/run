@@ -143,13 +143,20 @@ async function pair(d:Dialog,book:PairBook){
   if(watch) void book.load(Date.now()).then(next=>watch?.restore(next)).catch(()=>host?.close());
 }
 
+// A No on either screen is an answer, not a failed save.
+function failure(error:unknown){
+  const reason=error instanceof Error?error.message:'';
+  if(reason==='Declined') return 'declined';
+  return reason==='elsewhere'?'elsewhere':'notSaved';
+}
+
 async function run(d:Dialog,owner:Host){
   clearTimeout(opening);
   try{
     await pair(d,owner.pairings);
   }catch(error){
     if(error instanceof CodeExpired) return post(d,{phase:'expired'});
-    post(d,{phase:error instanceof Error && error.message==='elsewhere'?'elsewhere':'notSaved'});
+    post(d,{phase:failure(error)});
   }finally{
     if(dialog===d) dialog=undefined;
   }
