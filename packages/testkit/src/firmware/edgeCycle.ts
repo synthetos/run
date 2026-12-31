@@ -63,15 +63,15 @@ export function spindleReset(board: EdgeState): void {
 }
 
 /**
- * `sps`: the S in use after the p1csl..p1csh (CW) or p1wsl..p1wsh (CCW) clamp, 0 while off
- * (@cite EN spindle.c:165-166, :223). The model applies S at parse time, not queued (LIM-EN-REPIN).
+ * `sps`: the S times the override in effect, after the p1csl..p1csh (CW) or p1wsl..p1wsh (CCW) clamp, 0 while off
+ * (@cite EN spindle.c:182-208, `_spindle_duty` and `_spindle_update`). The model applies S at parse time, not queued (LIM-EN-REPIN).
  */
 export function spindleSpeedInUse(board: EdgeState): number {
   if (board.spindle === 'off') return 0;
   const [lo, hi] = board.spindle === 'cw' ? ['p1csl', 'p1csh'] : ['p1wsl', 'p1wsh'];
   const l = board.settings.get(lo);
   const h = board.settings.get(hi);
-  let speed = board.gm.spindleSpeed;
+  let speed = board.gm.spindleSpeed * (board.overrides.read('ssc', true, false) ?? 1);
   if (typeof l === 'number' && speed < l) speed = l;
   if (typeof h === 'number' && speed > h) speed = h;
   return speed;
