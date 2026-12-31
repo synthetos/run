@@ -152,9 +152,11 @@ it('cancels a pending arm when motion restarts after the handover baseline',()=>
   expect(b.query(1)).toMatchObject({result:2,reason:13});
   state.motion=false;
   gate.report({...rest,seq:2},4);
+  expect(b.arm({...arm,cmdId:2},4).result).toBe(2);
   gate.report({...rest,seq:3},5);
   expect(gate.owner(5)).toBeNull();
-  expect(b.arm(arm,6).result).toBe(2);
+  expect(b.arm({...arm,cmdId:3},6).result).toBe(1);
+  expect(gate.owner(6)).toBe('b');
 });
 
 it('replays an old success after disarm without granting or publishing control again',()=>{
