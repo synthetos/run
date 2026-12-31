@@ -13,6 +13,13 @@ import { snap, view } from './runMotionHarness.ts';
 
 const LINE = 'Take the touch plate and lead off first';
 
+/** The button named by its text or its aria-label carries `disabled`. */
+function disabled(html: string, name: string): boolean {
+  const button = [...html.matchAll(/<button([^>]*)>([^<]*)/g)].find(([, attrs, label]) => label === name || attrs?.includes(`aria-label="${name}"`));
+  expect(button, name).toBeDefined();
+  return /\sdisabled(=|\s|$)/.test(button?.[1] ?? '');
+}
+
 function column(probeZ: ReturnType<typeof probeSnap>): string {
   const model = createWorkspaceModel();
   model.live.value = view(snap({ probeZ }), true);
@@ -27,6 +34,9 @@ it.each([
   const html = column(probe);
   expect(html).toContain('data-action="probe-plate-off"');
   expect(html).not.toContain(LINE);
+  // The line is gone, the lock is not: the jog keys and CW stay off until "The plate is off".
+  for (const name of ['X+', 'X−', 'Y+', 'Z+', 'Z−', 'CW']) expect(disabled(html, name), name).toBe(true);
+  expect(disabled(html, 'Off')).toBe(false);
   // Spindle start stays off while the plate is out; the reason still holds for the Run checks and the terminal.
   expect(probeControlReason(probe, 'spindle')).toContain(LINE);
   expect(probeControlReason(probe, 'jog')).toContain(LINE);

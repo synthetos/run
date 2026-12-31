@@ -128,7 +128,7 @@ describe('LiveReadout: the connect-time read and the drift check', () => {
 
   it('distinguishes a verified reread from the first reference and forgets an interrupted reread on reconnect', async () => {
     const r = await recordedReadout();
-    const banner = () => text(root(h(SettingsView, { dialectId: 'tinyg-en', phase: r.phase, settings: {}, onKeep: () => undefined })));
+    const banner = () => text(root(h(SettingsView, { dialectId: 'tinyg-en', phase: r.phase, settings: {} })));
     expect(banner()).toContain('First read');
     r.reread([{ status: 'verified' }, { status: 'failed' }]);
     r.onSnapshot(snap(freshGroups()));
@@ -315,7 +315,7 @@ describe('SettingsView', () => {
   const settings = { xvm: 16000, xtm: 300, id: `a${String.fromCharCode(0x202e)}b`, spep: 1 };
 
   it('groups the allowlisted settings, each group explained, keys labelled from the overlay', () => {
-    const el = root(h(SettingsView, { dialectId: 'tinyg-en', phase: { kind: 'match', hash: 'f'.repeat(64), reference: { deviceHash: 'f'.repeat(64), settings: {}, at: '2026-10-01' } }, settings, onKeep: () => undefined }));
+    const el = root(h(SettingsView, { dialectId: 'tinyg-en', phase: { kind: 'match', hash: 'f'.repeat(64), reference: { deviceHash: 'f'.repeat(64), settings: {}, at: '2026-10-01' } }, settings }));
     const groups = all(el, (e) => e.tag === 'details');
     expect(groups.map((g) => g.props['data-group'])).toEqual(GROUPS.map((g) => g.token));
     const x = one(el, (e) => e.props['data-group'] === 'x');
@@ -328,35 +328,30 @@ describe('SettingsView', () => {
     expect(all(el, (e) => e.tag === 'button')).toEqual([]);
   });
 
-  it('drift shows the key-level diff and only the Keep action, which writes nothing to the machine', () => {
-    let kept = 0;
+  // OD-17: a drift is always kept as the new reference and nothing is raised in the session. So there is no
+  // NEEDS REVIEW to clear by reconnecting, and no "Keep the board's settings" to press (first walk 2, point 10).
+  it('drift shows the key-level diff, says nothing was written, and offers no action', () => {
     const phase = {
       kind: 'drift' as const,
       hash: 'a'.repeat(64),
       reference: { deviceHash: 'b'.repeat(64), settings: {}, at: '2026-10-01' },
       result: { drift: true, reasons: ['hash' as const, 'previous' as const], diffs: [{ key: 'xvm', expected: 12000, board: 16000, source: 'previous' as const }] },
-      accepted: false,
+      accepted: true,
     };
-    const el = root(h(SettingsView, { dialectId: 'tinyg-en', phase, settings, onKeep: () => kept++ }));
+    const el = root(h(SettingsView, { dialectId: 'tinyg-en', phase, settings }));
     const banner = one(el, (e) => e.props['data-settings'] === 'drift');
     expect(text(banner)).toContain(new Date(phase.reference.at).toLocaleString());
     expect(banner.props['role']).toBe('alert');
     expect(text(one(banner, (e) => e.props['data-key'] === 'xvm'))).toBe('xvm1200016000');
-    const buttons = all(el, (e) => e.tag === 'button');
-    expect(buttons.map((b) => b.props['data-action'])).toEqual(['keep-board-settings']);
-    expect(text(buttons[0] as never)).toContain('writes nothing to the machine');
-    (buttons[0]?.props['onClick'] as () => void)();
-    expect(kept).toBe(1);
-    const done = root(h(SettingsView, { dialectId: 'tinyg-en', phase: { ...phase, accepted: true }, settings, onKeep: () => undefined }));
-    expect(all(done, (e) => e.tag === 'button')).toEqual([]);
-    expect(text(done)).toContain(new Date(phase.reference.at).toLocaleString());
-    expect(text(done)).toContain('Nothing was written to the machine');
-    // OD-17: a kept drift raises no NEEDS REVIEW, so there is nothing to clear by reconnecting (first walk 2).
-    expect(text(done)).not.toMatch(/NEEDS REVIEW|Reconnect/);
+    expect(all(el, (e) => e.tag === 'button')).toEqual([]);
+    expect(text(banner)).toContain('Nothing was written to the machine.');
+    expect(text(banner)).not.toMatch(/NEEDS REVIEW|Reconnect|Keep the board/);
+    // Not reached today (a drift is always kept): still no button.
+    expect(all(root(h(SettingsView, { dialectId: 'tinyg-en', phase: { ...phase, accepted: false }, settings })), (e) => e.tag === 'button')).toEqual([]);
   });
 
   it('says what it is doing in every other phase', () => {
-    const say = (phase: Parameters<typeof SettingsView>[0]['phase'], dialectId: string | null = 'tinyg-en'): string => text(root(h(SettingsView, { dialectId, phase, settings: {}, onKeep: () => undefined })));
+    const say = (phase: Parameters<typeof SettingsView>[0]['phase'], dialectId: string | null = 'tinyg-en'): string => text(root(h(SettingsView, { dialectId, phase, settings: {} })));
     expect(say({ kind: 'idle' }, null)).toContain('Connect a board');
     expect(say({ kind: 'reading' })).toContain('read allowlist');
     expect(say({ kind: 'incomplete', message: 'x did not answer' })).toContain('x did not answer');

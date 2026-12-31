@@ -72,11 +72,6 @@ async function connected(page: Page, eeprom?: Record<string, number>): Promise<W
   return worker;
 }
 
-/** The fake board's spindle limits are read (1 000–2 000 rpm), so the speed field starts inside them: 2000. */
-async function spindleLimitsRead(page: Page): Promise<void> {
-  await expect(page.locator('[data-spindle="limits"]')).toHaveText('Board limits: 1 000–2 000 rpm');
-}
-
 async function tab(page: Page, id: 'jog' | 'zero' | 'spindle'): Promise<void> {
   await page.locator(`[data-tab="${id}"]`).click();
   await expect(page.locator(`#insp-pane-${id}`)).toBeVisible();
@@ -295,8 +290,10 @@ test('board speed limits appear at the rpm input without rewriting the requested
   await connected(page, { __layout: 10003, p1csl: 1000, p1csh: 2000, p1wsl: 900, p1wsh: 3500 });
   await tab(page, 'spindle');
   const speed = page.getByLabel('Spindle speed, rpm (commanded)');
-  await speed.fill('8000');
   await expect(page.locator('[data-spindle="limits"]')).toHaveText('Board limits: CW 1 000–2 000 rpm · CCW 900–3 500 rpm');
+  // Until something is typed, the field starts inside the CW range (first walk 2: 10000 on a 2000 board).
+  await expect(speed).toHaveValue('2000');
+  await speed.fill('8000');
   await expect(speed).toHaveValue('8000');
   await expect(speed).toHaveAccessibleDescription(/CW 1 000–2 000 rpm/);
   await page.getByRole('button', { name: 'CW', exact: true }).click();
@@ -346,10 +343,9 @@ test('typed spindle speeds are validated before C24 and on every later start', a
 test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off M9', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'spindle');
-  await spindleLimitsRead(page);
   const from = (await writes(worker)).length;
   await page.getByRole('button', { name: 'CW', exact: true }).click();
-  await expect(page.locator('[data-safety="C24"]')).toContainText('Spindle will start (CW, S2000). Hands clear?');
+  await expect(page.locator('[data-safety="C24"]')).toContainText('Spindle will start (CW, S10000). Hands clear?');
   await expect(page.locator('[data-safety="C24"] input')).toHaveCount(0);
   if (SHOTS !== undefined) await shot(page, '.sec-spindle', 'spindle-card');
   await page.locator('[data-action="motion-confirm"]').click();
@@ -363,7 +359,7 @@ test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off 
   await expect(coolant).toHaveAttribute('aria-pressed', 'true', { timeout: 5000 });
   await coolant.click();
   await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
-  expect(await motionWrites(worker, from)).toEqual(['M3 S2000\n', 'M5\n', 'M8\n', 'M9\n']);
+  expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
   await expect(page.locator('.sec-spindle .tag')).toHaveText('Commanded');
   await page.getByRole('button', { name: 'CW', exact: true }).click();
   await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
@@ -444,7 +440,6 @@ test('clearance after a short jog uses a new observation even without pushed rep
 test('Control-click keeps spindle Off and active coolant Off reachable', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'spindle');
-  await spindleLimitsRead(page);
   const from = (await writes(worker)).length;
   await page.getByRole('button', { name: 'CW', exact: true }).click();
   await page.locator('[data-action="motion-confirm"]').click();
@@ -458,7 +453,7 @@ test('Control-click keeps spindle Off and active coolant Off reachable', async (
   await expect(coolant).toHaveAttribute('aria-pressed', 'true');
   await coolant.dispatchEvent('click', ctrlClick);
   await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
-  expect(await motionWrites(worker, from)).toEqual(['M3 S2000\n', 'M5\n', 'M8\n', 'M9\n']);
+  expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
 });
 
 test('auxiliary buttons with modifiers cancel, turn outputs off, pause and stop without starting motion', async ({ page }) => {
@@ -470,7 +465,6 @@ test('auxiliary buttons with modifiers cancel, turn outputs off, pause and stop 
   await page.locator('[data-action=probe-cancel]').click(right);
   await expect(page.locator('[data-action=probe-cancel]')).toHaveCount(0);
   await tab(page, 'spindle');
-  await spindleLimitsRead(page);
   const cw = page.getByRole('button', { name: 'CW', exact: true });
   await cw.click();
   await page.locator('[data-action=motion-cancel]').click(middle);
@@ -486,7 +480,7 @@ test('auxiliary buttons with modifiers cancel, turn outputs off, pause and stop 
   await expect(coolant).toHaveAttribute('aria-pressed', 'true');
   await coolant.click(middle);
   await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
-  expect(await motionWrites(worker, from)).toEqual(['M3 S2000\n', 'M5\n', 'M8\n', 'M9\n']);
+  expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
   const stops = page.locator('[data-region=machine-strip] [data-machine-control=stop]');
   const beforePause = (await writes(worker)).length;
   await stops.first().click(middle);
