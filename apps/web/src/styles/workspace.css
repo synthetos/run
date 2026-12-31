@@ -932,8 +932,6 @@ body { background-image: none; }
 .statebar[data-tone="warn"] .state-dot { background: var(--warn); }
 .state-title { flex: none; min-width: 200px; max-width: 300px; }
 .state-title small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Simple says the wake lock only when it is OFF (SAFETY §4.3); ON keeps its line, unseen, so the strip does not move. */
-.state-title small[data-strip="wake"][data-quiet] { visibility: hidden; }
 /* The name line (review 2026-11-18, like owner 149): each " · " part whole or wrapped out of sight, never cut. */
 .state-title small.name-parts { display: flex; flex-wrap: wrap; column-gap: 0.35em; row-gap: 24px; height: 16px; line-height: 16px; text-overflow: clip; }
 .state-title .name-part { flex: none; }

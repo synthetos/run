@@ -42,25 +42,6 @@ test('the ready review holds the screen through Start and releases it on complet
   await expect(status).toHaveCount(0);
 });
 
-for (const width of [1280, 760] as const) {
-  test(`Simple shows the wake lock only when it is OFF and keeps the strip still; Advanced shows ON (${width})`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await connect(page);
-    await page.locator('[data-action="ui-level-simple"]').click();
-    const strip = page.locator('[data-region="machine-strip"]');
-    const height = () => strip.evaluate(el => el.getBoundingClientRect().height);
-    const before = await height();
-    await open(page, zigzag(10));
-    const status = page.locator('[data-strip="wake"]');
-    await expect(status).toHaveText('Wake lock: ON');
-    await expect(status).toBeHidden();
-    expect(await height()).toBe(before);
-    await page.locator('[data-action="ui-level-advanced"]').click();
-    await expect(status).toBeVisible();
-    expect(await height()).toBe(before);
-  });
-}
-
 test('a denied screen lock keeps the board ready and offers no expert bypass', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { throw new Error('denied'); } } });
@@ -68,9 +49,6 @@ test('a denied screen lock keeps the board ready and offers no expert bypass', a
   const worker = await connect(page);
   await open(page, zigzag(10));
   await expect(page.locator('[data-strip="wake"]')).toHaveText('Wake lock: OFF');
-  // OFF is said in Simple too.
-  await page.locator('[data-action="ui-level-simple"]').click();
-  await expect(page.locator('[data-strip="wake"]')).toBeVisible();
   await start(page);
   await expect(page.getByText('Could not keep the screen awake. Try Start again.')).toBeVisible();
   await expect(page.getByText(/NO WAKE LOCK/)).toHaveCount(0);

@@ -1,7 +1,5 @@
 import { expect, it, vi } from 'vitest';
 import { MachineStrip } from '../src/workspace/MachineStrip.ts';
-import { screenLock } from '../src/machine-worker/wakeLock.ts';
-import { uiLevel } from '../src/workspace/jobWorkflow.ts';
 import { createWorkspaceModel } from '../src/workspace/model.ts';
 import { ProbeZ } from '../src/workspace/probe/ProbeZ.ts';
 import { reportsNotes, reportsNotice } from '../src/workspace/reportsNotice.ts';
@@ -59,25 +57,4 @@ it('reports missing heartbeat only after configuration finishes in both presenta
   expect(text(one(notice, byAttr('data-reports', 'detail')))).toBe('Status reports: incomplete.');
   expect(text(one(notice, byAttr('data-reports', 'no-heartbeat')))).toContain('no heartbeat');
   expect(reportsNotes(finished).map(note => note.id)).toEqual(['reports-detail', 'reports-heartbeat']);
-});
-
-it.each([
-  ['simple', 'ON', true], ['simple', 'OFF', false], ['advanced', 'ON', false], ['advanced', 'OFF', false],
-] as const)('%s shows "Wake lock: %s" unless it is ON in Simple, where its line stays but is not shown', (level, lock, quiet) => {
-  const before = uiLevel.value.peek();
-  uiLevel.value.value = level;
-  screenLock.status.value = lock;
-  try {
-    const strip = root(MachineStrip({
-      previousSession: false, stop: { available: true, prominent: true, band: null, outcome: null },
-      status: { connected: true, title: 'Machine idle', name: 'Mill', tone: 'live', pill: null, text: null, spindleOn: false, readouts: [] },
-    }));
-    const wake = one(strip, byAttr('data-strip', 'wake'));
-    expect(text(wake)).toBe(`Wake lock: ${lock}`);
-    expect(wake.props['data-quiet'] !== undefined).toBe(quiet);
-    expect(wake.props['aria-hidden'] === 'true').toBe(quiet);
-  } finally {
-    screenLock.status.value = null;
-    uiLevel.value.value = before;
-  }
 });
