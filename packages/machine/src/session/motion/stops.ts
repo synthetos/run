@@ -89,7 +89,8 @@ function feedholdRequest(t: MotionTx, request: Extract<SessionIntent, { readonly
   }
   // A typed move still being checked (H91) ends here too, so its line never goes out after a Pause.
   if (ctx !== null && (ctx.phase === 'feed' || ctx.phase === 'drain' || ctx.phase === 'check')) {
-    beginHold(t, 'pause', at);
+    // A hold jog runs only while the button is down: a paused one is over, like a released one (H50).
+    beginHold(t, ctx.jog?.remainingMm === null ? 'release' : 'pause', at);
     return true;
   }
   return false; // nothing of ours is moving: `!` alone, as in Phase 1
