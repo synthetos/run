@@ -68,6 +68,8 @@ export function reduceOverrides(config: SessionConfig, state: OverrideState, eve
 }
 
 function needsRead(s: OverrideState, m: OverrideMemory): boolean {
+  // The lift after Stop job is written only while nothing else waits (stopLift/check.ts), so this read waits for it.
+  if (s.motion?.phase === 'lift') return false;
   if (s.job && ['running', 'draining', 'ending', 'paused', 'breakpoint', 'programStop'].includes(s.job.phase)) return true;
   return !OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
 }

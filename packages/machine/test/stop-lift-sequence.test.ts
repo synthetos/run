@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { checkWrite } from '../src/session/writePolicy.ts';
 import { JOBS_RELEASE_NO_FI, runUntil, writes, zigzag } from './jobHarness.ts';
 import type { SessionState } from '../src/index.ts';
+import type { OverrideState } from '../src/session/overrides/model.ts';
 import { liftNow } from '../src/session/stopLift/check.ts';
 import { DOWN, LiftDriver, bytes, cutting, liftBoard, liftOf as lift, liftSetting, swap, type LiftBoardOptions, type Swap } from './liftHarness.ts';
 import type { Harness } from './sessionHarness.ts';
@@ -102,6 +103,25 @@ describe('the lift', () => {
     expect(gcode(after)).toEqual(['G90 G21', UP, 'G90 G20']);
     expect(lift(h)).toEqual({ state: 'closed', why: 'reached' });
     expect(h.session.state.live.mpo.z).toBeCloseTo(4, 2);
+  });
+});
+
+describe('the once-a-second read of the overrides', () => {
+  // The lift takes its facts about 190 to 390 ms after the press, depending on how long the hold took.
+  it.each([180, 220, 260, 300, 340, 380])('due %d ms after the press, it waits for the end of the lift and costs no stop its lift', async (ms) => {
+    const h = await liftBoard();
+    await cutting(h);
+    const due = () => ((h.session.state as OverrideState).overrides?.nextRead ?? 0) - h.clock.now();
+    expect(await runUntil(h, () => due() > ms, 3000, 1)).toBe(true);
+    expect(await runUntil(h, () => due() <= ms, 3000, 1)).toBe(true);
+    h.session.stopJob('page');
+    expect(await runUntil(h, () => h.session.state.motion?.phase === 'lift', 5000, 1)).toBe(true);
+    const from = writes(h).length;
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'stopped', 15_000, 1)).toBe(true);
+    expect(lift(h)).toEqual({ state: 'closed', why: 'reached' });
+    expect(writes(h).slice(from)).not.toContain('{"mfo":null}');
+    await h.run(2000);
+    expect(writes(h).slice(from)).toContain('{"mfo":null}');
   });
 });
 
