@@ -414,3 +414,29 @@ it('confirms the current candidate once after hello and waits for the room befor
     expect((await book.load(Date.now()))!.peers[0]!.n).toBe(2);
   }finally{host.close();controller.abort();await held;}
 });
+
+it('keeps an existing login phone watching beside a new computer-approved pairing',async()=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  const host=watchHost(owner,()=>{});
+  try{
+    await book.create(pc);
+    for(const local of [false,true]){
+      const pub=local?(await generate()).pub:mobile.pub;
+      const p=await book.pair({pub,h:new Uint8Array(32),name:'phone',kind:2,
+        ...(local?{computerApproved:true as const}:{})},Date.now());
+      await book.confirm(p.id,Date.now());
+    }
+    await host.restore(await book.load(Date.now()));
+    const socket=sockets.find(s=>s.protocol==='run-pendant.v2')!;
+    expect(socket.path).toMatch(/^\/api\/pendant\/s\//);
+    expect(sockets.some(s=>s.protocol==='run-pendant.local.v2')).toBe(true);
+    const client=await phone(socket,mobile,pc.pub);
+    expect(await client.read()).toMatchObject([{id:82,n:2}]);
+    socket.onmessage!({data:'peer-joined'});
+    expect(await client.read()).toMatchObject([{id:68,caps:1}]);
+    host.publish(await firstReport(0),0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await client.read()).toMatchObject([{id:71},{id:72},{id:65,state:3}]);
+  }finally{host.close();controller.abort();await held;}
+});
