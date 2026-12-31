@@ -106,7 +106,7 @@ it('Check names the speed the board will run at when the file asks for more (ben
   const source = new TextEncoder().encode('G21 G90\nT1 M6\nS16000 M3\nG1 X7 F150\nT2 M6\nS1500\nG1 X9\nM5\nM30\n');
   const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
   const range = { low: 1000, high: 2000 };
-  const speeds = (ranges: { cw: typeof range; ccw: typeof range } | null) => all(root(h('ul', null, jobChecks(result, result.facts, null, { ranges }))), byAttr('class', 'check-tool')).map(text);
+  const speeds = (ranges: { cw: typeof range; ccw: typeof range } | null) => all(root(h('ul', null, jobChecks(result, result.facts, null, { ranges }))), byAttr('class', 'check-tool')).map(row => text(row).replaceAll('\u00a0', ' '));
   expect(speeds({ cw: range, ccw: range })).toEqual([expect.stringContaining('2 000 rpm (file asks 16 000)'), expect.stringMatching(/1 500 rpm$/)]);
   expect(speeds(null)[0]).toMatch(/16 000 rpm$/);
 });

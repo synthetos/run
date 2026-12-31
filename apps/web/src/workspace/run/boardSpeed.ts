@@ -20,9 +20,13 @@ function boardSpeed(speed: number, ranges: SpindleRanges | null): number | null 
   return cw === speed || cw !== at(ranges.ccw) ? null : cw;
 }
 
+/** The longer text takes a second line in the narrow rows. It breaks before the bracket, never inside a number. */
+const whole = (text: string) => text.replaceAll(' ', '\u00a0');
+
 /** "10 000, then 18 000 rpm", and "2 000 rpm (file asks 16 000)" where the board's range changes a speed. */
 export function speedList(speeds: readonly number[], ranges: SpindleRanges | null, separator: string): string {
   const board = speeds.map(s => boardSpeed(s, ranges));
   if (board.every(b => b === null)) return speeds.map(s => num(s)).join(separator) + ' rpm';
-  return speeds.map((s, i) => board[i] == null ? `${num(s)} rpm` : `${num(board[i])} rpm (file asks ${num(s)})`).join(separator);
+  const one = (s: number, b: number | null | undefined) => b == null ? whole(`${num(s)} rpm`) : `${whole(`${num(b)} rpm`)} ${whole(`(file asks ${num(s)})`)}`;
+  return speeds.map((s, i) => one(s, board[i])).join(separator);
 }
