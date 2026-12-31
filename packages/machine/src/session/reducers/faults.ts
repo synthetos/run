@@ -5,9 +5,8 @@ import {
 import { allowed, type Decision } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { forgetBoardModes } from '../boardModes.ts';
-import { fullStopAfter, stopLeftOpen } from '../faultStop.ts';
+import { fullStopAfter } from '../faultStop.ts';
 import { forgetHomed } from '../homedAxes.ts';
-import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import {
   type FaultCause,
   type FaultKind
@@ -107,7 +106,6 @@ export function enterFault(t: Tx, message: { cause: FaultCause; kind: FaultKind;
   const moving = faultMotion(t, wasMoving, deps);
   const offs = offsAfterFault(t.s, cause, moving || features.jobActive?.(t.s) === true);
   endPresses(t, at);
-  sayStopLeftOpen(t, cause, at);
   abandonFaultedMotion(t, cause, deps);
   features.abandonProbe?.(t, 'fault', at);
   t.addOverlay('FAULT');
@@ -145,11 +143,6 @@ function faultMotion(t: Tx, wasMoving: boolean, deps: ReducerDeps): boolean {
   const { MOTION_CLASSES } = deps;
   const live = t.s.live;
   return wasMoving || (live.vel !== undefined && live.vel !== 0) || (live.machineClass !== undefined && MOTION_CLASSES.has(live.machineClass));
-}
-
-function sayStopLeftOpen(t: Tx, cause: FaultCause, at: number): void {
-  if (!stopLeftOpen(t.s, cause)) return;
-  t.set({ notices: { ...t.s.notices, adviseEstop: true, motion: { kind: 'failed', text: OUTPUTS_MAY_BE_ON, at, outputsPending: true } } });
 }
 
 function abandonFaultedMotion(t: Tx, cause: FaultCause, deps: ReducerDeps): void {

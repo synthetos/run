@@ -1,4 +1,4 @@
-import type { FaultCause, PendingRead, SessionState } from './types.ts';
+import type { FaultCause } from './types.ts';
 
 /**
  * The faults after which Run starts no full stop for a job by itself, and with ORPHANED_MOTION a pressed Stop job sends
@@ -13,20 +13,7 @@ export function fullStopAfter(cause: FaultCause): boolean {
   return !NO_FULL_STOP.has(cause);
 }
 
-function offOfStop(q: PendingRead | null): boolean {
-  return q?.intent === 'stopJob' && (q.line === 'M5' || q.line === 'M9');
-}
-
-/**
- * This fault ends a full stop of ours before its `M5` and `M9` were both answered: the spindle or coolant may still be
- * on, and nothing more of that stop says so. An `er` report comes with an alarm, which turned them off.
- */
-export function stopLeftOpen(s: SessionState, cause: FaultCause): boolean {
-  if (s.motion?.reason !== 'stopJob' || cause === 'exceptionReport') return false;
-  return s.motion.phase !== 'finish' || [s.writing, ...s.queue, ...s.expected].some(offOfStop);
-}
-
-/** `fullStopAfter` for moves this session did not send. A changed footer may mean another board state than the one classified. */
+/** The same for moves this session did not send. A changed footer may mean another board state than the one classified. */
 export function orphanStopAfter(cause: FaultCause | undefined): boolean {
   return cause !== undefined && cause !== 'footerRevisionChanged' && fullStopAfter(cause);
 }

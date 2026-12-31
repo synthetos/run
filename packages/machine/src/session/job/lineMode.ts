@@ -88,11 +88,7 @@ export function onLineModeAnswer(t: JobLayerTx, r: Response | null, at: number):
   const status = r === null ? -1 : r.footer.status;
   if (step.kind === 'write') {
     if (status !== 0) {
-      const { footerExpect } = s.rxm;
       lineModeFailed(t, at, `the controller refused rxm ${step.value} (status ${status})`);
-      // No answer, or a damaged one: the board may have taken it. Its next answer may carry the new footer, which is no
-      // reset (reducers/answers.ts), and a stop that is waiting for that answer goes on to M5 and M9.
-      if (r === null) t.set({ rxm: { ...t.s.rxm, footerExpect } });
       return;
     }
     t.set({ rxm: { ...s.rxm, step: { ...step, kind: 'readback' }, footerExpect: null } });
