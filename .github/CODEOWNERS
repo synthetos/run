@@ -75,9 +75,9 @@
 # replacement decides what the e2e suite tests in its place.
 /apps/web/src/machine-worker/            @ril3y
 /apps/web/src/pendant-worker/            @ril3y
-/apps/web/src/pendant/directPage.ts      @ril3y
-/apps/web/src/pendant/ice.ts             @ril3y
-/apps/web/src/pendant/pairCheck.ts       @ril3y
+/apps/web/src/cloud/pendantV2/directPage.ts @ril3y
+/apps/web/src/cloud/pendantV2/ice.ts @ril3y
+/apps/web/src/cloud/pendantV2/pairCheck.ts @ril3y
 /apps/web/src/channel/                   @ril3y
 /workers/run/src/index.ts                @ril3y
 /workers/run/src/routes.ts               @ril3y

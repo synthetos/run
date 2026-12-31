@@ -1,8 +1,8 @@
 import {pairCheck} from './pairCheck.ts';
 
-export function supported(origin:string,agent:string){
+export function supported(site:Pick<Location,'protocol'|'host'>,agent:string){
   const version=/\bChrome\/(\d+)\./.exec(agent);
-  return origin==='https://staging.run.synthetos.com' && Number(version?.[1])>=130;
+  return site.protocol==='https:' && site.host==='staging.run.synthetos.com' && Number(version?.[1])>=130;
 }
 
 type Factory=(config:RTCConfiguration)=>RTCPeerConnection;
@@ -63,7 +63,7 @@ function negotiate(pc:RTCPeerConnection,port:MessagePort,hooks:{close:()=>void;f
 }
 
 export function directPage(worker:Worker){
-  if(typeof RTCPeerConnection==='undefined' || !supported(location.origin,navigator.userAgent)) return ()=>{};
+  if(typeof RTCPeerConnection==='undefined' || !supported(location,navigator.userAgent)) return ()=>{};
   const {port1,port2}=new MessageChannel();
   const peers=new Set<()=>void>();
   port1.onmessage=({ports})=>{

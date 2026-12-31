@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {localHost,localPair} from '../src/pendant/ice.ts';
+import {localHost,localPair} from '../src/cloud/pendantV2/ice.ts';
 
 it('allows private or link-local host addresses and mDNS local names only',()=>{
   for(const address of ['10.0.1.2','172.16.0.1','172.31.255.254','192.168.0.4','169.254.2.3',

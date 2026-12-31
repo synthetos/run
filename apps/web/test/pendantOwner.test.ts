@@ -162,3 +162,24 @@ it('pairs without a board but only a LIVE owner gets a watch worker',()=>{
   expect(change).toHaveBeenLastCalledWith({phase:'notSaved'});
   page.dispose();
 });
+it('hands the direct broker to a staging worker before opening any watch rooms',()=>{
+  vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
+  vi.stubGlobal('window',new EventTarget());
+  vi.stubGlobal('document',new EventTarget());
+  vi.stubGlobal('navigator',{userAgent:'Chrome/130.0'});
+  vi.stubGlobal('RTCPeerConnection',vi.fn());
+  vi.stubGlobal('MessageChannel',function channel(){return {port1:{close(){}},port2:{}};});
+  const live=signal(true);
+  const worker=Object.assign(new EventTarget(),{postMessage:vi.fn(),terminate:vi.fn()});
+  const view=signal({message:{observer:false,snapshot:{base:'IDLE_UNHOMED'}}} as unknown as import('../src/workspace/model.ts').LiveView);
+  accountIdentity.value=account('device');
+  mountPendant(live,()=>worker as unknown as Worker,{
+    worker:()=>({postMessage:vi.fn()} as unknown as Worker),
+    view,locks:signal({own:['a']}),machine:signal({name:'Mill'}),
+  });
+  try{
+    expect(worker.postMessage.mock.calls.map(([msg])=>msg)).toEqual([
+      {kind:'pendant-port'},{kind:'direct-page'},{subject:'device',watch:true},
+    ]);
+  }finally{live.value=false;}
+});
