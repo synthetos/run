@@ -32,7 +32,14 @@ function toolsText(tools: ProjectSetup['tools']) {
   return prefix + first.name + (tools.length > 1 ? ' +' + (tools.length - 1) : '');
 }
 
-export function SetupFacts({ setup, choose }: { setup: ProjectSetup; choose(): void }): ComponentChild {
+export function SetupFacts({ setup, choose, compact }: { setup: ProjectSetup; compact?: boolean; choose(): void }): ComponentChild {
+  if (compact) {
+    const fact = (name: string, value?: string) => h('div', null, h('small', null, name),
+      h('strong', { title: value }, value ?? 'Not recorded'));
+    return h('div', { class: 'compact-facts' },
+      fact('Machine', setup.machine?.name), fact('Material', setup.material?.name),
+      fact('Stock', setup.stock?.name), fact('Tools', toolsText(setup.tools)));
+  }
   const stock = readStock(setup.stockSnapshot);
   function row(label: string, value?: string) {
     return h('div', { class: 'project-fact' },

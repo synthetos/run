@@ -73,3 +73,13 @@ p.cut-meta { margin-top: 10px; }
 .stock-drawing svg { width: 100%; max-width: 264px; display: block; margin: auto; }
 .stock-drawing text { fill: var(--ink); font: 12px var(--mono); text-anchor: middle; }
 @media (max-width: 1100px) { .project-facts.drawn { grid-template-columns: minmax(0, 1fr); } }
+.project-overview.has-jobs { gap: 14px; }
+.compact-facts { display: grid; grid-template-columns: .9fr .8fr 1.5fr 1.3fr; border: 1px solid var(--rule); border-radius: var(--r); }
+.compact-facts > div { min-width: 0; padding: 9px 14px; border-right: 1px solid var(--line-soft); }
+.compact-facts > div:last-child { border: 0; }
+.compact-facts small { color: var(--muted); font-size: 12px; }
+.compact-facts strong { display: block; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.project-job-list .file-list { margin-top: 12px; border-color: var(--rule); }
+.project-job-list .file-name strong { font: 600 14px var(--sans); }
+.project-job-list .job-row { min-height: 54px; }
+.project-job-list .job-row:nth-child(even) { background: var(--row-stripe); }

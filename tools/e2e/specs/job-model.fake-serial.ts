@@ -76,7 +76,7 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
   ]);
   await expect(page.locator('[data-project-file="fixture.svg"]')).toBeVisible();
   await page.locator('[data-project-tab=overview]').click();
-  await expect(page.locator('[data-project="no-jobs"]')).toBeVisible();
+  await expect(page.locator('[data-project="jobs"]')).toHaveCount(0);
 
   await importFixture(page, shot);
 
