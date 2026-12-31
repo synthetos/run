@@ -58,8 +58,10 @@ describe('confirmed', () => {
 
   it('nothing is turned off and no position is read for it; the next change does both', async () => {
     const h = await loaded(TWO);
-    const from = writes(h).length;
     startIn(h);
+    // The check at Start reads the position for itself: count from its end.
+    expect(await runUntil(h, () => phase(h) === 'preparing', 5000, 1)).toBe(true);
+    const from = writes(h).length;
     await outcome(h);
     const lines = writes(h).slice(from);
     const at = lines.indexOf('N2 T1 M6');
@@ -179,6 +181,9 @@ describe('Run stops at the first tool change when the board or the run is not as
     expect(await outcome(h)).toEqual({ phase: 'toolChange', line: 3, sent: [] });
   });
 
+});
+
+describe('a Pause ends the confirmation', () => {
   it('a Pause before it', async () => {
     const h = await loaded(ONE);
     startIn(h);
@@ -187,5 +192,28 @@ describe('Run stops at the first tool change when the board or the run is not as
     await runUntil(h, () => phase(h) === 'running', 5000, 1);
     h.session.feedhold();
     expect(h.session.state.job?.toolIn).toBeUndefined();
+  });
+
+  it.each(['read', 'write', 'readback'])('a Pause while the job prepares (line mode %s): Resume stops at the tool change', async (step) => {
+    const h = await loaded(ONE);
+    startIn(h);
+    expect(await runUntil(h, () => phase(h) === 'preparing' && h.session.state.rxm.step?.kind === step, 5000, 1)).toBe(true);
+    expect(h.session.state.job?.toolIn).toBe(1);
+    h.session.feedhold();
+    expect(h.session.state.job?.toolIn).toBeUndefined();
+    expect(await runUntil(h, () => phase(h) === 'paused', 5000)).toBe(true);
+    expect(h.session.request({ intent: 'resume' })).toEqual({ allowed: true });
+    expect(await outcome(h)).toEqual(STOPPED);
+  });
+
+  it('a Pause during the check ends that start, and the next one stops', async () => {
+    const h = await loaded(ONE);
+    startIn(h);
+    expect(phase(h)).toBe('checking');
+    h.session.feedhold();
+    expect(phase(h)).toBe('failed');
+    await h.run(1000);
+    expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
+    expect(await outcome(h)).toEqual(STOPPED);
   });
 });

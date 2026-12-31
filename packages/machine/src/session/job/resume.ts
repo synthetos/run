@@ -22,7 +22,7 @@ export function onJobPause(t: JobLayerTx, at: number): boolean {
   // Still preparing: the line mode is set to the end, then the job holds before its first line (lineMode.ts).
   if (j.phase === 'preparing' && j.pauseAt === null) {
     sendHold(t, at);
-    patchJob(t, { pauseAt: at });
+    patchJob(t, { pauseAt: at, toolIn: undefined });
     jobEvent(t, at, 'info', 'Pause: feedhold sent.');
     return true;
   }
