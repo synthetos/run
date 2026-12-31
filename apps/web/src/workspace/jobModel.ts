@@ -176,13 +176,21 @@ export function withSetup(job: Job, patch: Partial<JobSetup>, clock: JobClock = 
   return reviseJob(job, { setup: { ...setup, clamps }, placement: { ...job.placement, datum } }, clock);
 }
 
+/** The placement with these axes no longer marked as moved by the board. */
+export function withoutBoardCorner(placement: JobPlacement, axes: readonly string[]): JobPlacement {
+  const { boardCorner, ...rest } = placement;
+  const left = boardCorner?.filter((axis) => !axes.includes(axis)) ?? [];
+  return left.length === 0 ? rest : { ...rest, boardCorner: left };
+}
+
 /**
  * The job with its datum changed (the stock record mirrors it, as the Setup view's zero picker always did), and who
  * chose it for which file (`from`; by default the user, for the job's file). Picking a stock point leaves "use the
- * machine's work zero".
+ * machine's work zero". Another corner picked by the user is their own plan again (`boardCorner`).
  */
 export function withDatum(job: Job, datum: JobDatum, clock: JobClock = BROWSER_CLOCK, from: 'user' | 'file' = 'user'): Job {
-  const { zeroFrom: _z, ...rest } = job.placement;
+  const repicked = from === 'user' && datum.corner !== job.placement.datum.corner;
+  const { zeroFrom: _z, ...rest } = repicked ? withoutBoardCorner(job.placement, ['x', 'y']) : job.placement;
   void _z;
   const placement: JobPlacement = { ...rest, datum: { corner: datum.corner, height: datum.height }, datumFrom: { kind: from, hash: job.file?.hash ?? null } };
   return reviseJob(job, { setup: { ...job.setup, stock: { ...job.setup.stock, zero: { corner: datum.corner, height: datum.height } } }, placement }, clock);

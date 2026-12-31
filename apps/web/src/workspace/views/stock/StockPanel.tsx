@@ -1,6 +1,6 @@
 /** @jsxImportSource preact */
 import type { ComponentChild } from 'preact';
-import { stockCorner, stockWithCorner } from '../../cornerPosition.ts';
+import { stockCorner, withTypedCorner } from '../../cornerPosition.ts';
 import { executionLock } from '../../fileBridge.ts';
 import type { Job } from '../../jobModel.ts';
 import { machinesTab } from '../../jobWorkflow.ts';
@@ -16,6 +16,7 @@ interface Props {
   advanced: boolean;
   material: ComponentChild;
   shape: ComponentChild;
+  edit: (change: (job: Job) => Job) => void;
   setup: (patch: Partial<Job['setup']>) => void;
   setStock: (patch: Partial<Job['setup']['stock']>) => void;
 }
@@ -32,11 +33,11 @@ function FixtureLine({ job, setup }: Props) {
   </div>;
 }
 
-function bedDetails({ job, setup, shape }: Props) {
+function bedDetails({ job, edit, shape }: Props) {
   const { stock, bed } = job.setup;
   const corner = stockCorner(stock);
   const input = (axis: 'x' | 'y') => <RowInput label={axis.toUpperCase()} value={corner[axis]}
-    save={n => setup({ stock: stockWithCorner(stock, { [axis]: n }) })} min={-10000} step={1} unit="mm"
+    save={n => edit(j => withTypedCorner(j, { [axis]: n }))} min={-10000} step={1} unit="mm"
     disabled={executionLock.value !== null} error="Enter a valid number."/>;
   return <>
     <div class="stock-row"><span>Shape</span>{shape}</div>

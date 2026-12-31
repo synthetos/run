@@ -9,7 +9,8 @@
  * The setup's zero is in machine coordinates, so it can be compared with the board's work zero only while the
  * machine position is established (homed or set, and trusted): otherwise the text says the distance is not known.
  * Within ZERO_TOLERANCE_MM of an established setup zero the check is a match, as a saved plan's is; any other
- * case still needs C31.
+ * case still needs C31. So does a setup whose corner an earlier board zero moved (`boardCorner`): it agrees with the
+ * board only because it was copied from it, so it counts as no plan until those axes are set or typed again.
  */
 import type { StockCorner } from '@synthetos/library';
 import { ZERO_TOLERANCE_MM, zeroCheck, zeroText, type ZeroCheck, type ZeroPoint } from './jobUi.ts';
@@ -27,6 +28,8 @@ export interface SetupPlan {
   readonly offset?: { readonly x: number; readonly y: number; readonly z?: number };
   /** The job uses the machine's work zero (OD-28): the plan is the board's own zero. */
   readonly machine?: boolean;
+  /** X or Y is where an earlier board zero moved the stock: agreeing with the board then proves nothing. */
+  readonly boardCorner?: boolean;
 }
 
 export type PlanSource = 'saved' | 'setup' | 'none';
@@ -54,7 +57,7 @@ export function setupPlan(job: Job, liveZero: ZeroPoint | null = null): SetupPla
   // Legacy jobs store a source flag without a point. Their live offset is not a plan.
   const machine = job.placement.zeroFrom === 'machine' && job.placement.plannedZero !== null && liveZero !== null;
   const moved = offset.x !== 0 || offset.y !== 0 || offset.z !== 0;
-  return { zero: effectiveZero(job, machine ? liveZero : null), corner: job.placement.datum.corner, height: job.placement.datum.height, ...(moved && !machine ? { offset } : {}), ...(machine ? { machine: true } : {}) };
+  return { zero: effectiveZero(job, machine ? liveZero : null), corner: job.placement.datum.corner, height: job.placement.datum.height, ...(moved && !machine ? { offset } : {}), ...(machine ? { machine: true } : {}), ...(job.placement.boardCorner?.length ? { boardCorner: true } : {}) };
 }
 
 const signed = (n: number): string => `${n < 0 ? '−' : ''}${String(Math.abs(Number(n.toFixed(2))))}`;
@@ -111,6 +114,7 @@ export function runZeroCheck(board: ZeroPoint | null, saved: ZeroPoint | null, s
   }
   const d = Math.max(Math.abs(board.x - setup.zero.x), Math.abs(board.y - setup.zero.y), Math.abs(board.z - setup.zero.z));
   if (d <= ZERO_TOLERANCE_MM) {
+    if (setup.boardCorner) return runZeroCheck(board, null, null, established);
     return { state: 'match', text: `The board’s work zero is where you planned it: ${where}.`, board, plan: setup.zero, source: 'setup', planText: zeroText(setup.zero) };
   }
   return {

@@ -36,6 +36,7 @@ describe('isJob', () => {
     expect(jobWith('setup', { fixture: fixture(), clamps: [{ kind: 'toe', x: 0, y: 0, w: 10, d: 10, h: 5 }], stockOutline: { outline: [[0, 0], [1, 0]], holes: [[0, 0, 1]], source: { file: 'a.dxf', kind: 'dxf', hash: 'h' } } })).toBe(true);
     expect(jobWith('placement', { offset: { x: 1, y: 2 }, datumFrom: { kind: 'file', hash: HASH }, zeroFrom: 'machine', plannedZero: { x: 0, y: 0, z: 0 } })).toBe(true);
     expect(jobWith('placement', { offset: { x: 1, y: 2, z: 3 }, datumFrom: { kind: 'user', hash: null } })).toBe(true);
+    expect(jobWith('placement', { boardCorner: ['x', 'y'] })).toBe(true);
   });
 
   it('refuses a broken head, file or machine', () => {
@@ -101,6 +102,8 @@ describe('isJob', () => {
     expect(jobWith('placement', { datumFrom: { kind: 'user', hash: 1 } })).toBe(false);
     expect(jobWith('placement', { datumFrom: 'file' })).toBe(false);
     expect(jobWith('placement', { zeroFrom: 'user' })).toBe(false);
+    expect(jobWith('placement', { boardCorner: ['z'] })).toBe(false);
+    expect(jobWith('placement', { boardCorner: 'x' })).toBe(false);
     expect(jobWith('placement', { plannedZero: { x: 0, y: 0 } })).toBe(false);
     expect(jobWith('placement', { plannedZero: 'home' })).toBe(false);
   });
