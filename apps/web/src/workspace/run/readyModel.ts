@@ -29,7 +29,7 @@ export interface ReadyItem {
 
 /** A move past the travel of an axis that is not homed (C41), or a travel that could not be checked (C40). */
 export type TravelAsk =
-  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; readonly zeroFirst?: boolean }
+  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; /** Only another work zero can help (travelHelp.ts). */ readonly toZero?: boolean; readonly zeroFirst?: boolean }
   | { readonly kind: 'unchecked'; readonly why: string; readonly text: string };
 
 export interface ReadyInput {
@@ -81,6 +81,8 @@ export interface ReadyModel {
 
 const fmtSeconds = (s: number): string => (s >= 3600 ? `about ${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')} min` : `about ${Math.max(1, Math.round(s / 60))} min`);
 
+const GO_TO_ZERO = { id: 'place', label: 'Go to Zero' } as const;
+
 function machineItem(input: ReadyInput): ReadyItem | null {
   if (!input.connected) {
     if (input.block?.kind === 'observer') return { id: 'machine', label: 'Machine', mark: 'blocked', summary: `${input.block.title} ${input.block.lines.join(' ')}`, actions: [] };
@@ -118,7 +120,7 @@ function zeroItem(input: ReadyInput): ReadyItem {
   if (z.state === 'unknown') return { id: 'zero', label: 'Work zero', mark: 'blocked', summary: 'Not read from the board yet.', actions: [], note: 'zero' };
   const action: ReadyItem['actions'][number] = z.hasPlan === false
     ? { id: 'save-zero', label: "Use the board's zero" }
-    : { id: 'place', label: 'Go to Zero' };
+    : GO_TO_ZERO;
   return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparable ? z.comparison ?? [] : [], summary: z.comparable ? z.distance ?? 'Not your plan’s.' :'Can’t compare.', actions: [action], note: 'zero' };
 }
 
@@ -132,7 +134,7 @@ function travelItem(input: ReadyInput): ReadyItem {
   const t = input.travel;
   if (t === null) return { id: 'travel', label: 'Travel', mark: input.connected && input.jobsOn && input.block === null && input.fileName !== null ? 'waiting' : 'needs', summary: 'Checked with the file.', actions: [] };
   if (t.kind === 'fits') return { id: 'travel', label: 'Travel', mark: 'done', summary: 'Every move fits.', actions: [] };
-  if (t.kind === 'past') return { id: 'travel', label: 'Travel', mark: 'needs', summary: `Line ${t.line.toLocaleString('en-US')} goes past ${t.axis}.`, actions: t.homeable ? [{ id: 'home', label: `Home ${t.axis}` }] : [], note: 'travel' };
+  if (t.kind === 'past') return { id: 'travel', label: 'Travel', mark: 'needs', summary: `Line ${t.line.toLocaleString('en-US')} goes past ${t.axis}.`, actions: t.homeable ? [{ id: 'home', label: `Home ${t.axis}` }] : t.toZero ? [GO_TO_ZERO] : [], note: 'travel' };
   return { id: 'travel', label: 'Travel', mark: 'needs', summary: 'Can’t be checked.', actions: [], note: 'travel' };
 }
 

@@ -19,7 +19,7 @@ import { activeJob } from '../jobModel.ts';
 import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
-import type { MotionAxis } from '../../machine-worker/rpc.ts';
+import { travelHelp, type TravelHelp } from './travelHelp.ts';
 import { missingCutter } from '../views/check/verdict.ts';
 import { runTools } from './reviewedRun.ts';
 import { mismatchSummary, toolMismatches } from '../toolMismatch.ts';
@@ -40,12 +40,12 @@ function speedRange(session: Session): string {
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
-function travelAskOf(view: Session['view'], job: JobSnapshot | null, homeable: (axis: string) => boolean, zeroFirst: boolean): TravelAsk | null {
+function travelAskOf(view: Session['view'], job: JobSnapshot | null, help: (axis: string) => TravelHelp, zeroFirst: boolean): TravelAsk | null {
   const f = job?.report?.travel?.confirm ?? null;
   if (f === null) return null;
   if (f.kind === 'outside' && f.past !== undefined && f.line !== null) {
     const p = f.past;
-    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, homeable: homeable(p.axis), zeroFirst };
+    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, ...help(p.axis), zeroFirst };
   }
   return { kind: 'unchecked', why: f.text, text: f.text };
 }
@@ -191,13 +191,13 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
   const report = mine && job.phase !== 'loading' ? job.report : null;
   const hv = homingView(view, settingsOf(view));
   const canHome = hv.enabled && hv.configured.length > 0 && motion !== undefined;
-  const homeable = (axis: string): boolean => canHome && hv.configured.includes(axis.toLowerCase() as MotionAxis);
+  const help = (axis: string): TravelHelp => travelHelp(axis, { hv, canHome, s });
   const block = currentBlock(model);
   const wait = waitText(session, block) ?? probeControlReason(probeSnapshotOf(s), 'spindle');
   // The file's tools against the tool table (ToolMismatchNotes.ts publishes the note and owns its two actions).
   const mismatches = useMemo(() => toolMismatches(result?.fileTools ?? [], runTools.value), [result, runTools.value]);
   const firstMismatch = mismatches[0];
-  return { board, established, sp, zero, mine, report, hv, canHome, homeable, block, wait, mismatches, firstMismatch };
+  return { board, established, sp, zero, mine, report, hv, canHome, help, block, wait, mismatches, firstMismatch };
 }
 
 type Facts = ReturnType<typeof useFacts>;
@@ -239,7 +239,7 @@ function boardHolds({ s }: Session) {
 
 function checklist(session: Session, facts: Facts) {
   const { ui, state, job } = session;
-  const { block, wait, canHome, report, homeable, zero, firstMismatch, mismatches } = facts;
+  const { block, wait, canHome, report, help, zero, firstMismatch, mismatches } = facts;
   const input: ReadyInput = {
     connected: ui.connected,
     jobsOn: ui.enabled,
@@ -251,7 +251,7 @@ function checklist(session: Session, facts: Facts) {
     canHome,
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
-    travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
+    travel: report === null ? null : (travelAskOf(session.view, job, help,zero.state !== 'match') ?? { kind: 'fits' }),
     ...boardHolds(session),
     feeds: advisorSummary.value,
     unknownTool: session.result ? missingCutter(session.result)?.label ?? null : null,

@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readyModel, type ReadyInput } from '../src/workspace/run/readyModel.ts';
-import { tickText, travelPastText, travelUncheckedText } from '../src/workspace/run/runCopy.ts';
+import { travelHelp } from '../src/workspace/run/travelHelp.ts';
+import { tickText,travelPastText, travelUncheckedText } from '../src/workspace/run/runCopy.ts';
 
 const READY: ReadyInput = {
   connected: true,
@@ -54,6 +55,26 @@ describe('readyModel', () => {
     expect(travelPastText(PAST)).toEqual({ title: 'This job goes past the Y limit.', body: "Line 34 moves Y to -1.6 mm. Y stops at 0 mm. Y isn't homed, so its position may be off." });
     // `more` counts moves (split long ones), not lines: no number, only that others go past too.
     expect(travelPastText({ ...PAST, more: 59119 }).body).toMatch(/ Other lines go past too\.$/);
+  });
+
+  it('a move past travel that homing cannot change leads to Zero; a turning axis has no zero there', () => {
+    const actions = (travel: ReadyInput['travel']) => readyModel({ ...READY, travel }).items.find(i => i.id === 'travel')?.actions;
+    expect(actions({ ...PAST, homeable: false, toZero: true })).toEqual([{ id: 'place', label: 'Go to Zero' }]);
+    expect(actions({ ...PAST, homeable: false })).toEqual([]);
+  });
+
+  it('homing helps a move past travel only on an axis with a switch that is not homed yet', () => {
+    const hv = { configured: ['x', 'z'], read: true } as unknown as Parameters<typeof travelHelp>[1]['hv'];
+    const at = (homedAxes: string[], home = 1) => ({ overlays: [], live: { home }, notices: { homedAxes } }) as unknown as Parameters<typeof travelHelp>[1]['s'];
+    const help = (axis: 'X' | 'Y' | 'Z' | 'A', s = at([]), canHome = true) => travelHelp(axis, { hv, canHome, s });
+    expect(help('Z')).toEqual({ homeable: true, toZero: false });
+    expect(help('Z', at(['z']))).toEqual({ homeable: false, toZero: true });
+    expect(help('Z', at(['z'], 0))).toEqual({ homeable: true, toZero: false });
+    // No switch on Y: only the zero can move the job. A has no place on the Zero step.
+    expect(help('Y')).toEqual({ homeable: false, toZero: true });
+    expect(help('A')).toEqual({ homeable: false, toZero: false });
+    // Homing would help, but not at this moment: no button, as before.
+    expect(help('Z', at([]), false)).toEqual({ homeable: false, toZero: false });
   });
 
   it('a travel that could not be checked: asked at Start (C40); not homed keeps C36 in the tick', () => {

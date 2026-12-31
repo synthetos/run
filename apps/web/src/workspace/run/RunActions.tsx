@@ -40,8 +40,8 @@ function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
 }
 
 function home(panel: PanelState): void {
-  const { ready, homeable, hv } = panel;
-  const axes = ready.travelAsk?.kind === 'past' && homeable(ready.travelAsk.axis) ? [ready.travelAsk.axis.toLowerCase() as MotionAxis] : hv.configured;
+  const { ready, hv } = panel;
+  const axes = ready.travelAsk?.kind === 'past' && ready.travelAsk.homeable ? [ready.travelAsk.axis.toLowerCase() as MotionAxis] : hv.configured;
   homeFromRun(panel, axes);
 }
 
