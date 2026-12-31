@@ -34,6 +34,8 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget, initi
   const dismiss = useDialogDismiss(onClose, dirty, focusTarget);
   const root = dismiss.ref;
   const unit = toolUnits.value.value;
+  // The heading keeps the number it opened with while the field holds text that is no number.
+  const named = Number.isNaN(number) ? initial.current.number : number;
   const issue = toolNumberIssue(toolStore.value.value, tool.id, number);
   const set = (patch: Readonly<Record<string, unknown>>): void => { if (!readOnly) setTool(t => ({ ...t, ...patch })); };
   const validity = (field: string, valid: boolean): void => { if (valid) invalid.current.delete(field); else invalid.current.add(field); };
@@ -49,8 +51,8 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget, initi
     if (result === null) onClose();
   };
   return h('div', { class: 'dialog-wrap confirm-modal tool-modal-wrap', ref: root, onInput: () => { if (!readOnly) setTouched(true); } }, h('div', { class: 'dialog tool-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tool-modal-title', 'aria-label': 'Selected tool', 'data-tool': tool.id },
-    h('header', { class: 'dialog-head' }, h('h2', { id: 'tool-modal-title' }, modalTitle(entry === null ? null : number, preview, tool, unit)), h('div', { class: 'seg', role: 'group', 'aria-label': 'Length units' }, ...(['mm', 'in'] as const).map(u => h('button', { type: 'button', 'data-action': `tool-units-${u}`, class: u === unit ? 'selected' : undefined, 'aria-pressed': u === unit ? 'true' : 'false', onClick: () => toolUnits.set(u) }, u)))),
-    catalog === undefined ? null : h('p', { class: 'catalog-banner' }, `From the Onsrud catalog: ${catalog.partNumber}, ${catalogDescription(catalog, unit)}. It becomes T${number}. Change anything before you add it.`),
+    h('header', { class: 'dialog-head' }, h('h2', { id: 'tool-modal-title' }, modalTitle(entry === null ? null : named, preview, tool, unit)), h('div', { class: 'seg', role: 'group', 'aria-label': 'Length units' }, ...(['mm', 'in'] as const).map(u => h('button', { type: 'button', 'data-action': `tool-units-${u}`, class: u === unit ? 'selected' : undefined, 'aria-pressed': u === unit ? 'true' : 'false', onClick: () => toolUnits.set(u) }, u)))),
+    catalog === undefined ? null : h('p', { class: 'catalog-banner' }, `From the Onsrud catalog: ${catalog.partNumber}, ${catalogDescription(catalog, unit)}. It becomes T${named}. Change anything before you add it.`),
     h(TabBar<Tab>, { label: 'Tool', prefix: 'tool', variant: 'underline', current: tab, onSelect: setTab, tabs: [ { id: 'shape', label: 'Shape' }, { id: 'details', label: 'Details' }, { id: 'buy', label: 'Where to buy' }, { id: 'cutting', label: 'Cutting data' }] }),
     h(TabPane, { prefix: 'tool', id: 'shape', current: tab, class: 'tool-modal-pane' }, h(ToolShapeTab, { tool, readOnly, number, numberIssue: issue, onNumber: setNumber, set, unit, onValidity: validity })),
     h(TabPane, { prefix: 'tool', id: 'details', current: tab, class: 'tool-modal-pane' }, h(ToolDetailsTab, { tool, set, readOnly, editing: entry !== null && !readOnly })),

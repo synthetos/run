@@ -2,7 +2,7 @@
 /** Analyze → one operation: its own answers, then the result rows (docs/design/ANALYZE.md §3). */
 import type { ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import type { AdvisorFields, AdvisorRow } from '../../advisorModel.ts';
+import { positive, type AdvisorFields, type AdvisorRow } from '../../advisorModel.ts';
 import { machineInput, operationAnswers, operationFields, setOperationField } from '../../advisorState.ts';
 import { viewRequest } from '../../boardNavigation.ts';
 import { COOLANTS, OPERATION_KINDS, spindleTools } from '../../cuttingQuestions.ts';
@@ -18,11 +18,6 @@ import { OperationDetails } from './OperationDetails.tsx';
 import { operationTitle } from './pages.ts';
 import { ResultRows } from './ResultRows.tsx';
 import { goodPlan } from './results.ts';
-
-function positive(text: string | undefined): number | null {
-  const n = Number(text);
-  return text !== undefined && text.trim() !== '' && Number.isFinite(n) && n > 0 ? n : null;
-}
 
 function ToolQuestion({ id, chosen }: { readonly id: string; readonly chosen: string }) {
   const options = spindleTools(toolStore.value.value);

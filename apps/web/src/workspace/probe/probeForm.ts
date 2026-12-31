@@ -3,6 +3,7 @@
  * the session enforces again. Presets plus a custom value for the depth limit and the feed. Pure.
  */
 import { PROBE_LIMITS, probeStopMm } from '../../machine-worker/probeShared.ts';
+import { readNumber } from '../views/fields/readNumber.ts';
 
 export interface ProbeForm {
   /** Plate thickness as typed, mm. */
@@ -35,13 +36,6 @@ export function initialForm(lastThicknessMm: number | null): ProbeForm {
   });
 }
 
-/** A plain decimal number, or null: digits with an optional point, nothing else. */
-export function parseNumber(text: string): number | null {
-  const t = text.trim();
-  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(t)) return null;
-  return Number(t);
-}
-
 function inRange(v: number | null, r: { readonly min: number; readonly max: number }): v is number {
   return v !== null && v >= r.min && v <= r.max;
 }
@@ -50,9 +44,9 @@ function inRange(v: number | null, r: { readonly min: number; readonly max: numb
 export function checkForm(form: ProbeForm, zjh: number | null): ProbeFormResult {
   const L = PROBE_LIMITS;
   const errors: Partial<Record<ProbeField, string>> = {};
-  const thickness = parseNumber(form.thickness);
-  const depth = parseNumber(form.depth);
-  const feed = parseNumber(form.feed);
+  const thickness = readNumber(form.thickness);
+  const depth = readNumber(form.depth);
+  const feed = readNumber(form.feed);
   if (form.thickness.trim() === '') errors.thickness = 'Enter the plate’s thickness.';
   else if (!inRange(thickness, L.thicknessMm)) errors.thickness = `Plate thickness can be ${L.thicknessMm.min} to ${L.thicknessMm.max} mm.`;
   if (!inRange(depth, L.depthMm)) errors.depth = `Depth limit can be ${L.depthMm.min} to ${L.depthMm.max} mm.`;

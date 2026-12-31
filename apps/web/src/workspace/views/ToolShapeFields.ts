@@ -4,6 +4,7 @@
  * The 3D view and the carving draw the tool from these (docs/design/tool-sim.md). Saving goes through the
  * library's validator; a refusal is shown by the inspector.
  */
+import { numberInput } from './numberField.ts';
 import { LengthField } from './tools/LengthField.tsx';
 import type { ToolUnit } from '../tools/units.ts';
 import { h, type ComponentChild } from 'preact';
@@ -34,18 +35,9 @@ function shapeInput({ key, label, unit, value, allowZero, onChange, optional = f
       'span',
       { class: 'unit-input' },
       h('input', {
-        type: 'number',
-        step: 'any',
-        min: 0,
-        value: value ?? '',
+        ...numberInput({ value, min: allowZero ? 0 : Number.MIN_VALUE, save: onChange, ...(optional ? { empty: () => { onChange(undefined); return undefined; } } : {}) }),
         placeholder: placeholder ?? (optional ? 'Not set' : undefined),
         'data-tool-field': key,
-        onChange: (e: Event) => {
-          const raw = (e.currentTarget as HTMLInputElement).value.trim();
-          if (raw === '' && optional) return onChange(undefined);
-          const n = Number.parseFloat(raw);
-          if (Number.isFinite(n) && (n > 0 || (allowZero && n === 0))) onChange(n);
-        },
       }),
       h('i', null, unit),
     ),

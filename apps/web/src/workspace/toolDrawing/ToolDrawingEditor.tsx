@@ -10,6 +10,7 @@ import type { ToolUnit } from '../tools/units.ts';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Tool, ToolGeometry } from '@synthetos/library';
+import { readNumber } from '../views/fields/readNumber.ts';
 import { DRAWING_HINT, TOOL_FIELD_MEANING } from './meanings.ts';
 import { toolDrawingModel, type DimKey } from './model.ts';
 import { ToolDrawing, dimOfField } from './ToolDrawing.ts';
@@ -86,9 +87,9 @@ export function ToolDrawingEditor({ tool, children, controlled = false, unit = '
           const key = fieldOf(e);
           if (key === null) return;
           const raw = (e.target as HTMLInputElement).value.trim();
-          const n = Number.parseFloat(raw);
+          const n = readNumber(raw);
           if (raw === '' && key === 'stickout') setDrafts((d) => ({ ...d, stickout: null }));
-          else if (Number.isFinite(n) && n >= 0) setDrafts((d) => ({ ...d, [key]: n }));
+          else if (n !== null && n >= 0) setDrafts((d) => ({ ...d, [key]: n }));
         },
       },
       children,

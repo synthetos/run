@@ -181,6 +181,8 @@ it('release restores distance mode without turning off outputs',()=>{
   barrier(d);
   d.answer(answers());
   expect(motionLines(d).slice(2)).toEqual(['G90']);
+  expect(snapshotOf(d.state).notices.motion?.text).toBe('The machine did not answer a command. Acknowledge the fault.');
+  expect(d.intent({intent:'ackFault'}).allowed).toBe(true);
   expect(d.state.motion).toBeNull();
   expect(d.state.notices.motion?.kind).toBe('failed');
 });
@@ -192,6 +194,7 @@ it('Pause never flushes, a subsequent Stop job does',()=>{
   d.answer(held);
   expect(realtimeNames(d)).not.toContain('flush');
   expect(d.state.base).toBe('HELD');
+  expect(snapshotOf(d.state).notices.motion?.text).toBe(missing);
   expect(d.intent({intent:'resume'}).allowed).toBe(false);
   d.intent({intent:'stopJob'});
   barrier(d);
@@ -307,4 +310,28 @@ it('a lost work-zero reply stays on its own change path',()=>{
   d.fire('answer');
   expect(d.state.overlays).toContain('STALE');
   expect(realtimeNames(d)).toEqual([]);
+});
+
+it('waits for the flush and all three closing lines before offering acknowledgment',()=>{
+  const d=travel(1);
+  d.intent({intent:'stopJob'});
+  timeout(d);
+  expect(snapshotOf(d.state).notices.motion?.text).toBe(w12());
+  d.answer(held,()=>realtimeNames(d).includes('flush'));
+  const check=()=>{
+    const view=snapshotOf(d.state);
+    expect(view.notices.motion?.text).toBe('The machine did not answer a command.');
+    expect(view.fault?.detail).toBe(view.notices.motion?.text);
+    expect(d.intent({intent:'ackFault'}).allowed).toBe(false);
+  };
+  check();
+  for(const line of ['M5','M9','G90']){
+    d.answer(answers(),token=>token==='gc');
+    expect(motionLines(d).at(-1)).toBe(line);
+    check();
+    d.written();
+    d.line(OK);
+  }
+  expect(snapshotOf(d.state).notices.motion?.text).toBe('The machine did not answer a command. Acknowledge the fault.');
+  expect(d.intent({intent:'ackFault'}).allowed).toBe(true);
 });

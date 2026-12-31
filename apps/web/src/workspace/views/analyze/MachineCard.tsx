@@ -5,6 +5,7 @@ import { machineFields, setMachineFields } from '../../advisorState.ts';
 import { viewRequest } from '../../boardNavigation.ts';
 import { FRAMES, SPINDLES, feedsNeeded } from '../../cuttingQuestions.ts';
 import { selectedMachine, type MachineProfile } from '../../library.ts';
+import { readNumber } from '../fields/readNumber.ts';
 import { AnswerField } from './AnswerField.tsx';
 import { Card } from './Card.tsx';
 import { Choice, Row } from './Choice.tsx';
@@ -14,10 +15,7 @@ import { Mark } from './Mark.tsx';
 
 const answer = (key: string, value: string): void => setMachineFields(withMachineAnswer(machineFields.value, key, value));
 
-function saved(key: string): number | null {
-  const text = (machineFields.value[key] ?? '').trim();
-  return text === '' || !Number.isFinite(Number(text)) ? null : Number(text);
-}
+const saved = (key: string): number | null => readNumber(machineFields.value[key] ?? '');
 
 function Speeds() {
   const fields = machineFields.value;

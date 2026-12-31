@@ -6,6 +6,8 @@ const missingAnswer = 'The machine did not answer a command.';
 export const unanswered = missingAnswer + ' Press Stop job, then acknowledge the fault.';
 
 export function ackStage(state: SessionState): 'closing' | 'verify' | 'stop' | 'ready' {
+  // Pause leaves a lost move held indefinitely. Only Stop job starts its flush.
+  if (state.motion?.phase === 'held' && state.motion.lostAnswer) return 'stop';
   if (state.motion !== null || state.job?.stopping) return 'closing';
   if (state.ackVerify !== null) return 'verify';
   return state.expected.some(e => e.stopBarrier) ? 'stop' : 'ready';
