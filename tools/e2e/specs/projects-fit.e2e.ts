@@ -101,6 +101,25 @@ async function menus(page: Page, shot: Shot) {
   await action(page, 'project-cancel-rename');
 }
 
+async function wholeRows(page: Page, overflow: boolean) {
+  const list = page.locator('.project-files .file-list');
+  const result = await list.evaluate(el => {
+    const top = el.getBoundingClientRect().top + el.clientTop;
+    const bottom = top + el.clientHeight;
+    const rows = Array.from(el.children, row => row.getBoundingClientRect());
+    const visible = rows.filter(r => r.top < bottom - 1 && r.bottom > top + 1);
+    return {
+      whole: visible.filter(r => r.top >= top - 1 && r.bottom <= bottom + 1).length,
+      visible: visible.length, overflow: el.scrollHeight > el.clientHeight + 1,
+      sizes: Array.from(el.closest('.project-files')!.children, child => [child.className, child.clientHeight]),
+      rows: rows.slice(0,4).map(r=>[r.top-top,r.height]), room: el.parentElement!.clientHeight,
+    };
+  });
+  expect(result.whole, JSON.stringify(result)).toBeGreaterThanOrEqual(3);
+  expect(result.visible).toBe(result.whole);
+  expect(result.overflow).toBe(overflow);
+}
+
 async function drawing(page: Page, shot: Shot) {
   await tab(page, 'files');
   await page.locator('[data-project=file-input]').setInputFiles({
@@ -127,7 +146,12 @@ async function drawing(page: Page, shot: Shot) {
   ]);
   await expect(page.locator('.image-strip img')).toBeVisible();
   await expect(page.locator('.tile-actions')).toHaveCSS('opacity', '1');
+  await wholeRows(page, false);
   await shot('photos-simple');
+  await action(page, 'ui-level-advanced');
+  await wholeRows(page, false);
+  await shot('photos-advanced');
+  await action(page, 'ui-level-simple');
   await tab(page, 'overview');
   await expect(page.locator('.project-cut img')).toBeVisible();
   await shot('rich-simple');
@@ -162,8 +186,11 @@ async function many(page: Page, shot: Shot) {
     await action(page, 'ui-level-' + level);
     await fit(page, 'files-many-' + level);
     const list = page.locator('.project-files .file-list');
-    expect(await list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await list.evaluate(el => { el.scrollTop = 0; });
+    await wholeRows(page, true);
     await shot('files-many-' + level);
+    await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await wholeRows(page, true);
   }
 }
 

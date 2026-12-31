@@ -13,7 +13,7 @@ export function useProjectFiles({ project, upload, result, onView }: {
   const [importing, setImporting] = useState<ImportRequest | null>(null);
   const [imported, setImported] = useState<string | null>(null);
   return h('div', { class: 'project-files' },
-    project.files.length === 0 ? null : h('ul', { class: 'file-list' }, project.files.map((f) => h(FileRow, { key: f.id, project, file: f, onView, onImport: (r) => { setImported(null); setImporting(r); } }))),
+    project.files.length === 0 ? null : h('div', { class: 'file-space' }, h('ul', { class: 'file-list' }, project.files.map((f) => h(FileRow, { key: f.id, project, file: f, onView, onImport: (r) => { setImported(null); setImporting(r); } })))),
     result === null
       ? null
       : h(
@@ -24,7 +24,10 @@ export function useProjectFiles({ project, upload, result, onView }: {
         ),
     importing === null ? null : h(DrawingImport, { key: `${importing.file.id}:${importing.role}`, request: importing, onDone: (text) => { setImporting(null); setImported(text); } }),
     imported === null ? null : h('p', { class: 'fine', role: 'status', 'data-project': 'import-result' }, imported),
-    project.images.length === 0 ? null : [h('h2', { key: 'h', class: 'tan-label' }, 'Photos'), h('ul', { key: 'l', class: 'image-strip' }, project.images.map((i) => h(ImageTile, { key: i.id, project, image: i })))],
-    !importing && h(Dropzone, { busy: upload.busy, add: upload.add }),
+    (!importing || project.images.length > 0) && h('div', { class: 'project-add-files' },
+      project.images.length > 0 && h('div', { class: 'project-photos' },
+        h('h2', { class: 'tan-label' }, 'Photos'),
+        h('ul', { class: 'image-strip' }, project.images.map((i) => h(ImageTile, { key: i.id, project, image: i })))),
+      !importing && h(Dropzone, { busy: upload.busy, add: upload.add })),
     h(UsageMeter, { used: projectUsage(project) }));
 }
