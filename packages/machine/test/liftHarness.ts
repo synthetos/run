@@ -1,7 +1,7 @@
 /** A jobs session on a simulated board that may lift after Stop job: Z homed on its switch here, and the choice made. */
 import { DEFAULT_TIMINGS, type JobState, type LiftBuild, type LiftChoice, type LiftSetting, type SessionConfig, type SessionEvent, type SessionIntent, type SessionState } from '../src/index.ts';
 import { workspaceRuntime } from '../src/session/workspaceRuntime.ts';
-import { JOBS_RELEASE_NO_FI, runUntil } from './jobHarness.ts';
+import { JOBS_RELEASE_NO_FI, runUntil, start, zigzag } from './jobHarness.ts';
 import { BUILD_450_02, EN_450_02_APPROVED, probeHarness } from './probeHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
@@ -39,6 +39,32 @@ export function liftSetting(s: SessionState, choice: LiftChoice, sequence: numbe
 }
 
 export const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+export const liftOf = (h: Harness) => h.session.state.job?.lift;
+
+/** A file that takes Z down to -2 mm first. */
+export const DOWN = zigzag(60).replace('G0 X0 Y0', 'G0 X0 Y0 Z-2');
+
+/** Runs the file until Z is down and it cuts. */
+export async function cutting(h: Harness, text = DOWN): Promise<void> {
+  await start(h, text);
+  const down = () => h.session.state.job?.phase === 'running' && (h.session.state.live.mpo.z ?? 9) < -1.9;
+  if (!(await runUntil(h, down))) throw new Error('Z did not go down');
+  await h.run(500);
+}
+
+/** What the board gets instead of a line; null: nothing; a number: the line itself, that many ms late. */
+export type Swap = Readonly<Record<string, string | number | null>>;
+
+export function swap(h: Harness, lines: Swap): void {
+  const pass = h.endpoint.hostWrite.bind(h.endpoint);
+  h.endpoint.hostWrite = (data) => {
+    const line = new TextDecoder().decode(data).replace(/\n$/, '');
+    const other = lines[line];
+    if (other === undefined) pass(data);
+    else if (typeof other === 'number') h.clock.setTimeout(() => pass(data), other);
+    else if (other !== null) pass(bytes(`${other}\n`));
+  };
+}
 
 /** Follows the pure reducer from a state a real session reached, one event at a time. */
 export class LiftDriver {

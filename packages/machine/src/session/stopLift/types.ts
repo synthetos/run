@@ -45,11 +45,12 @@ export type StopOrigin = 'page';
 
 /**
  * A run's one chance to lift. `armed`: the job runs, no stop yet. `open`: its first Stop job may be followed by the
- * lift. `closed`: used, lost or never there; nothing opens it again.
+ * lift; it was pressed at `at`, and `tick` is when the timer last ran since (doubt.ts). `closed`: used, lost or never
+ * there; nothing opens it again.
  */
 export type LiftChance =
   | { readonly state: 'armed'; readonly bound: LiftBinding }
-  | { readonly state: 'open'; readonly bound: LiftBinding; readonly at: number }
+  | { readonly state: 'open'; readonly bound: LiftBinding; readonly at: number; readonly tick: number }
   | { readonly state: 'closed'; readonly why: LiftClosed };
 
 export type LiftClosed =
@@ -65,6 +66,10 @@ export type LiftClosed =
   | 'notClear'
   /** The job ended without a Stop job. */
   | 'ended'
+  /** This program did not run for a while. */
+  | 'slept'
+  /** After the queue was cleared the board said something that does not fit. */
+  | 'disturbed'
   /** After the stop a fact was missing, or not in time. Nothing moved. */
   | 'unavailable'
   /** Z was at the height or above it. Nothing moved. */
@@ -73,6 +78,8 @@ export type LiftClosed =
   | 'lifting'
   /** Z is at the height, as read from the board. */
   | 'reached'
+  /** A press stopped the move. */
+  | 'interrupted'
   /** The move was written, and the board did not show it as asked. */
   | 'notVerified';
 
@@ -99,6 +106,8 @@ export interface LiftRun {
   readonly move?: LiftMove;
   /** `restore` only: how the lift ended. */
   readonly outcome?: LiftClosed;
+  /** Pause ended it: spindle and coolant are left alone. */
+  readonly paused?: true;
 }
 
 export interface LiftContext {

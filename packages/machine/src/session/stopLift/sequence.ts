@@ -17,6 +17,7 @@ import { beginHold } from '../motion/stops.ts';
 import { ABSOLUTE_MM_LINE, restoreLine } from '../motionLines.ts';
 import type { MotionCtx, PolledValues, SessionState } from '../types.ts';
 import { LIFT_TOKENS, RESTS, Z_UNSURE_MM, liftCheck, machineAt, type LiftCheck } from './check.ts';
+import { slept } from './doubt.ts';
 import { liftWindowMs } from './eligibility.ts';
 import type { LiftClosed, LiftMove, LiftRun } from './types.ts';
 
@@ -38,8 +39,7 @@ export function beginLift(t: MotionTx, at: number): boolean {
     return false;
   }
   setMotion(t, { phase: 'lift', confirmed: 0, deadline: null, lift: { step: 'rest', since: at, until: at + liftWindowMs(lift.bound.build) } });
-  requestPoll(t);
-  tick(t);
+  requestPoll(t); // the timer still runs (motion/endings.ts)
   return true;
 }
 
@@ -89,7 +89,8 @@ export function onLiftAnswer(t: MotionTx, line: string | undefined, status: numb
     return false;
   }
   const check = checkNow(t);
-  if (status !== 0 || at >= until || check.kind !== 'lift') return end(t, 'unavailable', at);
+  const chance = t.s.job?.lift;
+  if (status !== 0 || at >= until || check.kind !== 'lift' || chance?.state !== 'open' || slept(chance, at)) return end(t, 'unavailable', at);
   // The chance is spent before the line leaves: nothing can write it a second time.
   close(t, 'lifting');
   setRun(t, { step: 'move', until: at + check.ms + MOVE_EXTRA_MS, move: check });

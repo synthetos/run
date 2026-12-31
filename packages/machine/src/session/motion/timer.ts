@@ -23,7 +23,8 @@ function stopDetail(t: MotionTx, ctx: MotionCtx, failure: string): string {
 
 /** The `motion` timer: keep-alive, deadlines, and the next poll. */
 export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
-  // Armed only while a motion is in a polling phase: complete, abandon, held and finish cancel it.
+  // Armed only while a motion is in a polling phase: complete, abandon, held and finish cancel it
+  // (finish not while a lift may follow).
   const ctx = t.s.motion as MotionCtx;
   if (stopExpired(ctx, at)) {
     t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
@@ -35,6 +36,7 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
     deps.fault(t, 'stopNotConfirmed', 'integrity', detail, at);
     return;
   }
+  if (ctx.phase === 'finish') return tick(t); // kept only for the lift that may follow
   if (ctx.phase === 'lift') {
     if (onLiftTimer(t, at)) complete(t, at);
     return;

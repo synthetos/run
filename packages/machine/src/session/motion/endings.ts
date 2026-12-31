@@ -13,11 +13,8 @@ import { type MotionTx } from './contract.ts';
 import { changeNotice, message, queueLine, readBack, setMotion } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
 
-/** Queues the closing lines (SAFETY §4.4 Phase 2 step 5, §4.5b). */
-export function finish(t: MotionTx, at: number): void {
-  const ctx = t.s.motion as MotionCtx;
-  const stop = ctx.reason === 'stopJob';
-  const lines = stop ? ['M5', 'M9'] : [];
+function closingLines(ctx: MotionCtx, stop: boolean): readonly string[] {
+  const lines = stop && !ctx.lift?.paused ? ['M5', 'M9'] : [];
   // A jog used G21 G91 and go to zero G90 G21 (R1, R2): put back the units read before them (modes.ts). A jog, go to
   // zero and a Stop job end in absolute distance (§4.4, §4.5b; go to zero since OD-19, 2026-11-08); only a jog during
   // a job's tool change puts back the job's own distance mode (Phase 3, H74). A mode that was not read is not put back.
@@ -25,12 +22,21 @@ export function finish(t: MotionTx, at: number): void {
   if (ctx.op === 'jog' || ctx.op === 'goToZero' || stop) lines.push(restoreLine(ctx.units, dist));
   // OD-31: a typed move's raise that did not finish puts the board's own modes back (a typed G91 or G20 stays).
   else lines.push(...raiseRestore(ctx));
+  return lines;
+}
+
+/** Queues the closing lines (SAFETY §4.4 Phase 2 step 5, §4.5b). */
+export function finish(t: MotionTx, at: number): void {
+  const ctx = t.s.motion as MotionCtx;
+  const stop = ctx.reason === 'stopJob';
+  const lines = closingLines(ctx, stop);
   setMotion(t, { phase: 'finish', confirmed: 0, deadline: null });
   // Phase 3: the hold and the flush are confirmed, so every job line the board still had is gone (`%` dropped its
   // line buffers) and every one it ran has been answered: none is owed any more, and M5's answer is M5's.
   if (stop) t.set({ expected: t.s.expected.filter((e) => e.purpose !== 'job') });
   for (const line of lines) queueLine(t, line, stop || ctx.lostAnswer ? 'stopJob' : ctx.op === 'goToZero' ? 'goToZero' : 'jog');
-  t.cancel('motion');
+  // The lift must know that this program never stood still since the press (stopLift/doubt.ts).
+  if (t.s.job?.lift?.state !== 'open') t.cancel('motion');
   if (lines.length === 0) complete(t, at);
 }
 

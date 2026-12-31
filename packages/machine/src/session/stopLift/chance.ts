@@ -6,6 +6,7 @@
  * It follows each transition of the reducer and writes nothing: no stop waits for it.
  */
 import type { JobState, SessionConfig, SessionEvent, SessionIntent, SessionState, Transition } from '../types.ts';
+import { afterEvent } from './doubt.ts';
 import { liftBuild } from './eligibility.ts';
 import { liftTarget } from './target.ts';
 import type { LiftBinding, LiftChance, LiftClosed, LiftSetting } from './types.ts';
@@ -41,7 +42,8 @@ function nextChance(config: SessionConfig, before: SessionState, event: SessionE
   const pressed = event.type === 'intent' ? stopPress(event.request) : null;
   if (pressed !== null) return afterPress(lift, before, pressed, (event as { readonly at: number }).at);
   if (job.endedAt !== null) return closed('ended');
-  return lift.state === 'armed' && s.motion?.reason === 'stopJob' ? closed('thisStop') : lift;
+  if (lift.state === 'open') return afterEvent(lift, before, event, s);
+  return s.motion?.reason === 'stopJob' ? closed('thisStop') : lift;
 }
 
 /** The values the file was checked with are fresh here, and nothing of the job has been sent. */
@@ -71,7 +73,7 @@ function afterPress(lift: Exclude<LiftChance, { state: 'closed' }>, before: Sess
   if (lift.state === 'open') return closed('pressedAgain');
   if (press.intent === 'feedhold') return lift; // Pause ends no job
   if (press.intent !== 'stopJob' || press.origin !== 'page' || !canLiftFrom(before)) return closed('thisStop');
-  return { state: 'open', bound: lift.bound, at };
+  return { state: 'open', bound: lift.bound, at, tick: at };
 }
 
 /** The file runs, or an ordinary Pause has fully stopped it. Not at a stop point, nor on the way into one. */

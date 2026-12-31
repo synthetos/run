@@ -12,10 +12,11 @@ import { motionLinesSettled, returnBase } from './model.ts';
 import { beginHold } from './stops.ts';
 
 // TinyG can consume ! in the RX interrupt while still idle, before parsing the
-// first piece. The reducer consumes the matching answer once, before polling.
+// first piece, or the lift after Stop job. The reducer consumes the matching answer once, before polling.
 function repeatEarlyHold(t: MotionTx, entry: PendingRead, status: number): void {
   const ctx = t.s.motion;
-  if (status === 0 && entry.firstJogPiece && ctx?.phase === 'hold' && entry.firstJogPiece === ctx.firstJogPiece) {
+  const first = (entry.firstJogPiece && entry.firstJogPiece === ctx?.firstJogPiece) || entry.intent === 'postStopLift';
+  if (status === 0 && first && ctx?.phase === 'hold') {
     writeRealtime(t, 'feedhold', ctx.reason === 'stopJob' ? 'stopJob' : 'feedhold');
   }
 }

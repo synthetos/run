@@ -1,20 +1,12 @@
 /** T-S147, part 4: after the closing answers of Stop job, one lift, straight up, and only then "Stopped". */
 import { describe, expect, it } from 'vitest';
 import { checkWrite } from '../src/session/writePolicy.ts';
-import { JOBS_RELEASE_NO_FI, runUntil, start, writes, zigzag } from './jobHarness.ts';
-import { bytes, liftBoard, liftSetting, type LiftBoardOptions } from './liftHarness.ts';
+import { JOBS_RELEASE_NO_FI, runUntil, writes, zigzag } from './jobHarness.ts';
+import { DOWN, bytes, cutting, liftBoard, liftOf as lift, liftSetting, swap, type LiftBoardOptions, type Swap } from './liftHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
-/** Z goes down to -2 mm first. */
-const MM = zigzag(60).replace('G0 X0 Y0', 'G0 X0 Y0 Z-2');
 const INCH = zigzag(60, [], 1).replace('G21', 'G20').replaceAll('F3000', 'F100').replace('G0 X0 Y0', 'G0 X0 Y0 Z-0.1');
 const UP = 'G53 G0 Z4';
-
-async function cutting(h: Harness, text = MM): Promise<void> {
-  await start(h, text);
-  expect(await runUntil(h, () => h.session.state.job?.phase === 'running' && (h.session.state.live.mpo.z ?? 9) < -1.9)).toBe(true);
-  await h.run(500);
-}
 
 interface Stopped {
   readonly h: Harness;
@@ -24,21 +16,7 @@ interface Stopped {
   readonly ms: number;
 }
 
-/** What the board gets instead of a line; null: nothing; a number: the line itself, that many ms late. */
-type Swap = Readonly<Record<string, string | number | null>>;
-
-function swap(h: Harness, lines: Swap): void {
-  const pass = h.endpoint.hostWrite.bind(h.endpoint);
-  h.endpoint.hostWrite = (data) => {
-    const line = new TextDecoder().decode(data).replace(/\n$/, '');
-    const other = lines[line];
-    if (other === undefined) pass(data);
-    else if (typeof other === 'number') h.clock.setTimeout(() => pass(data), other);
-    else if (other !== null) pass(bytes(`${other}\n`));
-  };
-}
-
-async function stop({ text = MM, lines = {}, options = {} }: { text?: string; lines?: Swap; options?: LiftBoardOptions } = {}): Promise<Stopped> {
+async function stop({ text = DOWN, lines = {}, options = {} }: { text?: string; lines?: Swap; options?: LiftBoardOptions } = {}): Promise<Stopped> {
   const h = await liftBoard(options);
   await cutting(h, text);
   swap(h, lines);
@@ -52,7 +30,6 @@ async function stop({ text = MM, lines = {}, options = {} }: { text?: string; li
   return { h, after: writes(h).slice(last), ms: h.clock.now() - at };
 }
 
-const lift = (h: Harness) => h.session.state.job?.lift;
 const gcode = (after: readonly string[]) => after.filter((w) => !w.startsWith('{'));
 
 describe('the lift', () => {
