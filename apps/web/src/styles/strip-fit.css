@@ -52,11 +52,13 @@
   .statebar .stop-group { align-self: flex-start; margin-top: calc((var(--row) - 42px) / 2); }
   /* A job's "Wake lock" line goes at the start of the name line, so the title stays two lines. The name's parts
      follow it and give way first: each is whole or out of sight (workspace.css). */
-  .statebar .state-title > div:has(> [data-strip="wake"]) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.35em; }
+  .statebar .state-title > div:has(> [data-strip="wake"]:not([data-quiet])) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.35em; }
   .statebar .state-title > div > strong { grid-column: 1 / -1; }
   .statebar .state-title > div > [data-strip="wake"] { grid-area: 2 / 1; }
   .statebar .state-title > div > [data-strip="wake"]::after { content: " ·" / ""; }
-  .statebar .state-title > div:has(> [data-strip="wake"]) > .name-parts { grid-area: 2 / 2; }
+  .statebar .state-title > div:has(> [data-strip="wake"]:not([data-quiet])) > .name-parts { grid-area: 2 / 2; }
+  /* Simple's unseen "ON" (workspace.css) has no line of its own here: the name keeps the start of its line. */
+  .statebar .state-title > div > [data-strip="wake"][data-quiet] { display: none; }
   /* The state text wraps in the row's height, as in the wide strip (workspace.css). With too little room it goes out
      of sight whole, and so does its pill: no column of letters or sliver of a pill beside Pause. */
   .statebar > .state-meta[data-state="connected"]:not([data-fit]) { overflow: hidden; container-type: inline-size; }

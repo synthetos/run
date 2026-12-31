@@ -23,6 +23,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { screenLock } from '../machine-worker/wakeLock.ts';
+import { uiLevel } from './jobWorkflow.ts';
 import { STOP_TEXT, w10, w2Label, w2Tooltip, w30, w7 } from '@synthetos/safety';
 import { machineLabel, STOP_UNAVAILABLE, type StopBarView } from '../shell/SafetyBar.tsx';
 import { ContextHelp } from '../shell/ContextHelp.tsx';
@@ -91,6 +92,17 @@ function band(props: MachineStripProps): ComponentChild {
  * that does not fit wraps out of sight whole instead of being cut mid-word (workspace.css `.name-parts`); the full
  * line is the title.
  */
+/**
+ * "Wake lock: ON | OFF" (SAFETY §4.3). Simple says it only when it is OFF; ON keeps its line, unseen, so the strip
+ * does not move when it changes (first walk, finding 10). Advanced says both.
+ */
+function wakeLine(): ComponentChild {
+  const lock = screenLock.status.value;
+  if (lock === null) return null;
+  const quiet = lock === 'ON' && uiLevel.value.value !== 'advanced';
+  return h('small', { 'data-strip': 'wake', ...(quiet ? { 'data-quiet': '', 'aria-hidden': 'true' } : {}) }, `Wake lock: ${lock}`);
+}
+
 function nameLine(name: string): ComponentChild {
   const parts = name.split(' · ');
   return h('small', { class: 'name-parts', 'data-strip': 'name', title: name, 'aria-label': name }, parts.map((part, i) => h('span', { class: 'name-part', key: i }, i === 0 ? part : `· ${part}`)));
@@ -201,8 +213,7 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
       'div',
       { class: 'state-title' },
       h('span', { class: 'state-dot', 'aria-hidden': 'true' }),
-      h('div', null, h('strong', { 'data-strip': 'state' }, title), nameLine(status.name),
-        screenLock.status.value === null ? null : h('small', { 'data-strip': 'wake' }, `Wake lock: ${screenLock.status.value}`)),
+      h('div', null, h('strong', { 'data-strip': 'state' }, title), nameLine(status.name), wakeLine()),
     ),
     connectionArea(props),
     props.pendant,
