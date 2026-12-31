@@ -72,6 +72,7 @@
 .run-wells dd { margin:5px 0 0; font:600 17px/1.3 var(--mono); overflow-wrap:anywhere; }
 .job-work-panel .job-status .job-facts > div { border-bottom:1px solid var(--line-soft); padding:6px 0; }
 .job-work-panel .job-stop { border:none; margin:0; padding:6px 0; }
+.job-work-panel .job-stop > .job-message + .job-controls { margin-top:8px; }
 .job-work-panel .job-stop h2 { font-size:18px; }
 .job-work-panel .job-stop.tool-change .job-facts > div {
   display:flex; gap:8px; justify-content:space-between; border-bottom:1px solid var(--line-soft); padding:4px 0;
