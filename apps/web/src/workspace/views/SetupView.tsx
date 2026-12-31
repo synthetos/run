@@ -55,8 +55,10 @@ function useSetup(inStep = false) {
     return true;
   };
   const passed = (): void => { if (inStep) passStock(job); };
-  const setup = (patch: Partial<Job['setup']>): void => {
-    if (edit((j) => withSetup(j, patch))) passed();
+  const setup = (patch: Partial<Job['setup']>): boolean => {
+    if (!edit((j) => withSetup(j, patch))) return false;
+    passed();
+    return true;
   };
   // `job` may show the stock at the board's zero. Every edit starts from the stored stock, so that place is never saved.
   const setStock = (patch: Partial<Stock>): void => {
@@ -73,11 +75,11 @@ function useSetup(inStep = false) {
   const behind = bedBehind(job, machine);
   const advanced = uiLevel.value.value === 'advanced';
   const bed = job.setup.bed;
-  const setBed = (patch: Partial<Pick<MachineBed, 'width' | 'depth' | 'thickness'>> & { readonly z?: number }): void => {
+  const setBed = (patch: Partial<Pick<MachineBed, 'width' | 'depth' | 'thickness'>> & { readonly z?: number }): boolean => {
     setBedNote(null);
     const { z, ...dims } = patch;
     const at = new Date().toISOString();
-    setup({ bed: { ...bed, ...dims, toMachine: z === undefined ? bed.toMachine : { ...bed.toMachine, z }, source: { kind: 'measured', note: 'Entered in Setup.', at } } });
+    return setup({ bed: { ...bed, ...dims, toMachine: z === undefined ? bed.toMachine : { ...bed.toMachine, z }, source: { kind: 'measured', note: 'Entered in Setup.', at } } });
   };
   return {
     job, edit, setup, advanced,
