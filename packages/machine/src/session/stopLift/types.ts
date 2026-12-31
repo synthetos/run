@@ -106,9 +106,11 @@ export interface LiftMove {
 
 /** A lift under way (sequence.ts). */
 export interface LiftRun {
-  readonly step: 'rest' | 'read' | 'prepare' | 'move' | 'settle' | 'verify' | 'restore';
+  readonly step: 'rest' | 'read' | 'prepare' | 'confirm' | 'move' | 'settle' | 'verify' | 'restore';
   /** When the last closing answer of the stop came. */
   readonly since: number;
+  /** From `confirm` on: when `G90 G21` was answered. */
+  readonly prepared?: number;
   /** The present step must be over by then. */
   readonly until: number;
   /** From `prepare` on. */

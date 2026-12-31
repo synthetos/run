@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { checkWrite } from '../src/session/writePolicy.ts';
 import { JOBS_RELEASE_NO_FI, runUntil, writes, zigzag } from './jobHarness.ts';
-import { DOWN, bytes, cutting, liftBoard, liftOf as lift, liftSetting, swap, type LiftBoardOptions, type Swap } from './liftHarness.ts';
+import type { SessionState } from '../src/index.ts';
+import { liftNow } from '../src/session/stopLift/check.ts';
+import { DOWN, LiftDriver, bytes, cutting, liftBoard, liftOf as lift, liftSetting, swap, type LiftBoardOptions, type Swap } from './liftHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
 const INCH = zigzag(60, [], 1).replace('G21', 'G20').replaceAll('F3000', 'F100').replace('G0 X0 Y0', 'G0 X0 Y0 Z-0.1');
@@ -51,7 +53,46 @@ describe('the lift', () => {
     const poll = ['{"stat":null}', '{"hold":null}', '{"vel":null}', '{"qr":null}'];
     expect(reads.slice(0, 8)).toEqual([...poll, ...poll]);
     expect(reads.slice(8).sort()).toEqual(['mpo', 'hom', 'home', 'z', 'unit', 'dist', 'spe', 'spc', 'sps', 'cof', 'com'].map((k) => `{"${k}":null}`).sort());
-    expect(after.indexOf(UP)).toBe(after.indexOf('G90 G21') + 1);
+    // G90 G21 is answered: the board must say itself that it holds, and print the Z limits in it.
+    expect(after.slice(after.indexOf('G90 G21') + 1, after.indexOf(UP))).toEqual(['{"unit":null}', '{"dist":null}', '{"z":null}']);
+  });
+
+  it.each<[string, string, unknown]>([
+    ['still reads inches', 'unit', 0],
+    ['is in G91', 'dist', 1],
+  ])('writes no move when the board %s after G90 G21', async (_name, token, value) => {
+    const h = await liftBoard();
+    await cutting(h);
+    h.session.stopJob('page');
+    expect(await runUntil(h, () => h.session.state.motion?.lift?.step === 'confirm', 5000, 1)).toBe(true);
+    const d = new LiftDriver(h.session.state);
+    const at = (h.session.state.motion?.lift?.prepared as number) + 1;
+    const { z, unit, dist } = d.state.values;
+    const values = { ...d.state.values, z: { ...z!, at }, unit: { ...unit!, at }, dist: { ...dist!, at } };
+    const ready = { ...d.state, values, queue: [], expected: [], writing: null };
+    const run = ready.motion!.lift!;
+    const now = (s: SessionState) => liftNow(s, run, 2);
+    expect(now(ready)).toMatchObject({ kind: 'lift', line: UP });
+    expect(now({ ...ready, values: { ...values, [token]: { value, status: 0, at } as never } })).toEqual({ kind: 'unavailable' });
+    expect(now({ ...ready, values: { ...values, [token]: { ...values[token as 'unit' | 'dist'], at: at - 1 } } })).toEqual({ kind: 'unavailable' });
+  });
+
+  it('writes no move when the board answered G90 G21 and is in inches all the same', async () => {
+    const { h, after } = await stop({ lines: { 'G90 G21': 'G90 G20' } });
+    expect(gcode(after)).toEqual(['G90 G21']);
+    expect(after).toContain('{"unit":null}');
+    expect(lift(h)).toEqual({ state: 'closed', why: 'unavailable' });
+  });
+
+  it('writes no move when the board refuses to say it again', async () => {
+    const h = await liftBoard();
+    await cutting(h);
+    h.session.stopJob('page');
+    await runUntil(h, () => h.session.state.motion?.lift?.step === 'prepare', 5000, 1);
+    swap(h, { '{"unit":null}': '{"nosuch":null}' });
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'stopped', 5000, 1)).toBe(true);
+    expect(writes(h).filter((w) => w.startsWith('G53'))).toEqual([]);
+    expect(lift(h)).toEqual({ state: 'closed', why: 'unavailable' });
   });
 
   it('puts inches back after a file in inches', async () => {
@@ -171,7 +212,7 @@ describe('the write gate', () => {
       if (step === 'prepare') expect(gate({ ...s, job: { ...s.job!, lift: { state: 'closed', why: 'pressedAgain' } } }, 'G90 G21')?.kind).toBe('denied');
       return false;
     }, 15_000, 1);
-    expect([...seen]).toEqual(['rest', 'read', 'prepare', 'move', 'settle', 'verify', 'restore']);
+    expect([...seen]).toEqual(['rest', 'read', 'prepare', 'confirm', 'move', 'settle', 'verify', 'restore']);
   });
 });
 

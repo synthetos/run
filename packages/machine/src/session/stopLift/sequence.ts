@@ -2,8 +2,8 @@
  * The one lift to Safe Z after Stop job (SAFETY §4.4a Safe Z). It starts when the last closing answer of the stop is
  * in, and the job counts as stopped only when it has ended:
  *
- * rest (two polls) → read (LIFT_TOKENS) → prepare (`G90 G21`) → move (`G53 G0 Z…`) → settle (two polls) → verify
- * (position) → restore (inches only).
+ * rest (two polls) → read (LIFT_TOKENS) → prepare (`G90 G21`) → confirm (CONFIRM_TOKENS) → move (`G53 G0 Z…`) →
+ * settle (two polls) → verify (position) → restore (inches only).
  *
  * Until the move is written, one doubt or `until` ends it and nothing moves. After that, one doubt starts the whole
  * stop again. Every function returns true when the lift has ended and the stop may be completed (motion/endings.ts).
@@ -16,7 +16,7 @@ import { atRestPolled } from '../motion/model.ts';
 import { beginHold } from '../motion/stops.ts';
 import { ABSOLUTE_MM_LINE, restoreLine } from '../motionLines.ts';
 import type { MotionCtx, PolledValues, SessionState } from '../types.ts';
-import { LIFT_TOKENS, RESTS, Z_UNSURE_MM, liftCheck, machineAt, type LiftCheck } from './check.ts';
+import { CONFIRM_TOKENS, LIFT_TOKENS, RESTS, Z_UNSURE_MM, liftCheck, liftNow, machineAt } from './check.ts';
 import { slept } from './doubt.ts';
 import { liftWindowMs } from './eligibility.ts';
 import type { LiftClosed, LiftMove, LiftRun } from './types.ts';
@@ -25,7 +25,7 @@ import type { LiftClosed, LiftMove, LiftRun } from './types.ts';
 const MOVE_EXTRA_MS = 1000;
 /** For the answer to the line that puts inches back. */
 const RESTORE_MS = 1000;
-const BEFORE_MOVE: ReadonlySet<LiftRun['step']> = new Set(['rest', 'read', 'prepare']);
+const BEFORE_MOVE: ReadonlySet<LiftRun['step']> = new Set(['rest', 'read', 'prepare', 'confirm']);
 
 const INCHES = restoreLine(0);
 
@@ -63,11 +63,16 @@ export function onLiftRead(t: MotionTx, at: number): boolean {
   const { step, since } = run(t);
   if (step === 'verify') return verify(t, at);
   /* c8 ignore next -- defence in depth: every read is answered or dropped before the next step */
-  if (step !== 'read') return false;
+  if (step !== 'read' && step !== 'confirm') return false;
   const refused = Object.entries(t.s.values).some(([k, v]) => v.at > since && v.status !== 0 && (LIFT_TOKENS as readonly string[]).includes(k));
   if (refused) return end(t, 'unavailable', at);
   if (t.s.queue.some((q) => q.then === 'lift')) return false;
-  const check = checkNow(t);
+  return step === 'read' ? prepare(t, at) : dispatch(t, at);
+}
+
+/** Every fact is in: put the board in millimetres and G90. */
+function prepare(t: MotionTx, at: number): boolean {
+  const check = liftCheck(t.s, run(t).since, (t.s.motion as MotionCtx).confirmed);
   if (check.kind !== 'lift') return end(t, check.kind, at);
   // The units to put back are the ones read just now.
   setMotion(t, { units: t.s.values['unit']?.value as number });
@@ -76,9 +81,28 @@ export function onLiftRead(t: MotionTx, at: number): boolean {
   return false;
 }
 
+/** The board has said again how it reads a line: check everything once more, and write the one move. */
+function dispatch(t: MotionTx, at: number): boolean {
+  const check = liftNow(t.s, run(t), (t.s.motion as MotionCtx).confirmed);
+  if (inTime(t, at) && check.kind === 'lift') {
+    // The chance is spent before the line leaves: nothing can write it a second time.
+    close(t, 'lifting');
+    setRun(t, { step: 'move', until: at + check.ms + MOVE_EXTRA_MS, move: check });
+    queueLine(t, check.line, 'postStopLift');
+    return false;
+  }
+  return end(t, 'unavailable', at);
+}
+
+/** The chance is still open, and neither it nor this program has run out of time. */
+function inTime(t: MotionTx, at: number): boolean {
+  const chance = t.s.job?.lift;
+  return at < run(t).until && chance?.state === 'open' && !slept(chance, at);
+}
+
 /** A line was answered. A late answer to an earlier step's line says nothing about this one. */
 export function onLiftAnswer(t: MotionTx, line: string | undefined, status: number, at: number): boolean {
-  const { step, until, outcome } = run(t);
+  const { step, outcome } = run(t);
   if (line === undefined || !liftLineWritable(t.s, line)) return false;
   if (step === 'restore') return end(t, status === 0 ? outcome as LiftClosed : notRestored(t), at);
   if (step === 'move') {
@@ -88,13 +112,9 @@ export function onLiftAnswer(t: MotionTx, line: string | undefined, status: numb
     requestPoll(t);
     return false;
   }
-  const check = checkNow(t);
-  const chance = t.s.job?.lift;
-  if (status !== 0 || at >= until || check.kind !== 'lift' || chance?.state !== 'open' || slept(chance, at)) return end(t, 'unavailable', at);
-  // The chance is spent before the line leaves: nothing can write it a second time.
-  close(t, 'lifting');
-  setRun(t, { step: 'move', until: at + check.ms + MOVE_EXTRA_MS, move: check });
-  queueLine(t, check.line, 'postStopLift');
+  if (status !== 0 || !inTime(t, at)) return end(t, 'unavailable', at);
+  setRun(t, { prepared: at });
+  read(t, 'confirm', CONFIRM_TOKENS);
   return false;
 }
 
@@ -134,10 +154,6 @@ const run = (t: MotionTx): LiftRun => (t.s.motion as MotionCtx).lift as LiftRun;
 
 function setRun(t: MotionTx, patch: Partial<LiftRun>): void {
   setMotion(t, { lift: { ...run(t), ...patch } });
-}
-
-function checkNow(t: MotionTx): LiftCheck {
-  return liftCheck(t.s, run(t).since, (t.s.motion as MotionCtx).confirmed);
 }
 
 function read(t: MotionTx, step: LiftRun['step'], tokens: readonly string[]): void {

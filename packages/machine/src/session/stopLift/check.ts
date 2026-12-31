@@ -11,11 +11,14 @@ import { sessionSettings } from '../settingWrite.ts';
 import type { ReadValue } from '../readTypes.ts';
 import type { SessionState } from '../types.ts';
 import { zTravel } from './target.ts';
-import type { LiftBinding, LiftMove, Position } from './types.ts';
+import type { LiftBinding, LiftMove, LiftRun, Position } from './types.ts';
 
 const OUTPUTS = ['spe', 'spc', 'sps', 'cof', 'com'] as const;
 /** What is read after the closing answers, besides the polls. */
 export const LIFT_TOKENS = ['mpo', 'hom', 'home', 'z', 'unit', 'dist', ...OUTPUTS] as const;
+
+/** Read again after `G90 G21`: the units, the distance mode, and the Z limits, which are printed in those units. */
+export const CONFIRM_TOKENS = ['unit', 'dist', 'z'] as const;
 
 /** Polls at rest needed after the last closing answer. */
 export const RESTS = 2;
@@ -42,6 +45,12 @@ export function liftCheck(s: SessionState, since: number, rests: number): LiftCh
   const target = Number(mm(lift.bound.target));
   if (target <= from + Z_UNSURE_MM) return { kind: 'atHeight' };
   return { kind: 'lift', line: safeZLine(target), target, ms: ((target - from) / speed) * 60_000, before: machineAt(s) };
+}
+
+/** The same once more, right before the move: only when the board itself says it reads millimetres and G90 now. */
+export function liftNow(s: SessionState, { since, prepared }: Pick<LiftRun, 'since' | 'prepared'>, rests: number): LiftCheck {
+  const said = prepared !== undefined && CONFIRM_TOKENS.every((k) => (s.values[k]?.at ?? 0) > prepared);
+  return said && s.values['unit']?.value === 1 ? liftCheck(s, since, rests) : UNAVAILABLE;
 }
 
 /** Nothing waits to be written, and the board owes no answer. */

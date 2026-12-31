@@ -10,7 +10,7 @@ const PAUSE: SessionIntent = { intent: 'feedhold' };
 const OFF: SessionIntent = { intent: 'spindleOffNow' };
 const UP = 'G53 G0 Z4';
 
-type Step = 'rest' | 'read' | 'prepare' | 'move' | 'settle' | 'verify';
+type Step = 'rest' | 'read' | 'prepare' | 'confirm' | 'move' | 'settle' | 'verify';
 
 /** Stop job was pressed, and its lift has come to `step`. */
 async function lifting(step: Step, more = 0): Promise<Harness> {
@@ -46,7 +46,7 @@ describe.each<[string, SessionIntent, readonly string[]]>([
     expect(writes(h).filter((w) => w === UP)).toHaveLength(1);
   });
 
-  it.each<Step>(['rest', 'read', 'prepare'])('before the move (%s) nothing lifts', async (step) => {
+  it.each<Step>(['rest', 'read', 'prepare', 'confirm'])('before the move (%s) nothing lifts', async (step) => {
     const h = await lifting(step);
     const from = writes(h).length;
     h.session.request(press);
