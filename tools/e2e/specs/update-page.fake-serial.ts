@@ -31,10 +31,11 @@ async function open(page: Page): Promise<Worker> {
   await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
   return worker;
 }
-async function board(worker: Worker) {
-  await worker.evaluate(() => {
-    (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { eeprom: { __layout: 10002, st: 1, zsn: 1, xsn: 1 }, id: 'SIM-UPDATE-1' } };
-  });
+async function board(worker: Worker, late = false) {
+  await worker.evaluate(delay => {
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { eeprom: { __layout: 10002, st: 1, zsn: 1, xsn: 1 }, id: 'SIM-UPDATE-1',
+      ...(delay ? { xboot: { windowMs: 30_000 } } : {}) } };
+  }, late);
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
 }
 async function reopen(page: Page, worker: Worker): Promise<Worker> {
@@ -162,10 +163,14 @@ test('open update completes with local backups, required restore and switch chec
   expect(errors).toEqual([]);
 });
 
-for (const cancel of [true, false]) test(cancel ? 'cancel before writing then reopen' : 'same layout needs no restore receipt', async ({ page }) => {
+for (const { title, cancel, late } of [
+  { title: 'cancel before writing then reopen', cancel: true, late: false },
+  { title: 'cancel without a banner keeps recovery advice', cancel: true, late: true },
+  { title: 'same layout needs no restore receipt', cancel: false, late: false },
+]) test(title, async ({ page }) => {
   test.setTimeout(180_000);
   const worker = await open(page);
-  await board(worker);
+  await board(worker, late);
   await page.locator('[data-release="sim-edge-next-450.02.hex"] button').click({ timeout: 20_000 });
   await expect(page.locator('[data-region=flash-confirm]')).toBeVisible();
   for (const box of await page.locator('[data-region=flash-confirm] input[type=checkbox]').all()) await box.check();
@@ -174,12 +179,26 @@ for (const cancel of [true, false]) test(cancel ? 'cancel before writing then re
   if (cancel) {
     await page.locator('[data-flash-phase=backup]').waitFor({ timeout: 45_000 });
     await page.getByRole('button', { name: 'Cancel update' }).click();
-    // flashRun checks cancellation after finishing the read-only backup.
-    await expect(page.locator('[data-step=recovery]')).toContainText('Cancelled before anything was written.', { timeout: 45_000 });
+    const card = page.locator('[data-step=cancelled]');
+    await expect(card).toContainText('Nothing was changed. The board is starting again.', { timeout: 45_000 });
+    await expect(page.locator('[data-action=update-connect]')).toHaveCount(0);
+    if (late) {
+      await expect(page.locator('[data-step=recovery]')).toContainText(
+        'The board may still be in its bootloader. Normal commands could damage it. Press Connect, then press Reset on the board when Run asks.',
+        { timeout: 20_000 });
+      await expect(card).toHaveCount(0);
+    } else {
+      await expect(card).toContainText('Nothing was changed. Connect to use your board again.', { timeout: 20_000 });
+      await expect(page.locator('[data-step=recovery]')).toHaveCount(0);
+      await expect(page.getByText(/bootloader/i)).toHaveCount(0);
+    }
+    await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
     expect(await worker.evaluate(() => {
-      const reg = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { xboot: { pageWrites: unknown[] } } } } }).__RUN_FAKE_SERIAL__;
-      return reg.board.device.xboot.pageWrites.length;
-    })).toBe(0);
+      type Board = { device: { state: string; xboot: { pageWrites: unknown[] } } };
+      const { device } = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: Board } }).__RUN_FAKE_SERIAL__.board;
+      return { state: device.state, writes: device.xboot.pageWrites.length };
+    })).toEqual({ state: late ? 'bootloader' : 'app', writes: 0 });
+    if (late) return;
     await reopen(page, worker);
     await expect(page.locator('[data-release="sim-edge-next-450.02.hex"] button')).toBeEnabled({ timeout: 20_000 });
     await expect(page.locator('[data-step=done]')).toHaveCount(0);

@@ -187,3 +187,14 @@ it('withdraws Cancel once the bootloader answered and writing cannot be cancelle
   const message = flashing('recovery', { wrote: true, countdown: null, canCancel: false, note: 'The bootloader answered.' });
   expect(html({ message })).not.toContain('Cancel update');
 });
+
+it.each([true, false])('after cancellation offers Connect only when restart is confirmed (waiting=%s)', restarting => {
+  const failed = flashing('failed', { cancelled: true, restarting, marked: restarting, wrote: false });
+  const out = html({ message: { ...failed, snapshot: snapshotOf(initialState()) } });
+  expect(out).toContain('Update cancelled');
+  expect(out).toContain(restarting ? 'Nothing was changed. The board is starting again.' :
+    'Nothing was changed. Connect to use your board again.');
+  expect(out.includes('data-action="update-connect"')).toBe(!restarting);
+  expect(out).not.toContain('Update stopped');
+  expect(out).not.toContain('Try the update again');
+});

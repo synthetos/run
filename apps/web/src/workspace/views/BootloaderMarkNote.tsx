@@ -5,6 +5,7 @@
  * marked board instead (`elsewhere`).
  */
 import { h, type ComponentChild } from 'preact';
+import { PORT_STUCK_ADVICE } from '../../machine-worker/bootloaderAdvice.ts';
 import { boardText } from '@synthetos/safety';
 import type { FlashView } from '../../machine-worker/flashService.ts';
 
@@ -18,7 +19,7 @@ export function BootloaderMarkNote({ flash }: { readonly flash: FlashView | null
   }
   if (flash?.marked !== true || flash.phase !== 'failed') return null;
   // Said once: a failed update in this tab carries the advice in its message (on the Recovery card below).
-  const said = (flash.message ?? '').includes(HOW_TO_CLEAR);
+  const said = flash.message?.includes(HOW_TO_CLEAR) || flash.message?.includes(PORT_STUCK_ADVICE);
   return h('section', { class: 'insp', 'data-region': 'bootloader-mark' },
     h('header', null, h('h2', null, 'Marked after the last update'), h('span', { class: 'tag warn' }, 'May be in its bootloader')),
     h('p', null, 'Since the last update, Run treats this board as possibly in its bootloader. It sends the board only a bootloader check until it hears the board start.'),

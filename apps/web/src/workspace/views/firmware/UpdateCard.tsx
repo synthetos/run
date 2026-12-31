@@ -81,7 +81,7 @@ function content(props: Props) {
   return listed(props, hub.releases.list, shown.fb, label);
 }
 
-function offeredRelease(rows: readonly FirmwareRelease[], focus: string | null) {
+export function offeredRelease(rows: readonly FirmwareRelease[], focus: string | null) {
   const eligible = rows.filter(r => r.unavailable === undefined && (r.simulatorOnly || supportsFirmware(r.dialect, r.fb)));
   // Cancelling the wizard's checklist must leave its requested newer release in view.
   const requested = eligible.find(r => r.file === focus);

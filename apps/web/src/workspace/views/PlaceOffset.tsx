@@ -11,7 +11,7 @@ import { ReadoutField } from './fields/ReadoutField.tsx';
 import { numberInput } from './numberField.ts';
 import { executionLock } from '../fileBridge.ts';
 
-type Edit = (change: (job: Job) => Job) => void;
+type Edit = (change: (job: Job) => Job) => boolean | void;
 
 /** "Zero is [ 2 ] mm below the stock top": the Z offset, for CAM set to the model top inside a thicker blank. */
 export function ZeroDepth({ job, edit }: { readonly job: Job; readonly edit: Edit }): ComponentChild {
@@ -37,7 +37,7 @@ export function ZeroDepth({ job, edit }: { readonly job: Job; readonly edit: Edi
 export function PlaceOffset({ job, edit }: { readonly job: Job; readonly edit: Edit }): ComponentChild {
   const o = placementOffset(job);
   const signs = inwardSigns(job.placement.datum.corner);
-  const set = (patch: Partial<{ x: number; y: number }>): void => edit((j) => withOffset(j, { ...placementOffset(j), ...patch }));
+  const set = (patch: Partial<{ x: number; y: number }>) => edit((j) => withOffset(j, { ...placementOffset(j), ...patch }));
   return h(
     'div',
     { class: 'place-offset', 'data-setup': 'place-offset' },

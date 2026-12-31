@@ -89,6 +89,12 @@ export function progressStep({ busy, flash, act, controller }: UpdateView): Comp
 }
 
 export function recoveryStep({ flash, act, controller }: UpdateView): ComponentChild {
+  if (flash?.cancelled && (flash.restarting || flash.marked === false)) {
+    return h('section', { class: 'update-card', 'data-step': 'cancelled' },
+      h('h2', null, 'Update cancelled'),
+      h('p', { role: 'status' }, flash.restarting ? 'Nothing was changed. The board is starting again.' :
+        'Nothing was changed. Connect to use your board again.'));
+  }
   return flash?.phase === 'failed' && flash.bannerWait?.phase !== 'waiting'
     ? h(
         'section',

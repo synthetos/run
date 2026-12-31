@@ -65,6 +65,10 @@ async function backupRepository(required: boolean): Promise<BackupRepository> {
   }
 }
 
+async function deleteCopies(repo: BackupRepository, ids: readonly string[]) {
+  for (const id of ids) await repo.deleteFirmware(id);
+}
+
 async function putBack(repo: BackupRepository, updater: FirmwareUpdater, id: string) {
   const record = (await repo.listFirmware()).find((f) => f.id === id);
   if (record === undefined || record.boardId === null) return 'That firmware backup is not on this computer.';
@@ -220,10 +224,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       const { fb } = await describeBackup(r);
       downloadTranscript(document, r.hex, `synthetos-firmware-${(r.boardId ?? 'no-board-id').replace(/[^A-Za-z0-9_-]+/g, '-')}-${typeof fb === 'number' ? fb.toFixed(2) : 'unknown'}-${r.takenAt.slice(0, 19).replace(/:/g, '')}.hex`, 'text/plain');
     },
-    deleteFirmware: async (id) => {
-      await repo.deleteFirmware(id);
-      changed();
-    },
+    deleteFirmware: (ids) => deleteCopies(repo, ids).finally(changed),
     trust: async (boardId) => {
       const r = await updater.trustInstalled(boardId);
       if (r === null) say('ok', 'Trusted on this board. Disconnect and connect again for it to take effect.');

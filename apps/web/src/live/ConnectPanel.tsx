@@ -16,6 +16,7 @@ export interface ConnectPanelProps {
   readonly state: EntryState;
   /** The advisory poll's block while connected, or null. */
   readonly advisoryBlocked: AdvisoryCheck | null;
+  readonly connectDisabled?: boolean;
   readonly onConnect: () => void;
   readonly onConfirm: (ticked: readonly boolean[]) => void;
   readonly onCancel: () => void;
@@ -72,7 +73,7 @@ export function ConnectPanel(props: ConnectPanelProps): ComponentChild {
     return h('div', { class: 'live-entry' }, notice,
       h('button', { type: 'button', class: 'button', 'data-action': 'dismiss', onClick: props.onCancel }, 'Close'));
   }
-  const connect = h('button', { type: 'button', class: 'button', 'data-action': 'connect', onClick: props.onConnect }, 'Connect');
+  const connect = h('button', { type: 'button', class: 'button', 'data-action': 'connect', disabled: props.connectDisabled, onClick: props.onConnect }, 'Connect');
   switch (state.step) {
     case 'idle':
       return h('div', { class: 'live-entry', 'data-entry': 'idle' }, connect);
