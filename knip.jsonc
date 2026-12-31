@@ -6,7 +6,7 @@
   "workspaces": {
     ".": {
       // HTML scripts, manual tooling, and companion declarations loaded by TypeScript.
-      "entry": ["docs/design/workspace-prototype/{capture,prototype,prepare}.mjs", "tools/catalog/generate-onsrud.mjs", "tools/backups/worker-config.d.mts"],
+      "entry": ["docs/design/workspace-prototype/{capture,prototype,prepare}.mjs", "firmware/backup-digests.mjs", "tools/catalog/generate-onsrud.mjs", "tools/backups/worker-config.d.mts"],
       // The local D1 test resolves Wrangler from workers/run's pinned install.
       "ignoreDependencies": ["wrangler"]
     },
