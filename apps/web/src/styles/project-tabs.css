@@ -1,0 +1,27 @@
+.project-tabs { min-height: 0; display: flex; flex: 1; flex-direction: column; }
+.project-tablist { display: flex; gap: 4px; padding: 12px 24px 0; border-bottom: 1px solid var(--rule); }
+.project-tablist button {
+  padding: 9px 14px 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.project-tablist button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--blue); }
+.project-tablist small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.project-tabs > [role=tabpanel] { min-height: 0; padding: 18px 24px 22px; overflow: auto; }
+.project-tabs > #project-panel-notes { padding: 0; }
+.project-tabs .tan-label:first-child { margin-top: 0; }
+.project-overview { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; }
+.project-files .usage { margin-top: 12px; }
+@media (max-width: 900px) {
+  .project-tablist { padding-inline: 4px; gap: 0; flex-wrap: wrap; }
+  .project-tablist button { padding-inline: 6px; font-size: 12px; }
+  .project-tabs > [role=tabpanel] { padding-inline: 12px; }
+  .project-overview { grid-template-columns: minmax(0, 1fr); }
+  .project-overview .project-cover { width: 100%; }
+}

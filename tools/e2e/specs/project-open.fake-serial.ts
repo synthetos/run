@@ -7,6 +7,7 @@ test('phone project files give the name and date room above the actions at both 
   await page.locator('[data-region=rail] [data-view=projects]').click();
   const projects = page.locator('[data-screen=projects]');
   await projects.locator('[data-action=project-new]').click();
+  await page.locator('[data-project-tab=files]').click();
   await projects.locator('[data-project=file-input]').setInputFiles({
     name: 'plate.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n'),
   });
@@ -35,6 +36,7 @@ test('create project, load demo, close it, open project G-code from Projects, th
   const rail = page.locator('[data-region="rail"]');
   await rail.locator('[data-view="projects"]').click();
   await projects.locator('[data-action="project-new"]').click();
+  await page.locator('[data-project-tab=files]').click();
   await projects.locator('[data-project="file-input"]').setInputFiles({ name: 'plate.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n') });
   await expect(projects.locator('[data-project-file="plate.nc"]')).toBeVisible();
   await rail.locator('[data-view="job"]').click();
@@ -77,8 +79,10 @@ test('a project opens over the demo, closes without deleting files, and reopens 
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   await openProject.click();
   await projects.locator('[data-action="project-new"]').click();
+  await page.locator('[data-project-tab=files]').click();
   await projects.locator('[data-project="file-input"]').setInputFiles({ name: 'bracket.cnc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n') });
   await expect(projects.locator('[data-project-file="bracket.cnc"] [data-project="file-role"]')).toHaveValue('gcode');
+  await page.locator('[data-project-tab=overview]').click();
   const open = projects.locator('[data-action="project-open"]');
   await expect(open).toBeEnabled();
   await expect(open).toBeInViewport();
@@ -95,16 +99,20 @@ test('a project opens over the demo, closes without deleting files, and reopens 
   await job.locator('[data-job-step="run"]').click();
   await expect(job.locator('[data-action="start-job"]')).toBeDisabled();
   await openProject.click();
+  await page.locator('[data-project-tab=files]').click();
   await expect(projects.locator('[data-project-file="bracket.cnc"]')).toBeVisible();
   await expect(projects.locator('[data-project-job]')).toHaveCount(1);
+  await page.locator('[data-project-tab=overview]').click();
   await open.click();
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('bracket.cnc');
   await openProject.click();
   await expect(projects.locator('[data-project-job]')).toHaveCount(1);
   // Previously saved .cnc uploads were classified as Other. They remain openable.
+  await page.locator('[data-project-tab=files]').click();
   await projects.locator('[data-project-file="bracket.cnc"] [data-project="file-role"]').selectOption('other');
   await expect(projects.locator('[data-project-file="bracket.cnc"] [data-action="project-open-in-run"]')).toBeVisible();
   await projects.locator('[data-project="file-input"]').setInputFiles({ name: 'second.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X24 Y16\nM2\n') });
+  await page.locator('[data-project-tab=overview]').click();
   const picker = projects.locator('[data-project="open-file"]');
   await expect(picker.locator('option')).toHaveCount(2);
   await picker.selectOption({ label: 'second.nc' });
@@ -134,8 +142,10 @@ test('opening project G-code applies recorded Hardwood and asks before replacing
   await rail.locator('[data-view="projects"]').click();
   await projects.locator('[data-action="project-new"]').click();
   await projects.locator('[data-project="file-input"]').setInputFiles({ name: 'hardwood.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n') });
+  await page.locator('[data-project-tab=setup]').click();
   await projects.getByLabel('Material', { exact: true }).selectOption('builtin.hardwood');
   await projects.locator('[data-action="project-use-stock"]').click();
+  await page.locator('[data-project-tab=overview]').click();
   await projects.locator('[data-action="project-open"]').click();
   const choice = page.getByRole('alertdialog', { name: 'Choose the setup' });
   await expect(choice).toContainText('Hardwood');
@@ -150,3 +160,43 @@ test('opening project G-code applies recorded Hardwood and asks before replacing
   await expect(job.locator('[data-notes="list"]')).toContainText('From project Project 1: Hardwood (oak, maple), Block 200 × 140 × 6.35 mm.');
   await page.screenshot({ path: testInfo.outputPath('project-setup-note.png') });
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test('project tabs keep notes, links and file rows mounted in ' + theme, async ({ page }, info) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
+    await page.locator('[data-region=rail] [data-view=projects]').click();
+    await page.locator('[data-action=project-new]').click();
+    const tab = (name: string) => page.locator('[data-project-tab=' + name + ']');
+    await expect(tab('overview')).toHaveAttribute('aria-selected', 'true');
+    await tab('files').click();
+    await page.locator('[data-project=file-input]').setInputFiles({
+      name: 'plate.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n'),
+    });
+    await expect(tab('files')).toHaveText('Files1');
+    await tab('notes').click();
+    await page.locator('[data-action=project-edit-description]').click();
+    const notes = page.locator('#project-description');
+    const title = page.locator('.link-form input[type=text]');
+    await notes.fill('Fixture plate');
+    await title.fill('Drawing');
+    for (const name of ['overview', 'files', 'setup', 'notes']) {
+      await tab(name).click();
+      await expect(page.locator('[data-project=detail] [role=tabpanel]')).toHaveCount(4);
+      const panel = page.locator('[data-project=detail] [role=tabpanel]:visible');
+      await expect(panel).toHaveAttribute('id', 'project-panel-' + name);
+      const fit = await panel.evaluate(el => ({
+        spare: window.innerHeight - el.firstElementChild!.getBoundingClientRect().bottom,
+        scroll: document.documentElement.scrollHeight - window.innerHeight,
+      }));
+      expect(fit.scroll).toBeLessThanOrEqual(0);
+      expect(fit.spare).toBeGreaterThanOrEqual(20);
+      await info.attach(name, { body: JSON.stringify(fit), contentType: 'application/json' });
+      await page.screenshot({ animations: 'disabled', path: info.outputPath('tabs-' + theme + '-' + name + '.png') });
+    }
+    await expect(notes).toHaveValue('Fixture plate');
+    await expect(title).toHaveValue('Drawing');
+  });
+}

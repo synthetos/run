@@ -10,6 +10,7 @@ async function open(p: Page) {
   await expect(p.locator('[data-project-saved]')).toHaveText('Saved to your account');
 }
 async function upload(p: Page, code = 'G0 X12\nM2\n') {
+  await p.locator('[data-project-tab=files]').click();
   await p.locator('[data-project=file-input]').setInputFiles({ name: 'part.nc', mimeType: 'text/plain', buffer: Buffer.from(code) });
   await expect(note(p)).toBeVisible();
 }
@@ -23,6 +24,7 @@ test('another tab cannot clear a file note by focusing it, or overwrite a concur
   await expect.poll(() => db.files.size).toBe(1);
   const b = await context.newPage();
   await open(b);
+  await b.locator('[data-project-tab=files]').click();
   await expect(note(b)).toHaveValue('');
   await note(page).fill('Keep v2 only');
   await note(page).press('Tab');
@@ -44,6 +46,7 @@ test('another tab cannot clear a file note by focusing it, or overwrite a concur
   await note(b).press('Escape');
   await expect(note(b)).toHaveValue('Keep v3');
   await open(page);
+  await page.locator('[data-project-tab=files]').click();
   await expect(note(page)).toHaveValue('Keep v3');
 });
 
@@ -55,9 +58,11 @@ test('open G-code loses its project claim on removal, same-name replacement and 
   await upload(page);
   const view = (name: string) => page.locator(`[data-region=rail] [data-view=${name}]`).click();
   const job = page.locator('[data-screen=job]');
+  await page.locator('[data-project-tab=overview]').click();
   await action(page, 'open').click();
   await expect(job).toContainText('In project');
   await view('projects');
+  await page.locator('[data-project-tab=files]').click();
   await action(page, 'remove-file').click();
   await expect(note(page)).toHaveCount(0);
   await upload(page, 'G0 X55\nM2\n');
@@ -65,6 +70,7 @@ test('open G-code loses its project claim on removal, same-name replacement and 
   await expect(job).toContainText('That file is no longer in the project.');
   await expect(job).not.toContainText(/File checked|In project/);
   await view('projects');
+  await page.locator('[data-project-tab=overview]').click();
   await action(page, 'open').click();
   await expect(job).toContainText('In project');
   await view('projects');
@@ -84,6 +90,7 @@ test('description drafts stay with their projects until saved or cancelled', asy
   const editor = page.locator('#project-description');
   for (const text of ['Bracket draft', 'Plate draft']) {
     await action(page, 'new').click();
+    await page.locator('[data-project-tab=notes]').click();
     await action(page, 'edit-description').click();
     await editor.fill(text);
     await expect(saved).toHaveText('Unsaved changes');

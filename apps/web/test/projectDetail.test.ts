@@ -7,7 +7,7 @@ import { DownloadProject } from '../src/projects/ProjectZipActions.tsx';
 import { projectsState } from '../src/projects/store.ts';
 import { Dismissable } from '../src/workspace/notes/Dismissable.tsx';
 import { memoryRecordStore } from '../src/workspace/storage.ts';
-import { byAttr, one, rootUntil, text, type El } from './tree.ts';
+import { all, byAttr, one, rootUntil, text, type El } from './tree.ts';
 
 // Replay the same tree after each input. Keep nested editors with their own
 // hooks outside the tree under test. No DOM effects or network are needed.
@@ -252,4 +252,39 @@ it('does not overwrite a description changed while the editor was open', async (
   await vi.waitFor(() => expect(text(one(notes(), byAttr('role', 'alert')))).toContain('changed'));
   expect(editor().props['value']).toBe('My pending change');
   expect((await reload())?.description).toBe('Remote edit');
+});
+
+it('keeps all four panels and the single picker mounted across keyboard and pointer selection', async () => {
+  const { render } = await fixture();
+  const tab = (id: string) => one(render(), byAttr('data-project-tab', id));
+  const check = (active: string) => {
+    const detail = render();
+    expect(all(detail, byAttr('role', 'tabpanel'))).toHaveLength(4);
+    expect(all(detail, byAttr('data-project', 'file-input'))).toHaveLength(1);
+    expect(all(one(detail, byAttr('role', 'tablist')), byAttr('role', 'tab'))).toHaveLength(4);
+    for (const id of ['overview', 'files', 'setup', 'notes']) {
+      const button = tab(id);
+      const panel = one(detail, byAttr('id', String(button.props['aria-controls'])));
+      expect(panel.props['aria-labelledby']).toBe(button.props['id']);
+      expect(panel.props['hidden']).toBe(id !== active);
+      expect(all(panel, byAttr('data-project', 'file-input'))).toHaveLength(0);
+      expect(button.props['aria-selected']).toBe(id === active);
+      expect(button.props['tabIndex']).toBe(id === active ? 0 : -1);
+    }
+  };
+  check('overview');
+  click(render(), 'rename');
+  input(one(render(), byAttr('data-project', 'name-input')), 'Unfinished');
+  fire(tab('files'), 'onClick');
+  check('files');
+  fire(tab('files'), 'onKeyDown', { key: 'ArrowRight', currentTarget: {} });
+  check('setup');
+  fire(tab('setup'), 'onKeyDown', { key: 'End', currentTarget: {} });
+  check('notes');
+  fire(tab('notes'), 'onKeyDown', { key: 'ArrowRight', currentTarget: {} });
+  check('overview');
+  expect(one(render(), byAttr('data-project', 'name-input')).props['value']).toBe('Unfinished');
+  fire(tab('overview'), 'onKeyDown', { key: 'ArrowLeft', currentTarget: {} });
+  hooks.values = [];
+  check('notes');
 });

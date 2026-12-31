@@ -57,6 +57,7 @@ import '../styles/job-status.css';
 import '../styles/gcode-list.css';
 import '../styles/features.css';
 import '../styles/project-zip.css';
+import '../styles/project-tabs.css';
 import '../styles/gate.css';
 import '../styles/wizard.css';
 import '../styles/analyze.css';

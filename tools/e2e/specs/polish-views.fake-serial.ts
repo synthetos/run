@@ -151,6 +151,7 @@ for (const theme of ['light', 'dark'] as const) {
     // third row), so the second row (Project 2) shows the stripe and the file list does too.
     await page.locator('[data-action="project-new"]').click();
     await expect(page.locator('[data-project-row]')).toHaveCount(1);
+    await page.locator('[data-project-tab=files]').click();
     await page.locator('[data-project="detail"] input[type="file"][multiple]').first().setInputFiles(
       ['a', 'b', 'c'].map((n) => ({ name: `part-${n}.nc`, mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X0 Y0\nM30\n') })),
     );

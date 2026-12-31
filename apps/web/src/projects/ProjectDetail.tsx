@@ -11,8 +11,9 @@ import { reportProjectError, withProjects as act } from './browserStore.ts';
 import { isGcodeFile } from './limits.ts';
 import { projectUsage, type Project } from './store.ts';
 
+import { ProjectTabs } from './projectTabs.tsx';
 import { DrawingImport, JobRow } from './projectJobs.tsx';
-import { dateText, Dropzone, fileLabel, FileRow, ImageTile, UsageMeter, useBlobUrl, type ImportRequest } from './projectMedia.tsx';
+import { dateText, Dropzone, fileLabel, FileRow, ImageTile, UsageMeter, useProjectUpload, useBlobUrl, type ImportRequest } from './projectMedia.tsx';
 import { DescriptionSection, LinksSection, SetupSection } from './projectSections.tsx';
 import { DownloadProject } from './ProjectZipActions.tsx';
 function ProjectOpen({ project, onView }: { readonly project: Project; readonly onView: (view: string) => void }): ComponentChild {
@@ -39,14 +40,12 @@ function ProjectOpen({ project, onView }: { readonly project: Project; readonly 
     error === null ? null : h('p', { class: 'fine tone-warn', role: 'alert' }, error));
 }
 
-function ProjectHero({ project, onView, onDeleted }: { readonly project: Project; readonly onView: (v: string) => void; readonly onDeleted: () => void }): ComponentChild {
+function ProjectHero({ project, onDeleted }: { readonly project: Project; readonly onDeleted: () => void }): ComponentChild {
   const [renaming, setRenaming] = useState<Project | null>(null);
   const [name, setName] = useState(project.name);
   const [nameError, setNameError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Project | null>(null);
-  const cover = useBlobUrl(project.cover);
   usePendingEdit(renaming !== null && name !== renaming.name);
-  const used = projectUsage(project);
   useEffect(() => {
     setName(project.name);
     setRenaming(null);
@@ -64,11 +63,6 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
   return h(
       'div',
       { class: 'pj-hero' },
-      h(
-        'div',
-        { class: 'project-cover' },
-        cover === null ? h('div', { class: 'cover-empty' }, Icon('image', 28), 'Your first photo becomes the cover.') : h('img', { src: cover, alt: `Cover of ${project.name}` }),
-      ),
       h(
         'div',
         { class: 'project-title' },
@@ -89,8 +83,6 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
           : h('div', { class: 'project-title-row' }, h('h1', { id: 'project-name', 'data-project': 'name' }, project.name), h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': 'Rename the project', 'data-action': 'project-rename', onClick: () => { setName(project.name); setNameError(null); setRenaming(project); } }, Icon('edit', 16))),
         h('p', { class: 'project-meta' }, `Created ${dateText(project.createdAt)} · changed ${dateText(project.updatedAt)} · ${project.files.length} ${project.files.length === 1 ? 'file' : 'files'}${gcode === 0 ? '' : ` (${gcode} G-code)`} · ${project.images.length} ${project.images.length === 1 ? 'photo' : 'photos'}`),
         renaming && nameError !== null ? h('p', { class: 'fine tone-warn', role: 'alert' }, nameError) : null,
-        h(ProjectOpen, { key: project.id, project, onView }),
-        h(UsageMeter, { used }),
         h(
           'div',
           { class: 'project-actions' },
@@ -118,18 +110,25 @@ export function ProjectDetail({ project, onView, onDeleted }: { readonly project
   const [importing, setImporting] = useState<ImportRequest | null>(null);
   const [imported, setImported] = useState<string | null>(null);
   const gcode = project.files.filter(isGcodeFile).length;
+  const cover = useBlobUrl(project.cover);
+  const upload = useProjectUpload(project, (added, refused) => setResult({ added, refused }));
   return h('article', { class: 'project-detail', 'data-project': 'detail', 'aria-labelledby': 'project-name' },
-    h(ProjectHero, { project, onView, onDeleted }),
-    h(
-      'div',
-      { class: 'project-sections' },
-      h(
-        'section',
-        { 'aria-label': 'Files and description' },
-        h('h2', { class: 'tan-label' }, 'Description'),
-        h(DescriptionSection, { project }),
+    h(ProjectHero, { project, onDeleted }),
+    upload.input,
+    h(ProjectTabs, { id: project.id, count: project.files.length, panels: {
+      overview: h('div', { class: 'project-overview' },
+        h('div', { class: 'project-cover' },
+          cover === null ? h('div', { class: 'cover-empty' }, Icon('image', 28), 'Your first photo becomes the cover.') : h('img', { src: cover, alt: `Cover of ${project.name}` }),
+        ),
+        h('div', null,
+          h(ProjectOpen, { key: project.id, project, onView }),
+          gcode === 0 ? null : h('p', { class: 'fine' }, 'Open a job or choose a G-code file. ', h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-go-run', onClick: () => onView('job') }, 'Back to Job')),
+          h('h2', { class: 'tan-label' }, 'Jobs'),
+          project.jobs.length === 0 ? h('p', { class: 'fine', 'data-project': 'no-jobs' }, 'Choose Open in Job on a G-code file. For a draft, open File in Job and choose More · save to project.') : h('ul', { class: 'file-list', 'data-project': 'jobs' }, project.jobs.map((j) => h(JobRow, { key: j.id, project, job: j, onView }))),
+        )),
+      files: h('div', { class: 'project-files' },
         h('h2', { class: 'tan-label' }, 'Files'),
-        h(Dropzone, { project, onResult: (added, refused) => setResult({ added, refused }) }),
+        h(Dropzone, { busy: upload.busy, add: upload.add }),
         result === null
           ? null
           : h(
@@ -142,17 +141,16 @@ export function ProjectDetail({ project, onView, onDeleted }: { readonly project
         importing === null ? null : h(DrawingImport, { key: `${importing.file.id}:${importing.role}`, request: importing, onDone: (text) => { setImporting(null); setImported(text); } }),
         imported === null ? null : h('p', { class: 'fine', role: 'status', 'data-project': 'import-result' }, imported),
         project.images.length === 0 ? null : [h('h2', { key: 'h', class: 'tan-label' }, 'Photos'), h('ul', { key: 'l', class: 'image-strip' }, project.images.map((i) => h(ImageTile, { key: i.id, project, image: i })))],
-        gcode === 0 ? null : h('p', { class: 'fine' }, 'Open a job or choose a G-code file. ', h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-go-run', onClick: () => onView('job') }, 'Back to Job')),
-        h('h2', { class: 'tan-label' }, 'Jobs'),
-        project.jobs.length === 0 ? h('p', { class: 'fine', 'data-project': 'no-jobs' }, 'Choose Open in Job on a G-code file. For a draft, open File in Job and choose More · save to project.') : h('ul', { class: 'file-list', 'data-project': 'jobs' }, project.jobs.map((j) => h(JobRow, { key: j.id, project, job: j, onView }))),
-      ),
-      h(
-        'section',
-        { 'aria-label': 'Setup and links' },
+        h(UsageMeter, { used: projectUsage(project) })),
+      setup: h('div', null,
         h('h2', { class: 'tan-label' }, 'Cut with'),
-        h(SetupSection, { project, onView }),
-        h('h2', { class: 'tan-label' }, 'Links'),
-        h(LinksSection, { project }),
-      ),
-    ));
+        h(SetupSection, { project, onView })),
+      notes: h('div', { class: 'project-sections' },
+        h('section', null,
+          h('h2', { class: 'tan-label' }, 'Description'),
+          h(DescriptionSection, { project })),
+        h('section', null,
+          h('h2', { class: 'tan-label' }, 'Links'),
+          h(LinksSection, { project }))),
+    } }));
 }

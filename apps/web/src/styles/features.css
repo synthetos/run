@@ -229,7 +229,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .usage-bar[data-level="high"] span { background: var(--warn); }
 
 .project-detail { min-height: 0; overflow: auto; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet); }
-.pj-hero { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; padding: 16px 18px; border-bottom: 1px solid var(--rule); }
+.pj-hero { padding: 16px 18px 0; }
 .project-cover { position: relative; width: 220px; aspect-ratio: 4 / 3; border-radius: var(--r-sm); background: var(--tan-wash); color: var(--tan); overflow: hidden; display: grid; place-items: center; border-bottom: 3px solid var(--tan); }
 .project-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .project-cover .cover-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11.5px; text-align: center; padding: 10px; }
@@ -356,7 +356,6 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
   .project-sections > section + section { border-left: 0; border-top: 1px solid var(--rule); }
 }
 @media (max-width: 720px) {
-  .pj-hero { grid-template-columns: 1fr; }
   .project-cover { width: 100%; }
 }
 
@@ -599,7 +598,6 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
   .settings-view > .scroll-region > * { min-width: 0; margin: 0; }
   .settings-view > .scroll-region > :first-child { grid-column: 1 / -1; }
   .projects-view .project-detail { display: flex; flex-direction: column; }
-  .project-detail > .project-sections { overflow: auto; min-height: 0; }
   .project-detail > :first-child { flex: none; }
   .dialog.tool-modal { height: 616px; }
   .hub:has(.flash-confirm) { padding-bottom: 4px; }

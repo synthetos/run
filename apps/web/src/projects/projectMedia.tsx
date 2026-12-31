@@ -56,11 +56,10 @@ export function UsageMeter({ used }: { readonly used: number }): ComponentChild 
 
 // ---------------------------------------------------------------- files and images
 
-export function Dropzone({ project, onResult }: { readonly project: Project; readonly onResult: (added: readonly string[], refused: readonly string[]) => void }): ComponentChild {
-  const [over, setOver] = useState(false);
+export function useProjectUpload(project: Project, onResult: (added: readonly string[], refused: readonly string[]) => void) {
   const [busy, setBusy] = useState(false);
-  const add = (files: readonly File[], picker?: HTMLInputElement): void => {
-    if (files.length === 0) return;
+  const add = (files: readonly File[], picker?: HTMLElement): void => {
+    if (busy || files.length === 0) return;
     setBusy(true);
     void act((s) => s.add(project.id, files, project))
       .then((r) => onResult(r.added, r.refused), (e: unknown) => onResult([], [e instanceof Error ? e.message : String(e)]))
@@ -72,6 +71,20 @@ export function Dropzone({ project, onResult }: { readonly project: Project; rea
         });
       });
   };
+  const input = h('input', {
+    type: 'file', hidden: true, multiple: true, disabled: busy, 'data-project': 'file-input',
+    onChange: (event: Event) => {
+      const target = event.currentTarget as HTMLInputElement;
+      const source = target.ownerDocument?.activeElement;
+      add([...(target.files ?? [])], source?.matches('[data-project=choose-files]') ? source as HTMLElement : undefined);
+      target.value = '';
+    },
+  });
+  return { input, busy, add };
+}
+
+export function Dropzone({ busy, add }: Pick<ReturnType<typeof useProjectUpload>, 'busy' | 'add'>): ComponentChild {
+  const [over, setOver] = useState(false);
   return h(
     'div',
     {
@@ -90,23 +103,11 @@ export function Dropzone({ project, onResult }: { readonly project: Project; rea
     },
     Icon('upload', 22),
     h('div', { class: 'grow' }, h('strong', null, busy ? 'Adding…' : 'Drop files here'), h('span', null, `G-code up to ${formatBytes(LIMITS.gcode)}, other files up to ${formatBytes(LIMITS.other)}, photos up to ${formatBytes(LIMITS.imageBeforeEncode)} (scaled to 2000 px WebP, location data removed).`)),
-    h(
-      'label',
-      { class: 'file-button' },
-      h('input', {
-        type: 'file',
-        multiple: true,
-        disabled: busy,
-        'data-project': 'file-input',
-        onChange: (e: Event) => {
-          const input = e.currentTarget as HTMLInputElement;
-          add([...(input.files ?? [])], input === input.ownerDocument?.activeElement ? input : undefined);
-          input.value = '';
-        },
-      }),
-      Icon('plus', 14),
-      'Choose files',
-    ),
+    h('button', {
+      type: 'button', class: 'file-button', disabled: busy, 'data-project': 'choose-files',
+      onClick: (event: Event) => (event.currentTarget as HTMLElement).closest('.project-detail')
+        ?.querySelector<HTMLInputElement>('[data-project=file-input]')?.click(),
+    }, Icon('plus', 14), 'Choose files'),
   );
 }
 

@@ -8,6 +8,7 @@ for (const theme of ['light', 'dark'] as const) {
     await view('projects');
     await act('project-new');
     await expect(page.locator('.account-button')).toHaveAccessibleName(/Saved to your account/);
+    await page.locator('[data-project-tab=notes]').click();
     await act('project-edit-description');
     await page.fill('#project-description', 'Private unsaved note');
     await page.locator('.account-button').click();
@@ -22,6 +23,7 @@ for (const theme of ['light', 'dark'] as const) {
     await change('alice', true);
     await view('projects');
     await page.locator('[data-project-row]').first().click();
+    await page.locator('[data-project-tab=notes]').click();
     await expect(page.locator('#project-description')).toHaveValue('Private unsaved note');
     await act('project-cancel-description');
     await expect(page.locator('.account-button')).toHaveAccessibleName(/Saved to your account/);

@@ -22,6 +22,7 @@ for (const theme of ['light', 'dark']) test(`project zip opens in a fresh browse
     const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#b77945'; ctx.fillRect(0, 0, 24, 24);
     return canvas.toDataURL('image/png').split(',')[1]!;
   });
+  await page.locator('[data-project-tab=files]').click();
   await page.locator('[data-project="file-input"]').setInputFiles([
     { name: 'plate.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n') },
     { name: 'plate.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') },
@@ -40,9 +41,11 @@ for (const theme of ['light', 'dark']) test(`project zip opens in a fresh browse
     await expect(fresh.locator('[data-project-row]')).toHaveCount(0);
     await fresh.locator('[data-project="zip-input"]').setInputFiles(zip);
     await expect(fresh.locator('[data-project-row="Project 1"]')).toBeVisible();
+    await fresh.locator('[data-project-tab=files]').click();
     await expect(fresh.locator('[data-project-file="plate.nc"]')).toBeVisible();
     await expect(fresh.locator('.image-strip img')).toHaveCount(1);
     await fresh.screenshot({ path: testInfo.outputPath(`project-zip-${theme}.png`), animations: 'disabled', fullPage: true });
+    await fresh.locator('[data-project-tab=overview]').click();
     await fresh.locator('[data-action="project-open"]').click();
     await expect(fresh.locator('[data-preview="file-name"]')).toHaveText('plate.nc');
     await fresh.reload(); await ready(fresh);
