@@ -28,8 +28,13 @@ export class LinkQuality {
   readonly #wheel=threshold(200);
   readonly #command=threshold(1000);
 
-  observe(samples:readonly number[],now:number){
-    const age=samples.length<20 ? null : [...samples].sort((a,b)=>a-b)[Math.ceil(samples.length*.95)-1]!;
-    return {hold:this.#hold(age,now),wheel:this.#wheel(age,now),command:this.#command(age,now)};
+  observe(samples:readonly number[],now:number,pending:readonly number[]=[]){
+    // Outstanding probes may disqualify a link, never establish it.
+    function age(limit:number){
+      if(samples.length<20) return null;
+      const values=samples.concat(pending.filter(ms=>ms>limit)).sort((a,b)=>a-b);
+      return values[Math.ceil(values.length*.95)-1]!;
+    }
+    return {hold:this.#hold(age(100),now),wheel:this.#wheel(age(200),now),command:this.#command(age(1000),now)};
   }
 }

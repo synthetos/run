@@ -165,3 +165,25 @@ it('retires the current path on a same-generation disconnect and ignores a late 
   book.path(2,true);
   expect(book.tick(2,3,100)?.probe).toBe(3);
 });
+
+it('checks quality during silence, checks the timer deadline and cancels on close',async()=>{
+  const h=await runningBoard();
+  vi.useFakeTimers();
+  const check=vi.spyOn(ClockGuard.prototype,'check');
+  const quality=vi.spyOn(TickBook.prototype,'quality');
+  const port=tickPort(h.session);
+  const post=vi.fn(()=>true);
+  try{
+    port.receive({kind:'open',session,pendantId:'ef'.repeat(8),features:4,choices:1,n:1,clientKind:2},post);
+    port.receive({kind:'path',session,pathGen:1,direct:true,relay:true},post);
+    quality.mockClear();
+    const due=performance.now()+20;
+    vi.advanceTimersByTime(20);
+    expect(check.mock.calls.at(-1)?.[2]).toBe(due);
+    expect(quality).toHaveBeenCalledOnce();
+    port.receive({kind:'close',session,reason:1},post);
+    check.mockClear();
+    vi.advanceTimersByTime(100);
+    expect(check).not.toHaveBeenCalled();
+  }finally{port.dispose();quality.mockRestore();check.mockRestore();vi.useRealTimers();}
+});

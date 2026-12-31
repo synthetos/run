@@ -9,7 +9,7 @@ export class TickBook {
   readonly #hooks:Hooks;
   readonly #stamps=new Map<number,Stamp>();
   readonly #quality:{at:number;age:number}[]=[];
-  #meter=new LinkQuality();
+  readonly #meter=new LinkQuality();
   #good={hold:false,wheel:false,command:false};
   #path=0;
   #up=false;
@@ -29,6 +29,7 @@ export class TickBook {
     this.clear();
   }
 
+  get direct(){return this.#up && !this.#ended;}
   advance(){this.#g++;}
   raise(){
     this.advance();
@@ -37,8 +38,7 @@ export class TickBook {
   clear(){
     this.#stamps.clear();
     this.#quality.length=0;
-    this.#meter=new LinkQuality();
-    this.#good={hold:false,wheel:false,command:false};
+    this.#good=this.#meter.observe([],0);
     this.raise();
   }
   #fail(){
@@ -57,13 +57,15 @@ export class TickBook {
     }
     while(this.#quality.length && now-this.#quality[0]!.at>=2000){
       this.#quality.shift();
-      this.#measure(now);
     }
+    this.#measure(now);
   }
 
   #measure(now:number){
     const was=this.#good;
-    const next=this.#meter.observe(this.#quality.map(sample=>sample.age),now);
+    const pending:number[]=[];
+    for(const stamp of this.#stamps.values()) if(!stamp.seen) pending.push(now-stamp.sentAt);
+    const next=this.#meter.observe(this.#quality.map(sample=>sample.age),now,pending);
     this.#good=next;
     if((was.hold&&!next.hold)||(was.wheel&&!next.wheel)||(was.command&&!next.command)) this.raise();
   }

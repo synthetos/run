@@ -68,3 +68,30 @@ it('withdraws Hold on a slow echoed frame before dispatching the frame',()=>{
   expect(book.quality(1260)).toEqual({...all,hold:false});
   expect(release).toHaveBeenCalledOnce();
 });
+
+it('counts outstanding echoes at their current age against each separate deadline',()=>{
+  const book=new TickBook({release:vi.fn(),end:vi.fn()});
+  book.path(1,true);
+  for(let i=0;i<40;i++){
+    const tick=book.tick(1,i,i*50)!;
+    if(i%2===0) book.echo(1,tick,i*50+30);
+  }
+  expect(book.quality(1999)).toEqual(none);
+});
+
+it.each(['reset','path'])('carries recovery debt across %s until a continuous clean two seconds',event=>{
+  const book=new TickBook({release:vi.fn(),end:vi.fn()});
+  book.path(1,true);
+  for(let i=0;i<20;i++) book.echo(1,book.tick(1,i,i*50)!,i*50+30);
+  expect(book.quality(1000)).toEqual(all);
+  for(let i=0;i<4;i++) book.tick(1,i,1000+i*50);
+  expect(book.quality(1280).hold).toBe(false);
+  const path=event==='path'?2:1;
+  if(path===2) book.path(path,true);
+  else book.clear();
+  for(let i=0;i<60;i++){
+    const now=1300+i*50;
+    book.echo(path,book.tick(path,i,now)!,now+30);
+    expect(book.quality(now+30).hold).toBe(i===59);
+  }
+});
