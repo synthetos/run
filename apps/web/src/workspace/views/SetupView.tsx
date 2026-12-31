@@ -227,7 +227,7 @@ export function JobBedEditor(): ComponentChild {
   const state = useSetup();
   return h('details', { class: 'job-setup-panels', 'data-job-bed': true },
     h('summary', null, 'Bed for this job'),
-    h('fieldset', { class: 'job-edit-fields', disabled: executionLock.value !== null },
+    h('fieldset', { class: 'job-edit-fields', key: state.job.id, disabled: executionLock.value !== null },
       machinePicker(state), bedSection(state)));
 }
 
