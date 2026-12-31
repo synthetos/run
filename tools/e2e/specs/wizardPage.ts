@@ -35,6 +35,19 @@ export async function open(page: Page, seed: Parameters<typeof fakeRecords>[1] =
   return { account, worker };
 }
 
+/**
+ * Loads the page again as an account with other records. The old page goes first, so it asks nothing more, and the new
+ * answers lie on top of the old ones (the last route added answers). Never `unrouteAll` while a page is open: a request
+ * that comes between its two halves (the test's list, then the browser's) reaches the origin guard (src/guard.ts)
+ * twice, which fails with "Route is already handled!".
+ */
+export async function reopen(page: Page, seed: Parameters<typeof fakeRecords>[1]): Promise<void> {
+  await page.goto('about:blank');
+  await stubAccount(page);
+  await fakeRecords(page, seed);
+  await page.goto('/');
+}
+
 export async function base(worker: Worker): Promise<string> {
   return ((await request(worker, { v: 3, kind: 'status' })) as { readonly status: { readonly session: { readonly base: string } } }).status.session.base;
 }
