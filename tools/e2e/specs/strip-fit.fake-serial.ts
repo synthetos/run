@@ -246,6 +246,26 @@ async function prepare(page: Page, scenario: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
+for (const state of ['fault', 'orphan', 'lost']) test('Pause preserves the strip warning and stop positions during ' + state, async ({ page }) => {
+  await prepare(page, state);
+  const strip = page.locator('.statebar');
+  const advice = strip.locator('.meta-text');
+  const positions = () => strip.evaluate(el => [...el.querySelectorAll('.stop-group button')].map(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return [x, y, width, height];
+  }));
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(advice).toBeVisible();
+    const words = await advice.innerText();
+    const before = await positions();
+    await strip.locator('.stop-button.pause').click();
+    await page.keyboard.press('Escape');
+    await expect(advice).toHaveText(words);
+    expect(await positions()).toEqual(before);
+  }
+});
+
 const phones = [[320, 568], [320, 640], [340, 640], [360, 640], [375, 667], [390, 844]] as const;
 
 for (const state of ['idle', 'locked', 'long', 'lost', 'fault', 'orphan', 'running', 'locked-long', 'locked-orphan', 'locked-lost', 'locked-fault']) {
