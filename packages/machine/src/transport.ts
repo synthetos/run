@@ -26,6 +26,7 @@
  * inner Transport. The session only ever writes through a guarded one.
  */
 import type { ReadDiagnostics } from './readDiagnostics.ts';
+import type { LiftBuild } from './session/stopLift/types.ts';
 import type { BootloaderCapability } from '@synthetos/flasher';
 
 /** Options for `open`, as Web Serial's `SerialOptions` subset run uses. */
@@ -107,6 +108,8 @@ export interface TransportSource {
    * `serial`: Web Serial (P1-01). `fake`: the test build's mock port only.
    */
   readonly kind: 'none' | 'serial' | 'fake';
+  /** The simulated boards that may lift Z after Stop job. Only a `fake` source is asked for them. */
+  readonly liftBuilds?: readonly LiftBuild[];
   /**
    * A new, unopened Transport for the port `selector` names, or null when
    * there is none (no granted port matches unambiguously, or this build has

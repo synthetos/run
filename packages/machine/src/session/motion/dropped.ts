@@ -15,7 +15,7 @@ import type { MotionCtx, PendingRead, TypedMoveCtx } from '../types.ts';
 import type { MotionTx } from './contract.ts';
 import { changeNotice, message, readBack, setMotion, tick } from './effects.ts';
 import { complete } from './endings.ts';
-import { onFollowUp } from './homing.ts';
+import { onFollowUp } from './followUp.ts';
 import { motionLinesSettled, returnBase } from './model.ts';
 import { stopLineFailed } from './stopOutputs.ts';
 import { beginHold } from './stops.ts';

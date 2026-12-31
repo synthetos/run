@@ -27,6 +27,9 @@ import { MockTransport } from './mockTransport.ts';
 /** Default to the minimum full-control v8 build. Legacy cases supply their own build. */
 const DEFAULT_BUILD = Object.freeze({ fb: 450.07, fv: 0.97, hv: 8, layout: 10003 });
 
+/** The simulated board that may lift Z after Stop job. The product's own list is LIFT_BUILDS in packages/machine. */
+const FAKE_LIFT_BUILDS = Object.freeze([Object.freeze({ hv: 8, fb: 450.09, fbs: null, worstMs: 400 })]);
+
 /** Where the ports this source created are listed, in the worker's global scope. */
 export const FAKE_SERIAL_GLOBAL = '__RUN_FAKE_SERIAL__';
 
@@ -111,6 +114,7 @@ export const FAKE_GRANTED_PORT: PortSelector = Object.freeze({ usbVendorId: 0x04
 export function createTransportSource(): TransportSource {
   return Object.freeze({
     kind: 'fake',
+    liftBuilds: FAKE_LIFT_BUILDS,
     request: (selector: PortSelector) => {
       const g = FAKE_GRANTED_PORT;
       if (selector.usbVendorId !== g.usbVendorId || selector.usbProductId !== g.usbProductId || selector.grantIndex !== g.grantIndex) {

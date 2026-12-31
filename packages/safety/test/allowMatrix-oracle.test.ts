@@ -58,6 +58,7 @@ describe('intent kinds (which release gate and which rule applies)', () => {
     const expected: Record<Intent, IntentKind> = {
       feedhold: 'stop',
       stopJob: 'stop',
+      postStopLift: 'motion',
       spindleOffNow: 'stop',
       read: 'read',
       enq: 'read',

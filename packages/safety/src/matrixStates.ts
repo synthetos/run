@@ -45,6 +45,7 @@ export type Overlay = (typeof OVERLAYS)[number];
 export const INTENTS = Object.freeze([
   'feedhold',
   'stopJob',
+  'postStopLift',
   'spindleOffNow',
   'read',
   'enq',

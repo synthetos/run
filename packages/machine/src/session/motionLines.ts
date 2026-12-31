@@ -114,8 +114,8 @@ export const LINE_INTENTS: Readonly<Record<MotionLineKind, readonly string[]>> =
   jog: ['jog'],
   // Go to zero and a tool-change return establish `G90 G21` first and put the modes back after (R1).
   // OD-19: a job's start modes (`G90`, `G90 G21`) and the G90 after a Clear alarm that ended a motion of run's.
-  restore: ['jog', 'stopJob', 'goToZero', 'resume', 'probeZ', 'jobModes', 'alarmRestore'],
-  safeZ: ['goToZero', 'resume'],
+  restore: ['jog', 'stopJob', 'goToZero', 'resume', 'probeZ', 'jobModes', 'alarmRestore', 'postStopLift'],
+  safeZ: ['goToZero', 'resume', 'postStopLift'],
   returnXY: ['resume'],
   toZero: ['goToZero'],
   setZero: ['setWorkZero'],

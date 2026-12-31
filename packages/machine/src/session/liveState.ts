@@ -1,4 +1,5 @@
 import type { MachineClass } from '@synthetos/protocol';
+import type { LiftSetting } from './stopLift/types.ts';
 
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
@@ -100,6 +101,8 @@ export type SettledBoards = readonly (readonly [marked: string, settled: string]
 
 /** What the session keeps for one connection. */
 export interface ConnectionMemory extends InterruptedRecords {
+  /** The person's choice for the lift after Stop job (stopLift/chance.ts). Without one there is no lift. */
+  readonly liftSetting?: LiftSetting | undefined;
   /** The homing reads of the first READING pass, until the reload check is decided. */
   readonly reloadFlags?: { readonly home?: unknown; readonly hom?: unknown } | undefined;
   /** Stop job or Spindle off came while the board was identified or read: the rest of the stop follows, once (stopWish.ts). */

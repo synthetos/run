@@ -95,6 +95,7 @@ export class SessionExecutor extends SessionCommands {
       release: options.release ?? PHASE_1_RELEASE,
       manifest: options.manifest ?? NO_APPROVED_BUILDS,
       timings: Object.freeze({ ...DEFAULT_TIMINGS, ...options.timings }),
+      ...(options.liftBuilds === undefined ? {} : { liftBuilds: options.liftBuilds }),
     });
     this.#logLimit = options.logLimit ?? 2000;
     this.#wireOptions = options.transcriptMaxBytes === undefined ? {} : { maxBytes: options.transcriptMaxBytes };

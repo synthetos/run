@@ -509,6 +509,18 @@ describe('Phase 3 release gate (owner 2026-11-02: jobs; SAFETY §4.4a)', () => {
     }
   });
 
+  it('the lift after Stop job: only in STOPPING_JOB, on an identified board, with motion and jobs, under no overlay', () => {
+    const where = new Set<string>();
+    for (const { s, intent } of cells()) {
+      if (intent !== 'postStopLift') continue;
+      expect(allowed(s, intent, PHASE_2_RELEASE).allowed).toBe(false);
+      expect(allowed(s, intent, { ...JOBS, motion: false }).allowed).toBe(false);
+      if (allowed(s, intent, JOBS).allowed) where.add(`${s.base} [${s.overlays.join('+')}] ${s.classified}`);
+    }
+    expect([...where]).toEqual(['STOPPING_JOB [] true']);
+    expect(allowed(snap('IDLE_HOMED'), 'postStopLift', JOBS)).toEqual({ allowed: false, reason: 'Safe Z lift unavailable.', remedy: 'Check clearance before restarting.', citation: 'SAFETY §4.1 Post-stop lift row and §4.4a Safe Z' });
+  });
+
   it('with jobs: Start from idle only, job lines while RUNNING only, the line mode only while nothing moves, never under FAULT', () => {
     const states: Record<string, readonly string[]> = {
       startJob: ['IDLE_UNHOMED', 'IDLE_HOMED'],

@@ -4,7 +4,7 @@ import type { WorkspaceReducerFeatures } from './reducerCore.ts';
 import { onAlarmRestoreAnswered } from './alarmRestore.ts';
 import { onPressDropped } from './pressDropped.ts';
 import { onTypedReadsIn, startTypedMove } from './typedMove.ts';
-import { POLL_TOKENS, abandonMotion, checkAlarm, idleBase, motionCapable, onFollowUp, onMotionAnswer, onMotionIntent, onMotionReport, onMotionStop, onMotionTimer, onPollDone } from './motion.ts';
+import { POLL_TOKENS, abandonMotion, checkAlarm, idleBase, motionCapable, onFollowUp,onMotionAnswer, onMotionIntent, onMotionReport, onMotionStop, onMotionTimer, onPollDone } from './motion.ts';
 import {
   abandonLoad,
   maybeRestoreLineMode,

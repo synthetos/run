@@ -4,7 +4,8 @@ import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
 import { orphanStopAfter } from '../faultStop.ts';
 import { queueModeReads } from '../modes.ts';
 import { afterHold, piecesLeft } from '../typedPieces.ts';
-import type { HoldReason, MotionCtx, SessionConfig, SessionIntent, SessionState } from '../types.ts';
+import type { LiftRun } from '../stopLift/types.ts';
+import type { HoldReason, JobState, MotionCtx, SessionConfig, SessionIntent, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { message, newCtx, queueLine, requestPoll, tick, writeRealtime } from './effects.ts';
 import { ALLOWED, MOTION_LIMITS, STOPPABLE } from './limits.ts';
@@ -62,6 +63,7 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
 export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): boolean {
   if (!motionStopApplies(t.s, t.config, request.intent)) return false;
   const ctx = t.s.motion;
+  if (ctx?.lift !== undefined && pressAfterLift(t, request, at, ctx)) return true;
   if (request.intent === 'feedhold') {
     return feedholdRequest(t, request, at, ctx);
   }
@@ -79,6 +81,28 @@ export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): b
   if (outputs !== 'coolant') queueLine(t, 'M5', 'spindleOffNow');
   if (outputs !== 'spindle') queueLine(t, 'M9', 'spindleOffNow');
   return true;
+}
+
+/** Any press during the lift after Stop job: the whole stop again, at once. Pause leaves spindle and coolant alone. */
+function stopLift(t: MotionTx, paused: boolean, at: number): void {
+  beginHold(t, 'stopJob', at);
+  t.set({ queue: t.s.queue.filter((q) => q.then !== 'lift') });
+  const { lift, ...ctx } = t.s.motion as MotionCtx;
+  t.set({ motion: paused ? { ...ctx, lift: { ...(lift as LiftRun), paused } } : ctx });
+  const job = t.s.job as JobState;
+  if (job.lift?.state === 'closed' && job.lift.why === 'lifting') t.set({ job: { ...job, lift: { state: 'closed', why: 'interrupted' } } });
+}
+
+/** Handled here during the lift only. Letting go of a jog button is no press. */
+function pressAfterLift(t: MotionTx, request: SessionIntent, at: number, { lift: _over, ...ctx }: MotionCtx): boolean {
+  const pause = request.intent === 'feedhold';
+  if (ctx.phase === 'lift' && !('release' in request)) {
+    stopLift(t, pause, at);
+    return true;
+  }
+  // Stop job or Spindle off after a Pause that ended the lift: the closing lines turn both off again.
+  if (!pause) t.set({ motion: ctx });
+  return false;
 }
 
 function releaseApplies(ctx: MotionCtx | null, owner: Parameters<typeof sameOwner>[1]): boolean {

@@ -13,6 +13,7 @@ import {coordinates,workerJobRun} from '../src/machine-worker/pendant/jobRun.ts'
 import {runningBoard} from './qr/firstReport.ts';
 
 const session='12'.repeat(16);
+const PHONE_STOP=['stopJob',{origin:'phone'}];
 const context={from:'phone',channel:'relay',axes:7,features:0} as const;
 async function fixture(channel:FakeChannel|null=null,early=0){
   const h=await runningBoard();
@@ -51,7 +52,7 @@ it.each(['pause','wrong target','matching target'])('writes once through the mac
   ask(action,id);
   await h.run(2000);
   ask(action,id);
-  expect(written.mock.calls).toEqual([[end?'stopJob':'feedhold']]);
+  expect(written.mock.calls).toEqual([end?PHONE_STOP:['feedhold']]);
   expect(h.session.snapshot.job?.phase).toBe(end?'stopped':'paused');
   const writes=h.transports[0]!.writes.map(bytes=>new TextDecoder().decode(bytes));
   expect(writes.filter(w=>w==='!')).toHaveLength(1);
@@ -182,7 +183,7 @@ it.each([1,4])('shares 1000 phone stops (%s) with a page Stop job between them',
       ask(action,undefined,undefined,i);
     }
     expect(written.mock.calls.length).toBe(2);
-    expect(written.mock.calls).toEqual([[action===1?'feedhold':'stopJob'],['stopJob']]);
+    expect(written.mock.calls).toEqual([action===1?['feedhold']:PHONE_STOP,['stopJob',undefined]]);
     await h.run(2000);
     expect(h.session.snapshot.job?.phase).toBe('stopped');
     expect(receipts.filter(row=>(row as {phase:number}).phase===2)).toHaveLength(1000);
@@ -277,7 +278,7 @@ it.each([false,true])('spaces Stop job even with separate fast completions, acti
     const replies=[];
     for(let i=0;i<200;i++){
       replies.push(writes.write(session,'stopJob'));
-      if(i===0) expect(written).toHaveBeenCalledWith('stopJob');
+      if(i===0) expect(written).toHaveBeenCalledWith(...PHONE_STOP);
       await vi.advanceTimersByTimeAsync(5);
     }
     expect(written).toHaveBeenCalledTimes(11);
@@ -295,7 +296,7 @@ it('never delays a new target or ends it on behalf of a queued old stop',async()
     const old=writes.write(session,'stopJob');
     device.snapshot.job={...device.snapshot.job!,startedAt:98765};
     await writes.write(session,'stopJob');
-    expect(written.mock.calls).toEqual([['stopJob'],['stopJob']]);
+    expect(written.mock.calls).toEqual([PHONE_STOP,PHONE_STOP]);
     await vi.advanceTimersByTimeAsync(100);
     expect(await old).toBe(false);
     expect(written).toHaveBeenCalledTimes(2);
@@ -339,7 +340,7 @@ it.each([1,4])('dispatches stop action %i before processing a faulty clock event
     const port=make.mock.results[0]!.value as ReturnType<typeof ticks.tickPort>;
     vi.spyOn(port,'receive').mockImplementationOnce(()=>{throw Error('tick fault');});
     expect(()=>ask(action)).toThrow('tick fault');
-    expect(written.mock.calls).toEqual([[action===1?'feedhold':'stopJob']]);
+    expect(written.mock.calls).toEqual([action===1?['feedhold']:PHONE_STOP]);
   }finally{make.mockRestore();}
 });
 it.each([1,4])('keeps working stop action %i when the tick service cannot start',async action=>{

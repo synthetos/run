@@ -5,6 +5,7 @@
  */
 import type { PlannedChange } from '@synthetos/schema';
 import { callMachineWorker } from '../machine-worker/client.ts';
+import { liftMessage } from '../machine-worker/liftMessage.ts';
 import { RPC_VERSION, type JobCommand, type MotionCommand } from '../machine-worker/rpc.ts';
 import type { LiveActions } from '../workspace/model.ts';
 import { runManualBackup } from './liveBackups.ts';
@@ -90,6 +91,7 @@ export function liveActions(ctx: LiveContext): LiveActions {
     cancel: () => entry.reset(),
     ...commands(worker),
     bindRotary: (epoch, board) => worker?.postMessage({ kind: 'rotary', epoch, board, sequence: ++sequence }, []),
+    bindLift: (setting) => worker?.postMessage(liftMessage({ ...setting, sequence: ++sequence }), []),
     disconnect: () => void disconnect(ctx),
     saveTranscript: () => void saveTranscript(ctx),
     keepBoardSettings: () => void readout.keepBoardSettings().catch(() => undefined),

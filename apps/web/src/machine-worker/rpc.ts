@@ -1,6 +1,7 @@
 import type { SettingGuard } from './settingGuard.ts';
 import { MAX_READ_TOKENS, parseSettingGuard } from './settingGuardRpc.ts';
 import { plainKeys } from './plainKeys.ts';
+import { validRequestId } from './stopChannel.ts';
 import { parseJobCommand, type JobCommand } from './jobRpc.ts';
 /**
  * The messages between the main thread and `machine.worker` (ROADMAP P0-14,
@@ -88,7 +89,8 @@ export type MachineRequest =
     }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'close' | 'status' | 'subscribe' }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'transcript'; readonly report?: 'count' | number }
-  | { readonly v: typeof RPC_VERSION; readonly kind: 'intent'; readonly intent: WindowIntent }
+  /** `press`: Stop job only, the press it came from (stopPress.ts). */
+  | { readonly v: typeof RPC_VERSION; readonly kind: 'intent'; readonly intent: WindowIntent; readonly press?: string }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'read'; readonly tokens: readonly string[] }
   /** P1-07: the window's settings drift check found a difference on link `epoch` (NEEDS_REVIEW; it can only add the overlay). */
   | { readonly v: typeof RPC_VERSION; readonly kind: 'drift'; readonly epoch: number; readonly resolved?: true }
@@ -221,14 +223,14 @@ function parseTrusted(value: unknown): readonly TrustedBuild[] | null {
 export function parseBaseRequest(data: unknown): MachineRequest | null {
   const keys = plainKeys(data);
   if (keys === null) return null;
-  const { v, kind, intent, tokens, epoch, command, key, value } = data as Record<string, unknown>;
+  const { v, kind, tokens, epoch, command, key, value } = data as Record<string, unknown>;
   if (v !== RPC_VERSION || !isRequestKind(kind) || kind === 'motion' || kind === 'job') return null;
   switch (kind) {
     case 'prepare':
       return preparePort(keys, (data as Fields)['port']);
     case 'open': return parseOpen(data as Fields);
     case 'intent':
-      return parseIntent(keys, intent);
+      return parseIntent(keys, data as Fields);
     case 'read': return parseRead(keys, tokens);
     case 'settingWrite': return parseSettingWrite(keys, key, value, (data as Fields)['guard']);
     case 'flash': return parseFlash(keys, command);
@@ -305,9 +307,11 @@ function preparePort(keys: string, port: unknown): MachineRequest | null {
   return Object.freeze({ v: RPC_VERSION, kind: 'prepare', port: copySelector(port) });
 }
 
-function parseIntent(keys: string, intent: unknown): MachineRequest | null {
-  if (keys !== 'intent,kind,v' || !isWindowIntent(intent)) return null;
-  return Object.freeze({ v: RPC_VERSION, kind: 'intent', intent });
+function parseIntent(keys: string, { intent, press }: Fields): MachineRequest | null {
+  if (!isWindowIntent(intent)) return null;
+  if (keys === 'intent,kind,v') return Object.freeze({ v: RPC_VERSION, kind: 'intent', intent });
+  if (keys !== 'intent,kind,press,v' || intent !== 'stopJob' || !validRequestId(press)) return null;
+  return Object.freeze({ v: RPC_VERSION, kind: 'intent', intent, press });
 }
 
 /** A refusal reply. */

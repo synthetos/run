@@ -16,10 +16,11 @@
  * - Anything that is not exactly a stop request is ignored and not
  *   answered. A worker with no port open answers nothing: it has no machine.
  */
-import type { SessionSnapshot } from '@synthetos/machine';
+import type { SessionSnapshot, StopSource } from '@synthetos/machine';
 import { RestWitness } from './restWitness.ts';
 import { MachineLock, type LockState } from './machineLock.ts';
-import { machineLockName, parseStopRequest, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
+import { machineLockName, parseStopRequest, type BroadcastChannelLike, type LockManagerLike, type StopAck, type StopRequest, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
+import { pressSource, tabClock } from './stopPress.ts';
 import { PhoneWrites } from './pendant/phoneWrites.ts';
 import { stopPort, type Install } from './pendant/stops.ts';
 import { StopHistory } from './stopHistory.ts';
@@ -29,7 +30,7 @@ export interface StopSession {
   readonly snapshot: SessionSnapshot;
   beforeActuation?: () => void;
   subscribe(listener: () => void): unknown;
-  stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow'): Promise<StopAck['accepted']>;
+  stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow', from?: StopSource): Promise<StopAck['accepted']>;
 }
 
 export type { LockState } from './machineLock.ts';
@@ -86,6 +87,10 @@ export class MachineStopService {
   get lock(): LockState { return this.#lock.lock; }
   get machine(): string | null { return this.#lock.machine; }
   sync(): void { this.#lock.sync(); this.#rest.update(this.lock); }
+  #write(request: StopRequest): Promise<StopAck['accepted']> {
+    if (request.action === 'stopJob') return this.#session.stopWritten('stopJob', pressSource(request, tabClock()));
+    return this.#session.stopWritten(request.action === 'pause' ? 'feedhold' : 'spindleOffNow');
+  }
   #onMessage(data: unknown): void {
     const request = parseStopRequest(data);
     if (request === null) return;
@@ -97,8 +102,7 @@ export class MachineStopService {
     if (reply === null) return;
     const epoch = this.#session.snapshot.epoch;
     const phone=request.action==='pause' && /^p\.([0-9a-f]{16})\.[1-9]\d{0,9}$/.exec(request.id);
-    const written = phone ? this.#writes.write(phone[1]!,'feedhold') :
-      this.#session.stopWritten(request.action === 'pause' ? 'feedhold' : request.action === 'stopJob' ? 'stopJob' : 'spindleOffNow');
+    const written = phone ? this.#writes.write(phone[1]!,'feedhold') : this.#write(request);
     // Do not wait for physical standstill. A hung write must still answer within the acknowledgement window.
     let answered = false;
     const timer = setTimeout(() => { answered = true; reply(false); }, STOP_ACK_TIMEOUT_MS - 50);
