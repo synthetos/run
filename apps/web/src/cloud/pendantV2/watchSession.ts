@@ -39,7 +39,7 @@ export async function watchRoom(local:Local,stored:Pair) {
     catch {throw new InvalidOffer();}
     const sid=crypto.getRandomValues(new Uint8Array(16));
     const response=await handshake.write(new Uint8Array([2,0,0,0,0,0,0,0,...sid]));
-    return {response,keys:await handshake.finish(),nonce:sid.slice(0,8)};
+    return {response,session:Array.from(sid,b=>b.toString(16).padStart(2,'0')).join(''),keys:await handshake.finish(),nonce:sid.slice(0,8)};
   }
   return {hash,accept};
 }
