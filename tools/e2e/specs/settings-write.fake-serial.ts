@@ -171,6 +171,30 @@ test('edit a setting, apply: backup downloaded first, written once and read back
   }
 });
 
+test('C5 with four changes at 1280 × 800 keeps its write button and the stop controls in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const worker = await connectedTab(page);
+  await openBoard(page);
+  const { eeprom } = await board(worker);
+  await page.locator('[data-board-tab="axes"]').click();
+  for (const [axis, key] of [['x', 'xfr'], ['x', 'xvm'], ['y', 'yfr']] as const) {
+    await page.locator(`#board-pane-axes [data-subtab="${axis}"]`).click();
+    const field = page.locator(`#board-pane-axes [data-setting-control="${key}"] input`);
+    await expect(field).toBeEnabled({ timeout: 20_000 });
+    await field.fill(String((eeprom[key] as number) - 100));
+    await field.press('Tab');
+  }
+  await page.locator('[data-board-tab="inputs"]').click();
+  await page.locator(`#board-pane-inputs [data-setting-control="st"] [data-value="${eeprom['st'] === 1 ? '0' : '1'}"]`).first().click();
+  const bar = page.locator('[data-region="pending-bar"]');
+  await expect(bar.locator('[data-pending-count]')).toHaveText('4 changes pending');
+  await bar.locator('[data-action="review-apply"]').click();
+  await page.locator('[data-region="pending-changes"] [data-action="apply-settings"]').click();
+  const dialog = page.locator('[data-dialog="apply-confirm"]');
+  await expect(dialog.locator('[data-risk-key="st"]')).toBeVisible();
+  await expectBelowStrip(page, dialog);
+});
+
 for (const level of ['simple', 'advanced'] as const) {
   test(`All settings explains an empty search and clears the message when a result returns (${level})`, async ({ page }) => {
     await connectedTab(page);
