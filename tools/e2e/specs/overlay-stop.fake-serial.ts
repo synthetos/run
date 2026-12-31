@@ -6,6 +6,7 @@ import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
 import { machineWorker, request } from './machineWorker.ts';
 import { PORT, open as openJob, start, session, zigzag } from './jobFlow.ts';
 import { connect } from './wizardPage.ts';
+import { NEWEST_BUILD } from './firmwareCatalogFixture.ts';
 
 async function pending(page: Page) {
   await page.route('**/api/records/project/**', route => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
@@ -28,7 +29,7 @@ async function review(page: Page) {
 }
 
 async function material(page: Page, worker: Worker) {
-  await connect(worker);
+  await connect(worker, NEWEST_BUILD);
   await page.locator('[data-region="rail"] [data-view="library"]').click();
   await page.locator('#library-tab-materials').click();
   await page.locator('[data-action="new-material"]').click();
@@ -36,7 +37,7 @@ async function material(page: Page, worker: Worker) {
 }
 
 async function browserWork(page: Page, worker: Worker) {
-  await connect(worker);
+  await connect(worker, NEWEST_BUILD);
   await page.locator('.account-button').click();
   await page.getByRole('button', { name: 'Work in this browser', exact: true }).last().click();
   return '#work-title';
@@ -76,20 +77,20 @@ async function checklistLayout(page: Page) {
 }
 
 async function coolantHelp(page: Page, worker: Worker) {
-  await connect(worker);
+  await connect(worker, NEWEST_BUILD);
   await page.getByRole('button', { name: 'What the coolant button sends' }).hover();
   return '#coolant-help';
 }
 
 async function report(page: Page, worker: Worker) {
-  await connect(worker);
+  await connect(worker, NEWEST_BUILD);
   await page.locator('.account-button').click();
   await page.locator('#account-menu [data-action="report-problem"]').click();
   return '[data-region="report"]';
 }
 
 async function accountMenu(page: Page, worker: Worker) {
-  await connect(worker);
+  await connect(worker, NEWEST_BUILD);
   await page.locator('.account-button').click();
   return '#account-menu';
 }
@@ -138,7 +139,7 @@ async function openOverlay(page: Page, worker: Worker, which: string) {
     await expect(page.locator(await banner(page, worker))).toBeVisible();
     return page.locator('.banner-modal');
   }
-  await connect(worker);
+  await connect(worker, NEWEST_BUILD);
   await page.locator('[data-action="ui-level-advanced"]').click();
   if (which === 'ConfirmCard') {
     await page.locator('[data-tab="zero"]').click();

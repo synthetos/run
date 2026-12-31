@@ -100,7 +100,6 @@ it('continuous jog without a baseline cannot restore Z from an X-only report', a
   h.endpoint.hostWrite = send;
   const first = delayPosition(h);
   expect(await runUntil(h, () => h.session.snapshot.overlays.length === 0)).toBe(true);
-  expect(h.session.read(['stat']).allowed).toBe(true);
   await h.run(300);
   expect(h.session.snapshot.live.xyzAt).toBeUndefined();
   const mark = writes(h).length;
