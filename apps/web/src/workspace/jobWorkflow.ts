@@ -11,6 +11,8 @@ export const JOB_STEPS = [
 ] as const;
 export type JobStep = typeof JOB_STEPS[number]['id'];
 export const jobStep = signal<JobStep>('file');
+/** The Job view is the one shown. Its steps stay mounted while another view is (AppShell.ts). */
+export const jobViewShown = signal(true);
 export type LibrarySection = 'machines' | 'tools' | 'catalog' | 'materials';
 export const librarySection = signal<LibrarySection>('machines');
 /** Library → Machines: your machine, its board's settings, or the catalogue. Kept while you move around the app. */

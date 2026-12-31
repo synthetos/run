@@ -57,7 +57,7 @@ import { UnknownModal } from './unknownModal.ts';
 import { lazyView } from './lazyView.tsx';
 import { historyLine } from '../live/linkHistory.ts';
 import { jobUi } from './jobUi.ts';
-import { uiLevel } from './jobWorkflow.ts';
+import { jobViewShown, uiLevel } from './jobWorkflow.ts';
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
 import { JobView } from './views/JobView.ts';
@@ -220,6 +220,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
   const { onView, focusShortcut } = useViewShortcuts(current, setCurrent);
   useEffect(() => {
     document.documentElement.dataset['view'] = current;
+    jobViewShown.value = current === 'job';
     boardVisible.value = current === 'board';
     return () => { if (current === 'job') visitOffsets.value = false; };
   }, [current]);
