@@ -62,6 +62,11 @@ export function atRest(snapshot: SessionSnapshot | null): boolean {
   return snapshot.live.machineClass === 'idle' || snapshot.live.machineClass === 'end' || finishedCycle(snapshot);
 }
 
+/** A Pause holds a job that has nothing moving, as before its first line: the strip says so itself (stripState.ts). */
+function jobHeld(snapshot: SessionSnapshot | null): boolean {
+  return snapshot?.job?.phase === 'paused';
+}
+
 export interface StopControlsDeps {
   /** Broadcasts a stop request and resolves with each machine's outcome (TabStop.request). */
   readonly broadcast: (action: StopAction) => Promise<StopOutcome>;
@@ -149,11 +154,13 @@ export class StopControls {
   /** The W2 button and Escape. */
   pause(): void {
     this.#homingAnswer = false;
-    this.#idleAtPress = !this.#observer && this.#controls && atRest(this.#snapshot);
+    const rest = !this.#observer && this.#controls && atRest(this.#snapshot);
+    const held = jobHeld(this.#snapshot);
+    this.#idleAtPress = rest && !held;
     if (this.#controls) {
       if (!this.#disconnected()) {
-        this.#holdWanted = !this.#idleAtPress;
-        this.#setPausePhase(this.#idleAtPress ? 'idle' : this.#held() ? 'none' : 'pausing');
+        this.#holdWanted = !rest;
+        this.#setPausePhase(this.#idleAtPress ? 'idle' : this.#held() || (rest && held) ? 'none' : 'pausing');
       }
       try {
         this.#deps.pauseOwnWorker();
@@ -257,7 +264,7 @@ export class StopControls {
       else if (atRest(snapshot)) {
         // Nothing was moving any more, so the feedhold had nothing to hold (TinyG ignores it at rest).
         this.#holdWanted = false;
-        this.#setPausePhase('idle');
+        this.#setPausePhase(jobHeld(snapshot) ? 'none' : 'idle');
       }
     }
     this.#draw();
