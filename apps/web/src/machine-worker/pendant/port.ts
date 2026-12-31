@@ -6,7 +6,7 @@ type Open = Readonly<{
   clientKind: 2 | 3; features: number; choices: number;
 }>;
 type Close = { kind: 'close'; session: string; reason: number };
-type Input =
+export type Input =
   | Open | Close
   | { kind: 'page'; event: 'freeze' | 'resume' | 'discarded' }
   | { kind: 'mark'; n: number }
@@ -97,7 +97,8 @@ export function controlPort(receive: (input: Input) => void) {
 
 type Output =
   | Close
-  | { kind: 'send'; session: string; class: 'state' | 'command' | 'stop'; channel: Channel; bytes: Uint8Array }
+  | { kind: 'send'; session: string; class: 'state'; channel: 'rt'; pathGen: number; bytes: Uint8Array }
+  | { kind: 'send'; session: string; class: 'command' | 'stop'; channel: Channel; bytes: Uint8Array }
   | { kind: 'snapshot'; mark: number; type: 'status' | 'info' | 'event'; bytes: Uint8Array };
 
 // Only the worker bootstrap supplies the private endpoint.
