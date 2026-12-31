@@ -29,12 +29,10 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     retainDirect:()=>!!confirmed && !!link?.relayLost(),
     frame,ended:()=>reset(false),signedOut:close,disarm(){},
     notice(value){if(value==='peer-joined') room?.setGrants(available);},
-    grants(row){
-      grants=row;
-      if(confirmed && link) publish(link);
-    },
+    grants(row){grants=row;publish(link);},
   });
-  function publish(target:Link){
+  function publish(target:Link|undefined){
+    if(!target || target!==link || !confirmed || !grants) return;
     void target.send(grants).catch(()=>{if(link===target) reset(true);});
   }
   async function dial(){
@@ -79,11 +77,11 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     },active.send);
     if(token!==epoch) return;
     confirmed=true;
-    if(grants) publish(active);
+    publish(active);
     active.start(probe,ctx.route?.open({session,features,pendantId:peer.id,n:number,clientKind:peer.kind},
       active.send,()=>{if(token===epoch) reset(true);}),()=>{
       // Older phones discarded Grants before MachineInfo. Repeat the current generation once.
-      if(ctx.route && link===active && confirmed && grants) publish(active);
+      if(ctx.route) publish(active);
     });
   }
   function frame(bytes:Bytes){
