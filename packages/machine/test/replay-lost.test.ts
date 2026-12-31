@@ -341,3 +341,27 @@ it('waits for the flush and all three closing lines before offering acknowledgme
   expect(snapshotOf(d.state).notices.motion?.text).toBe('The machine did not answer a command. Acknowledge the fault.');
   expect(d.intent({intent:'ackFault'}).allowed).toBe(true);
 });
+
+it.each(['flush','M5','after closing'])('late travel reply after two rest polls during %s',when=>{
+  const d=travel(1);
+  d.intent({intent:'stopJob'});
+  timeout(d);
+  d.answer(answers(),()=>realtimeNames(d).includes('flush'));
+  expect(realtimeNames(d)).toContain('flush');
+  if(when==='flush') d.line(OK);
+  d.answer(answers(),token=>token==='gc');
+  expect(motionLines(d).at(-1)).toBe('M5');
+  expect(d.state.expected.some(e=>e.late)).toBe(false);
+  if(when==='M5') d.line(OK);
+  d.answer(answers());
+  if(when==='after closing') d.line(OK);
+  expect(motionLines(d).slice(-3)).toEqual(['M5','M9','G90']);
+  expect(d.state.motion).toBeNull();
+  expect(d.state.fault?.cause).toBe('stopNotConfirmed');
+  expect(d.intent({intent:'ackFault'}).allowed).toBe(true);
+  d.answer(answers());
+  d.at+=250;
+  d.fire('verify');
+  d.answer(answers());
+  expect(d.state.fault).toBeNull();
+});
