@@ -26,7 +26,7 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
   t.set({ notices: { ...t.s.notices, adviseEstop: t.s.notices.adviseEstop || outputsUnconfirmed, motion: { kind: 'failed', text, at } } });
   if (closing) {
     const remaining = queue.filter(closingLine);
-    if (remaining.length) t.set({ base, motion: { ...motion, outputsUnconfirmed, lostAnswer: true }, queue: remaining });
+    if (remaining.length) t.set({ base, motion: { ...motion, ...(outputsUnconfirmed ? { outputsUnconfirmed: true as const } : {}), lostAnswer: true }, queue: remaining });
   } else {
     const stop = stopping(motion, at);
     if (recovery === 'fullStop') t.set({ base: 'STOPPING_JOB', motion: { ...stop, reason: 'stopJob' } });
