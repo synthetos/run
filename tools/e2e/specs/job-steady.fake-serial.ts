@@ -88,19 +88,24 @@ async function expectKey(page: Page): Promise<void> {
   expect(key.spare, 'spare pixels right of the key').toBeGreaterThanOrEqual(8);
 }
 
-/** Every line a note can say fits beside "N% in effect" on one line. */
+/** Every line a note can say is whole in the note's one line, and none makes the row taller. */
 async function expectNotesFit(page: Page): Promise<void> {
-  const heights = await page.locator('[data-override="feed"]').evaluate((row) => {
+  const cut = await page.locator('[data-override="feed"]').evaluate((row) => {
     const reason = row.querySelector<HTMLElement>('.ov-reason');
     if (reason === null) return null;
     const was = reason.textContent;
     const before = row.getBoundingClientRect().height;
-    const tall = ['Planner starved', "Run didn't send lines fast enough", 'Held at an axis speed limit', 'Held at its highest speed', 'Waiting for board values', 'locked by the program', 'Check the machine']
-      .filter((text) => { reason.textContent = text; return Math.abs(row.getBoundingClientRect().height - before) > 0.5; });
+    const line = (reason.parentElement as HTMLElement).getBoundingClientRect();
+    const whole = (): boolean => {
+      const r = reason.getBoundingClientRect();
+      return r.height > 0 && r.top >= line.top - 0.5 && r.bottom <= line.bottom + 0.5 && r.right <= line.right + 0.5;
+    };
+    const bad = ['Planner starved', "Run didn't send lines fast enough", 'Held at an axis speed limit', 'Held at its highest speed', 'Waiting for board values', 'locked by the program', 'Check the machine']
+      .filter((text) => { reason.textContent = text; return !whole() || Math.abs(row.getBoundingClientRect().height - before) > 0.5; });
     reason.textContent = was;
-    return tall;
+    return bad;
   });
-  expect(heights, 'notes that make the row taller').toEqual([]);
+  expect(cut, 'notes that are cut or make the row taller').toEqual([]);
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {

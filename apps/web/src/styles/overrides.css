@@ -7,4 +7,5 @@
 .job-work-panel .ov-value { font: 600 17px/1.3 var(--mono); font-variant-numeric: tabular-nums; }
 .job-work-panel .override-buttons { display: flex; gap: 4px; }
 .job-work-panel .override-buttons button { min-height: 30px; min-width: 50px; padding: 0 8px; font-size: 12.5px; text-align: center; }
-.job-work-panel .ov-note { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; min-height: 1.45em; margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+/* One line always. When "N% in effect" and a long reason do not fit together, the reason stays and the other is out of view. */
+.job-work-panel .ov-note { grid-column: 2 / -1; display: flex; flex-wrap: wrap-reverse; align-content: flex-end; gap: 0 12px; height: 1.45em; overflow: hidden; margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }

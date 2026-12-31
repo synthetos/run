@@ -33,7 +33,7 @@ for (const reduced of [false, true]) {
     await waiting.hover();
     await expect(waiting).toHaveAttribute('title', /not acknowledged/);
     await expect(page.locator('[data-region="machine-strip"] [data-readout="Spindle"]')).toContainText('On', { timeout: 10_000 });
-    await expect(page.locator('.viewer')).not.toContainText('Spindle');
+    await expect(page.locator('.job-view .viewer')).not.toContainText('Spindle');
     if (SHOTS !== undefined) await page.locator('[data-region="preview"]').screenshot({ path: `${SHOTS}/view-live-${reduced ? 'reduced' : 'spin'}.png` });
     await expect.poll(() => phase(worker), { timeout: 60_000 }).toBe('done');
     await expect(legend).toHaveCount(0);  });
