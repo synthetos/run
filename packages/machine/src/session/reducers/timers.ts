@@ -5,6 +5,7 @@ import {
   type TimerId
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { trying } from './secondTry.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -53,8 +54,10 @@ function settleTimer(t: Tx, at: number, deps: ReducerDeps): void {
     enterFault(t, 'resetLoop', 'integrity', `the board reset ${probe.restarts + 1} times while it was being identified`, at);
     return;
   }
+  const { footerRev } = t.s;
   startProbe(t, probe.restarts + 1, probe.banner, probe.normalized);
-  return;
+  // No reset lies between the two tries: another footer revision now is a changed footer.
+  if (trying(t)) t.set({ footerRev });
 }
 
 function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {

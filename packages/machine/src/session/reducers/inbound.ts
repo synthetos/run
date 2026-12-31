@@ -10,6 +10,7 @@ import {
 import { stationaryDisplay } from '../positionTime.ts';
 import { isSoftLimit, recordSoftLimit } from '../limitHit.ts';
 import type { ReducerDeps } from './deps.ts';
+import { noteRestartSign } from './secondTry.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -31,6 +32,7 @@ export function onInbound(t: Tx, message: { raw: Inbound; at: number; }, deps: R
   if (t.s.timers.watchdog !== undefined) t.arm('watchdog', watchdogMs(t));
   const dialect = dialectOf(t.s);
   const event: ClassifiedLine = dialect === null ? raw : checkFooterForDialect(dialect, raw);
+  noteRestartSign(t, event);
   if (discardBacklog(t, { event, at }, deps)) return;
   if (onInboundFamily1(t, { event, at }, deps)) return;
   onInboundFamily2(t, { event, at }, deps);

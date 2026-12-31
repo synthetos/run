@@ -19,6 +19,7 @@ import {
   type ProbeProgress
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { dropWishUnclassified } from './secondTry.ts';
 import { followStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
@@ -97,6 +98,7 @@ export function probeRecord(result: ProbeResult, c: Classification, _deps: Reduc
  */
 export function checkUnclassifiedResting(t: Tx, deps: ReducerDeps): void {
   const { UNCLASSIFIED_RESTING_STAT } = deps;
+  dropWishUnclassified(t);
   const live = t.s.live;
   const busy =
     live.stat === undefined ||

@@ -7,6 +7,7 @@ import {
   type ProbeProgress
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { endSecondTry, trying } from './secondTry.ts';
 import { dropStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
@@ -85,6 +86,11 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   }
   // Not ready means IDENTIFYING with a probe running (ready is cleared only when a probe starts).
   const probe = t.s.probe as ProbeProgress;
+  if (trying(t)) {
+    endSecondTry(t, deps);
+    t.requirePositionCheck();
+    return;
+  }
   // The board is booting while it is being identified: every line sent before the reset is lost with its RX ring.
   if (t.s.overlays.includes('ORPHANED_MOTION') && t.s.classification === null) {
     // The reset ended whatever motion was running (SAFETY §3 ORPHANED_MOTION exits); the position is gone.
