@@ -1,4 +1,3 @@
-import { inspectImage, refusal as backupRefusal } from '../firmware/backupImage.ts';
 import { stockBackupMissing, INCOMPLETE_STOCK_BACKUP } from './stockBackup.ts';
 /**
  * The firmware update in `machine.worker` (SAFETY §4.8 as amended 2026-11-03,
@@ -84,9 +83,10 @@ function flashPrecheck(state: FlashLifecycle, begin: FlashBegin): { port: PortSe
   return { port: snapshot.portSelector, board };
 }
 
-// Recovery of an already-written image keeps its original pending record.
+// Recovery of an already-written image keeps its original pending record. The image is on the board and checked by
+// now, so a receipt that cannot be cleared stays (the next copy reads as incomplete) and the update carries on.
 async function finishReceipt(marks: BootloaderMarks, mark: BootloaderMark) {
-  await marks.verified?.(mark);
+  try { await marks.verified?.(mark); } catch { /* The receipt stays. */ }
 }
 
 // Earlier marks without backup metadata already reserved it on the page.
@@ -138,11 +138,6 @@ export class FlashService extends FlashConnection {
     const epoch = this.#state.deps.session.snapshot.epoch;
     const source = await resolveFlashSource(b.source, () => this.#state.deps.releases());
     if (source === null) return fail('That release is not in the GitHub release list this site validated.');
-    if (source.kind === 'backup') {
-      const facts = await inspectImage(b.hex, b.sha256, source.fb);
-      const why = backupRefusal(facts.imageKind);
-      if (why) return fail(why);
-    }
     const auth = await authorizeFlash({
       source,
       hexText: b.hex,

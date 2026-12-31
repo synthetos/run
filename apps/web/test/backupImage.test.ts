@@ -45,5 +45,5 @@ it('distinguishes custom firmware and broken records', async () => {
   expect(bad.fb).toBeNull();
   expect(refusal(bad.imageKind)).toContain('unfinished update');
   const mismatch = await inspectImage(toIntelHex(bytesOf('sim-custom-450.90.hex'), X192A3), 'bad', 450.07);
-  expect(refusal(mismatch.imageKind)).toContain('release');
+  expect(refusal(mismatch.imageKind)).toBe("This copy changed after it was saved, so it can't be put back.");
 });
