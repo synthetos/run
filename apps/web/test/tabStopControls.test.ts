@@ -283,6 +283,17 @@ describe('machine strip stop controls and observer panel', () => {
     expect(text(bar({ available: true, band: 'paused-idle', outcome: null }))).toContain(STOP_TEXT.pausedIdle);
   });
 
+  it('a hold where Stop job could only pause keeps W30 and promises no spindle off', () => {
+    const { c } = controls();
+    c.setLive(true);
+    c.setSnapshot(at('held', { fullStop: false }));
+    const band = one(bar(c.view.value), (e) => e.props['data-state'] === 'held');
+    expect(text(band)).toContain(w30());
+    expect(text(band)).not.toContain('with the spindle off');
+    c.setSnapshot(at('held', { fullStop: true }));
+    expect(text(bar(c.view.value))).toContain(w10());
+  });
+
   it('never shows the word "requested" for any pause state', () => {
     for (const band of ['held', 'pausing', 'pause-no-answer', 'paused-idle', null] as const) {
       expect(text(bar({ available: true, band, outcome: null })), String(band)).not.toMatch(/requested/i);

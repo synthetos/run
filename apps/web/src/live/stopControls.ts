@@ -320,8 +320,14 @@ export class StopControls {
       ...(held && confirmedOff(this.#snapshot) ? { outputsOff: true } : {}),
       band: held ? 'held' : phase === 'pausing' ? 'pausing' : phase === 'no-answer' ? 'pause-no-answer' : phase === 'idle' ? 'paused-idle' : null,
       outcome: this.#outcome,
+      ...onlyHolds(controls, this.#snapshot),
     });
   }
+}
+
+/** Stop job would only pause this tab's board now (SAFETY §4.4): no line may promise the spindle off. */
+function onlyHolds(controls: boolean, snapshot: SessionSnapshot | null): { readonly onlyHolds?: true } {
+  return controls && snapshot?.fullStop === false ? { onlyHolds: true } : {};
 }
 
 // Another worker's lock can be visible before the local subscription starts.
