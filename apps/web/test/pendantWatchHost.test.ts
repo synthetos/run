@@ -385,10 +385,11 @@ it('requires both peer-joined and a real Keep(0) exchange, then revokes on sign-
     port.onmessage!({data:{kind:'send',session,pathGen,channel:'rt',class:'state',bytes}} as MessageEvent);
     await client.rx.receive({...ctx,from:'pc'},1,await rt.read());
     expect(find('admission')).toMatchObject({allowed:false});
-    socket.onmessage!({data:'peer-joined'});
-    expect(find('admission')).toMatchObject({allowed:true});
     const command={...ctx,channel:'cmd' as const};
     const grant={id:68,gen:73,caps:23,capX:432000,capY:0,capZ:0,maxHold:30,stepMax:10000,wheelSteps:0,armIdle:300,holdMs:250};
+    port.onmessage!({data:{kind:'send',session,class:'command',channel:'cmd',bytes:pack({...command,from:'pc'},[{...grant,gen:72}])}} as MessageEvent);
+    socket.onmessage!({data:'peer-joined'});
+    expect(find('admission')).toMatchObject({allowed:true});
     port.onmessage!({data:{kind:'send',session,class:'command',channel:'cmd',bytes:pack({...command,from:'pc'},[grant])}} as MessageEvent);
     await client.rx.receive({...command,from:'pc'},1,await cmd.read());
     expect(client.rows()).toEqual([grant]);
