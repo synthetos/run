@@ -65,13 +65,19 @@ async function startQuestion(page: Page): Promise<Locator> {
   return question;
 }
 
-test('a zero set in G55 is not the zero of a file that cuts in G54: the row stays, and Start names G54 and its numbers', async ({ page }) => {
+/** X 5 mm off, the board put in G55, and X, Y and Z zeroed there. G54 keeps its zero at 0. */
+async function zeroedInG55(page: Page): Promise<void> {
   const worker = await connect(page);
-  const still = () => expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
   for (const command of [{ op: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 600 }, { op: 'selectCoord', system: 2 }, { op: 'setZero', axes: ['x', 'y', 'z'] }]) {
-    expect(await motion(worker, command)).toMatchObject({ ok: true });
-    await still();
+    const reply = await motion(worker, command);
+    expect(reply, `${command.op}: ${JSON.stringify(reply)}`).toMatchObject({ ok: true });
+    // At rest, with the read-back in.
+    await expect.poll(() => session(worker)).toMatchObject({ base: 'IDLE_UNHOMED', motion: null, live: { xyzAt: expect.any(Number) } });
   }
+}
+
+test('a zero set in G55 is not the zero of a file that cuts in G54: the row stays, and Start names G54 and its numbers', async ({ page }) => {
+  await zeroedInG55(page);
   await open(page, zigzag(4, [], ['G54']), 'g54.nc');
   const row = page.locator('[data-ready-item="zero"]');
   await expect(row).toContainText('Can’t compare.');
@@ -81,9 +87,12 @@ test('a zero set in G55 is not the zero of a file that cuts in G54: the row stay
   await expect(one.locator('[data-full="C31"]')).toContainText('X 0.000');
   await expect(one.locator('[data-full="C31"]')).not.toContainText('X 5.000');
   await one.locator('[data-action="motion-cancel"]').click();
+});
 
+test('a file that cuts in G54 and in G55 has no single zero: "Can’t compare.", and Start gives both', async ({ page }) => {
+  await zeroedInG55(page);
   await open(page, zigzag(4, ['G55', 'G1 X1 F800'], ['G54']), 'both.nc');
-  await expect(row).toContainText('Can’t compare.');
+  await expect(page.locator('[data-ready-item="zero"]')).toContainText('Can’t compare.');
   const two = await startQuestion(page);
   await expect(two).toContainText('(G54, G55)');
   await expect(two.locator('[data-full="C31"]')).toContainText(/G54 X 0\.000 .*G55 X 5\.000/);
