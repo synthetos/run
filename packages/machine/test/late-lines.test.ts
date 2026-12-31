@@ -8,6 +8,8 @@
 import { PHASE_2_RELEASE, withJobs } from '@synthetos/safety';
 import type { TinyGEdgeNextModel } from '@synthetos/testkit';
 import { describe, expect, it } from 'vitest';
+import { onPollAnswered } from '../src/session/owedLines.ts';
+import type { PolledValues, SessionState } from '../src/session/types.ts';
 import { gcode, loseOne } from './droppedPressHarness.ts';
 import { EN_APPROVED, runUntil, start, writes, zigzag } from './jobHarness.ts';
 import { harness, type Harness } from './sessionHarness.ts';
@@ -267,7 +269,52 @@ describe('where nothing proves it', () => {
     h.endpoint.hostWrite = () => {};
     expect(await runUntil(h, () => idle(h), 15_000, 1)).toBe(true);
     expect(gcode(h)).toEqual(['M5', 'M9', expect.stringContaining('G90')]);
+    // The one poll that got no answer is not tried again before G90.
+    const lines = writes(h);
+    expect(lines.indexOf('M9') + 1).toBe(lines.findIndex((l) => l.startsWith('G90')));
     expect(h.session.state.notices).toMatchObject({ adviseEstop: true, motion: { kind: 'failed' } });
+  });
+});
+
+// The M5 and M9 the board accepted at an M0 wait in the planner until Resume, so it is not empty there.
+it.each(['M5', 'M9'])('Spindle off at a program stop, the answer to %s lost: Resume goes on and the job is finished', async (line) => {
+  const h = await linked();
+  await start(h, ['G21 G90', 'M3 S1000', 'G1 X2 F600', 'M0', 'G1 X0', 'M5', 'M30'].join('\n'));
+  expect(await runUntil(h, () => h.session.state.job?.phase === 'programStop', 20_000)).toBe(true);
+  await h.run(500);
+  h.loseAnswers(line);
+  expect(h.session.spindleOffNow()).toEqual({ allowed: true });
+  await h.run(ANSWER_MS + 700);
+  expect(h.session.state.expected).toEqual([]);
+  expect(h.session.request({ intent: 'resume', spindleRestart: true })).toEqual({ allowed: true });
+  expect(await runUntil(h, () => h.session.state.job?.phase === 'done', 20_000)).toBe(true);
+});
+
+describe('what counts as the proof', () => {
+  const AT_REST: PolledValues = { stat: 3, hold: 0, vel: 0, qr: 32 };
+
+  /** What is still owed after `polls` were answered, on a board whose M5 was given up. */
+  async function owedAfter(polls: readonly (PolledValues | null)[]): Promise<number> {
+    const { state } = (await linked()).session;
+    const t = {
+      s: { ...state, expected: [{ token: 'gc', purpose: 'motion' as const, line: 'M5', late: true }] } as SessionState,
+      set(patch: Partial<SessionState>) { this.s = { ...this.s, ...patch }; },
+    };
+    for (const p of polls) onPollAnswered(t, p);
+    return t.s.expected.length;
+  }
+
+  it.each([
+    ['two at rest in a row', [AT_REST, AT_REST], 0],
+    ['one at rest', [AT_REST], 1],
+    ['two at rest, not in a row: one incomplete between them', [AT_REST, null, AT_REST], 1],
+    ['two at rest, not in a row: one moving between them', [AT_REST, { ...AT_REST, vel: 1 }, AT_REST], 1],
+    ['12 planner buffers free', [{ ...AT_REST, qr: 12 }, { ...AT_REST, qr: 12 }], 0],
+    ['11 planner buffers free', [{ ...AT_REST, qr: 11 }, { ...AT_REST, qr: 11 }], 1],
+    ['a cycle that runs', [{ ...AT_REST, stat: 5 }, { ...AT_REST, stat: 5 }], 1],
+    ['a hold', [{ ...AT_REST, stat: 6 }, { ...AT_REST, stat: 6 }], 1],
+  ] as const)('%s', async (_, polls, owed) => {
+    expect(await owedAfter(polls)).toBe(owed);
   });
 });
 
