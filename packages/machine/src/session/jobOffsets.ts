@@ -5,7 +5,8 @@
  * when the board is quiet, as `seed` reads: the allow-matrix's `read` intent, as every read-back is. `unit` comes
  * first because g92 and g54..g59 are printed in it (@cite EN json_parser.c:828, config_app.c:858-871); with `dist`
  * it is also what the job card shows as the board's modes after the job, and with `plan` and `admo` what its start
- * line forecasts from (OD-19, boardModes.ts, jobModes.ts).
+ * line forecasts from (OD-19, boardModes.ts, jobModes.ts). A press that comes before they are all sent goes first, and
+ * they are read as a whole after its motion (afterJobReads.ts).
  *
  * Pure: it only queues reads on the reducer's transition.
  */
@@ -35,7 +36,7 @@ export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
     return;
   }
   const d = s.dialect as Dialect;
-  const reads: PendingRead[] = JOB_END_OFFSET_TOKENS.filter((token) => isReadAllowed(d.id, token)).map((token) => ({ token, purpose: 'seed' }));
+  const reads: PendingRead[] = JOB_END_OFFSET_TOKENS.filter((token) => isReadAllowed(d.id, token)).map((token) => ({ token, purpose: 'seed', afterJob: true }));
   patchJob(t, { offsetsReread: job.phase === 'stopped' ? 'reviewAfterStop' : true });
   t.set({ queue: [...s.queue, ...reads] });
   t.emit({ kind: 'log', text: `job: ended; the work offsets it may have changed are read again (${reads.map((r) => r.token).join(', ')})` });

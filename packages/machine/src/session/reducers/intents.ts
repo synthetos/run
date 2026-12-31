@@ -1,5 +1,6 @@
 import type { Decision } from '@synthetos/safety';
 import { allowed } from '@synthetos/safety';
+import { goBeforeReads } from '../afterJobReads.ts';
 import { waitsForReads } from '../connectionReads.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import {
@@ -48,7 +49,11 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
 
 export function bindIntents(deps: ReducerDeps): Pick<ReducerDeps, 'onIntent'> {
   return {
-    onIntent: (t, request, at) => onIntent(t, { request: request, at: at }, deps),
+    onIntent: (t, request, at) => {
+      const wasMoving = t.s.motion !== null;
+      onIntent(t, { request: request, at: at }, deps);
+      goBeforeReads(t, request, wasMoving);
+    },
   };
 }
 

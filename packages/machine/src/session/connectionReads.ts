@@ -22,7 +22,12 @@ export function connectionReads(s: SessionState): boolean {
 
 const STARTS: ReadonlySet<SessionIntent['intent']> = new Set(['home', 'jog', 'goToZero', 'setWorkZero', 'typedMove']);
 
+/** A press that starts a motion or sets zero, not the renewal of a hold in progress. */
+export function startsMotion(request: SessionIntent): boolean {
+  return STARTS.has(request.intent) && !('renew' in request);
+}
+
 /** A press that would have to wait behind them: refused, never kept for later. A hold in progress is still renewed. */
 export function waitsForReads(s: SessionState, request: SessionIntent): boolean {
-  return STARTS.has(request.intent) && !('renew' in request) && s.motion === null && connectionReads(s);
+  return startsMotion(request) && s.motion === null && connectionReads(s);
 }
