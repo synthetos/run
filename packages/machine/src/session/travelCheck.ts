@@ -104,7 +104,7 @@ export function checkTravel(s: SessionState, extents: readonly LineExtent[], fro
   return complete(travelSteps(s, extents, fromLine));
 }
 
-function pastLimit(lim: Extract<Limits, { kind: 'set' }>, r: { min: number; max: number }) {
+export function pastLimit(lim: Extract<Limits, { kind: 'set' }>, r: { min: number; max: number }) {
   return lim.max !== null && r.max > lim.max + lim.slack ? { at: r.max, limit: lim.max } : lim.min !== null && r.min < lim.min - lim.slack ? { at: r.min, limit: lim.min } : null;
 }
 

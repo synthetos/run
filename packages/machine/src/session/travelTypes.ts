@@ -20,6 +20,8 @@ export interface TravelFinding {
   readonly text: string;
   /** On a move past travel with the position not known (the C40 finding), the first such move and how many follow. */
   readonly past?: TravelPast;
+  /** On a block, only when it is certain: a lower Z work zero alone makes every move fit (zeroTooHigh.ts). Advice only. */
+  readonly lowerZero?: true;
 }
 
 export interface TravelCheck {
