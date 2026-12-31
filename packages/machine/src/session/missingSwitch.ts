@@ -1,3 +1,4 @@
+import { holdExpired } from './jogFeed.ts';
 import type { SessionRuntime, WriteCheck } from './sessionRuntime.ts';
 import type { Response } from '@synthetos/protocol';
 import type { SettingWriteState } from './types.ts';
@@ -26,7 +27,7 @@ export function expiredSwitchGate(w: SettingWriteState | null, now: number): boo
 export function checkQueuedLine(runtime: SessionRuntime, args: Parameters<SessionRuntime['checkLine']>, now: number): WriteCheck {
   const [current, emitted, , item] = args;
   const jog = current.motion?.jog;
-  if (item.motion === 'jog' && jog?.remainingMm === null && now >= jog.until) {
+  if (item.motion === 'jog' && jog?.remainingMm === null && holdExpired(jog, now)) {
     return { kind: 'denied', reason: 'Jog stopped: the button was let go, or the page lost touch with it.' };
   }
   if (item.setting && emitted.settingWrite?.switchGate && (expiredSwitchGate(emitted.settingWrite, now)

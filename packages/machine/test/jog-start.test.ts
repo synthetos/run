@@ -21,15 +21,16 @@ it('the press expires while waiting for the first speed read', () => {
   expect(motionLines(d).some(line => line.includes('G91 G1'))).toBe(false);
 });
 
-it('a phone hold on EN keeps the full poll after piece one', () => {
+it('a phone hold skips the page startup read and sends piece two on the first answer', () => {
   const d = connected();
   const owner = { pendantId: 'one', n: 4, gesture: 1 };
-  expect(d.intent({ ...press, owner, until: 200 }).allowed).toBe(true);
+  expect(d.intent({ ...press, owner, feed: 300, until: 200 }).allowed).toBe(true);
   d.answer(answers({ x: '{"r":{"x":{"am":1,"fr":300}},"f":[3,0,10]}' }), () => motionLines(d).some(l => l.includes('G91 G1')));
   expect(d.writing).toBe('gc');
   d.written();
   d.line(OK);
-  expect(d.writing).toBe('stat');
+  expect(d.writing).toBe('gc');
+  expect(motionLines(d).slice(-2)).toEqual(Array(2).fill('G21 G91 G1 X0.25 F300'));
 });
 
 it('a page hold on 440 keeps the full poll after piece one', async () => {

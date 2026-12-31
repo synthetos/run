@@ -3,7 +3,7 @@ import { connected, realtimeNames } from './motionHarness.ts';
 
 const owner = { pendantId: 'phone', n: 1, gesture: 1 };
 const page = { owner: 'workspace', holdId: '1' };
-const move = { intent: 'jog', axes: { x: 1 }, feed: 600, distanceMm: null } as const;
+const move = { intent: 'jog', axes: { x: 1 }, feed: 432, distanceMm: null } as const;
 const renew = { intent: 'jog', renew: true } as const;
 
 it('never starts or extends a pendant hold on an absent, stale or excessive deadline', () => {

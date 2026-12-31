@@ -26,7 +26,7 @@ function realtime(m:Frame,book:TickBook,post:Post){
   if(bytes) post({kind:'send',session,class:'state',channel:'rt',pathGen,bytes});
 }
 
-export function tickPort(device:StopSession){
+export function tickPort(device:StopSession,deadline?:(due:number)=>void){
   const books=new Map<string,TickBook>();
   function clear(){for(const book of books.values()) book.clear();}
   const clock=new ClockGuard(clear);
@@ -55,6 +55,7 @@ export function tickPort(device:StopSession){
     const due=performance.now()+20;
     timer=setTimeout(()=>{
       timer=undefined;
+      deadline?.(due);
       check(due);
       schedule();
     },20);

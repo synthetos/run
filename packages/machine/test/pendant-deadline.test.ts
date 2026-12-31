@@ -4,7 +4,7 @@ import { answers, connected, EN_APPROVED, motionLines, realtimeNames } from './m
 import { harness } from './sessionHarness.ts';
 import { PORT, shown } from './simTransport.ts';
 
-const hold = { intent: 'jog', axes: { x: 1 }, distanceMm: null, feed: 600 } as const;
+const hold = { intent: 'jog', axes: { x: 1 }, distanceMm: null, feed: 432 } as const;
 const owner = { pendantId: 'one', n: 4, gesture: 1 };
 const page = { owner: 'workspace', holdId: 'a' };
 

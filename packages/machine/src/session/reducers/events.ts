@@ -1,3 +1,4 @@
+import { holdExpired } from '../jogFeed.ts';
 import { bindRotary } from '../homedAxes.ts';
 import { allowed } from '@synthetos/safety';
 import {
@@ -48,7 +49,7 @@ export function bindEvents(deps: ReducerDeps): Pick<ReducerDeps, 'reduce' | 'onJ
 
 function checkHold(t: Tx, at: number | undefined, deps: ReducerDeps): void {
   const jog = t.s.motion?.jog;
-  if (at !== undefined && jog?.remainingMm === null && at >= jog.until) {
+  if (at !== undefined && jog?.remainingMm === null && holdExpired(jog, at)) {
     deps.features.onMotionTimer?.(t, deps.MOTION_DEPS, at);
   }
 }
@@ -59,7 +60,7 @@ function reduceIntent(t: Tx, message: Omit<EventMessage, 'event'> & { event: Ext
   const { event } = message;
   const { onIntent } = deps;
 
-  if (event.request.intent === 'jog' && event.pageVisible === false) {
+  if (event.request.intent === 'jog' && event.pageVisible === false && typeof event.request.owner !== 'object') {
     const reason = 'Not available now.';
     const citation = 'SAFETY H50';
     t.emit({ kind: 'log', text: `jog refused: ${reason} (${citation})` });

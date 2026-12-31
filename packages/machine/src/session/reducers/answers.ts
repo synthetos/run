@@ -59,7 +59,8 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
   const entry = owed[index] as Expected;
   consumeOwed(t, owed, index, data);
   if (entry.late) return;
-  if (entry.purpose !== 'job') t.cancel('answer');
+  if (entry.purpose !== 'job' && !t.s.expected.some(e => !e.late && e.phonePieceAt !== undefined)) t.cancel('answer');
+  repeatPhoneStop(t, deps);
   onAnswer(t, entry, r, at);
 }
 
@@ -233,4 +234,14 @@ function answerBeforeReset(t: Tx): boolean {
 function updateFreeSlots(t: Tx, r: Response, deps: ReducerDeps): void {
   const { features } = deps;
   if (r.footer.rev === 3 && t.s.job !== null) features.patchJob?.(t, { free: r.footer.field3 });
+}
+
+// After a gap the next piece can start from rest too. Consume this stop's
+// repeat once the last written piece is answered, before the flush.
+function repeatPhoneStop(t: Tx, deps: ReducerDeps): void {
+  const m = t.s.motion;
+  if (m?.phase !== 'hold' || m.repeatPhoneStop !== t.s.epoch) return;
+  if (t.s.expected.some(e => !e.late && e.phonePieceAt !== undefined) || t.s.writing?.phonePieceAt !== undefined) return;
+  t.set({ motion: { ...m, repeatPhoneStop: undefined } });
+  deps.writeFeedhold(t);
 }

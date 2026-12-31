@@ -127,7 +127,8 @@ export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps
   if (message.e.token === 'mpo') positionAnswer(t, message, deps);
   const { e, r, at, value } = message;
 
-  t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });
+  const check = e.feedCheck ? { feedCheck: e.feedCheck } : {};
+  t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at, ...check } } });
   noteHomingRead(t, e.token, r.footer.status, value);
   if (t.s.base === 'IDLE_HOMED' && !allSwitchHomed(t.s)) t.set({ base: 'IDLE_UNHOMED' });
   // The last answer the tool-change card waits for, after those to M5 and M9.
@@ -158,7 +159,7 @@ export function onAnswerPoll(t: Tx, message: AnswerMessage, deps: ReducerDeps): 
 
   const ok = r.footer.status === 0 && typeof value === 'number' && Number.isFinite(value);
   if (ok) t.set({ live: withNumber(t, t.s.live, e.token, value) });
-  if (e.jogStart) {
+  if (e.jogStart || e.phoneCapacity) {
     features.onPollDone?.(t, message.at, ok ? value as number : -1);
     return;
   }

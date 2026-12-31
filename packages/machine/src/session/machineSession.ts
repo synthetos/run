@@ -26,7 +26,7 @@ export class MachineSession extends SessionExecutor {
     return (epoch, sequence, visible) => {
       const wasVisible = this.#page.visible;
       this.#page.pulse(epoch, sequence, visible);
-      if (wasVisible && !this.#page.visible && this.state.motion?.jog?.remainingMm === null) {
+      if (wasVisible && !this.#page.visible && this.state.motion?.jog?.remainingMm === null && this.state.motion.jogOwner === 'page') {
         this.request({ intent: 'feedhold', release: true });
       }
     };

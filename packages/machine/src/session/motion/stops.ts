@@ -1,4 +1,4 @@
-import { sameOwner } from '../jogFeed.ts';
+import { holdExpired, sameOwner } from '../jogFeed.ts';
 import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
 import { orphanStopAfter } from '../faultStop.ts';
 import { queueModeReads } from '../modes.ts';
@@ -33,7 +33,7 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   const stop = reason === 'stopJob';
   writeRealtime(t, 'feedhold', stop ? 'stopJob' : 'feedhold');
   // Discard unsent moves and their startup read. Only full polls can confirm a hold.
-  const queue = t.s.queue.filter((q) => q.purpose !== 'motion' && !q.jogStart);
+  const queue = t.s.queue.filter((q) => q.purpose !== 'motion' && !q.jogStart && !q.phoneCapacity);
   // OD-31: a typed move's pieces still waiting are counted back, so Resume queues them again.
   const current = s.motion === null ? newCtx(s, 'stop') : afterHold(s.motion, t.s.queue);
   const ctx = current.op === 'home' ? interruptHome(t, current, at) : current;
@@ -43,6 +43,7 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
     queue,
     notices,
     motion: { ...ctx, ...(s.expected.some(e => e.stopBarrier) ? { lostAnswer: true } : {}),
+      repeatPhoneStop: ctx.jog?.phone ? s.epoch : ctx.repeatPhoneStop,
       phase: 'hold', reason, jog: null, steps: [], confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs, holdPolls: 0 },
     ...(stop ? { base: 'STOPPING_JOB' as const } : {}),
   });
@@ -135,7 +136,10 @@ export function interruptHome(t: MotionTx, ctx: MotionCtx, at: number): MotionCt
 export function expireHold(t: MotionTx, at: number): boolean {
   const ctx = t.s.motion as MotionCtx;
   const jog = ctx.jog;
-  if (jog === null || jog.remainingMm !== null || ctx.phase !== 'feed' || at < jog.until) return false;
+  if (jog === null || jog.remainingMm !== null || ctx.phase !== 'feed' || !holdExpired(jog, at)) return false;
   beginHold(t, 'keepalive', at);
+  if (jog.phone && at > jog.phone.due + 50) {
+    t.set({ motion: { ...t.s.motion!, phoneRefusal: jog.sent ? 'late' : 'slowBoard', refusal: jog.sent ? 'Link slow. Lift and press again.' : 'Finish this on the computer.' } });
+  }
   return true;
 }

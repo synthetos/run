@@ -1,3 +1,4 @@
+import {relayStops} from '../src/pendant-worker/relayStops.ts';
 import {readFileSync} from 'node:fs';
 import {h} from 'preact';
 import {afterEach,expect,it,vi} from 'vitest';
@@ -107,4 +108,36 @@ it('keeps the Phones action while indicating the confirmed holder',()=>{
   expect(chip('a')).toContain('aria-label="A phone has control."');
   expect(chip('a')).toContain('>A phone has control.</span>');
   expect(chip('a')).toContain('aria-expanded="false"');
+});
+it('translates the armed session to one phone without exposing session or pairing ids',()=>{
+  const port={postMessage:vi.fn()} as unknown as MessagePort;
+  const changed=vi.fn();
+  const route=relayStops(port,null,changed);
+  const peers=['phone-a','phone-b'].map(id=>({id,name:'iPhone',lastUsedAt:1}));
+  function open(session:string,pendantId:string){
+    return route.open({session,pendantId,n:1,clientKind:2},vi.fn(),vi.fn());
+  }
+  const a=open('session-a','phone-a'),b=open('session-b','phone-b');
+  function show(){
+    const {rows,owner}=route.phones(peers);
+    expect(JSON.stringify({rows,owner})).not.toMatch(/phone-[ab]|session-[ab]/);
+    const chip=renderToString(h(PairChipV2,{subject:'one',pair:vi.fn(),owner}));
+    const list=renderToString(h(PairPopover,{owner,act:vi.fn(),state:{phase:'list',rows,full:false,select:vi.fn()}}));
+    return [chip.includes('A phone has control.'),...list.split('</li>').slice(0,2).map(row=>row.includes('In control'))];
+  }
+  route.indicator('session-a');
+  expect(show()).toEqual([true,true,false]);
+  route.indicator(null);
+  expect(show()).toEqual([false,false,false]);
+  route.indicator('session-b');
+  a.close();
+  expect(show()).toEqual([true,false,true]);
+  peers.reverse();
+  expect(show()).toEqual([true,true,false]);
+  changed.mockClear();
+  b.close();
+  expect(changed).toHaveBeenCalledOnce();
+  expect(show()).toEqual([false,false,false]);
+  route.indicator('session-b');
+  expect(show()).toEqual([true,false,false]);
 });

@@ -4,6 +4,7 @@ import type { LiveState } from './liveState.ts';
 
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
+  readonly feedCheck?: { readonly at: number };
   readonly travelUnit?: number;
   readonly value: JsonValue | null;
   readonly status: number;
@@ -84,11 +85,16 @@ export interface ChangeReceipt {
 }
 
 export interface PendingRead {
+  /** Local proof that this mfo request was queued after the last override answer or job end. */
+  readonly feedCheck?: { readonly at: number };
   /** One of the reads after a job (jobOffsets.ts): a press goes before it (afterJobReads.ts). */
   readonly afterJob?: true;
   /** Shared only by a jog and its first piece, including while a stop awaits the answer. */
   readonly firstJogPiece?: object;
+  /** Queue time, only on travel lines belonging to a phone hold. */
+  readonly phonePieceAt?: number;
   /** Capacity only, never evidence of rest. */
+  readonly phoneCapacity?: true;
   readonly jogStart?: true;
   readonly jogTravel?: boolean;
   /** Local identity retained when a queued output-off line becomes the active write. */
