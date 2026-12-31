@@ -134,17 +134,17 @@ function resetCompleted({ model, s, job }: Session) {
 }
 
 function useFileReview(session: Session) {
-  const { model, result, job, s, ui, idle, text, hash, state, send, setNote } = session;
+  const { model, result, job, s, ui, text, hash, state, send, setNote } = session;
   const retry = retryInterrupted(session);
   // G10 and its read-back can keep the idle base while loadJob still refuses work.
-  const available = idle && !s?.motion && !s?.rxm.busy;
+  const available = idleForFile(session);
   useEffect(() => {
     resetCompleted(session);
-    if (!send || !ui.enabled || !available || text === null || state.fileName === null || ui.active) return;
+    if (!send || !available || text === null || state.fileName === null || ui.active) return;
     if (!result || closingPreviews.has(result) || job?.phase === 'loading') return;
     if (job?.hash === hash && !(retry && takeRetry(session))) return;
     void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
-  }, [model, result, send, retry, job?.id, ui.enabled, available, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
+  }, [model, result, send, retry, job?.id, available, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
 }
 
 function useSessionEffects(session: Session, fingerprint: string) {
@@ -272,7 +272,7 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const tools = runTools.value;
   const bound = activeJob.value?.machine;
   const profile = bound && machineStore.value.value.find(m => m.id === bound.id);
-  const fingerprint = startFingerprint({ profile, file: session.key, job: activeJob.value, board: facts.board,
+  const fingerprint = startFingerprint({ profile, file: session.key, job: plannedJob(activeJob.value), board: facts.board,
     tools, report: facts.report, zero: facts.zero, tick: ready.tick });
   const travelText = useSessionEffects(session, fingerprint);
   const { ticked, send, ui, modal } = session;

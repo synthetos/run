@@ -1,10 +1,13 @@
 /**
  * The job placed by the live machine (preview/livePlacement.ts): a board whose position is not established
  * never moves the job (it is drawn as planned, the tool from its work position); once homed or set, the stock
- * and clamps follow the work zero in X and Y only, the path by all of it, and the notes say what moved. A file
+ * and clamps stay put, the path follows the live zero, and the notes say what moved. A file
  * with its own G92: the work position is mapped into the path's frame at the line the board reports
  * (pathFrame.ts), so the tool stays on the segment it is cutting.
  */
+import { liveWorkZero } from '../src/workspace/liveZero.ts';
+import { currentFile } from '../src/workspace/fileBridge.ts';
+import { placementCut, stockWarning } from '../src/workspace/views/placementCut.ts';
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
@@ -32,10 +35,10 @@ const machine: MachineProfile = { id: 'm1', name: 'Shop X-Carve', templateId: 'x
  * The bed's front-left top corner at machine (-10, -20, -65); a 300 × 200 fixture 12 mm tall at its corner; a
  * 180 × 120 × 6.35 stock on it, zero at its front-left top: planned zero (20, 0, -46.65), stock X 20..200 Y 0..120.
  */
-function scene(): JobScene {
+function scene(x = 120): JobScene {
   let job: Job = withMachine(newDraftJob(clock()), machine);
   job = withSetup(job, { bed: { ...job.setup.bed, toMachine: { x: -10, y: -20, z: -65 }, source: { kind: 'measured', note: 't', at: 'now' } } });
-  job = withSetup(job, { stock: { ...job.setup.stock, width: 180, depth: 120, thickness: 6.35, position: { x: 120, y: 80 } }, fixture: { ...sampleFixture(), height: 12, position: { x: 150, y: 100 } } });
+  job = withSetup(job, { stock: { ...job.setup.stock, width: 180, depth: 120, thickness: 6.35, position: { x, y: 80 } }, fixture: { ...sampleFixture(), height: 12, position: { x: 150, y: 100 } } });
   return jobScene(withSetup(job, { clamps: illustrativeClamps(job.setup.stock) }), SCENE_COLORS, null);
 }
 
@@ -83,17 +86,17 @@ describe('the live placement of a job', () => {
     expect(p.tool).toEqual([25, 3, -40]);
   });
 
-  it('homed, with an XY offset: stock and clamps move in X and Y at their planned heights; the bed and fixture stay', () => {
+  it('homed, with an XY offset: only the path and zero move', () => {
     const planned = scene();
     const p = placeLive(planned, report([0, 0, 0], [30, 20, -46.65], { home: 1 }));
     expect(p.scene.pathOffset).toEqual([30, 20, -46.65]);
     expect(p.scene.zero).toEqual([30, 20, -46.65]);
-    expect(solid(p.scene, 'stock')).toMatchObject({ min: [30, 20, -53], max: [210, 140, -46.65] });
+    expect(solid(p.scene, 'stock')).toMatchObject({ min: [20, 0, -53], max: [200, 120, -46.65] });
     expect(solid(p.scene, 'bed')).toBe(solid(planned, 'bed'));
     expect(solid(p.scene, 'fixture')).toBe(solid(planned, 'fixture'));
     const c0 = planned.layers.solids.filter((s) => s.tag === 'clamp')[0];
     const c1 = p.scene.layers.solids.filter((s) => s.tag === 'clamp')[0];
-    expect(c0?.kind === 'box' && c1?.kind === 'box' ? [c1.min[0] - c0.min[0], c1.min[1] - c0.min[1], c1.min[2] - c0.min[2]] : null).toEqual([10, 20, 0]);
+    expect(c0?.kind === 'box' && c1?.kind === 'box' ? [c1.min[0] - c0.min[0], c1.min[1] - c0.min[1], c1.min[2] - c0.min[2]] : null).toEqual([0, 0, 0]);
     expect(p.scene.layers.rings).toBe(planned.layers.rings);
     expect(p.scene.notes).toEqual([]);
   });
@@ -120,18 +123,23 @@ describe('the live placement of a job', () => {
     expect(liveTool(planned, { ...live, home: 0 })?.map((v) => Math.round(v * 1000) / 1000)).toEqual([45.4, 25.4, -21.25]);
   });
 
-  it('the stock moved off the bed or over the fixture’s edge is said, not hidden', () => {
-    const planned = scene();
-    const edge = placeLive(planned, report([0, 0, 0], [170, 0, -46.65], { home: 1 }));
-    expect(edge.scene.notes).toEqual(['The stock overhangs the fixture at this work zero.']);
-    const off = placeLive(planned, report([0, 0, 0], [700, 0, -46.65], { home: 1 }));
-    expect(off.scene.notes).toEqual(['The stock runs off the bed at this work zero.', 'The stock is off the fixture at this work zero.']);
+  it('a stock off the bed or over the fixture’s edge is said once the live zero leaves the plan', () => {
+    const notes = (planned: JobScene, x = planned.zero[0]) => placeLive(planned, report([0, 0, 0], [x, planned.zero[1], planned.zero[2]], { home: 1 })).scene.notes;
+    expect(notes(scene(), 700)).toEqual([]);
+    expect(notes(scene(270), 20)).toEqual(['The stock overhangs the fixture.']);
+    expect(notes(scene(800), 20)).toEqual(['The stock runs off the bed.', 'The stock is off the fixture.']);
+    // The board is at the planned zero (give or take report rounding): the person planned the overhang.
+    for (const x of [270, 800]) {
+      const planned = scene(x);
+      expect(notes(planned)).toEqual([]);
+      expect(notes(planned, planned.zero[0] + 0.03)).toEqual([]);
+    }
   });
 
   it('placeJobAt keeps an outlined stock (a prism) at its heights', () => {
     const s = scene();
     const prism: JobScene = { ...s, layers: { solids: [{ kind: 'prism', outline: [[0, 0], [10, 0], [10, 10]], z0: 0, z1: 5, color: SCENE_COLORS.stock, tag: 'stock' }], rings: [] } };
-    expect(placeJobAt(prism, [s.zero[0] + 1, s.zero[1] + 2, s.zero[2] + 3]).layers.solids[0]).toMatchObject({ outline: [[1, 2], [11, 2], [11, 12]], z0: 0, z1: 5 });
+    expect(placeJobAt(prism, [s.zero[0] + 1, s.zero[1] + 2, s.zero[2] + 3]).layers.solids[0]).toMatchObject({ outline: [[0, 0], [10, 0], [10, 10]], z0: 0, z1: 5 });
     expect(placeJobAt(s, s.zero)).toBe(s);
   });
 });
@@ -269,3 +277,30 @@ describe('the scene zero through report rounding (useLivePlacement)', () => {
   });
 });
 
+
+it('machine zero at origin with work -3,-11 keeps the stock at the typed bed corner', () => {
+  const job = newDraftJob(clock());
+  const stock = { ...job.setup.stock, width: 180, depth: 120, position: { x: 190, y: 160 } };
+  const edited = withSetup(job, { stock, bed: { ...job.setup.bed, toMachine: { x:0,y:0,z:0 } }, clamps: illustrativeClamps(stock) });
+  const planned = jobScene(edited, SCENE_COLORS, null);
+  const placed = placeLive(planned, report([0,0,0], [3,11,0], { home: 1 })).scene;
+  expect(placed.pathOffset).toEqual([3,11,0]);
+  expect(placed.zero).toEqual([3,11,0]);
+  expect(solid(placed, 'stock')).toMatchObject({ min: [100,100,0] });
+  expect(placed.layers).toBe(planned.layers);
+});
+
+it('the same live origin drives the stock warning and margins for Check and Zero', () => {
+  const j = newDraftJob(clock());
+  const job = withSetup(j, { stock: { ...j.setup.stock, width: 180, depth: 120, position: { x:190,y:160 } },
+    bed: { ...j.setup.bed, toMachine: { x:0,y:0,z:0 } } });
+  const bytes = new TextEncoder().encode('G21 G90\nG0 X10 Y10\nG1 X20 F100\nM30\n');
+  const preview = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const saved = currentFile.peek(), zero = liveWorkZero.peek();
+  try {
+    currentFile.value = { name: 'corner.nc', bytes, preview };
+    liveWorkZero.value = { x:3, y:11, z:0 };
+    expect(placementCut(job).margins?.left).toBeLessThan(-80);
+    expect(stockWarning(job)).not.toBeNull();
+  } finally { currentFile.value = saved; liveWorkZero.value = zero; }
+});

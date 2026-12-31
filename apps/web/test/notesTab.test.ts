@@ -47,8 +47,8 @@ describe('the Notes tab', () => {
 describe('the preview notes in the tab', () => {
   it('the Z note folds into the work zero note; the footprint notes are short with Place job', async () => {
     const { previewNotes } = await import('../src/preview/previewNotes.ts');
-    const notes = previewNotes({ scene: { notes: ['Work zero Z is 18.4 mm below the planned zero (the stock top). The toolpath is drawn where it will cut.', 'The stock overhangs the fixture at this work zero.'] } } as never);
-    expect(notes).toEqual([{ id: 'scene/The stock overhangs the fixture at this work zero.', topic: 'Preview', title: 'The stock overhangs the fixture at this work zero.', body: '', tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Go to Zero' } }]);
+    const notes = previewNotes({ scene: { notes: ['Work zero Z is 18.4 mm below the planned zero (the stock top). The toolpath is drawn where it will cut.', 'The stock overhangs the fixture.'] } } as never);
+    expect(notes).toEqual([{ id: 'scene/The stock overhangs the fixture.', topic: 'Preview', title: 'The stock overhangs the fixture.', body: '', tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Go to Zero' } }]);
   });
 });
 

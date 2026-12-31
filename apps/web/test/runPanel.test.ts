@@ -9,6 +9,9 @@ import { beforeEach, onTestFinished, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
+import * as confirmation from '../src/workspace/run/startConfirmation.ts';
+import { activeJobStore, SEED_JOB } from '../src/workspace/jobModel.ts';
+import { sendWithPlan } from '../src/workspace/zeroAdoption.ts';
 import * as plans from '../src/workspace/jobUi.ts';
 import { ACTIVE_JOB_PHASES } from '../src/workspace/jobUi.ts';
 import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
@@ -395,6 +398,28 @@ it.each(['blocked-load', 'refused-load', 'file-error'])('offers manual Check aga
   expect(hooks.events).toEqual([{ op: 'load', name: 'part.nc', text: sample, c22: false }]);
 });
 
+it('the start confirmation covers the stock where the board’s zero puts it, not the stored corner', async () => {
+  activeJobStore.value.value = SEED_JOB;
+  onTestFinished(() => { activeJobStore.value.value = null; });
+  const facts = vi.spyOn(confirmation, 'startFingerprint');
+  onTestFinished(() => facts.mockRestore());
+  const s = snapshot('IDLE_HOMED', 'plain');
+  const { model, parts } = scenario('IDLE_HOMED', 'plain', s);
+  const confirmed = () => {
+    hooks.index = 0;
+    RunPanel({ model, parts });
+    return { stock: facts.mock.lastCall![0].job!.setup.stock.position, print: facts.mock.results.at(-1)!.value as string };
+  };
+  const typed = confirmed();
+  expect(typed.stock).toEqual(SEED_JOB.setup.stock.position);
+  await sendWithPlan(model, async () => null, { op: 'setZero', axes: ['x'] });
+  model.live.value = view({ ...s, notices: { ...s.notices, change: { kind: 'done', text: '', at: 9, workZero: { x: 10, y: 20, z: -5 } } } });
+  const held = confirmed();
+  expect(held.stock).toEqual({ x: 10 + SEED_JOB.setup.stock.width / 2, y: typed.stock.y });
+  expect(held.print).not.toBe(typed.print);
+  expect(activeJobStore.value.value).toBe(SEED_JOB);
+});
+
 it.each(['busy','UNKNOWN','motion'])('hides manual Check again during %s', guard => {
   const s = snapshot('IDLE_UNHOMED', guard);
   const node = panel('IDLE_UNHOMED', 'refused-load', false, { s: { ...s, motion: guard === 'motion' ? {} as never : null,
@@ -402,14 +427,15 @@ it.each(['busy','UNKNOWN','motion'])('hides manual Check again during %s', guard
   expect(renderToString(h('div', null, node))).not.toContain('Check again');
 });
 
-it.each(['motion', 'busy'])('waits for %s to finish before loading a newly opened file', guard => {
+it.each(['motion', 'busy', 'STALE', 'NEEDS_REVIEW', 'UNKNOWN', 'ORPHANED_MOTION'] as const)('waits for %s to finish before loading a newly opened file', guard => {
   const s = snapshot('IDLE_HOMED', 'no-job');
   const props = scenario('IDLE_HOMED', 'no-job', s);
   function render(waiting: boolean) {
     hooks.index = 0;
     hooks.events = [];
     hooks.effects = [];
-    props.model.live.value = view({ ...s, motion: waiting && guard === 'motion' ? {} as never : null,
+    props.model.live.value = view({ ...s, overlays: waiting && guard !== 'motion' && guard !== 'busy' ? [guard] : [],
+      motion: waiting && guard === 'motion' ? {} as never : null,
       rxm: { ...s.rxm, busy: waiting && guard === 'busy' } }, true);
     RunPanel(props);
     for (const effect of hooks.effects) effect();
