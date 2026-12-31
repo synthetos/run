@@ -14,7 +14,7 @@ function updating(flash: FlashView | null | undefined): boolean {
   return flash !== null && flash !== undefined && flash.phase !== 'done' && flash.phase !== 'failed';
 }
 
-function knownBootloader(flash: FlashView | null | undefined): boolean {
+export function knownBootloader(flash: FlashView | null | undefined): boolean {
   return flash?.bootloader !== undefined && flash.board?.hv !== null && flash.board?.hv !== undefined;
 }
 
@@ -105,7 +105,7 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
   const { pick, pickLocal, retry } = useReleasePick({ hv: shown.hv, actions, hub, setMsg, setTarget, blocked, running, fetching });
   return {
     confirmation: { target, setTarget, start },
-    board: { shown, trusted, on, id, old },
+    board: { shown, trusted, on, id, old, install: knownBootloader(flash) },
     releases: { hub, shown, advanced, focusRelease, blocked, running, fetching, enabled: actions?.firmware !== undefined, pick, pickLocal, rejectLocal: (message?: string) => setMsg(message ?? "Run can't match this to a release, so it can't be put back.") },
     inspector: {
       download, retry, hub, mark: m?.flash ?? null,
@@ -116,7 +116,10 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
       },
       hardware: {
         chooseHardware, hardwareChoice, setHardwareChoice, hub,
-        confirm: () => void actions?.firmware?.bootloaderHardware(Number(hardwareChoice)).then(setMsg),
+        confirm: () => void actions?.firmware?.bootloaderHardware(Number(hardwareChoice)).then(message => {
+          setMsg(message);
+          if (message === null) setChooseHardware(false);
+        }),
       },
       plan: { target, running, flash, flasher, blocked },
       feedback: { msg, setMsg },

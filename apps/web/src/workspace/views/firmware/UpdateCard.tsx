@@ -39,7 +39,7 @@ function offer({ board, releases }: Props, r: FirmwareRelease) {
     'data-release-focus': focusRelease === r.file ? '' : undefined },
     h('div', { class: 'fw-body' },
       h('div', { class: 'fw-id' }, Icon('chip', 16), ' TinyG v' + shown.hv + (shown.id ? ' · board ' + shown.id : '')),
-      h('div', { class: 'fw-pair' },
+      !board.install && h('div', { class: 'fw-pair' },
         h('div', null, 'On your board', h('strong', null, fbText(shown.fb))),
         h('span', { 'aria-hidden': true }, '⟶'),
         h('div', null, 'New version', h('strong', null, next))),
@@ -49,7 +49,7 @@ function offer({ board, releases }: Props, r: FirmwareRelease) {
       advanced && h('div', { class: 'fine installed' }, [r.prerelease && 'Pre-release', r.file, r.sha256.slice(0, 4) + '…' + r.sha256.slice(-4), r.repo ?? 'Simulator'].filter(Boolean).join(' · '))),
     h('div', { class: 'fw-foot' },
       blocked ? h('span', { 'data-releases': 'blocked', 'data-flash-blocked': 'yes' }, blocked)
-        : [h('span', null, 'About 2 minutes'), h('span', null, 'Your settings are backed up first')],
+        : [h('span', null, 'About 2 minutes'), !board.install && h('span', null, 'Your settings are backed up first')],
       h('button', { class: 'primary', type: 'button', 'data-action': 'update-release', 'data-machine-control': 'flash',
         disabled: blocked !== null || fetching || !enabled, onClick: () => pick(r) }, 'Update to ' + next)));
 }
@@ -61,9 +61,10 @@ function content(props: Props) {
   const { shown, on } = board;
   const { hub, advanced } = releases;
   const label = 'Firmware ' + fbText(shown.fb) + ' · TinyG v' + shown.hv;
-  if (!on) return frame('No board connected', h('p', null, 'Connect your board to check its firmware.'),
+  if (!on && !board.install) return frame('No board connected', h('p', null, 'Connect your board to check its firmware.'),
     h('button', { class: 'primary', type: 'button', disabled: !connect, onClick: connect }, 'Connect'));
-  if (!hub || shown.fb === null) return frame('Checking for updates…', [shown.fb !== null && label, notices(board)]);
+  if (!board.install && shown.fb === null) return frame('Firmware not read', notices(board));
+  if (!hub) return frame('Checking for updates…', [label, notices(board)]);
   if (!hub.releases.ok) return frame("Can't check for updates", [
     h('p', { 'data-releases': 'none' }, 'Run could not reach GitHub. Your board keeps the firmware it has.'),
     advanced && h('p', null, hub.releases.reason), notices(board)],
@@ -71,14 +72,14 @@ function content(props: Props) {
   return listed(props, hub.releases.list, shown.fb, label);
 }
 
-function listed(props: Props, catalog: Parameters<typeof releasesForHardware>[0], current: number, label: string) {
+function listed(props: Props, catalog: Parameters<typeof releasesForHardware>[0], current: number | null, label: string) {
   const { board, releases } = props;
   const { shown } = board;
   const list = releasesForHardware(catalog, shown.hv);
   const rows = list?.releases.filter(r => r.fb >= (list.minimumFb ?? 0)) ?? [];
   const eligible = rows.filter(r => r.unavailable === undefined && (r.simulatorOnly || supportsFirmware(r.dialect, r.fb)));
   const latest = eligible.find(r => r.recommended) ?? eligible.sort((a, b) => b.fb - a.fb)[0];
-  const featured = latest && latest.fb > current ? latest : null;
+  const featured = latest && (current === null || latest.fb > current) ? latest : null;
   const quiet = latest ? 'Your board is up to date' : 'No release for hardware version ' + (shown.hv ?? 'unknown') + ' yet.';
   return [
     featured ? offer(props, featured) : frame(quiet, [h('p', null, label), notices(board)]),

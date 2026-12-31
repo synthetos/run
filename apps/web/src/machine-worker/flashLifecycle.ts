@@ -104,7 +104,7 @@ export class FlashLifecycle {
     });
     const snapshot = this.deps.session.snapshot;
     const check = view && identifiedVersion(view, snapshot);
-    if (snapshot.overlays.includes('LOST') || snapshot.base === 'NOT_CONNECTED') return fail('The new firmware started, but Run lost the board while reconnecting.');
+    if (snapshot.overlays.includes('LOST') || snapshot.base === 'NOT_CONNECTED') return fail('Run lost the board while reconnecting.');
     if (check) this.set({ versionCheck: check, checkedEpoch: snapshot.epoch });
     return { ok: true };
   }
