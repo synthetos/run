@@ -144,12 +144,13 @@ test('dark: the first and the last step', async ({ page }) => {
   await shot(page, 'step-7-dark-1280');
 });
 
-test('below 1024 px the frame fills the page, with the dots strip', async ({ page }) => {
+test('below 1024 px the frame fills the page under the strip, with the dots strip', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 700 });
   await open(page, [setupRecord({ step: 2, done: [1] })], 2);
   const box = await page.locator('.wizard-dialog').boundingBox();
+  const top = Math.ceil(await page.locator('[data-region="machine-strip"]').evaluate((el) => el.getBoundingClientRect().bottom));
   await expect(page.locator('[data-region="safety-bar"]')).toHaveCount(0);
-  expect(box, JSON.stringify({ box })).toEqual({ x: 0, y: 0, width: 960, height: 700 });
+  expect(box, JSON.stringify({ box })).toEqual({ x: 0, y: top, width: 960, height: 700 - top });
   await expect(page.locator('.wizard-dot-name')).toHaveText('Machine');
   await shot(page, 'step-2-light-960');
 });

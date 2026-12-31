@@ -149,7 +149,9 @@ for (const theme of ['light', 'dark'] as const) {
       await page.locator('[data-action="wizard-catalog"]').click();
       const catalog = page.locator('.wizard-catalog');
       await expect(catalog.locator('tbody tr').first()).toBeVisible({ timeout: 15_000 });
-      expect(await catalog.boundingBox(), JSON.stringify({ width, height, viewport: page.viewportSize() })).toEqual({ x: 0, y: 0, width, height });
+      // The whole page under the strip, where the frame starts too.
+      const top = Math.ceil(await page.locator('[data-region="machine-strip"]').evaluate((el) => el.getBoundingClientRect().bottom));
+      expect(await catalog.boundingBox(), JSON.stringify({ width, height, viewport: page.viewportSize() })).toEqual({ x: 0, y: top, width, height: height - top });
       expect(await catalog.locator('tbody tr').count()).toBeGreaterThan(10);
       await expect(catalog.getByLabel('Search catalog')).toHaveValue('');
       await expect(page.locator('[data-action="wizard-catalog-back"]')).toBeFocused();
@@ -173,6 +175,22 @@ for (const theme of ['light', 'dark'] as const) {
       await page.locator('[data-action="wizard-catalog"]').click();
       await page.locator('[data-action="wizard-catalog-back"]').click();
       await expect(page.locator('[data-action="wizard-catalog"]')).toBeFocused();
+    });
+
+    test(`the card sits below the strip from the first step and stays put when the board connects (${theme}, ${width})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width, height: width === 1280 ? 800 : 700 });
+      const { worker } = await open(page);
+      const card = page.locator('.wizard-dialog');
+      const stripBottom = (): Promise<number> => page.locator('[data-region="machine-strip"]').evaluate((el) => el.getBoundingClientRect().bottom);
+      const first = await card.boundingBox();
+      expect(first?.y, JSON.stringify({ first, strip: await stripBottom() })).toBeGreaterThanOrEqual(await stripBottom());
+      await next(page).click();
+      await expect(step(page, 2)).toBeVisible();
+      expect(await card.boundingBox()).toEqual(first);
+      await connect(worker);
+      await expect(page.locator('[data-wizard="board"]')).toBeVisible({ timeout: 15_000 });
+      expect(await card.boundingBox(), JSON.stringify({ first, strip: await stripBottom() })).toEqual(first);
     });
 
     test(`every step is tidy with the board connected (${theme}, ${width})`, async ({ page }) => {
