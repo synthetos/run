@@ -217,3 +217,23 @@ it('after an orphan stop loses M5 only a new classified connection can flush aga
   expect(realtimeNames(d, from)).toEqual(['feedhold', 'flush']);
   expect(motionLines(d, from)).toEqual(['M5', 'M9', 'G90']);
 });
+
+it.each(['M5','M9','G90'])('Stop during a temporary offset ends even without the answer to %s',async line=>{
+  const h=await boardIn('');
+  const missing=loseOne(h,l=>l===line);
+  expect(h.session.request({intent:'tempOffset',axes:['x']}).allowed).toBe(true);
+  expect(h.session.state.motion?.op).toBe('change');
+  expect(h.session.stopJob().allowed).toBe(true);
+  expect(h.session.state.motion?.op).toBe('change');
+  await h.run(10000);
+  expect(missing.lost).toBe(true);
+  expect(gcode(h).slice(-3)).toEqual(['M5','M9','G90']);
+  expect(h.session.state.motion).toBeNull();
+  if(line!=='G90'){
+    expect(h.session.state.notices.motion?.text).toBe(MAY_BE_ON);
+    expect(h.session.state.notices.adviseEstop).toBe(true);
+  }
+  expect(h.session.stopJob().allowed).toBe(true);
+  await h.run(5000);
+  expect(gcode(h).slice(-6)).toEqual(['M5','M9','G90','M5','M9','G90']);
+});

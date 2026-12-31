@@ -38,3 +38,22 @@ it.each([['G20','G21'],['G91','G90 G21']] as const)('after losing setup in %s th
   expect(gcode(h,before)).toEqual(['G21',expect.stringContaining('G91 G1'),modes==='G20'?'G90 G20':'G90']);
   expectIdle(h);
 });
+
+it.each(['Pause','release'])('%s while a held jog waits for G21 leaves no travel behind', async action => {
+  const h = await boardIn('G20');
+  const lost = loseOne(h, line => line === 'G21');
+  const hold = { ...step, distanceMm: null, owner: 'workspace', holdId: 'setup' } as const;
+  expect(h.session.request(hold).allowed).toBe(true);
+  expect(await runUntil(h, () => lost.lost, 3000, 1)).toBe(true);
+  expect(h.session.request(action === 'release' ? { intent: 'feedhold', release: true } : { intent: 'feedhold' }).allowed).toBe(true);
+  await h.run(9000);
+  expectIdle(h);
+  expect(gcode(h)).toEqual(['G21','G90 G20']);
+  expect(h.session.state.notices.motion?.kind).not.toBe('done');
+  const from = writes(h).length;
+  expect(h.session.request(step).allowed).toBe(true);
+  await h.run(5000);
+  const lines = writes(h).slice(from);
+  expect(lines.slice(0,lines.indexOf('G21'))).toEqual(expect.arrayContaining(['{"unit":null}','{"dist":null}']));
+  expectIdle(h);
+});
