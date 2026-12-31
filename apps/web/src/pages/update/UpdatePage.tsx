@@ -25,7 +25,7 @@ export function UpdatePage(_props: { readonly build: BuildInfo }): ComponentChil
     h('main', { class: 'page-main update-page', id: 'main' },
       h('div', { class: 'update-heading' }, h('h1', null, 'Update your TinyG'), h('p', null, 'No account needed.')),
       h('div', { id: 'firmware-update' }, h('p', null, 'Loading the updater…')),
-      h('template', { id: 'update-blog-link' }, h('a', { class: 'update-blog', href: OUTBOUND.synthetosBlog }, 'Read the Synthetos blog')),
+      h('template', { id: 'update-blog-link' }, h('a', { href: OUTBOUND.synthetosBlog }, 'Read the Synthetos blog')),
     ),
   );
 }
