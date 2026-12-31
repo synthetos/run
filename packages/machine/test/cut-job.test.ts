@@ -5,15 +5,19 @@
  */
 import { expect, it } from 'vitest';
 import { jobHarness, runUntil, start, writes, zigzag } from './jobHarness.ts';
+import type { Harness } from './sessionHarness.ts';
 import { PORT } from './simTransport.ts';
 
-async function cutOff(recorded: boolean) {
-  const h = await jobHarness();
+/** Three axes with switches, so that a homing can end it too. */
+const SWITCHES = { __layout: 10002, xam: 1, yam: 1, zam: 1, aam: 0, xsn: 1, xsv: 1500, xtm: 150, ysn: 1, ysv: 1500, ytm: 150, zsn: 0, zsx: 1, zsv: 400, ztn: 0, ztm: 40 };
+
+async function cutOff(recorded: boolean, eeprom?: Readonly<Record<string, number>>) {
+  const h = await jobHarness(eeprom ? { device: { eeprom } } : {});
   await start(h, `M3 S1000\n${zigzag(200)}`);
   expect(await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 10)).toBe(true);
   // Between two lines: a half line left on the board is another case (ORPHANED_MOTION at the first read).
   await h.run(300);
-  const id =h.session.state.identity?.id ?? '';
+  const id = h.session.state.identity?.id ?? '';
   h.endpoint.disconnect();
   // Long enough for the queue to run out.
   await h.run(600_000);
@@ -25,6 +29,12 @@ async function cutOff(recorded: boolean) {
   await h.run(3000);
   expect(h.transports).toHaveLength(2);
   return { h };
+}
+
+function expectStillOpen(h: Harness): void {
+  expect(h.session.snapshot.live.interruptedJob).toBe(true);
+  expect(h.session.snapshot.overlays).toContain('UNKNOWN');
+  expect(h.session.state.interruptedJobs?.size).toBe(1);
 }
 
 it('is not ended by "It hasn\'t moved", and nothing is sent to the spindle', async () => {
@@ -46,17 +56,53 @@ it('Stop job turns the spindle off and leaves the position unverified', async ()
   expect(h.session.stopJob().allowed).toBe(true);
   await h.run(4000);
   expect(h.session.snapshot.live.spe).toBe(0);
-  expect(h.session.snapshot.live.interruptedJob).toBe(true);
-  expect(h.session.snapshot.overlays).toContain('UNKNOWN');
+  expectStillOpen(h);
 });
 
-it('ends when the position is set', async () => {
+it('Spindle off and Pause work while the question is open, and neither answers it', async () => {
+  const { h } = await cutOff(true);
+  expect(h.session.request({ intent: 'feedhold' }).allowed).toBe(true);
+  await h.run(1000);
+  expect(writes(h)).toContain('!');
+  expectStillOpen(h);
+  expect(h.session.spindleOffNow().allowed).toBe(true);
+  await h.run(4000);
+  expect(writes(h)).toContain('M5');
+  expect(h.session.snapshot.live.spe).toBe(0);
+  expectStillOpen(h);
+});
+
+it('ends when the position is set, and not before the board has confirmed it', async () => {
   const { h } = await cutOff(true);
   expect(h.session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+  expectStillOpen(h);
   expect(await runUntil(h, () => !h.session.snapshot.overlays.includes('UNKNOWN'))).toBe(true);
   expect(h.session.snapshot.live.interruptedJob).toBeUndefined();
   expect(h.session.state.interruptedJobs?.size).toBe(0);
   expect(h.session.snapshot.base).toMatch(/^IDLE_/);
+});
+
+it('is kept when the link goes before the board has confirmed the position', async () => {
+  const { h } = await cutOff(true);
+  expect(h.session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+  h.endpoint.disconnect();
+  await h.run(1000);
+  expect(h.session.state.interruptedJobs?.size).toBe(1);
+});
+
+it('is kept by a homing that is stopped, and ends with one that succeeds', async () => {
+  const { h } = await cutOff(true, SWITCHES);
+  expect(h.session.read(['x', 'y', 'z', 'a']).allowed).toBe(true);
+  await h.run(400);
+  expect(h.session.request({ intent: 'home', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+  await h.run(300);
+  expect(h.session.stopJob().allowed).toBe(true);
+  await h.run(5000);
+  expectStillOpen(h);
+  expect(h.session.request({ intent: 'home', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+  expect(await runUntil(h, () => !h.session.snapshot.overlays.includes('UNKNOWN'), 120_000)).toBe(true);
+  expect(h.session.snapshot.live.interruptedJob).toBeUndefined();
+  expect(h.session.state.interruptedJobs?.size).toBe(0);
 });
 
 it('another board\'s record changes nothing', async () => {
