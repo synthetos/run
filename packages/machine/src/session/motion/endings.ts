@@ -94,7 +94,7 @@ export function complete(t: MotionTx, at: number): void {
 function stopEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const released = releaseOrphan(t, ctx, at);
   if (ctx.outputsUnconfirmed) {
-    if (released) message(t, 'failed', OUTPUTS_MAY_BE_ON, at);
+    if (released) t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: OUTPUTS_MAY_BE_ON, at, outputsPending: true } } });
     return jobStopped(t, at, OUTPUTS_MAY_BE_ON);
   }
   if (!released) return;

@@ -40,6 +40,7 @@ describe.each(Object.keys(PLACES))('a stop %s', (place) => {
     if (place !== 'with no job') expect(h.session.snapshot.job?.message).toBe(MAY_BE_ON);
     expect(await runUntil(h, () => h.session.state.motion === null, 12_000)).toBe(true);
     expect(gcode(h).slice(from).filter((l) => !l.startsWith('N'))).toEqual(['M5', 'M9', 'G90']);
-    expect(h.session.snapshot.notices.motion).toMatchObject({ kind: 'failed', text: MAY_BE_ON });
+    // The strip keeps these words before the Pause band by `outputsPending`.
+    expect(h.session.snapshot.notices.motion).toMatchObject({ kind: 'failed', text: MAY_BE_ON, outputsPending: true });
   });
 });
