@@ -153,3 +153,22 @@ it.each([[0,150,151],[29880,29999,30000]])('checks the final transport write for
   expect(check(last)).toBeUndefined();
   expect(check(late)).toMatchObject({kind:'denied'});
 });
+it.each([false,true])('repeats on the next answer after a phone stop, planner drained: %s',drained=>{
+  const d=firstFive();
+  if(drained){
+    d.written();
+    d.line(num('qr',32));
+    expect(d.writing).toBe('gc');
+  }
+  d.written();
+  const count=motionLines(d).length;
+  d.intent({intent:'stopJob'});
+  expect(realtimeNames(d)).toEqual(['feedhold']);
+  d.line(drained?OK:num('qr',27));
+  expect(realtimeNames(d)).toEqual(['feedhold','feedhold']);
+  expect(motionLines(d)).toHaveLength(count);
+  d.answer(answers({stat:num('stat',6),hold:num('hold',6)}),()=>d.realtime().includes(37));
+  expect(realtimeNames(d)).toEqual(['feedhold','feedhold','flush']);
+  d.answer(answers());
+  expect(realtimeNames(d)).toEqual(['feedhold','feedhold','flush']);
+});

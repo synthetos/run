@@ -52,7 +52,8 @@ it.each([10,20])('fits a second piece inside the 50 ms wait at added latency %i'
   await h.run(3000);
   expect(h.device.snapshot().position[0]!-before).toBeLessThanOrEqual(500*565/60000);
   const after=writes(h).slice(mark);
-  expect(after).toContain('!');
+  expect(after.filter(line=>line==='!')).toHaveLength(2);
+  expect(after.slice(after.indexOf('%')+1)).not.toContain('!');
   expect(after.join(' ')).not.toContain('G91 G1');
   expect(after.join(' ')).toContain('G90');
 });

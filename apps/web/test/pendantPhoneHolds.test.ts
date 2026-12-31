@@ -4,10 +4,10 @@ import {TickBook} from '../src/machine-worker/pendant/ticks.ts';
 import {controlPhone} from '../src/machine-worker/pendant/holdGrant.ts';
 import {phoneHolds} from '../src/machine-worker/pendant/phoneHolds.ts';
 
-function fixture(){
+function fixture(percent=100){
   const state={machine:7,staging:true,safe:true,locked:true,epoch:1,report:0,motion:false};
   const gate=new ArmGate({state:()=>state,release:()=>hold?.end(),raise:vi.fn(),indicator:vi.fn(),result:vi.fn()});
-  const input={...state,kind:2,features:5,axes:7,quality:true,direct:true,percent:100,admitted:true,
+  const input={...state,kind:2,features:5,axes:7,quality:true,direct:true,percent,admitted:true,
     limits:{jm:20,vm:500,fr:600}};
   const ticks=new TickBook({release:vi.fn(),end:vi.fn()});
   const send=vi.fn();
@@ -184,4 +184,12 @@ it('dropped realtime traffic updates liveness only',()=>{
   at(1300);
   hold.check();
   expect(request).toHaveBeenLastCalledWith(expect.objectContaining({intent:'feedhold'}));
+});
+it('counts 150 percent once against the 432 mm/min physical cap',()=>{
+  const {frame,send,hold,request}=fixture(150);
+  expect(send.mock.calls.at(-1)![0].capX).toBe(432000);
+  hold.receive({...frame(1050),feed:289000},1);
+  expect(request).not.toHaveBeenCalled();
+  hold.receive({...frame(1100,2),feed:288000},1);
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({intent:'jog',feed:288}));
 });

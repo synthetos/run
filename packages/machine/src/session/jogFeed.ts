@@ -7,6 +7,7 @@ export interface PendantOwner {
 }
 
 export interface JogContext {
+  readonly repeatPhoneStop?: number | undefined;
   readonly phoneRefusal?: 'slowBoard' | 'late';
   readonly jogOwner?: PendantOwner | 'page';
   readonly jog: JogFeed | null;

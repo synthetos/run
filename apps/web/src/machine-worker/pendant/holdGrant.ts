@@ -12,7 +12,7 @@ type Conditions={
 const stops=Object.freeze({caps:7,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0});
 
 // Whole mm/min, using the conservative full braking term in §3.8.
-// A lower override may never increase the commanded speed.
+// Grants carry the physical ceiling. Only permits() scales the requested feed.
 export function holdSpeed(limits:Limits,percent:number){
   if('reason' in limits) return 0;
   const {jm,vm,fr}=limits;
@@ -23,7 +23,7 @@ export function holdSpeed(limits:Limits,percent:number){
     if(v*415/60000 + v*Math.sqrt(v/(jm*1e6))<=5) low=v;
     else high=v-1;
   }
-  return Math.floor(Math.min(low,vm,fr)/Math.max(1,percent/100));
+  return Math.floor(Math.min(low,vm,fr));
 }
 
 function eligible(c:Conditions){
@@ -72,11 +72,12 @@ export function controlPhone(gate:ArmGate,source:Source){
   const {sample,matches}=views(source,()=>up,()=>current);
   // Published caps follow quality. Keep a separate identity for the permissions
   // behind them, so a transient quality loss cannot hide a real settings change.
-  let policy:{grant:Grant|null;reset:number}|undefined;
+  let policy:{grant:Grant|null;reset:number;percent:number}|undefined;
   const phone=gate.open(source.session,now=>{
     const c=sample(now);
     const grant=holdGrant({...c,quality:true});
-    if(!policy || policy.reset!==ticks.reset || !matches(grant,policy.grant)) policy={grant,reset:ticks.reset};
+    if(!policy || policy.percent!==c.percent || policy.reset!==ticks.reset || !matches(grant,policy.grant))
+      policy={grant,reset:ticks.reset,percent:c.percent};
     return {policy,kind:c.kind,features:c.features,path,grant:gen,caps:matches(holdGrant(c)) ? current!.caps : 0,
       direct:c.direct,quality:c.quality,known:!('reason' in c.limits)};
   },()=>ticks.advance());

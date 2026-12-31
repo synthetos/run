@@ -13,11 +13,11 @@ const stops={caps:7,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold
 it.each([[20,432],[50,496],[52,499],[53,500],[100,500]])('rounds down using the slowest jerk %i', (jm,speed)=>{
   expect(holdSpeed({...limits,jm},100)).toBe(speed);
   expect(holdSpeed({...limits,jm},80)).toBe(speed);
-  expect(holdSpeed({...limits,jm},150)).toBe(Math.floor(speed/1.5));
+  expect(holdSpeed({...limits,jm},150)).toBe(speed);
 });
 
 it('narrows to the machine and feed ceilings and never fills a missing axis',()=>{
-  expect(holdSpeed({...limits,fr:301.9},150)).toBe(201);
+  expect(holdSpeed({...limits,fr:301.9},150)).toBe(301);
   expect(holdSpeed({...limits,vm:230.9},100)).toBe(230);
   expect(holdGrant({...context,axes:5})).toEqual({caps:23,capX:432000,capY:0,capZ:432000,
     maxHold:30,stepMax:10000,wheelSteps:0,armIdle:300,holdMs:250});

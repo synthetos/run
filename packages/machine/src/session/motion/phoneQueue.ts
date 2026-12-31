@@ -42,11 +42,10 @@ function write(t: MotionTx, jog: JogFeed, at: number): void {
     const sign = jog.axes[axis];
     if (sign) move[LETTER[axis]] = sign * jog.pieceMm;
   }
-  const first = jog.sent === 0 ? {} : undefined;
   // Charge before the write. Neither acceptance nor time ever retires a piece.
-  setMotion(t, { ...(first ? { firstJogPiece: first } : {}), jog: { ...jog, sent: jog.sent + 1,
+  setMotion(t, { jog: { ...jog, sent: jog.sent + 1,
     phone: { ...phone, count: phone.count + 1, due: at + 100 } } });
-  queueLine(t, jogLine(move, jog.feed), 'jog', first);
+  queueLine(t, jogLine(move, jog.feed), 'jog');
 }
 
 function read(t: MotionTx, jog: JogFeed, at: number): void {
