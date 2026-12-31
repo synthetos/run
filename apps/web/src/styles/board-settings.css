@@ -299,3 +299,12 @@
   /* The phone already scrolls the update column. Avoid nesting another scroll area. */
   .fw-options-body { max-height: none; overflow: visible; }
 }
+.post-flash .fw-done-title { justify-content: space-between; flex-wrap: wrap; }
+.post-flash .fw-diffs, .post-flash .switch-list { max-height: min(26vh, 230px); overflow: auto; margin-block: 10px; }
+.post-flash .diff-table { width: 100%; }
+.post-flash .diff-table th { position: sticky; top: 0; background: var(--sheet); }
+.post-flash .diff-table :is(th,td), .post-flash .switch-list li { padding: 6px 10px; text-align: left; }
+.post-flash .diff-table tr:nth-child(odd) td, .post-flash .switch-list li:nth-child(odd) { background: var(--blue-wash); }
+.post-flash .switch-list li { grid-template-columns: 16px 1fr auto; }
+.post-flash-unknown { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.post-flash-unknown p { flex: 1 1 320px; }

@@ -1,3 +1,4 @@
+import { uiLevel } from '../jobWorkflow.ts';
 import { CancelledCard, showCancelled } from './firmware/CancelledCard.tsx';
 import { UpdateDone, alreadySeen } from './firmware/UpdateDone.tsx';
 import { ReconnectCard } from './firmware/ReconnectCard.tsx';
@@ -43,6 +44,19 @@ const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}
 
 export { flashBlocked };
 
+function postHeader(view: LiveView, phase: string) {
+  const m = view.message;
+  const warning = m?.snapshot.notices?.settingsDefaulted;
+  const version = m?.snapshot.identity?.fb;
+  const title = phase === 'switchCheck' ? 'Check your switches' : 'Check your settings';
+  return [
+    h('div', { class: 'fw-done-title' }, h('h2', null, title), h('span', { class: 'tag warn' }, 'Jobs, jog and settings locked')),
+    version != null && h('p', null, version.toFixed(2) + ' is on the board.'),
+    phase === 'restoreRequired' && warning && h('p', null, 'Some saved settings were reset to their defaults.',
+      uiLevel.value.value === 'advanced' && h('span', { class: 'fine' }, ' ', boardText(warning.text)))
+  ];
+}
+
 function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: FirmwareHubView | null }): ComponentChild {
   const m = view.message;
   const post = m?.postFlash ?? null;
@@ -50,26 +64,25 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
   if (post.phase === 'clear') return null;
   return h(
     'section',
-    { class: 'insp post-flash', 'data-region': 'post-flash', 'data-post-flash': post.phase },
-    comparisonDetails(post),
-    h('header', null, h('h2', null, 'After the update'), h('span', { class: 'tag warn' }, 'Jobs, jog and settings locked')),
+    { class: 'fw-sheet fw-body post-flash', 'data-region': 'post-flash', 'data-post-flash': post.phase },
+    postHeader(view, post.phase),
     post.phase === 'awaitingRead' ? h('p', { role: 'status' }, 'Reading every setting to compare it with your backup…') : null,
     post.phase === 'restoreRequired'
       ? h(
           'div',
           null,
           h('p', { class: 'flash-warn', role: 'alert', 'data-safety': 'W45' }, ...signalText(w45({ count: post.differences.length }))),
-          h(
+          h('div', { class: 'fw-diffs' }, h(
             'table',
             { class: 'diff-table' },
             h('thead', null, h('tr', null, h('th', null, 'Setting'), h('th', null, 'Your backup'), h('th', null, 'Board now'))),
             h('tbody', null, post.differences.map((d) => h('tr', { key: d.key }, h('td', null, h('code', null, d.key)), h('td', null, String(d.backup)), h('td', null, d.board === null ? 'not read' : boardText(String(d.board)))))),
-          ),
+          )),
           view.message?.snapshot.overlays.includes('UNKNOWN') === true
             ? h(
                 'div',
                 { class: 'post-flash-unknown', 'data-region': 'post-flash-unknown' },
-                h('p', { class: 'fine' }, 'The board restarted for the update, so run does not trust its position. Check that nothing is moving and the machine is where you expect, then confirm. That moves nothing, and it lets the restore write.'),
+                h('p', { class: 'fine' }, "First, check the machine. The board restarted, so Run doesn't trust its position. Check that nothing is moving and the machine is where you expect. This moves nothing."),
                 h('button', { type: 'button', class: 'small', 'data-machine-control': 'verify', 'data-action': 'post-flash-verify', onClick: () => void MOTION.current?.({ op: 'positionVerify' }) }, 'I’ve checked the machine'),
               )
             : null,
@@ -77,6 +90,7 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
         )
       : null,
     post.phase === 'switchCheck' ? h(SwitchCheck, { view, hub }) : null,
+    comparisonDetails(post),
   );
 }
 
@@ -90,13 +104,13 @@ function RestoreButton({ view }: { readonly view: LiveView }): ComponentChild {
         class: 'primary wide',
         'data-machine-control': 'settings-write',
         'data-action': 'restore-after-flash',
-        disabled: view.apply.kind === 'backingUp' || view.apply.kind === 'writing',
+        disabled: view.message?.snapshot.overlays.includes('UNKNOWN') === true || view.apply.kind === 'backingUp' || view.apply.kind === 'writing',
         // The staged values open in the review panel (Board settings spec §5.2), where Apply asks C5.
         onClick: () => void FIRMWARE_ACTIONS.current?.restore().then((m) => { setMsg(m); reviewOpen.value = m === null; }),
       },
       view.apply.kind === 'writing' ? 'Restoring…' : 'Restore my settings',
     ),
-    h('p', { class: 'fine' }, 'Your backed-up values become pending changes and open for review. Apply writes them one at a time and reads each back. Nothing else is written until they all match.'),
+    h('p', { class: 'fine' }, 'Your values open for review. Apply writes them one at a time and reads each back.'),
     msg === null ? null : h('p', { class: 'backup-progress danger', role: 'alert' }, msg),
   );
 }

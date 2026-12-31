@@ -201,3 +201,21 @@ it('offers a release after confirming the printed hardware in a bootloader with 
   install!.onClick();
   expect(downloadRelease).toHaveBeenCalledWith(release);
 });
+
+it('keeps Restore off until the restart position is checked and reports 118 only with the notice', () => {
+  function card(unknown: boolean, defaulted: boolean) {
+    const snapshot = snap({ overlays: unknown ? ['UNKNOWN'] : [],
+      notices: defaulted ? { settingsDefaulted: { text: 'Settings restored to defaults - xvm', at: 125 } } : {} });
+    const live = { ...view(snapshot), message: { ...message('restoreRequired'), snapshot } };
+    return renderButtons(h(FirmwareTab, { view: live }));
+  }
+  const first = card(true, true);
+  expect(first.html).toContain('Check your settings');
+  expect(first.html).toContain('Some saved settings were reset to their defaults.');
+  expect(first.buttons.has('post-flash-verify')).toBe(true);
+  expect(first.buttons.get('restore-after-flash')?.disabled).toBe(true);
+  const ready = card(false, false);
+  expect(ready.html).not.toContain('Some saved settings');
+  expect(ready.buttons.has('post-flash-verify')).toBe(false);
+  expect(ready.buttons.get('restore-after-flash')?.disabled).toBe(false);
+});
