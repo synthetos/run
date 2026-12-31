@@ -1,3 +1,4 @@
+import { showCancelled } from '../firmware/showCancelled.ts';
 import { h, type ComponentChild } from 'preact';
 import type { UpdateView } from './updateView.ts';
 import { w49 } from '@synthetos/safety';
@@ -89,7 +90,7 @@ export function progressStep({ busy, flash, act, controller }: UpdateView): Comp
 }
 
 export function recoveryStep({ flash, act, controller }: UpdateView): ComponentChild {
-  if (flash?.cancelled && (flash.restarting || flash.marked === false)) {
+  if (flash && showCancelled(flash)) {
     return h('section', { class: 'update-card', 'data-step': 'cancelled' },
       h('h2', null, 'Update cancelled'),
       h('p', { role: 'status' }, flash.restarting ? 'Nothing was changed. The board is starting again.' :

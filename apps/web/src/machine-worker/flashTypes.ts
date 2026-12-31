@@ -69,7 +69,7 @@ export interface FlashView {
   readonly writePage?: { readonly done: number; readonly of: number };
   readonly cancelling?: boolean;
   readonly cancelled?: boolean;
-  /** Undefined before bootloader entry. False with a mark means no matching banner arrived. */
+  /** True during the passive restart wait. An early cancellation keeps the mark without needing recovery. */
   readonly restarting?: boolean;
   /** Seconds left in the recovery countdown. */
   readonly countdown: number | null;
