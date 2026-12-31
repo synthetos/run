@@ -7,9 +7,9 @@ import type { useFirmwareUpdate } from '../firmwareUpdate.ts';
 const DOWNGRADE_NOTE = 'An older build starts with every setting at its default. Run backs your settings up first and puts them back afterwards; check them before you cut.';
 
 export type Choices = ReturnType<typeof useFirmwareUpdate>['releases'];
-type Props = { releases: Choices; rows: readonly FirmwareRelease[]; minimum: number | null; current: number; featured: FirmwareRelease | null };
+type Props = { releases: Choices; rows: readonly FirmwareRelease[]; minimum: number | null; current: number | null; featured: FirmwareRelease | null };
 
-async function selectFile(file: File, { releases, rows }: Props) {
+export async function selectFile(file: File, { releases, rows }: Props) {
   const { hub, shown, pickLocal } = releases;
   if (!hub?.releases.ok || !rows.length) return;
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -37,7 +37,7 @@ export function OtherVersions(props: Props) {
     h('summary', null, 'Other versions', minimum === null ? null : h('small', null, minimum.toFixed(2) + ' and newer, from GitHub')),
     h('div', { class: 'fw-options-body' }, rows.map(r => {
       const featured = r === props.featured;
-      const older = r.fb < current;
+      const older = current !== null && r.fb < current;
       const label = r.fb === current ? 'Install again' : 'Install ' + r.fb.toFixed(2);
       return h('div', { key: r.file, class: 'fw-option', 'data-release': featured ? undefined : r.file, 'data-release-source': r.repo ? 'github' : 'site',
         'data-release-age': older ? 'older' : r.fb === current ? 'installed' : 'newer' },

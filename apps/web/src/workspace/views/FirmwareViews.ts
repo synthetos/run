@@ -32,8 +32,7 @@ import { type FirmwareActions, type FirmwareHubView, type LiveView, type Workspa
 import { BootloaderMarkNote } from './BootloaderMarkNote.tsx';
 import { FlashDoneCard, FlashFailedCard, RecoveryCard } from './flashCards.tsx';
 
-
-import { flashBlocked, useFirmwareUpdate, type InspectorPanels, type BootloaderControls, type HardwarePicker } from './firmwareUpdate.ts';
+import { flashBlocked, knownBootloader, useFirmwareUpdate, type InspectorPanels, type BootloaderControls, type HardwarePicker } from './firmwareUpdate.ts';
 import type { FlashView } from '../../machine-worker/flashService.ts';
 import type { MotionCommand } from '../../machine-worker/rpc.ts';
 
@@ -216,17 +215,14 @@ function updateInspector(panels: InspectorPanels, view: LiveView | null, actions
   return h(
     'div',
     { class: 'fw-stack' },
-
     download !== null && plan.target === null && !flash ? downloadLine(download, panels.retry) : null,
     flash && progress.running && h(UpdateProgress, { flash, cancel: progress.cancel, advanced: progress.advanced, file: progress.file }),
     bootloaderPanel(bootloader, hardware),
-
     recoveryCard(flash, actions),
     failedCard(flash, actions),
     flash !== null && flash.phase === 'done' ? h(FlashDoneCard, { flash, actions, onMessage: setMsg }) : null,
     view !== null ? h(PostFlash, { view, hub }) : null,
     view !== null && hub !== null ? h(TrustOffer, { view, hub }) : null,
-
   );
 }
 
@@ -260,5 +256,7 @@ export function FirmwareTab({ model, view: viewProp }: { readonly model?: Worksp
 
 function showChoices(view: LiveView | null, panels: InspectorPanels) {
   const phase = view?.message?.postFlash?.phase;
-  return (!phase || phase === 'clear') && !panels.progress.flash && !panels.hardware.chooseHardware;
+  const flash = panels.progress.flash;
+  const offer = !flash || (knownBootloader(flash) && !flash.recoveryOffered);
+  return (!phase || phase === 'clear') && offer && !panels.hardware.chooseHardware;
 }

@@ -111,7 +111,7 @@ it.each([false, true])('gates the bootloader update on site flasher=%s', flasher
 });
 
 it.each([false, true])('offers Cancel only before writing, wrote=%s', wrote => {
-  const { html, buttons, actions } = firmware({ phase: 'write', wrote });
+  const { html, buttons, actions } = firmware({ phase: wrote ? 'write' : 'backup', wrote });
   expect(html).toContain('data-region="firmware-update"');
   expect(html.includes('data-action="flash-cancel"')).toBe(!wrote);
   if (!wrote) buttons.get('flash-cancel')!.onClick();
@@ -161,4 +161,28 @@ it('keeps a refused begin visible when the checklist view was replaced', () => {
   } as unknown as FirmwareHubView;
   const html = renderToString(h(FirmwareTab, { view: { ...base, firmware, message: { ...base.message!, flasher: true } } }));
   expect(html).toContain('data-flash-message="true">Restore your settings first');
+});
+
+it('offers a release after confirming the printed hardware in a bootloader with no saved update', () => {
+  const release = { hv: 8, fb: 450.08, file: 'tinyg.hex', sha256: 'a'.repeat(64), date: '2026-01-01', changelog: '', size: 1024, dialect: 'tinyg-en' };
+  const firmware = {
+    releases: { ok: true, list: { boards: [{ hv: 8, minimumFb: 450.07, releases: [release] }] } },
+    download: null, settings: [], trust: [], firmware: [], step: { kind: 'idle' }, notice: null, installed: null,
+  } as unknown as FirmwareHubView;
+  const model = createWorkspaceModel();
+  const downloadRelease = vi.fn(async () => ({ ok: false, message: 'Not downloaded' }));
+  model.actions.value = { firmware: { downloadRelease } } as unknown as LiveActions;
+  const base = view(snap({ base: 'NOT_CONNECTED', identity: null, classification: null }));
+  function buttons(hv: number | null, recoveryOffered = false) {
+    const flash = { phase: 'failed', bootloader: { startAllowed: false }, recoveryOffered, message: null,
+      board: { id: null, hv, fb: null, fv: null } } as FlashView;
+    model.live.value = { ...base, firmware, message: { ...base.message!, flash, flasher: true } };
+    return renderButtons(h(FirmwareTab, { model })).buttons;
+  }
+  expect(buttons(null).has('update-release')).toBe(false);
+  expect(buttons(8, true).has('update-release')).toBe(false);
+  const install = buttons(8).get('update-release');
+  expect(install?.disabled).toBe(false);
+  install!.onClick();
+  expect(downloadRelease).toHaveBeenCalledWith(release);
 });

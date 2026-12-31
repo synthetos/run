@@ -274,3 +274,7 @@
   .fw-progress { display: block; }
   .fw-ring { display: block; width: 72px; height: 72px; margin: auto; }
 }
+@media (max-width: 600px) {
+  /* The phone already scrolls the update column. Avoid nesting another scroll area. */
+  .fw-options-body { max-height: none; overflow: visible; }
+}

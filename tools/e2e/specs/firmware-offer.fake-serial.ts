@@ -52,6 +52,25 @@ async function connect(page: Page): Promise<Worker> {
 
 const offer = (page: Page) => page.locator('[data-region="firmware-offer"]');
 
+async function openOptions(page: Page, state: string) {
+  const options = page.locator('.fw-options');
+  await options.locator(':scope > summary').click();
+  const list = options.locator('.fw-options-body');
+  await expect(list).toBeVisible();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await expect.poll(() => list.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const overflow = await page.locator('.fw-column').evaluate(el => el.scrollHeight - el.clientHeight);
+    if (width === 390) await options.scrollIntoViewIfNeeded();
+    if (SHOTS) {
+      console.log(state, width, 'column overflow', overflow, 'list overflow', await list.evaluate(el => el.scrollHeight - el.clientHeight));
+      await page.screenshot({ path: `${SHOTS}/fw-options-${state}-${width}.png`, animations: 'disabled' });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await options.locator(':scope > summary').click();
+}
+
 async function fitCard(page: Page, state: string) {
   await page.setViewportSize({ width: 1280, height: 800 });
   for (const level of ['simple', 'advanced']) {
@@ -89,6 +108,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('[data-region=rail] [data-view=board]').click();
     await page.locator('[data-board-tab=firmware]').click();
     await fitCard(page, `available-${theme}`);
+    await openOptions(page, theme);
     await page.locator('[data-action=ui-level-simple]').click();
     // A new page asks again; Go to update opens Board → Firmware with that release marked.
     await connect(page);
