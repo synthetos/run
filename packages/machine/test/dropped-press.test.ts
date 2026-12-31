@@ -57,7 +57,7 @@ it.each(CHANGES)('%s with the read before it lost: not written, not called done,
   await lostRead(h);
   expect(h.session.request(press)).toEqual({ allowed: true });
   await h.run(LOST_MS);
-  expect(h.session.state.notices.change).toMatchObject({ kind: 'refused', text: NOT_SENT });
+  expect(h.session.state.notices.change).toMatchObject({ kind: 'refused', text: 'Not sent: the board did not answer in time.' });
   await h.run(10_000);
   expect(gcode(h)).toEqual([]);
   expect(h.session.state.notices.change?.kind).toBe('refused');

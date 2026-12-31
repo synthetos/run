@@ -10,7 +10,7 @@ import type { Intent } from '@synthetos/safety';
 import { ABSOLUTE_MM_LINE, UNITS_LINE } from '../motionLines.ts';
 import { TYPED_TEXT, typedNotice } from '../typedNotice.ts';
 import { afterHold, piecesLeft } from '../typedPieces.ts';
-import { unsentText } from '../unanswered.ts';
+import { PLAIN_UNSENT, unsentText, type UnsentWords } from '../unanswered.ts';
 import type { MotionCtx, PendingRead, TypedMoveCtx } from '../types.ts';
 import type { MotionTx } from './contract.ts';
 import { changeNotice, message, readBack, setMotion, tick } from './effects.ts';
@@ -59,13 +59,18 @@ export function onMotionDropped(t: MotionTx, dropped: readonly PendingRead[], mi
   }
   const lost = dropped.filter(owns);
   if (ctx.phase === 'hold' || ctx.phase === 'held') return heldBack(t, ctx, lost);
-  if (lost.length > 0 && unsent(ctx, lost)) return endUnsent(t, ctx, at, unsentText(t.s, dropped, missed));
+  if (lost.length > 0 && unsent(ctx, lost)) return endUnsent(t, ctx, at, unsentText(t.s, dropped, missed, wordsFor(ctx)));
   if (ctx.phase !== 'feed' && ctx.phase !== 'drain') return;
   if (lost.length === 0 && goesOn(t, ctx, missed)) return;
   setMotion(t, { steps: [], confirmed: 0, refusal: TYPED_TEXT.stopped });
   // Go to zero drains: the step it sent last may finish, and the closing line follows. A jog or a typed move is held,
   // as when the board refuses one of its pieces.
   if (ctx.op !== 'goToZero') beginHold(t, 'refused', at);
+}
+
+/** A zero or an offset is no move. */
+function wordsFor(ctx: MotionCtx): UnsentWords {
+  return ctx.op === 'change' ? PLAIN_UNSENT : TYPED_TEXT;
 }
 
 /** Nothing of the press was dropped. False when the unanswered line was one of its own and more of it would follow. */
@@ -80,10 +85,12 @@ function goesOn(t: MotionTx, ctx: MotionCtx, missed: PendingRead): boolean {
 
 /**
  * Held or being held: its waiting lines went when the hold began, but the one about to be written was held back only
- * now. A typed move's piece is counted back, so Resume queues it again; another move did not finish.
+ * now. A typed move's piece is counted back, so Resume queues it again; another move did not finish. A change is one
+ * line, so nothing of it was sent.
  */
 function heldBack(t: MotionTx, ctx: MotionCtx, lost: readonly PendingRead[]): void {
   if (lost.length === 0) return;
+  if (ctx.op === 'change') return setMotion(t, { refusal: PLAIN_UNSENT.notSent });
   const back = afterHold(ctx, lost);
   setMotion(t, back.typed?.next === ctx.typed?.next ? { refusal: TYPED_TEXT.stopped } : { typed: back.typed as TypedMoveCtx });
 }
