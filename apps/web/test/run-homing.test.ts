@@ -142,6 +142,15 @@ it.each([true, false])('keeps the failed search visible after a stop timeout and
   expect(card).toContain('The machine is not homed:');
 });
 
+it('never offers "It hasn\'t moved" after a job was cut off, and keeps Set position (bench 201, P1-1)', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap({}).live, interruptedJob: true } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).not.toContain('data-action="unknown-verify"');
+  expect(html).toContain('data-action="unknown-position"');
+  expect(html).toContain('data-action="unknown-later"');
+});
+
 it('keeps a soft limit in the machine check without claiming a switch hit', async () => {
   const limitHit = 'The board refused part of this move because it exceeded a soft limit.';
   const board = await typedLimit();
