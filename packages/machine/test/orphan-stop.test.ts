@@ -82,6 +82,16 @@ it.each(EXCLUDED)('under a FAULT alone (%s) Stop job stays the full stop, and Sp
   }
 });
 
+it('under a FAULT in ALARM Stop job sends only the hold', () => {
+  const d = faulted('unexpectedResponse');
+  d.state = { ...d.state, base: 'ALARM', overlays: ['FAULT'] };
+  expect(snapshotOf(d.state, d.config).fullStop).toBe(false);
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  d.answer(held);
+  expect(realtimeNames(d)).toEqual(['feedhold']);
+  expect(motionLines(d)).toEqual([]);
+});
+
 it.each(EXCLUDED)('Stop job under a FAULT (%s) with leftover moves sends only the hold', cause => {
   const d = faulted(cause);
   expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
