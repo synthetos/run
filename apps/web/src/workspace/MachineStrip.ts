@@ -186,9 +186,9 @@ function connectionArea({ connection, connect, stopsOnly, gatedDisconnect }: Mac
 }
 
 function stopDisplay({ status, stop, motion = false }: MachineStripProps) {
-  // A retry may change the Pause band, never the alarm, its advice or the space for readouts.
+  // A retry may change the Pause band, never urgent stop advice or the space for readouts.
   // A job can also report an unanswered Pause directly, without a FAULT overlay.
-  const priority = status.tone === 'alarm' || status.text === STOP_TEXT.pauseNoAnswer;
+  const priority = status.stopPriority === true;
   const reported = outcomeText(stop, motion);
   // Never repeat or revive "Paused: the machine was idle, nothing changed".
   const outcome = (priority || stop?.band === 'paused-idle') && reported?.text === STOP_TEXT.pausedIdle ? null : reported;

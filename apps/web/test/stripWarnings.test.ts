@@ -47,3 +47,20 @@ it('a second Pause still reaches the worker while the stop fault remains visible
   }
   expect(presses).toBe(2);
 });
+
+it.each([
+  ['unexpected reply', { overlays: ['FAULT'], fault: { cause: 'unexpectedResponse' } }],
+  ['fault without detail', { overlays: ['FAULT'] }],
+  ['controller alarm', { live: { machineClass: 'alarm', hold: 6 } }],
+  ['blocked', { base: 'BLOCKED' }],
+] as const)('retains the held spindle warning for %s', (_, extra) => {
+  const status = stripStatus(view(snap({ live: { hold: 6 }, ...extra })), null);
+  expect(status.tone).toBe('alarm');
+  const html = renderToString(h(MachineStrip, { status, previousSession: false,
+    stop: { band: 'held', prominent: true, available: true },
+  }));
+  expect(html).toContain('data-safety="W30"');
+  expect(html).toContain('data-safety="W10"');
+  expect(html).toContain(STOP_TEXT.paused);
+  expect(html).not.toContain('data-machine-control="resume"');
+});
