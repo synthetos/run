@@ -90,6 +90,38 @@ it.each(['after', 'before'])('the rest of the stop follows by itself: "went out 
   }
 });
 
+// Bench 201, 2026-12-31: the strip kept "the machine was idle, nothing changed" after a full stop, in 15 of 20 connects.
+// With a Pause before the page has its first snapshot of the open board, no such line starts: that fits the other 5.
+it.each([['IDENTIFYING', 'pausing'], ['NOT_CONNECTED', null]])('Pause, then Stop job, while the board is identified (last snapshot %s): the full stop has the last word', (base, band) => {
+  const { c } = controls();
+  const old = { kind: 'stopped', text: STOP_TEXT.stopped, at: 1 };
+  const board = (extra: Record<string, unknown>) => c.setSnapshot(at('idle', { fullStop: false, notices: { motion: old }, ...extra }));
+  const unread = { live: { pos: {}, mpo: {} } };
+  c.setLive(true);
+  board({ base, ...unread });
+  c.pause();
+  expect(c.view.value.band).toBe(band);
+  board({ base: 'IDENTIFYING', ...unread });
+  c.stopJob();
+  board({ base: 'READING' });
+  expect(c.view.value.band).toBe(band === null ? null : 'paused-idle');
+  board({ base: 'STOPPING_JOB', fullStop: true });
+  expect(c.view.value.band).toBeNull();
+  board({ base: 'IDLE_UNHOMED', fullStop: true, notices: { motion: { ...old, at: 2 } } });
+  expect(c.view.value.band).toBeNull();
+});
+
+it('a Pause pressed while the full stop runs does not outlast it either', () => {
+  const { c } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('held', { base: 'STOPPING_JOB', fullStop: true }));
+  c.setSnapshot(at('running', { base: 'STOPPING_JOB', fullStop: true }));
+  c.pause();
+  expect(c.view.value.band).toBe('pausing');
+  c.setSnapshot(at('idle', { base: 'IDLE_UNHOMED', fullStop: true }));
+  expect(c.view.value.band).toBeNull();
+});
+
 it.each(['delivered', 'not-delivered'] as const)('a %s receipt never shows the internal id of a board that is not read yet', async kind => {
   const { c, settle } = controls();
   c.setLive(true);
