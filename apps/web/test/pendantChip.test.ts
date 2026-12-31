@@ -50,12 +50,21 @@ it.each([true,false])('releases the v2 worker as soon as answer %s finishes',yes
   click(yes?2:1);
   expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,answer:yes});
   deliver(yes?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'});
-  expect(buttons().map(text)).toEqual(yes?['Phones','Close']:['Pair a phone','New code']);
+  expect(buttons().map(text)).toEqual(yes?['Phones','Close']:['Pair a phone','Close','New code']);
   expect(worker.terminate).toHaveBeenCalledOnce();
-  if(yes) click(1);
+  click(1);
+  expect(buttons()).toHaveLength(1);
   window.dispatchEvent(new Event('pagehide'));
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(buttons()).toHaveLength(1);
+});
+
+it.each([true,false])('hands the store setting %s to the dialog',available=>{
+  vi.stubGlobal('window',new EventTarget());
+  index=0;
+  slots.push({phase:'opening'});
+  const links=all(root(h(PairChipV2,{subject:'a',pair:vi.fn(),available})),e=>e.tag==='a');
+  expect(links.map(text)).toEqual(available?['How to get Run Pendant']:[]);
 });
 
 it('opens once on a tab request and never replaces a live dialog',()=>{

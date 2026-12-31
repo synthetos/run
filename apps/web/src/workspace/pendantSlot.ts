@@ -1,4 +1,5 @@
 import { h, type ComponentChild } from 'preact';
+import { pendantStores } from '@synthetos/contracts';
 import { retired } from '../memberScope.ts';
 import { accountIdentity } from '../live/account.ts';
 import { PairChipV2 } from '../pendant/PairChipV2.tsx';
@@ -13,7 +14,8 @@ export function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean
     const message=model.live.value.message;
     const connected=!!(props.liveTab?.value && props.role?.value.own.length===1 &&
       message && !message.observer && message.snapshot?.base!=='NOT_CONNECTED');
-    return h(PairChipV2, { key:v2, subject:v2, pair:props.pairTicket, connected });
+    return h(PairChipV2, { key:v2, subject:v2, pair:props.pairTicket, connected,
+      available:Boolean(pendantStores.apple || pendantStores.google) });
   }
   return null;
 }

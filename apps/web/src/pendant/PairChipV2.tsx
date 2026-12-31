@@ -5,14 +5,15 @@ import {words} from './pairWords.ts';
 import {PairPopover} from './PairPopover.tsx';
 import type {PageState,PairTicket} from './pairPage.ts';
 
-function Dialog({state,close,trigger,retry,connected}:{retry:()=>void;connected:boolean;state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
+function Dialog({state,close,trigger,retry,connected,available}:{retry:()=>void;connected:boolean;available:boolean;state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
   const {ref}=useDialogDismiss(close,false,trigger);
   return <div class="dialog-wrap pendant-wrap" role="presentation" ref={ref}>
-    <PairPopover state={state} act={close} retry={retry} connected={connected}/>
+    <PairPopover state={state} act={close} retry={retry} connected={connected} available={available}/>
   </div>;
 }
 
-export function PairChipV2({subject,pair,connected=false}:{connected?:boolean;subject:string;pair:PairTicket}){
+type Chip={subject:string;pair:PairTicket;connected?:boolean;available?:boolean};
+export function PairChipV2({subject,pair,connected=false,available=false}:Chip){
   const [state,setState]=useState<PageState|null>(null);
   const [phones,setPhones]=useState(false);
   const title=phones?words.phones:words.pair;
@@ -65,7 +66,7 @@ export function PairChipV2({subject,pair,connected=false}:{connected?:boolean;su
       aria-label={title} title={title}>
       {pairLabel(title)}
     </button>
-    {state && <Dialog retry={()=>open(true)} connected={connected} state={state} close={close} trigger={trigger.current}/>}
+    {state && <Dialog retry={()=>open(true)} connected={connected} available={available} state={state} close={close} trigger={trigger.current}/>}
   </div>;
 }
 

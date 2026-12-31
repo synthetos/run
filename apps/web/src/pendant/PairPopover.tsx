@@ -1,5 +1,4 @@
 /** @jsxImportSource preact */
-import {pendantStores} from '@synthetos/contracts';
 import { QrSvg } from '../qr/QrSvg.tsx';
 import type { PageState } from './pairPage.ts';
 import {Dial,Phone,ScanPhone} from './PairMarks.tsx';
@@ -26,15 +25,14 @@ function Actions({state,act,retry}:Props){
       <button type="button" class="pair-main" onClick={()=>state.answer(true)}>{w.yes}</button></>;
     case 'list':return <>{close}{!state.full &&
       <button type="button" class="pair-main" onClick={()=>state.select(-1)}>{w.another}</button>}</>;
-    case 'expired':case 'notSaved':return <>{close}{fresh}</>;
-    case 'declined':return <><span/>{fresh}</>;
+    case 'expired':case 'notSaved':case 'declined':return <>{close}{fresh}</>;
     case 'saved':return <><span/><button type="button" class="pair-main" onClick={act}>{w.close}</button></>;
     case 'elsewhere':case 'full':return close;
     default:return <button type="button" class="pair-cancel" onClick={act}>{w.cancel}</button>;
   }
 }
 
-function Scan({state,available=Boolean(pendantStores.apple || pendantStores.google)}:Pick<Props,'state'|'available'>){
+function Scan({state,available=false}:Pick<Props,'state'|'available'>){
   const qr=state.phase==='qr';
   return <>
     <div class="pair-scan"><div>
