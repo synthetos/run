@@ -99,7 +99,8 @@ export class MachineStopService {
     void written.then(ok => {
       clearTimeout(timer);
       const s = this.#session.snapshot;
-      if (!answered) reply(s.epoch === epoch && this.machine === target && !s.overlays.includes('LOST') ? ok : false);
+      const same = s.epoch === epoch && this.machine === target && !s.overlays.includes('LOST');
+      if (!answered || (phone && ok === true && same)) reply(same ? ok : false);
     });
   }
 }
