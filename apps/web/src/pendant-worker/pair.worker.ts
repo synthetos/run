@@ -5,6 +5,7 @@ let watch:ReturnType<typeof watchHost>|undefined;
 import {readSession} from '../cloud/account.ts';
 import {hostRooms} from '../cloud/pendantV2/host.ts';
 import type {PairBook} from '../cloud/pendantV2/pairBook.ts';
+import type {Scope} from '../cloud/pendantV2/pairStore.ts';
 import {pairAndroid} from './pairAndroid.ts';
 
 type Host=Parameters<Parameters<typeof hostRooms>[3]>[0];
@@ -192,9 +193,9 @@ function request(data:Choice & {ticket:number; start?:boolean; cancel?:boolean; 
 
 // A label lookup may neither take the host lock nor prune the pair book.
 async function summary(){
-  if(location.origin!=='https://staging.run.synthetos.com') return;
+  if(location.protocol!=='https:' || location.host!=='staging.run.synthetos.com') return;
   await check();
-  const data=await browserPairs().read({partition:`pendant:${subject}`,side:'pc'});
+  const data=await browserPairs().read({partition:('pendant:'+subject) as Scope['partition'],side:'pc'});
   const phones=!!data?.peers.some(p=>p?.state==='confirmed' && (p.kind===2 || p.kind===3)
     && Date.now()-p.lastUsedAt<30*86400000);
   globalThis.postMessage({phones});
