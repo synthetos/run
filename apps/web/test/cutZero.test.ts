@@ -8,7 +8,10 @@ import { harness } from '../../../packages/machine/test/sessionHarness.ts';
 import { PORT } from '../../../packages/machine/test/simTransport.ts';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { boardZeroCheck } from '../src/workspace/boardZeroCheck.ts';
-import { cutZero, cutZeroText, zeroedHere } from '../src/workspace/cutZero.ts';
+import { pathZero, toolInPath } from '../src/preview/livePlacement.ts';
+import { PLANNED_FRAME } from '../src/preview/pathFrame.ts';
+import { liveFrame, type LiveFrame } from '../src/preview/sceneModel.ts';
+import { cutShift, cutZero, cutZeroText, pathInSystem, zeroedHere } from '../src/workspace/cutZero.ts';
 import { activeJobStore, reviseJob, SEED_JOB } from '../src/workspace/jobModel.ts';
 import type { ZeroPoint } from '../src/workspace/jobUi.ts';
 import type { Snapshot } from './jobFixtures.ts';
@@ -131,6 +134,41 @@ it('a system the board has not reported yet is not compared, and is said to be n
   expect(cutZeroText(cutZero(s, { ...cuts, systems: ['G54', 'G55'] }))).toMatch(/^G54 X .*, G55 not read$/);
   expect(cutZero(null)).toMatchObject({ zero: null });
   expect(cutZeroText(cutZero(null))).toBeNull();
+});
+
+/** Where the view draws the path's origin, and the tool on the path while the position is not set. */
+function drawn(s: Snapshot, shift: readonly [number, number, number]) {
+  const frame = liveFrame(s?.live as never) as LiveFrame;
+  const { toPath } = pathInSystem(PLANNED_FRAME, shift);
+  return { zero: pathZero(frame, toPath), tool: toolInPath(frame, toPath) };
+}
+
+it('the view draws the part at the zero the file cuts from, before and after the run (SY-2)', async () => {
+  const r = await rig(G54);
+  await r.ask(G55);
+  await r.zero('x', 'y', 'z');
+  const now = () => r.h.session.snapshot as unknown as Snapshot;
+  const cuts = { systems: ['G54'], known: true } as const;
+  const before = drawn(now(), cutShift(now(), cuts));
+  expect(before.zero).toEqual([-3, -4, -5]);
+  expect(before.tool).toEqual([53, 44, 35]);
+  await r.run();
+  expect(cutShift(now(), cuts)).toEqual([0, 0, 0]);
+  expect(drawn(now(), cutShift(now(), cuts)).zero).toEqual([-3, -4, -5]);
+});
+
+it('no shift without one known system, and none in a job whose reports leave the system out', async () => {
+  const r = await rig(G54);
+  await r.ask(G55);
+  const s = r.h.session.snapshot as unknown as NonNullable<Snapshot>;
+  const one = { systems: ['G54'], known: true } as const;
+  expect(cutShift(s, one, true)).toEqual([3, 3, 3]);
+  expect(cutShift({ ...s, live: { ...s.live, srList: ['posx'] } }, one, true)).toEqual([0, 0, 0]);
+  expect(cutShift({ ...s, live: { ...s.live, srList: ['posx'] } }, one)).toEqual([3, 3, 3]);
+  expect(cutShift(s, { systems: ['G54', 'G55'], known: true })).toEqual([0, 0, 0]);
+  expect(cutShift(s, { ...one, known: false })).toEqual([0, 0, 0]);
+  expect(cutShift(null, one)).toEqual([0, 0, 0]);
+  expect(cutShift(s)).toEqual([0, 0, 0]);
 });
 
 it('a plan from the stock is not compared either', async () => {

@@ -8,6 +8,8 @@
  * offsets not read. Nothing may then say "Matches your plan.". Pure.
  */
 import type { CutSystems } from '@synthetos/gcode';
+import type { Vec3 } from '@synthetos/gcode-view';
+import type { LivePathFrame } from '../preview/pathFrame.ts';
 import { boardZero, zeroText, type JobUi, type ZeroPoint } from './jobUi.ts';
 
 type Snapshot = NonNullable<JobUi['snapshot']>;
@@ -17,6 +19,7 @@ const BOARDS_OWN: CutSystems = { systems: ['board'], known: true };
 /** Two reads of one offset agree within this, mm: the board prints 3 decimals. */
 const SAME_MM = 0.005;
 const XYZ = ['x', 'y', 'z'] as const;
+const NONE: Vec3 = [0, 0, 0];
 
 export interface CutZero {
   /** The systems the file cuts in, by name; a system the board has not reported is left out. */
@@ -76,6 +79,25 @@ export function cutZero(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_OWN): Cu
   if (own) return { systems, zero: board, known: cuts.known, each };
   const one = named.length === 1 ? (each[0]?.zero ?? null) : null;
   return { systems, zero: one ?? board, known: cuts.known && (one !== null || board === null), each };
+}
+
+/**
+ * From the zero the board reports positions in to the one the file cuts from, mm: for the drawing, the depth and the
+ * edges. None for a file with no single known zero. In a running job the board changes system on the file's own line,
+ * so there it needs a report that carries `coor`; without one the drawing follows the board's position as it is.
+ */
+export function cutShift(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_OWN, running = false): Vec3 {
+  const [system, ...more] = cuts.systems;
+  if (s === null || !cuts.known || system === undefined || system === 'board' || more.length > 0) return NONE;
+  if (running && s.live.srList?.includes('coor') !== true) return NONE;
+  const shift = shiftTo(s, system);
+  return shift === null ? NONE : [tidy(shift.x), tidy(shift.y), tidy(shift.z)];
+}
+
+/** The path's frame with the path's origin at the file's own zero. */
+export function pathInSystem(path: LivePathFrame, shift: Vec3): LivePathFrame {
+  const [x, y, z] = path.toPath;
+  return { ...path, toPath: [x - shift[0], y - shift[1], z - shift[2]] };
 }
 
 /** The numbers for C31 and the start question's Details: one zero, or each system's by name. */
