@@ -62,13 +62,11 @@ p.cut-meta { margin-top: 10px; }
 .project-files .file-list { margin: 0; overflow: auto; border-color: var(--rule); max-height: 100%; }
 .project-add-files { display: flex; gap: 14px; flex: 1 0 86px; min-height: 86px; }
 .project-photos { max-width: 38%; }
-.project-files .project-photos .image-tile { height: 70px; margin: 0; }
-.project-files:not(:has(.file-edit)) .project-add-files:has(.project-photos) { min-height: 112px; }
-.project-files:not(:has(.file-edit)) .project-photos .image-tile { height: 94px; }
-.project-files:not(:has(.file-edit)) .project-photos .image-tile img { height: 60px; }
+.project-add-files:has(.project-photos) { min-height: 112px; }
+.project-files .project-photos .image-tile { height: 94px; margin: 0; }
 @media (min-width: 901px) {
   .file-space { --file-height: 64px; }
-  .file-space:has(.file-edit) { --file-height: 78px; }
+  .file-space:has(.file-edit) { --file-height: 76px; }
   .project-files .file-space .file-list {
     max-height: calc(round(down, 100% - 2px, var(--file-height)) + 2px);
     scroll-snap-type: y proximity;
@@ -86,7 +84,7 @@ p.cut-meta { margin-top: 10px; }
 .project-files .tan-label, .project-files .image-strip { margin: 0; }
 .project-files .image-strip { display: flex; align-items: flex-start; overflow-x: auto; flex: none; }
 .project-files .image-tile { width: 144px; flex: none; aspect-ratio: auto; background: var(--sheet); }
-.project-files .image-tile img { height: 36px; }
+.project-files .image-tile img { height: 60px; }
 .project-files .image-tile .tile-actions { position: static; opacity: 1; padding: 4px; }
 .projects-view [data-project=account-only] { place-self: center; width: min(100%, 560px); padding: 34px; overflow-wrap: anywhere; }
 .projects-view [data-project=account-only] h2 { font-size: 32px; margin-top: 16px; }

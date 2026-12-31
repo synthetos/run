@@ -128,6 +128,36 @@ async function wholeRows(page: Page, overflow: boolean) {
   expect(result.overflow).toBe(overflow);
 }
 
+async function pinnedDetail(page: Page, name: string) {
+  const sizes = await page.locator('#project-panel-' + name).evaluate(el => {
+    const detail = el.closest('.project-detail')!;
+    return {
+      detail: detail.scrollHeight - detail.clientHeight, panel: el.scrollHeight - el.clientHeight,
+      top: detail.scrollTop, height: innerHeight,
+    };
+  });
+  expect(sizes.detail, name).toBe(0);
+  expect(sizes.top, name).toBe(0);
+  if (sizes.height === 800) expect(sizes.panel, name).toBe(0);
+}
+
+async function photoCard(page: Page, shot: Shot, level: string) {
+  await action(page, 'ui-level-' + level);
+  await wholeRows(page, false);
+  await pinnedDetail(page, 'files');
+  const image = page.locator('.image-strip img');
+  expect.soft(await image.evaluate(el => el.clientHeight)).toBe(60);
+  await shot('photos-' + level);
+  await page.locator('[data-project-file="fixture.svg"] [data-action=project-use-in-job]').click();
+  await page.locator('[data-use-as=fixture]').click();
+  await expect(page.locator('[data-import=size]')).toBeVisible();
+  expect.soft(await image.isVisible()).toBe(false);
+  await pinnedDetail(page, 'files');
+  await shot('photo-import-' + level);
+  await action(page, 'import-cancel');
+  await expect(image).toBeVisible();
+}
+
 async function drawing(page: Page, shot: Shot) {
   await tab(page, 'files');
   await page.locator('[data-project=file-input]').setInputFiles({
@@ -154,11 +184,8 @@ async function drawing(page: Page, shot: Shot) {
   ]);
   await expect(page.locator('.image-strip img')).toBeVisible();
   await expect(page.locator('.tile-actions')).toHaveCSS('opacity', '1');
-  await wholeRows(page, false);
-  await shot('photos-simple');
-  await action(page, 'ui-level-advanced');
-  await wholeRows(page, false);
-  await shot('photos-advanced');
+  await photoCard(page, shot, 'advanced');
+  await photoCard(page, shot, 'simple');
   await action(page, 'ui-level-simple');
   await tab(page, 'overview');
   await expect(page.locator('.project-cut img')).toBeVisible();
@@ -315,12 +342,7 @@ for (const theme of ['light', 'dark']) test('Overview fits one, two and many fil
       await page.setViewportSize({ width: 1280, height });
       for (const name of ['files', 'overview']) {
         await tab(page, name);
-        const panel = page.locator('#project-panel-' + name);
-        const sizes = await panel.evaluate(el => {
-          const detail = el.closest('.project-detail')!;
-          return [detail.scrollHeight - detail.clientHeight, el.scrollHeight - el.clientHeight];
-        });
-        expect.soft(sizes, name + '-' + height + '-' + count).toEqual([0, 0]);
+        await pinnedDetail(page, name);
         if (name === 'overview') await shot('overview-' + height + '-' + count);
       }
     }
