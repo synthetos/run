@@ -55,7 +55,7 @@ for (const level of ['simple', 'advanced'] as const) {
 test('after a reconnect: one question on connect, "It hasn’t moved" clears UNKNOWN, and the controls come back', async ({ page }) => {
   const worker = await connect(page, { unknown: true });
   const card = page.locator('[data-region="unknown-exits"]');
-  await expect(card).toContainText('Has the machine moved since last time?');
+  await expect(card).toContainText('Is the position still right?');
   await expect(inspector(page).locator('[data-jog="panel"]')).toHaveCount(0);
   // Later puts it off; the Position panel's Check… brings it back.
   await card.locator('[data-action="unknown-later"]').click();

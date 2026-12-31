@@ -270,7 +270,7 @@ export class MachineWorkerCore {
       await this.#loadApprovals();
       if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
       if (this.#approved !== null) this.#approved = { ...this.#approved, expires: this.#clock.now() + PREPARATION_MS };
-      const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded, interruptedHomes });
+      const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded, previousBoards: request.previousBoards, interruptedHomes });
       if (this.#approved === prepared) this.#approved = null;
       return openReply(outcome);
     } finally { this.#opening = false; }

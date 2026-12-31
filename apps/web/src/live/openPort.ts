@@ -24,13 +24,14 @@ export async function openConfirmedPort(
   confirm: (() => Promise<boolean>) | undefined,
   previousSessionEnded: boolean,
   trusted: Extract<MachineRequest, { kind: 'open' }>['trusted'] = [],
+  previousBoards?: readonly string[],
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   if (confirm === undefined) return { ok: false, message: 'Choose the port again to confirm its selection.' };
   try {
     const prepared = await call({ v: RPC_VERSION, kind: 'prepare', port });
     if (!prepared.ok) return { ok: false, message: prepared.message };
     if (prepared.kind !== 'prepare' || !(await confirm())) return { ok: false, message: 'The granted ports changed. Choose the port again.' };
-    const reply = await call({ ...openRequest(port, previousSessionEnded, trusted), preparation: prepared.preparation });
+    const reply = await call({ ...openRequest(port, previousSessionEnded, trusted), ...(previousBoards ? { previousBoards } : {}), preparation: prepared.preparation });
     return reply.ok ? { ok: true } : { ok: false, message: reply.message };
   } catch {
     return { ok: false, message: 'The port selection could not be confirmed. Choose the port again.' };

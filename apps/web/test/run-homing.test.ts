@@ -261,3 +261,22 @@ it.each(['verified', 'lost', 'restore', 'unchecked', 'review'])('post-update pos
   const question = renderToString(h(UnknownModal, { model: m }));
   expect(question.includes('data-action="unknown-later"')).toBe(state !== 'verified');
 });
+
+it.each(['same', 'different'] as const)('W6 after reload on a %s board with a homed axis', reloadBoard => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    notices: { ...snap({}).notices, previousLiveSession: true, reloadBoard } }), HOMING);
+  const m = model(v);
+  const question = renderToString(h(UnknownModal, { model: m }));
+  if (reloadBoard === 'same') {
+    expect(question).toContain('Is the position still right?');
+    expect(question).toContain('Run closed while connected to this board.');
+    expect(question).toContain('Position is right');
+    expect(question).toContain('Not sure');
+    expect(question).not.toContain('unknown-position');
+  } else {
+    expect(question).toBe('');
+    const card = renderToString(h(UnknownChip, { model: m }));
+    expect(card).toContain('Position not verified');
+    expect(card).toContain('Set machine zero here');
+  }
+});

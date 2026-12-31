@@ -115,7 +115,7 @@ test('Home all from the Home tab: C4 names the configured axes, one G28.2, then 
 test('after a reconnect one question offers its exits: "It hasn\'t moved" clears it', async ({ page }) => {
   const worker = await connect(page, { unknown: true });
   const banner = page.locator('[data-region="unknown-exits"]');
-  await expect(banner).toContainText('Has the machine moved since last time?');
+  await expect(banner).toContainText('Is the position still right?');
   // One click (owner, 2026-11-04): the question is the W6 confirmation.
   await banner.locator('[data-action="unknown-verify"]').click();
   await expect.poll(async () => (await session(worker)).overlays).toEqual([]);
@@ -127,7 +127,8 @@ for (const theme of ['light', 'dark'] as const) test('Position alone offers Home
   const worker = await connect(page, { unknown: true, board: { eeprom: { ...HOMING_EEPROM, aam: 0, ysx: 1, ysv: 1500, ytm: 20 } } });
   await page.setViewportSize({ width: 1280, height: 800 });
   const banner = page.locator('[data-region="unknown-exits"]');
-  await expect(banner.locator('[data-action="unknown-position"]')).toBeVisible();
+  await expect(banner.locator('[data-action="unknown-later"]')).toHaveText('Not sure');
+  await expect(banner.locator('[data-action="unknown-position"]')).toHaveCount(0);
   const folder = process.env['CAPTURE_HOME'];
   if (folder) await page.screenshot({ path: folder + '/' + theme + '.png' });
   await expect(banner.locator('[data-action="unknown-home"]')).toHaveCount(0);

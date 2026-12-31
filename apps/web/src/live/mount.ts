@@ -39,7 +39,7 @@ import { SettingsApplier } from './settingsApply.ts';
 import { clearDraft, setDraft } from '../workspace/boardFacts.ts';
 import { ConsoleReader } from './consoleRead.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
-import { installLiveLifecycle, previousSessionEnded } from './liveMarker.ts';
+import { identifyLive, installLiveLifecycle, previousBoards, previousSessionEnded } from './liveMarker.ts';
 import type { StopControls } from './stopControls.ts';
 import { AxisModeTracker } from './axisModeTracker.ts';
 import { LineModeSync } from './lineModeSync.ts';
@@ -102,11 +102,17 @@ function createEntry({ options, store, advisoryDeps, poller, alarm }: EntryParts
     open: async (port, confirm) => {
       if (worker === null) return { ok: false, message: UNAVAILABLE.message };
       const trusted = (await activeTrust(store).catch(() => [])).map((t) => ({ boardId: t.boardId, sha256: t.sha256, dialect: t.dialect, fb: t.fb, fbs: t.fbs, name: t.name }));
-      return openConfirmedPort((request) => callMachineWorker(worker, request), port, confirm, options.previousSession.value, trusted);
+      const prior = await previousBoards(store);
+      const ended = options.previousSession.value || prior?.length !== 0;
+      const eligible = !(document as Document & { wasDiscarded?: boolean }).wasDiscarded && !options.model.live.peek().lostHere;
+      const ids = eligible && prior?.length ? prior : undefined;
+      return openConfirmedPort(request => callMachineWorker(worker, request), port, confirm, ended, trusted, ids);
     },
     leaveFullscreen: () => leaveFullscreen(document),
     unlockAlarm: () => alarm.unlock(),
     onLive: () => {
+      const m = options.model.live.peek().message;
+      if (m && !m.observer) identifyLive(store, m.snapshot.identity?.id);
       options.previousSession.value = false;
       poller.start();
     },

@@ -82,6 +82,7 @@ export type MachineRequest =
       readonly preparation?: number;
       readonly boardId: string | null;
       readonly previousSessionEnded: boolean;
+      readonly previousBoards?: readonly string[];
       /** Custom builds the user trusted, each for one board (SAFETY H87; the page's device-safety records). */
       readonly trusted?: readonly TrustedBuild[];
     }
@@ -239,10 +240,16 @@ function validPreparation(ticket: unknown): ticket is number {
   return typeof ticket === 'number' && Number.isSafeInteger(ticket) && ticket >= 1;
 }
 
+function validPrevious(ids: unknown): ids is string[] {
+  return Array.isArray(ids) && Object.getPrototypeOf(ids) === Array.prototype && ids.length > 0 &&
+    ids.length <= 256 && Array.from(ids).every(id => typeof id === 'string' && !!id.trim() && id.length <= MAX_BOARD_ID_LENGTH);
+}
+
 function parseOpen(data: Fields): MachineRequest | null {
   const kind = 'open';
-  const { port, trusted, boardId, previousSessionEnded, preparation } = data;
-  if (!OPEN_KEYS.has(Object.keys(data).filter((key) => key !== 'preparation' && key !== 'trusted').sort().join(',')) || !isPortSelector(port)) return null;
+  const { port, trusted, boardId, previousSessionEnded, preparation, previousBoards } = data;
+  if (previousBoards !== undefined && (previousSessionEnded !== true || !validPrevious(previousBoards))) return null;
+  if (!OPEN_KEYS.has(Object.keys(data).filter((key) => key !== 'preparation' && key !== 'trusted' && key !== 'previousBoards').sort().join(',')) || !isPortSelector(port)) return null;
   const trustedBuilds = parseTrusted(trusted);
   if (trustedBuilds === null) return null;
   const id = boardId ?? null;
@@ -257,6 +264,7 @@ function parseOpen(data: Fields): MachineRequest | null {
     ...(preparation === undefined ? {} : { preparation: preparation as number }),
     boardId: id,
     previousSessionEnded: previousSessionEnded === true,
+    ...(previousBoards === undefined ? {} : { previousBoards: [...previousBoards] }),
     ...(trustedBuilds.length === 0 ? {} : { trusted: trustedBuilds }),
   });
 }

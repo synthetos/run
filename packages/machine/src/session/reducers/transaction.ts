@@ -64,7 +64,7 @@ export class Tx {
 
   done(): Transition {
     if (this.s.notices.positionCheckRequired && !this.s.overlays.includes('UNKNOWN')) {
-      const { previousLiveSession: _prior, positionCheckRequired: _check, ...notices } = this.s.notices;
+      const { previousLiveSession: _prior, reloadBoard: _scope, positionCheckRequired: _check, ...notices } = this.s.notices;
       this.set({ notices });
     }
     return { state: deepFreezeState(this.s), effects: Object.freeze(this.fx) };

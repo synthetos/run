@@ -515,6 +515,8 @@ export interface SessionState {
   /** The id of the machine the user selected, when any (T-S21). */
   readonly expectedDeviceId: string | null;
   /** The next connect starts with the UNKNOWN overlay (after LOST or an update reset, SAFETY §3). */
+  readonly previousBoards?: readonly string[] | undefined;
+  readonly reloadFlags?: { readonly home?: unknown; readonly hom?: unknown } | undefined;
   readonly unknownOnNextConnect: boolean | 'update';
   readonly interruptedHomes?: ReadonlyMap<string, readonly JogAxis[]>;
   /** The board has said XOFF and not yet XON (lines wait; realtime bytes do not). */
@@ -695,7 +697,7 @@ export type SessionIntent =
    * `unknown`: the window knows the previous session ended without a clean disconnect (a reload or
    * discard while LIVE, W6), so this connect starts in the UNKNOWN overlay (SAFETY §3).
    */
-  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean | 'update'; readonly interruptedHomes?: SessionState['interruptedHomes'] }
+  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly previousBoards?: readonly string[] | undefined; readonly unknown?: boolean | 'update'; readonly interruptedHomes?: SessionState['interruptedHomes'] }
   | { readonly intent: 'disconnect' }
   | { readonly intent: 'feedhold' }
   | { readonly intent: 'stopJob' }

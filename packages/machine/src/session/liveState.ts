@@ -86,6 +86,7 @@ export interface Identity {
 
 export interface ConnectionNotices {
   readonly previousLiveSession?: true;
+  readonly reloadBoard?: 'same' | 'different';
   /** Independent of the interrupted search record, e.g. after a reset. */
   readonly positionCheckRequired?: true;
   readonly recoveredSearch?: { readonly at: number };

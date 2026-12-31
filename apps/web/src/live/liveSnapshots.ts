@@ -2,6 +2,7 @@
  * The worker's snapshot stream on the page side (live/mount.ts): one subscription for the document's
  * lifetime, each snapshot handed to the parts in a fixed order, then published. Also the DRO tick.
  */
+import { identifyLive } from './liveMarker.ts';
 import type { FlashBackupsPost, SnapshotMessage } from '../machine-worker/rpc.ts';
 import { RPC_VERSION } from '../machine-worker/rpc.ts';
 import { startPagePulse } from '../machine-worker/pagePulse.ts';
@@ -34,6 +35,7 @@ export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   state.lostHere = lostOnPage(message, state.lostHere);
   state.lostJob = linkHistory(state.message, message, state.lostJob);
   state.message = message;
+  if (!message.observer && ctx.entry.state.step === 'live') identifyLive(ctx.store, message.snapshot.identity?.id);
   state.receivedAt = performance.now();
   const snapshot = message.snapshot;
   readout.onSnapshot(snapshot);

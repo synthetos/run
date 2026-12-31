@@ -8,7 +8,7 @@ import { historyLine } from '../live/linkHistory.ts';
  */
 import { stalledHomeReport } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
-import { RESET_AFTER_INTERRUPTED_HOME, w6LostBody, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
+import { RESET_AFTER_INTERRUPTED_HOME, W6_RELOAD, w6LostBody, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
@@ -43,8 +43,12 @@ function unknownSnapshot(view: LiveView | null) {
   return !unknownApplies(view) || s === null || s.classification?.dialectId === null ? null : s;
 }
 
+function directExits(view: LiveView | null) {
+  return afterUpdate(view) || (!view?.lostHere && view?.message?.snapshot.notices.reloadBoard === 'different');
+}
+
 function deferred(view: LiveView | null, epoch: number) {
-  return laterFor.value === epoch || (afterUpdate(view) && requested.value !== epoch);
+  return laterFor.value === epoch || (directExits(view) && requested.value !== epoch);
 }
 
 export function UnknownModal({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
@@ -53,6 +57,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   const view = model?.live.value ?? null;
   const s = unknownSnapshot(view);
   if (s === null) return null;
+  const reload = s.notices.previousLiveSession && !view?.lostHere && !s.live.interruptedHome && !s.notices.limitHit;
   const send = model?.actions.value?.motion;
   const hv = homingView(view, settingsOf(view));
   const run = (command: Parameters<NonNullable<typeof send>>[0]): void => {
@@ -70,15 +75,15 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   return h(
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
-    h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
+    h('h2', { id: 'unknown-question-title', class: 'choice-title' }, reload ? W6_RELOAD.title : w6Question()),
     status,
     history === null ? null : h('p', null, history),
     h(
       'div',
       { class: 'notice-actions' },
-      s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
-      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
-      h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
+      s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, reload ? W6_RELOAD.verify : w6Verify()),
+      available && !reload ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
+      h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, reload ? W6_RELOAD.later : 'Later'),
     ),
   );
 }
@@ -90,7 +95,7 @@ export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }
   return h('div', { class: 'unknown-chip', 'data-position': 'unknown' },
     h('strong', null, 'Position not verified.'), ' ',
     h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: () => askUnknownAgain(model) }, 'Check…'),
-    (laterFor.value === view?.message?.snapshot.epoch || canRetryHome(view) || afterUpdate(view)) ? h(HomeQuick, { model }) : null);
+    (laterFor.value === view?.message?.snapshot.epoch || canRetryHome(view) || directExits(view)) ? h(HomeQuick, { model }) : null);
 
 }
 
@@ -114,5 +119,5 @@ function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alar
 function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, lostHere: boolean): string {
   if (stalledHomeReport(s)) return RESET_AFTER_INTERRUPTED_HOME;
   if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
-  return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : lostHere ? w6LostBody() : w6QuestionBody());
+  return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : lostHere ? w6LostBody() : s.notices.reloadBoard === 'same' ? W6_RELOAD.body : w6QuestionBody());
 }

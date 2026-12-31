@@ -162,6 +162,13 @@ export function w6(): string {
 }
 
 /** After a reconnect (UNKNOWN), the one question asked on connect (OD-32, owner 2026-11-09). */
+export const W6_RELOAD = {
+  title: 'Is the position still right?',
+  body: 'Run closed while connected to this board. If the machine was bumped or moved by hand, choose Not sure.',
+  verify: 'Position is right',
+  later: 'Not sure',
+} as const;
+
 export const w6Question = (): string => 'Has the machine moved since last time?';
 
 /** The question's sentence. */

@@ -23,13 +23,48 @@ export interface LiveMarker {
   readonly since: string;
 }
 
+interface Current { key: string; id?: string; since: string }
+const current = new WeakMap<DeviceSafetyStore, Current>();
+
+// Never update a shared list with a read/modify/write: two tabs may both
+// be live. Freeze the prior identities before this connection's first write.
+export async function previousBoards(store: DeviceSafetyStore): Promise<readonly string[] | null> {
+  try {
+    const keys = await store.keys(LIVE_MARKER_KEY);
+    if (await store.get(LIVE_MARKER_KEY) !== undefined) return null;
+    const ids = new Set<string>();
+    for (const key of keys) {
+      const row = await store.get(key);
+      if (!row || typeof row !== 'object' || !('id' in row) || typeof row.id !== 'string' || !row.id.trim()) return null;
+      ids.add(row.id);
+    }
+    return [...ids];
+  } catch { return null; }
+}
+
+export async function beginLiveMarker(store: DeviceSafetyStore, now: Date): Promise<void> {
+  current.set(store, { key: LIVE_MARKER_KEY + ':' + crypto.randomUUID(), since: now.toISOString() });
+  await markLive(store, now);
+}
+
+export function identifyLive(store: DeviceSafetyStore, id: string | undefined) {
+  const session = current.get(store);
+  if (!session || session.id || !id?.trim()) return;
+  session.id = id;
+  void store.set(session.key, { since: session.since, id }).catch(() => undefined);
+}
+
 export async function markLive(store: DeviceSafetyStore, now: Date): Promise<void> {
+  const session = current.get(store);
+  if (session) return store.set(session.key, { since: session.since, id: session.id });
   await store.set(LIVE_MARKER_KEY, { since: now.toISOString() } satisfies LiveMarker);
 }
 
 /** Only a clean Disconnect calls this. */
 export async function clearLive(store: DeviceSafetyStore): Promise<void> {
-  await store.delete(LIVE_MARKER_KEY);
+  const session = current.get(store);
+  current.delete(store);
+  await store.delete(session?.key ?? LIVE_MARKER_KEY);
 }
 
 /**
@@ -50,7 +85,7 @@ export async function cleanDisconnect(close: () => Promise<{ readonly ok: boolea
 export async function previousSessionEnded(store: DeviceSafetyStore, wasDiscarded: boolean): Promise<boolean> {
   if (wasDiscarded) return true;
   try {
-    return (await store.get(LIVE_MARKER_KEY)) !== undefined;
+    return (await previousBoards(store))?.length !== 0;
   } catch {
     return true;
   }
