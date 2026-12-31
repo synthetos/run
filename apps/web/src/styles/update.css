@@ -1,30 +1,114 @@
-.update-page { max-width: 880px; margin: 36px auto 64px; padding: 0 16px; }
-.update-heading, .update-board, .update-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.update-heading h1 { margin: 0; }
-.update-flow { display: grid; gap: 20px; margin-top: 28px; }
-.update-card { padding: 24px; background: var(--sheet); border: 1px solid var(--rule); border-top: 3px solid var(--blue); }
-.update-card h2 { margin-top: 0; }
-.update-list, .update-card .flash-boxes { padding: 0; list-style: none; border: 1px solid var(--rule); }
-.update-list > li, .update-card .flash-boxes > li { padding: 12px 16px; border-bottom: 1px solid var(--rule); }
-.update-list > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.update-list > li:last-child, .update-card .flash-boxes > li:last-child { border-bottom: 0; }
-.update-list p { margin: 6px 0; }
-.update-flow button, .update-flow select, .update-heading button { font: inherit; border: 1px solid var(--field); background: var(--sheet); color: var(--ink); padding: 10px 14px; cursor: pointer; border-radius: 3px; }
-.update-flow button.primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
-.update-flow button:disabled { opacity: .55; cursor: not-allowed; }
-.update-flow select { display: block; width: 100%; margin: 12px 0; }
-.update-flow input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; margin-right: 8px; }
-.update-flow .row-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.update-flow .flash-danger, .update-error { color: var(--danger); }
-.update-flow .flash-warn { color: var(--warn); }
-.update-flow table { width: 100%; border-collapse: collapse; }
-.update-flow th, .update-flow td { padding: 10px; text-align: left; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+/*
+ * The open update page (pages/update, update/UpdateFlow.ts): Run's top bar with the board and Disconnect, the title,
+ * then one card at a time. The cards are Board → Firmware's own (firmware-cards.css, flash-confirm.css); this file
+ * gives them the workspace's tokens and controls, which this page does not load (no workspace.css here).
+ */
+:root {
+  --raise: color-mix(in srgb, var(--sheet) 70%, var(--paper));
+  --line-soft: color-mix(in srgb, var(--rule) 55%, transparent);
+  --warn-soft: color-mix(in srgb, var(--warn) 12%, var(--sheet));
+  --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--sheet));
+  --ok-soft: color-mix(in srgb, var(--ok) 12%, var(--sheet));
+  --r: 6px;
+  --r-sm: 4px;
+}
+
+/* Top bar: the lockup, then the board where the workspace strip shows it, then the theme. */
+.update-top .site-header-inner { min-height: 56px; flex-wrap: nowrap; padding: 0 22px; }
+.update-board { margin-left: auto; min-width: 0; }
+.update-board-pill { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+.update-board-pill strong { color: var(--ink); font-weight: 600; }
+.update-board-pill :is(strong, span:not(.update-dot)) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.update-board-pill button { flex: none; }
+.update-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
+.update-board-pill[data-connected="no"] .update-dot { background: var(--field); }
+
+/* The column: the title, then the card. */
+.update-page { max-width: 752px; padding: 26px 16px 16px; }
+.update-heading { margin-bottom: 14px; }
+.update-heading h1 { margin: 0; font: 600 30px/1.1 var(--cond); letter-spacing: -.2px; }
+.update-heading p { margin: 4px 0 0; color: var(--muted); font-size: 14.5px; }
+.update-flow { display: grid; gap: 12px; font-size: 14px; line-height: 1.45; }
+/* Resets as weak as the site's own element rules (base.css), so every card rule stays stronger. */
+:where(.update-flow) :is(h2, h3, p, ul, ol, li) { margin: 0; }
+:where(.update-flow) :is(ul, ol) { padding: 0; list-style: none; }
+.update-flow > .fw-options { margin: 0; }
+/* The checklist sits in the page's card: one frame, not a card in a card. */
+.update-checklist .flash-confirm { margin: 12px 0 0; padding: 0; border: 0; background: none; }
+.update-flow :where(h3) { font-size: 15px; margin-top: 12px; }
+.update-flow .fine { font-size: 12.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.update-error { margin: 0; color: var(--danger); font-weight: 500; }
+
+/* Controls, as in the workspace (workspace.css): the cards' own rules stay stronger. */
+:where(.update-flow, .update-board) button, :where(.update-flow) a.button-link, :where(.update-flow) select {
+  font: 500 13px var(--sans); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-sm);
+  min-height: 36px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap;
+  cursor: pointer; text-decoration: none; transition: background-color .12s, border-color .12s, color .12s;
+}
+:where(.update-flow, .update-board) button:hover:not(:disabled), :where(.update-flow) a.button-link:hover { border-color: var(--field); background: var(--raise); color: var(--ink); }
+:where(.update-flow, .update-board) button:disabled { cursor: not-allowed; color: color-mix(in srgb, var(--ink) 42%, var(--sheet)); background: color-mix(in srgb, var(--paper) 60%, var(--sheet)); border-color: var(--line-soft); }
+:where(.update-flow) :is(button, a.button-link).primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+:where(.update-flow) :is(button, a.button-link).primary:hover:not(:disabled) { background: var(--blue-dk); border-color: var(--blue-dk); color: var(--on-blue); }
+:where(.update-flow) button.primary:disabled { background: color-mix(in srgb, var(--blue) 22%, var(--sheet)); border-color: transparent; color: color-mix(in srgb, var(--blue) 70%, var(--ink)); }
+:where(.update-flow, .update-board) button.small, .update-board button { min-height: 30px; padding: 0 10px; font-size: 12px; }
+.update-flow .fw-foot .button-link { margin-left: auto; min-height: 46px; padding-inline: 22px; }
+/* Two actions: both on the right, the main one last. */
+.update-flow .fw-foot button + button { margin-left: 0; }
+.update-flow .fw-foot > p { flex: 1 1 260px; }
+.update-flow select { justify-content: flex-start; min-width: min(260px, 100%); max-width: 100%; margin-top: 6px; }
+.update-flow input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--blue); }
+.update-flow label { display: block; }
+.update-flow .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11.5px; font-weight: 500; border: 1px solid var(--rule); }
+.update-flow .tag.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--rule)); background: var(--warn-soft); }
+.update-flow .file-pick { display: inline-flex; align-items: center; min-height: 30px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); font-size: 12px; font-weight: 500; cursor: pointer; }
+
+/* The page's own cards: the start, the checklist download, the bootloader and the restore. */
+.update-row { display: flex; align-items: center; gap: 18px; }
+.update-row > div { flex: 1; min-width: 0; }
+.update-chip { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: var(--blue); background: var(--blue-wash); }
+.update-start .fw-body h2 { font-size: 25px; }
+.update-start .fw-body p { color: var(--muted); }
+.update-needs { justify-content: flex-start; }
+.update-needs li { display: flex; align-items: center; gap: 8px; }
+.update-needs li::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+.update-backup { margin: 10px 0 12px; padding: 10px 14px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--raise); }
+.update-backup p { flex: 1 1 16em; }
+.update-bootloader, .update-restore { display: grid; gap: 10px; justify-items: start; }
+.update-restore > div, .update-restore [data-step] { display: grid; gap: 10px; justify-items: start; width: 100%; }
+.update-verify { padding: 10px 14px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--raise); }
+.update-list { width: 100%; border: 1px solid var(--line-soft); border-radius: var(--r); overflow: hidden; }
+.update-list > li { padding: 9px 14px; }
+.update-flow table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.update-flow th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--rule); }
+.update-flow td { padding: 7px 10px; border-bottom: 1px solid var(--line-soft); font-family: var(--mono); overflow-wrap: anywhere; }
+.update-saved .fw-option { padding: 8px 10px; }
+.update-saved .fw-option strong { font-weight: 600; }
+/* Under the done card the list scrolls inside its fold, so the page itself never does at 1280 × 800. */
+.update-saved .fw-options-body { max-height: 160px; }
+.update-links { font-size: 13.5px; }
+.update-links:empty { display: none; }
+
+/* The recovery wait keeps the page's own bar. */
+.update-flow .flash-progress { margin-top: 12px; display: grid; gap: 4px; }
 .update-flow .flash-progress-head { display: flex; justify-content: space-between; gap: 12px; }
-.update-flow .flash-bar { margin: 16px 0; height: 12px; background: var(--rule); }
+.update-flow .flash-bar { margin: 12px 0; height: 8px; border-radius: 4px; background: var(--line-soft); overflow: hidden; }
 .update-flow .flash-bar span { display: block; height: 100%; background: var(--blue); }
-.update-flow .fine { font-size: .875rem; color: var(--muted); overflow-wrap: anywhere; }
+
+/* The restore confirmation (firmware/ConfirmSettings.tsx). */
 .update-flow .dialog-wrap { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink) 30%, transparent); z-index: 90; display: grid; place-items: center; padding: 16px; }
-.update-flow .dialog { max-width: 720px; width: 100%; max-height: 100%; overflow: auto; background: var(--sheet); padding: 24px; border: 1px solid var(--rule); }
+.update-flow .dialog { max-width: 720px; width: 100%; max-height: 100%; overflow: auto; display: grid; gap: 10px; background: var(--sheet); padding: 24px; border: 1px solid var(--rule); border-radius: 8px; }
+.update-flow .dialog h2 { font: 600 22px/1.2 var(--cond); }
 .update-flow .dialog-actions { display: flex; gap: 12px; justify-content: flex-end; }
-.update-flow .risk-list { padding-left: 20px; }
-@media (max-width: 600px) { .update-page { margin-top: 24px; } .update-card { padding: 16px; } .update-heading h1 { font-size: 2rem; } .update-flow .dialog { padding: 16px; } }
+.update-flow .risk-list { padding-left: 20px; list-style: disc; }
+.update-flow .c1-box { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5; }
+
+@media (max-width: 600px) {
+  .update-top .site-header-inner { padding: 0 12px; gap: 10px; }
+  .update-top .brand-name { display: none; }
+  .update-board-pill > span:not(.update-dot) { display: none; }
+  .update-page { padding-top: 18px; }
+  .update-heading h1 { font-size: 26px; }
+  .update-row { flex-wrap: wrap; }
+  .update-flow .flash-confirm.wide .flash-confirm-cols { grid-template-columns: minmax(0, 1fr); }
+  .update-flow .dialog { padding: 16px; }
+}

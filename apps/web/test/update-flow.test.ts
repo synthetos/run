@@ -5,14 +5,22 @@ import { renderToString } from 'preact-render-to-string';
 import { signal } from '@preact/signals';
 import { expect, it } from 'vitest';
 import { UpdateFlow } from '../src/update/UpdateFlow.ts';
+import { BoardBar } from '../src/update/BoardBar.ts';
 import { initialUpdateState, type UpdateController, type UpdateState } from '../src/update/controller.ts';
 import type { SnapshotMessage } from '../src/machine-worker/rpc.ts';
 import { initialState, snapshotOf } from '@synthetos/machine';
+function stub(patch: Partial<UpdateState> = {}) {
+  return { state: signal({ ...initialUpdateState(), ...patch }), hub: {} } as UpdateController;
+}
 function html(patch: Partial<UpdateState> = {}, supported = true) {
-  const controller = { state: signal({ ...initialUpdateState(), ...patch }) } as UpdateController;
-  return renderToString(h(UpdateFlow, { controller, supported, failure: null }));
+  return renderToString(h(UpdateFlow, { controller: stub(patch), supported, failure: null }));
 }
 const message = (postFlash: Exclude<SnapshotMessage['postFlash'], undefined>): SnapshotMessage => ({ v: 3, kind: 'snapshot', snapshot: snapshotOf({ ...initialState(), base: 'CONNECTED_UNKNOWN', identity: { id: 'board', hv: 8, fb: 450.02 } }), dro: {} as SnapshotMessage['dro'], lag: { amberMs: 100, redMs: 200 }, motion: false, postFlash });
+/** Done belongs to the session that saw the update finish (update/finished.ts). */
+const finished = (m: SnapshotMessage): Partial<UpdateState> => ({ message: m, doneEpoch: m.snapshot.epoch });
+const release = (fb: number) => ({ releases: { ok: true, list: { boards: [{ hv: 8, releases: [{ file: 'release.hex', fb, changelog: 'Release', dialect: 'tinyg-en', sha256: 'a'.repeat(64) }] }] } }, settings: [], step: { kind: 'idle' } }) as unknown as NonNullable<UpdateState['hub']>;
+const updateButton = (out: string) => out.match(/<button[^>]*data-action="update-release"[^>]*>Update to [\d.]+/)?.[0];
+
 it('has no Connect in an unsupported browser and no workspace controls or navigation', () => {
   expect(html({}, false)).toContain('Use Chrome or Edge');
   expect(html({}, false)).not.toContain('data-action="update-connect"');
@@ -20,31 +28,41 @@ it('has no Connect in an unsupported browser and no workspace controls or naviga
   expect(html()).not.toContain('href="/"');
   for (const text of ['Jog', 'Home', 'Console', 'Sign in', 'Custom firmware']) expect(html()).not.toContain(text);
 });
-it('requires mains confirmation before showing switch controls, and shows links only after clear', () => {
+it('requires mains confirmation before showing switch controls, and shows the workspace link only when done', () => {
   const post = { boardId: 'board', phase: 'switchCheck' as const, differences: [], inputs: [], switchesChanged: true, baselineKeys: 1 };
   expect(html({ message: message(post) })).toContain('data-action="mains-confirm"');
   expect(html({ message: message(post) })).not.toContain('data-action="switch-test-done"');
   expect(html({ message: message(post), mainsConfirmed: true })).toContain('data-action="switch-test-done"');
   expect(html({ message: message(post), mainsConfirmed: true })).not.toContain('href="/"');
-  expect(html({ message: message({ ...post, phase: 'clear', verified: true }) })).toContain('8. Done. Your TinyG runs 450.02.');
-  expect(html({ message: message(post) })).toContain('2. Your board and release');
-  expect(html({ message: message({ ...post, phase: 'clear', verified: true }) })).toContain('href="/"');
+  // One card at a time: the switch check alone, no release card under it.
+  expect(html({ message: message(post) })).not.toContain('data-step="release"');
+  const done = html(finished(message({ ...post, phase: 'clear', verified: true })));
+  expect(done).toContain('data-step="done"');
+  expect(done).toContain('450.02');
+  expect(done).toContain('href="/"');
+  expect(done).toContain('Open the workspace');
 });
-it('offers the saved backup before continuing, never an account destination', () => {
-  const out = html({ backup: { file: null } });
-  expect(out).toContain('data-action="backup-continue"');
-  expect(out).toContain('raw EEPROM');
-  expect(out).not.toContain('account');
+it('asks for the checklist backup download and no second backup question', () => {
+  const backup = { board: { id: 'board' }, takenAt: '2026-12-31T10:00:00Z', unanswered: [] } as unknown as NonNullable<UpdateState['checklistBackup']>;
+  const m = { ...message(null), flasher: true, snapshot: { ...message(null).snapshot, base: 'IDLE_UNHOMED' as const } };
+  const view = updateView(null, { ...initialUpdateState(), message: m, checklistBackup: backup });
+  const image = { release: { file: 'release.hex', fb: 450.06, sha256: 'a'.repeat(64) } } as NonNullable<Parameters<typeof checklistStep>[1]>;
+  const out = renderToString(h('div', null, checklistStep(view, image, () => {})));
+  expect(out).toContain('data-action="checklist-backup"');
+  expect(out).toContain('7. I have downloaded the settings backup.');
+  expect(out).not.toContain('backup-continue');
 });
 
-it('keeps Install disabled until the initial probe permits a settings backup', () => {
-  const hub = { releases: { ok: true, list: { boards: [{ hv: 8, releases: [{ file: 'release.hex', fb: 450.02, changelog: 'Release' }] }] } }, settings: [], step: { kind: 'idle' } } as unknown as NonNullable<UpdateState['hub']>;
+it('keeps Update off until the initial probe permits a settings backup', () => {
+  const hub = release(450.06);
   const { postFlash: _post, ...probing } = message({ boardId: 'board', phase: 'clear', differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 });
   const blocked = html({ hub, message: { ...probing, snapshot: { ...probing.snapshot, base: 'IDENTIFYING' } } });
   expect(blocked).toContain('Wait until the board is identified, read and at rest.');
-  expect(blocked).toMatch(/<button[^>]*disabled[^>]*>Install/);
+  expect(updateButton(blocked)).toContain('disabled');
   const ready = html({ hub, message: { ...probing, flasher: true, snapshot: { ...probing.snapshot, classification: { dialectId: 'tinyg-en' } as NonNullable<SnapshotMessage['snapshot']['classification']> } } });
-  expect(ready).toMatch(/<button class="primary">Install/);
+  expect(updateButton(ready)).toBeDefined();
+  expect(updateButton(ready)).not.toContain('disabled');
+  expect(ready).toContain('Other versions');
 });
 
 it('describes confirmation as settings restore, not workspace position verification', () => {
@@ -62,11 +80,11 @@ it('keeps mains isolation but no E-stop requirement on the open connect page', (
 });
 
 it('does not guess numeric hardware from an unrecognized board identity string', () => {
-  const hub = { releases: { ok: true, list: { boards: [{ hv: 8, releases: [{ file: 'release.hex', fb: 450.06, changelog: 'Release' }] }] } }, settings: [], step: { kind: 'idle' } } as unknown as NonNullable<UpdateState['hub']>;
+  const hub = release(450.06);
   const { postFlash: _post, ...ready } = message({ boardId: 'board', phase: 'clear', differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 });
   const out = html({ hub, message: { ...ready, snapshot: { ...ready.snapshot, identity: { ...ready.snapshot.identity!, hv: '8' } } } });
-  expect(out).not.toContain('Install 450.06');
-  expect(out).toContain('No release is listed for this hardware yet.');
+  expect(out).not.toContain('Update to 450.06');
+  expect(out).toContain('No release for hardware version unknown yet.');
 });
 
 it('blocks restore while position is unknown or a backup is underway', () => {
@@ -93,7 +111,7 @@ it('requires both switch states for each configured input', () => {
   expect(switches(true)).not.toMatch(disabled);
 });
 
-it('locks disconnect during recovery and gates the bootloader and retry controls after failure', () => {
+it('hides Disconnect during recovery and gates the bootloader and retry controls after failure', () => {
   const flash: NonNullable<SnapshotMessage['flash']> = {
     id: 1, phase: 'recovery', done: 0, of: 1, note: null, source: 'release', bootloader: { startAllowed: false },
     target: { fb: 450.06, label: 'release', sha256: 'a'.repeat(64) }, boardId: 'board', board: null,
@@ -101,7 +119,8 @@ it('locks disconnect during recovery and gates the bootloader and retry controls
   };
   const { postFlash: _post, ...base } = message({ boardId: 'board', phase: 'clear', differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 });
   const busy = html({ message: { ...base, flash } });
-  expect(busy).toMatch(/<button[^>]*disabled[^>]*>Disconnect/);
+  expect(renderToString(h(BoardBar, { controller: stub({ message: { ...base, flash } }) }))).not.toContain('Disconnect');
+  expect(renderToString(h(BoardBar, { controller: stub({ message: base }) }))).toContain('data-action="update-disconnect"');
   expect(busy).toContain('data-safety="W49"');
   expect(busy).not.toContain('Confirm hardware version');
   const failed = (allowed: boolean) => html({ message: { ...base, flash: { ...flash, phase: 'failed', bootloader: { startAllowed: allowed }, recoveryOffered: allowed } } });
@@ -110,18 +129,17 @@ it('locks disconnect during recovery and gates the bootloader and retry controls
   expect(failed(false)).not.toContain('Try the update again');
   expect(failed(true)).toContain('Start firmware');
   expect(failed(true)).toContain('Try the update again');
+  expect(failed(true)).not.toContain('data-action="update-connect"');
 });
 
-it('a matching baseline alone cannot certify a cancelled update', () => {
+it('a matching baseline alone cannot certify an update, and Done needs the session that finished it', () => {
   const clear = { boardId: 'board', phase: 'clear' as const, differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 };
-  expect(html({ message: message(clear) })).not.toContain('8. Done.');
-  const verified = html({ message: message({ ...clear, verified: true }) });
-  expect(verified).toContain('8. Done.');
-  expect(verified).not.toContain('settings are restored');
-  expect(verified).not.toContain('switch check is complete');
-  const restored = html({ message: message({ ...clear, verified: true, restoreNeeded: true }) });
-  expect(restored).toContain('Your settings are restored.');
-  expect(restored).not.toContain('switch check is complete');
+  expect(html({ message: message(clear) })).not.toContain('data-step="done"');
+  expect(html({ message: message({ ...clear, verified: true }) })).not.toContain('data-step="done"');
+  expect(html(finished(message({ ...clear, verified: true })))).toContain('data-step="done"');
+  const kept = 'The board keeps xvm at 100 (backup 200).';
+  const named = html(finished(message({ ...clear, verified: true, restoreNotes: [kept] })));
+  expect(named).toContain(kept);
 });
 function flashing(phase: string, patch = {}) {
   return { ...message(null), flash: { phase, board: { fb: 450.01 }, boardId: 'board', target: { label: 'test', sha256: '00000000' }, ...patch } } as SnapshotMessage;
@@ -130,12 +148,13 @@ it('offers Connect on recovery and never labels the old build as current', () =>
   const m = flashing('failed', { wrote: true, recoveryOffered: true });
   const out = html({ message: { ...m, snapshot: snapshotOf(initialState()) } });
   expect(out).toContain('data-action="update-connect"');
+  expect(out).toContain('Try the update again');
   expect(out).not.toContain('Firmware 450.01');
-  expect(out).not.toContain('data-action="update-disconnect"');
 });
 it('removes Cancel after writing except during a recovery wait', () => {
-  expect(html({ message: flashing('write', { wrote: true }) })).not.toContain('Cancel update');
-  expect(html({ message: flashing('backup', { wrote: false }) })).toContain('Cancel update');
+  expect(html({ message: flashing('write', { wrote: true }) })).not.toContain('data-action="flash-cancel"');
+  expect(html({ message: flashing('write', { wrote: true }) })).toContain('data-safety="W11"');
+  expect(html({ message: flashing('backup', { wrote: false }) })).toContain('data-action="flash-cancel"');
   expect(html({ message: flashing('recovery', { wrote: true, countdown: 8 }) })).toContain('Cancel update');
 });
 it('immediately explains a lost connection even without release choices', () => {
@@ -194,7 +213,7 @@ it.each([true, false])('after cancellation offers Connect only when restart is c
   expect(out).toContain('Update cancelled');
   expect(out).toContain(restarting ? 'Nothing was changed. The board is starting again.' :
     'Nothing was changed. Connect to use your board again.');
-  expect(out.includes('data-action="update-connect"')).toBe(!restarting);
+  expect(/<button[^>]*disabled[^>]*>Connect</.test(out)).toBe(restarting);
   expect(out).not.toContain('Update stopped');
   expect(out).not.toContain('Try the update again');
 });

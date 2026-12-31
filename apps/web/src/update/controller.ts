@@ -13,6 +13,8 @@ import { windowChooser } from '../live/portChooser.ts';
 import { openConfirmedPort } from '../live/openPort.ts';
 import { downloadTranscript } from '../live/transcriptDownload.ts';
 import type { FirmwareHubView } from '../workspace/model.ts';
+import { requireCompleteBackup } from './backupGuard.ts';
+import { finishedEpoch } from './finished.ts';
 
 export interface UpdateState {
   readonly message: SnapshotMessage | null;
@@ -20,13 +22,16 @@ export interface UpdateState {
   readonly error: string | null;
   readonly bootloaderDisconnected: boolean;
   readonly connecting: boolean;
-  readonly backup: { readonly file: BackupFile | null } | null;
   readonly changes: readonly PlannedChange[];
+  /** The complete backup taken for the checklist, and whether its own button saved a copy (C6 box 7 waits for it). */
   readonly checklistBackup: BackupFile | null;
+  readonly checklistDownloaded: boolean;
   readonly apply: ApplyState;
   readonly mainsConfirmed: boolean;
+  /** The session in which this page saw the update finish (finished.ts). */
+  readonly doneEpoch: number | null;
 }
-export const initialUpdateState = (): UpdateState => ({ message: null, hub: null, error: null, bootloaderDisconnected: false, connecting: false, backup: null, checklistBackup: null, changes: [], apply: { kind: 'idle' }, mainsConfirmed: false });
+export const initialUpdateState = (): UpdateState => ({ message: null, hub: null, error: null, bootloaderDisconnected: false, connecting: false, checklistBackup: null, checklistDownloaded: false, changes: [], apply: { kind: 'idle' }, mainsConfirmed: false, doneEpoch: null });
 
 function identified({ snapshot }: SnapshotMessage): boolean {
   return !!snapshot.identity?.id && snapshot.base !== 'NOT_CONNECTED' && !snapshot.overlays.includes('LOST');
@@ -44,7 +49,6 @@ export class UpdateController {
   #store!: DeviceSafetyStore;
   #readout!: LiveReadout;
   #applier!: SettingsApplier;
-  #backupAnswer: ((continueUpdate: boolean) => void) | null = null;
   #readSeq = 0;
   #lastPhase: unknown;
   constructor(worker: Worker) { this.#worker = worker; }
@@ -76,9 +80,10 @@ export class UpdateController {
       }
       this.#changed();
     } });
-    this.hub = await mountFirmware({ store, requirePersistent: true, flash: c => this.flash(c), read: t => this.read(t), runBackup: () => this.runBackup(), confirmBackup: file => new Promise(resolve => {
-      this.#backupAnswer = resolve; this.patch({ backup: { file } });
-    }), boardSettings: () => this.#readout.settings, stageRestore: changes => this.patch({ changes }), reread: () => this.#readout.reread(), onChange: this.#changed });
+    // No second question: the checklist already saved a complete backup and asked for its download (C6 box 7). The
+    // updater's own backup must be complete too, or nothing is written (backupGuard.ts).
+    this.hub = await mountFirmware({ store, requirePersistent: true, flash: c => this.flash(c), read: t => this.read(t), runBackup: () => this.runBackup(),
+      confirmBackup: requireCompleteBackup, boardSettings: () => this.#readout.settings, stageRestore: changes => this.patch({ changes }), reread: () => this.#readout.reread(), onChange: this.#changed });
     this.#applier = new SettingsApplier({ writeSetting: async (key, value, guard) => {
       const r = await this.call({ v: RPC_VERSION, kind: 'settingWrite', key, value, guard });
       return r.ok && r.kind === 'settingWrite' ? { ok: true, id: r.id } : { ok: false, message: r.ok ? 'No write result.' : r.message };
@@ -90,11 +95,11 @@ export class UpdateController {
       if (post.kind !== 'snapshot') return;
       const prior = this.state.value.message;
       if (prior !== null && (prior.snapshot.epoch !== post.snapshot.epoch || post.snapshot.base === 'NOT_CONNECTED' || post.snapshot.overlays.includes('LOST'))) {
-        this.answerBackup(false);
-        this.patch({ changes: [], checklistBackup: null });
+        this.patch({ changes: [], checklistBackup: null, checklistDownloaded: false });
       }
       if (!samePhase(prior, post)) this.patch({ error: null });
       this.patch({ message: post, bootloaderDisconnected: this.state.value.bootloaderDisconnected && !identified(post),
+        doneEpoch: finishedEpoch(prior, post, this.state.value.doneEpoch),
         ...(prior?.postFlash?.boardId !== post.postFlash?.boardId ? { mainsConfirmed: false } : {}) });
       this.#backup.onSnapshot(post.snapshot);
       this.#applier.onSnapshot(post.snapshot);
@@ -127,7 +132,6 @@ export class UpdateController {
     }
   }
   async disconnect(): Promise<void> {
-    this.answerBackup(false);
     const message = this.state.value.message;
     if (message?.snapshot.base === 'NOT_CONNECTED' && message.flash?.bootloader) {
       // The flasher owns this link. Dismiss closes it without clearing its quarantine mark.
@@ -139,23 +143,20 @@ export class UpdateController {
     const r = await this.call({ v: RPC_VERSION, kind: 'close' });
     if (!r.ok) this.patch({ error: r.message });
   }
-  answerBackup(proceed: boolean): void {
-    const answer = this.#backupAnswer; this.#backupAnswer = null;
-    this.patch({ backup: null }); answer?.(proceed);
-  }
-  downloadBackup(file?: BackupFile): void {
-    const f = file ?? this.state.value.backup?.file;
-    if (f) downloadTranscript(document, JSON.stringify(f, null, 2), backupFileName(f.board.id, new Date(f.takenAt)), 'application/json');
+  /** Saves the checklist's backup as a file. Only its own button opens C6 box 7. */
+  downloadBackup(file: BackupFile): void {
+    downloadTranscript(document, JSON.stringify(file, null, 2), backupFileName(file.board.id, new Date(file.takenAt)), 'application/json');
+    if (file === this.state.value.checklistBackup) this.patch({ checklistDownloaded: true });
   }
   async prepareChecklist(): Promise<void> {
     if (this.state.value.message?.flash?.bootloader !== undefined) return;
     const epoch = this.state.value.message?.snapshot.epoch;
     const file = await this.runBackup();
-    if (file.unanswered.length > 0) throw new Error('Some settings did not answer. Reconnect and complete the backup before updating.');
+    await requireCompleteBackup(file);
     await this.hub!.record(file, 'manual');
     if (this.state.value.message?.snapshot.overlays.includes('LOST')) throw new Error('The connection was lost. Reconnect to back up the settings.');
     if (this.state.value.message?.snapshot.epoch !== epoch) throw new Error('The connection changed. Choose the release again.');
-    this.patch({ checklistBackup: file });
+    this.patch({ checklistBackup: file, checklistDownloaded: false });
   }
   async applyRestore(): Promise<void> {
     const changes = this.state.value.changes;

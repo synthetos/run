@@ -9,18 +9,44 @@ import { request } from './machineWorker.ts';
 const REPO = resolve(import.meta.dirname, '../../..');
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 };
 const SHOTS = process.env['RUN_UPDATE_SHOTS'];
+/** Every shown step fits 1280 × 800 with no page scroll; phones scroll, but never sideways. */
 async function shot(page: Page, name: string) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const desk = await pageSize(page);
+  expect(desk.scrollHeight <= desk.innerHeight, name + ' ' + JSON.stringify(desk)).toBe(true);
+  // Measured room, not just "no scroll": fonts and line breaks differ between machines (Linux CI).
+  const bottom = await page.locator('#firmware-update').evaluate(e => e.getBoundingClientRect().bottom);
+  expect(desk.innerHeight - bottom, name + ' spare px').toBeGreaterThanOrEqual(24);
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
-  for (const width of [1280, 390]) for (const theme of ['light', 'dark']) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const [width, height] of [[1280, 800], [390, 844]] as const) for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({ width, height });
     await page.evaluate(t => document.documentElement.dataset['theme'] = t, theme);
     await page.evaluate(() => scrollTo(0, 0));
+    // Let the controls' colour transitions (.12s) settle after the theme change.
+    await page.waitForTimeout(250);
     await page.screenshot({ path: join(SHOTS, `${name}-${width}-${theme}.png`), fullPage: true });
     const dimensions = await pageSize(page);
     expect(dimensions.scrollWidth <= dimensions.innerWidth, JSON.stringify(dimensions)).toBe(true);
   }
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+/** The card offers the newest release; older ones wait in the Other versions fold. */
+async function pick(page: Page, file: string) {
+  const row = page.locator(`[data-step=release] [data-release="${file}"]`);
+  await expect(row).toBeAttached({ timeout: 20_000 });
+  if (!await row.isVisible()) await page.locator('[data-step=release] .fw-options > summary').click();
+  await row.locator('[data-action=update-release]').click({ timeout: 20_000 });
+  await expect(page.locator('[data-region=flash-confirm]')).toBeVisible({ timeout: 30_000 });
+}
+/** Box 7 opens only after the checklist's own download (C6): save it, then tick every box. */
+async function tickAll(page: Page) {
+  const boxes = page.locator('[data-region=flash-confirm] input[type=checkbox]');
+  const saved = page.waitForEvent('download');
+  await page.locator('[data-action=checklist-backup]').click();
+  expect((await saved).suggestedFilename()).toMatch(/^synthetos-settings-/);
+  for (let i = 0; i < await boxes.count(); i++) await boxes.nth(i).check();
+  await expect(page.locator('[data-action=confirm-flash]')).toBeEnabled();
 }
 async function open(page: Page): Promise<Worker> {
   await page.route('**/firmware/sim/*.hex', route => route.fulfill({ status: 200, contentType: 'text/plain', body: readFileSync(join(REPO, 'firmware/sim', new URL(route.request().url()).pathname.split('/').at(-1)!), 'utf8') }));
@@ -49,23 +75,23 @@ async function reopen(page: Page, worker: Worker): Promise<Worker> {
   return worker;
 }
 async function checklist(page: Page) {
-  await page.locator('[data-release="sim-edge-next-451.00.hex"] button').click();
-  await expect(page.locator('[data-region=flash-confirm]')).toBeVisible();
+  await pick(page, 'sim-edge-next-451.00.hex');
   await shot(page, '03-checklist');
-  const saved = page.waitForEvent('download');
-  await page.locator('[data-action=checklist-backup]').click();
-  await saved;
-  const boxes = page.locator('[data-region=flash-confirm] input[type=checkbox]');
-  for (let i = 0; i < await boxes.count(); i++) await boxes.nth(i).check();
+  await tickAll(page);
+  await shot(page, '03b-checklist-ticked');
   await page.locator('[data-action=confirm-flash]').click();
-  await expect(page.locator('[data-step=backup]')).toBeVisible({ timeout: 30_000 });
+  // No second backup question: the stored backup is complete, or nothing is written (update/backupGuard.ts).
+  await expect(page.locator('[data-step=progress]')).toBeVisible({ timeout: 30_000 });
 }
 test('clearing a firmware prerequisite requires every later step again in order', async ({ page }) => {
   await board(await open(page));
-  await page.locator('[data-release="sim-edge-next-451.00.hex"] button').click({ timeout: 20_000 });
+  await pick(page, 'sim-edge-next-451.00.hex');
   const boxes = page.locator('[data-region=flash-confirm] input[type=checkbox]');
   await expect(boxes).toHaveCount(8);
-  for (const box of await boxes.all()) await box.check();
+  // Box 7 stays closed until the checklist's own download saved the backup.
+  for (const box of (await boxes.all()).slice(0, 6)) await box.check();
+  await expect(boxes.nth(6)).toBeDisabled();
+  await tickAll(page);
   for (const cleared of [3, 0]) {
     await boxes.nth(cleared).uncheck();
     for (const [index, box] of (await boxes.all()).entries()) {
@@ -99,16 +125,11 @@ test('open update completes with local backups, required restore and switch chec
   await expect(page.locator('a[href="/"]')).toHaveCount(0);
   await expect(page.locator('[data-region=rail]')).toHaveCount(0);
   await board(worker);
-  await expect(page.locator('[data-release="sim-edge-next-451.00.hex"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-step=release] [data-action=update-release]').first()).toBeEnabled({ timeout: 20_000 });
   await shot(page, '02-board-release');
   expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'spindleOn', rpm: 1000 } })).toMatchObject({ ok: false });
   await checklist(page);
-  await shot(page, '04-backup');
-  const download = page.waitForEvent('download');
-  await page.locator('[data-step=backup]').getByRole('button', { name: 'Download backup' }).click();
-  expect((await download).suggestedFilename()).toMatch(/^synthetos-settings-/);
-  await page.locator('[data-action=backup-continue]').click();
-  await expect(page.locator('[data-step=progress]')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-step=progress] [data-safety=W11]')).toBeVisible();
   await shot(page, '05-progress');
   await expect(page.locator('[data-post-flash=restoreRequired]')).toBeVisible({ timeout: 120_000 });
   await shot(page, '06-restore');
@@ -135,12 +156,13 @@ test('open update completes with local backups, required restore and switch chec
   await shot(page, '07-mains');
   await page.locator('[data-action=mains-confirm]').check();
   await page.locator('[data-action=switch-test-start]').click();
-  await shot(page, '08-switches');
   await worker.evaluate(() => {
     const r = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { setInput(n: number, closed: boolean): void } } } }).__RUN_FAKE_SERIAL__;
     r.board.device.setInput(5, true);
   });
   await expect(page.locator('[data-step=switches]')).toContainText('release it', { timeout: 10_000 });
+  // The picture waits until the switch state is seen: taking it earlier lets the open state be read first.
+  await shot(page, '08-switches');
   await worker.evaluate(() => {
     const r = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { setInput(n: number, closed: boolean): void } } } }).__RUN_FAKE_SERIAL__;
     r.board.device.setInput(5, false);
@@ -158,8 +180,17 @@ test('open update completes with local backups, required restore and switch chec
   await expect(page.locator('[data-action=switch-test-done]')).toBeEnabled({ timeout: 10_000 });
   await page.locator('[data-action=switch-test-done]').click();
   await expect(page.locator('[data-step=done]')).toContainText('451.00');
-  await expect(page.locator('[data-step=done] a')).toHaveCount(2);
+  await expect(page.locator('[data-step=done] a[href="/"]')).toHaveText('Open the workspace');
+  await expect(page.locator('#update-done-links a')).toHaveCount(1);
   await shot(page, '09-done');
+  // What could not be compared stays behind the Details fold; each fold opened alone still fits.
+  const details = page.locator('[data-step=done] .fw-options > summary');
+  await details.click();
+  await expect(page.locator('[data-step=done]')).toContainText('Not compared');
+  await shot(page, '09b-done-details');
+  await details.click();
+  await page.locator('[data-step=saved-backups] > summary').click();
+  await shot(page, '09c-done-saved');
   expect(errors).toEqual([]);
 });
 
@@ -171,17 +202,18 @@ for (const { title, cancel, late } of [
   test.setTimeout(180_000);
   const worker = await open(page);
   await board(worker, late);
-  await page.locator('[data-release="sim-edge-next-450.02.hex"] button').click({ timeout: 20_000 });
-  await expect(page.locator('[data-region=flash-confirm]')).toBeVisible();
-  for (const box of await page.locator('[data-region=flash-confirm] input[type=checkbox]').all()) await box.check();
+  await pick(page, 'sim-edge-next-450.02.hex');
+  await tickAll(page);
   await page.locator('[data-action=confirm-flash]').click();
-  await page.locator('[data-action=backup-continue]').click();
+  const connect = page.getByRole('button', { name: 'Connect', exact: true });
   if (cancel) {
     await page.locator('[data-flash-phase=backup]').waitFor({ timeout: 45_000 });
-    await page.getByRole('button', { name: 'Cancel update' }).click();
+    await shot(page, '04-progress-cancel');
+    await page.locator('[data-action=flash-cancel]').click();
     const card = page.locator('[data-step=cancelled]');
     await expect(card).toContainText('Nothing was changed. The board is starting again.', { timeout: 45_000 });
-    await expect(page.locator('[data-action=update-connect]')).toHaveCount(0);
+    await expect(connect).toBeDisabled();
+    await shot(page, late ? 'cancelled-wait-late' : 'cancelled-wait');
     if (late) {
       await expect(page.locator('[data-step=recovery]')).toContainText(
         'The board may still be in its bootloader. Normal commands could damage it. Press Connect, then press Reset on the board when Run asks.',
@@ -192,7 +224,8 @@ for (const { title, cancel, late } of [
       await expect(page.locator('[data-step=recovery]')).toHaveCount(0);
       await expect(page.getByText(/bootloader/i)).toHaveCount(0);
     }
-    await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
+    await expect(connect).toBeEnabled();
+    await shot(page, late ? 'cancelled-late' : 'cancelled');
     expect(await worker.evaluate(() => {
       type Board = { device: { state: string; xboot: { pageWrites: unknown[] } } };
       const { device } = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: Board } }).__RUN_FAKE_SERIAL__.board;
@@ -200,7 +233,7 @@ for (const { title, cancel, late } of [
     })).toEqual({ state: late ? 'bootloader' : 'app', writes: 0 });
     if (late) return;
     await reopen(page, worker);
-    await expect(page.locator('[data-release="sim-edge-next-450.02.hex"] button')).toBeEnabled({ timeout: 20_000 });
+    await expect(page.locator('[data-step=release] [data-action=update-release]').first()).toBeEnabled({ timeout: 20_000 });
     await expect(page.locator('[data-step=done]')).toHaveCount(0);
     await shot(page, 'cancel-return');
   } else {
@@ -216,9 +249,7 @@ test('interrupted update stays in recovery and retries the same checked image', 
   test.setTimeout(240_000);
   const worker = await open(page);
   await board(worker);
-  await expect(page.locator('[data-release="sim-edge-next-451.00.hex"]')).toBeVisible({ timeout: 20_000 });
   await checklist(page);
-  await page.locator('[data-action=backup-continue]').click();
   await expect.poll(() => worker.evaluate(() => {
     const b = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board?: { device: { xboot: { pageWrites: readonly unknown[] } } } } }).__RUN_FAKE_SERIAL__.board;
     return b?.device.xboot.pageWrites.length ?? 0;
@@ -251,14 +282,14 @@ test('unsupported browser offers no Connect', async ({ page }) => {
   await shot(page, '12-unsupported');
 });
 
-test('disconnecting at the saved-backup confirmation cancels before boot entry', async ({ page }) => {
+test('disconnecting at the ticked checklist writes nothing', async ({ page }) => {
   test.setTimeout(60_000);
   const worker = await open(page);
   await board(worker);
-  await expect(page.locator('[data-release="sim-edge-next-451.00.hex"]')).toBeVisible({ timeout: 20_000 });
-  await checklist(page);
+  await pick(page, 'sim-edge-next-451.00.hex');
+  await tickAll(page);
   await page.locator('[data-action=update-disconnect]').click();
-  await expect(page.locator('[data-step=backup]')).toHaveCount(0);
+  await expect(page.locator('[data-region=flash-confirm]')).toHaveCount(0);
   await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
   expect(await worker.evaluate(() => {
     const d = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { history: string[]; xboot: { pageWrites: unknown[] } } } } }).__RUN_FAKE_SERIAL__.board.device;
@@ -275,14 +306,17 @@ test('the update page lists only GitHub releases at or above the hardware minimu
     (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], next: { build: { fb: 450.06, fv: 0.97, hv: 8, layout: 10002 } } };
   });
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  // The tab's card: the newest release offered, the other one in the Other versions fold.
   await expect(page.locator('[data-step=release] [data-release]')).toHaveCount(2);
-  for (const fb of ['450.08', '450.07']) {
-    const row = page.locator(`[data-release="tinyg-${fb}.hex"]`);
-    await expect(row).toContainText('Pre-release');
-    await expect(row.locator('summary')).toHaveText('Release notes');
-    await expect(row.locator('button')).toHaveText(`Install ${fb}`);
-  }
+  const offer = page.locator('[data-step=release] section[data-release="tinyg-450.08.hex"]');
+  await expect(offer.locator('[data-action=update-release]')).toHaveText('Update to 450.08');
   await shot(page, 'github-releases');
+  await page.locator('[data-step=release] .fw-options > summary').click();
+  const row = page.locator('[data-step=release] .fw-option[data-release="tinyg-450.07.hex"]');
+  await expect(row).toContainText('Pre-release');
+  await expect(row.locator('summary')).toHaveText('Release notes');
+  await expect(row.locator('button')).toHaveText('Install 450.07');
+  await shot(page, 'github-releases-open');
 });
 
 test('a bootloader link disconnects through the flasher and returns to Connect', async ({ page }) => {
@@ -307,10 +341,8 @@ test('a bootloader link disconnects through the flasher and returns to Connect',
 test('loss retires a fully ticked checklist before confirmation', async ({ page }) => {
   const worker = await open(page);
   await board(worker);
-  await page.locator('[data-release="sim-edge-next-450.02.hex"] button').click({ timeout: 20_000 });
-  await expect(page.locator('[data-region=flash-confirm]')).toBeVisible();
-  for (const box of await page.locator('[data-region=flash-confirm] input[type=checkbox]').all()) await box.check();
-  await expect(page.locator('[data-action=confirm-flash]')).toBeEnabled();
+  await pick(page, 'sim-edge-next-450.02.hex');
+  await tickAll(page);
   await worker.evaluate(() => {
     (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { endpoint: { disconnect(reason: string): void } } } }).__RUN_FAKE_SERIAL__.board.endpoint.disconnect('USB pulled');
   });

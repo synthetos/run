@@ -9,6 +9,7 @@ import type { FlashCommand, SnapshotMessage } from '../src/machine-worker/rpc.ts
 import { memoryRepository, pendingKey } from '../src/firmware/store.ts';
 import { FirmwareUpdater, type UpdaterDeps } from '../src/firmware/updater.ts';
 import { simHex, simImage } from '@synthetos/testkit';
+import { INCOMPLETE_BACKUP, requireCompleteBackup } from '../src/update/backupGuard.ts';
 
 const BOARD = { id: '3Y2462-WWR', hv: 8, fb: 449.01, fv: 0.97 };
 const STALE = { phase: 'failed', bootloader: { startAllowed: false }, board: BOARD, recoveryOffered: true, marked: true };
@@ -59,6 +60,16 @@ it.each(['restoreRequired', 'switchCheck'])('reports the outstanding %s without 
   expect(await r.u.start(request)).toBe(phase === 'switchCheck' ? 'Check your limit switches. The update changed the switch settings.' : 'Restore your settings first: the update changed them.');
   expect(r.m.get(pendingKey(BOARD.id))).toBe('original');
   expect(r.sent).toEqual([]);
+});
+
+it('the open page writes nothing until the backup it stored holds every setting', async () => {
+  const file = (unanswered: string[]) => ({ board: { ...BOARD, dialect: 'tinyg-en' }, tokens: {}, takenAt: '2026-12-31T10:00:00Z', unanswered, units: { unit: 1 } }) as never;
+  const incomplete = updater(connected, { settingsBackup: async () => file(['xvm']), confirmBackup: requireCompleteBackup });
+  expect(await incomplete.u.start(request)).toBe(INCOMPLETE_BACKUP);
+  expect(incomplete.sent.some(c => c.op === 'begin')).toBe(false);
+  const complete = updater(connected, { settingsBackup: async () => file([]), confirmBackup: requireCompleteBackup });
+  expect(await complete.u.start(request)).toBeNull();
+  expect(complete.sent).toContainEqual(expect.objectContaining({ op: 'begin', recovery: false }));
 });
 
 it('a thrown begin releases its own pending record for retry', async () => {

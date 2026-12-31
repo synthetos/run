@@ -7,20 +7,25 @@ import type { FlashView, PostFlashView } from '../../../machine-worker/flashType
 import type { FirmwareHubView } from '../../model.ts';
 import { boardTab, boardVisible, firmwareSubTab, visitOffsets, viewRequest } from '../../boardNavigation.ts';
 
+/** What the done card reads from the flash view. The open update page builds it from the board after a reload. */
+export type DoneFlash = Pick<FlashView, 'id' | 'board' | 'boardId' | 'versionCheck' | 'result'>;
+
 interface Props {
-  flash: FlashView;
+  flash: DoneFlash;
   post: PostFlashView | null;
   hub: FirmwareHubView | null;
   advanced: boolean;
   defaulted: boolean;
+  /** The open update page (no workspace around it): the next step is a link to the workspace. */
+  standalone?: boolean;
 }
 
-export function counts(flash: FlashView) {
+export function counts(flash: Pick<FlashView, 'result'>) {
   const r = flash.result;
   return r && h('p', { class: 'fine' }, `${r.written} pages written, ${r.unchanged} already right, checksum 0x${r.crc.toString(16).padStart(4, '0')}${r.resyncs > 0 ? `, ${r.resyncs} retries` : ''}.`);
 }
 
-function offsetRows(offsets: PostFlashView['offsets']) {
+function offsetRows(offsets: PostFlashView['offsets'], standalone: boolean) {
   if (!offsets?.changes.length) return null;
   const groups = Array.from(new Set(offsets.changes.map(c => c.offset)));
   const words = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
@@ -29,7 +34,7 @@ function offsetRows(offsets: PostFlashView['offsets']) {
     h('ul', null, groups.map(group => h('li', { key: group }, h('b', null, group),
       offsets.changes.filter(c => c.offset === group).map(c => h('span', { key: c.axis }, c.axis + ' ' + c.before.toFixed(3) + ' → ' + c.now.toFixed(3)))))),
     h('p', null, "Run doesn't write them back. Set them again if you need them. ",
-      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'open-offsets',
+      !standalone && h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'open-offsets',
         onClick: () => { visitOffsets.value = true; viewRequest.value = 'job'; } }, 'Open Offsets')));
 }
 
@@ -52,14 +57,14 @@ function omissions(post: PostFlashView) {
     h('details', null, h('summary', null, 'Show the list'), keys.map(k => h('div', { key: k }, k, ' · ', c.reasons?.[k]))));
 }
 
-function backupLink({ flash, hub }: Props) {
+function backupLink({ flash, hub, standalone }: Props) {
   const id = flash.boardId;
   const fb = flash.board?.fb;
   if (!id || !fb || !hub) return null;
   const saved = hub.settings.some(r => r.boardId === id && r.fb === fb && r.trigger === 'before-update');
   if (!saved || !hub.firmware.some(r => r.boardId === id && r.fb === fb && r.imageKind === 'release')) return null;
   return h('p', null, 'Saved on this computer before the update: your settings and firmware ' + fb.toFixed(2) + '. ',
-    h('button', { type: 'button', class: 'small quiet-link', onClick: () => { firmwareSubTab.value = 'images'; } }, 'Firmware backups'));
+    !standalone && h('button', { type: 'button', class: 'small quiet-link', onClick: () => { firmwareSubTab.value = 'images'; } }, 'Firmware backups'));
 }
 
 function comparisonCount(post: PostFlashView | null) {
@@ -84,6 +89,12 @@ const seen = signal<number | null>(null);
 
 export function alreadySeen(id: number) { return seen.value === id; }
 
+function next({ standalone }: Props) {
+  return standalone
+    ? h('a', { class: 'button-link primary', href: '/', 'data-action': 'open-workspace' }, 'Open the workspace')
+    : h('button', { type: 'button', class: 'primary', 'data-action': 'firmware-go-job', onClick: () => { viewRequest.value = 'job'; } }, 'Home or set position');
+}
+
 function resultTitle({ flash, hub }: Props, installed: number) {
   const list = hub?.releases.ok ? releasesForHardware(hub.releases.list, flash.board?.hv) : null;
   const latest = list && offeredRelease(list.releases.filter(r => r.fb >= (list.minimumFb ?? 0)), null);
@@ -105,9 +116,9 @@ export function UpdateDone(props: Props) {
         h('div', { class: 'fw-done-title' }, h('span', { class: 'fw-dial', 'aria-hidden': true }, h('svg', { viewBox: '0 0 58 58' },
           h('circle', { cx: 29, cy: 29, r: 26, pathLength: 100, fill: 'none', stroke: 'currentColor', 'stroke-width': 5 })), h('b', null, '✓')), h('h2', null, resultTitle(props, check.reported))),
         h('div', { class: 'fw-done-version' }, h('strong', null, check.reported.toFixed(2)), old != null && ' was ' + old.toFixed(2)),
-        h('div', { 'data-region': 'restore-summary' }, settings(props), offsetRows(post?.offsets))),
+        h('div', { 'data-region': 'restore-summary' }, settings(props), offsetRows(post?.offsets, props.standalone === true))),
       h('div', { class: 'fw-foot' },
         h('span', null, 'Next: home the machine or set its position. Run asks for this after every restart.'),
-        h('button', { type: 'button', class: 'primary', 'data-action': 'firmware-go-job', onClick: () => { viewRequest.value = 'job'; } }, 'Home or set position'))),
+        next(props))),
     advanced && details(props));
 }
