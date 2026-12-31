@@ -68,6 +68,19 @@ it('keeps the stock point in view until X, Y and Z are all set', async () => {
   expect(stepValue()).toBe('machine’s work zero');
 });
 
+it('gives Zero its tick once X, Y and Z are all set', async () => {
+  const { model } = liveModel(snap({ missingSwitchAxes: [], values: { ofs: { value: point, status: 0, at: 0 } } }));
+  const { name, preview } = currentFile.peek()!;
+  const state = () => stepValues({ state: { status: 'ready', fileName: name, result: preview } } as unknown as Parameters<typeof stepValues>[0], model, 'file')
+    .steps.find(step => step.id === 'zero')!.state;
+  let at = 60;
+  for (const axis of ['z', 'x', 'y'] as const) {
+    expect(state(), axis).not.toBe('done');
+    await setZero(axis, ++at);
+  }
+  expect(state()).toBe('done');
+});
+
 it('says nothing about the board before a Zero in Run', () => {
   expect(text(one(simpleZeroStep(), byAttr('data-place', 'file-zero')))).toContain("Run's guess from the cuts");
   expect(all(zeroStep(), byAttr('data-place', 'set-axes'))).toHaveLength(0);

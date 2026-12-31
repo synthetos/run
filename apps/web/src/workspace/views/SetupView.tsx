@@ -20,7 +20,7 @@ import { field } from './numberField.ts';
 import { stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
 import { PlacePanel } from './PlacePanel.ts';
 import { executionLock } from '../fileBridge.ts';
-import { passStep } from '../passedSteps.ts';
+import { passStock } from '../passedSteps.ts';
 
 type Stock = Job['setup']['stock'];
 
@@ -54,7 +54,7 @@ function useSetup(inStep = false) {
     updateActiveJob(change);
     return true;
   };
-  const passed = (): void => { if (inStep) passStep(job, 'stock'); };
+  const passed = (): void => { if (inStep) passStock(job); };
   const setup = (patch: Partial<Job['setup']>): void => {
     if (edit((j) => withSetup(j, patch))) passed();
   };
@@ -232,10 +232,7 @@ export function JobBedEditor(): ComponentChild {
 /** Setup controls live beside the single Job scene; they never create another renderer. */
 export function JobSetupPanel({ step, locked, travel = null }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null }): ComponentChild {
   const state = useSetup(true);
-  const { job, advanced } = state;
-  const edit = (change: (job: Job) => Job): void => {
-    if (state.edit(change)) passStep(job, 'zero');
-  };
+  const { job, advanced, edit } = state;
   return h('div', { class: 'job-setup-panels' },
     locked ? h('p', { class: 'fine', role: 'status' }, 'Setup is locked while this job owns the machine.') : null,
     h('fieldset', { class: 'job-edit-fields', key: job.id, disabled: locked },

@@ -1,6 +1,6 @@
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
-import { placementHome } from '../switchEvidence.ts';
+import { boardZeroCheck } from '../boardZeroCheck.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
@@ -9,10 +9,9 @@ import { startFingerprint } from './startConfirmation.ts';
 import { fileKey } from '../../preview/gcodeList.ts';
 import { currentBlock } from '../ControlBlockCard.tsx';
 import type { Asking } from '../homing.ts';
-import { boardZero, jobUi, loadPlan, type JobSnapshot } from '../jobUi.ts';
+import { jobUi, loadPlan, type JobSnapshot } from '../jobUi.ts';
 import { readyModel, type ReadyInput, type TravelAsk } from './readyModel.ts';
 import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
-import { positionEstablished } from '../../preview/livePlacement.ts';
 import { advisorSummary } from '../advisorState.ts';
 import { settingsOf } from '../boardFacts.ts';
 import { activeJob } from '../jobModel.ts';
@@ -23,8 +22,6 @@ import { travelHelp, type TravelHelp } from './travelHelp.ts';
 import { missingCutter } from '../views/check/verdict.ts';
 import { runTools } from './reviewedRun.ts';
 import { mismatchSummary, toolMismatches } from '../toolMismatch.ts';
-import { runZeroCheck, setupPlan } from '../zeroPlan.ts';
-import { liveWorkZero } from '../liveZero.ts';
 
 import { machineInput } from '../advisorState.ts';
 import { selectedMachine } from '../library.ts';
@@ -180,13 +177,8 @@ function waitText({ s, idle, ui }: Session, block: ReturnType<typeof currentBloc
 
 function useFacts(session: Session, model: WorkspaceModel | null) {
   const { key, planTick, s, job, hash, view, motion, result } = session;
-  const setup = plannedJob(activeJob.value);
   const saved = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
-  const plan = setup !== activeJob.value ? null : saved;
-  const board = boardZero(s);
-  const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
-  const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
-  const zero = runZeroCheck(board, plan, sp, established);
+  const { board, established, sp, zero } = boardZeroCheck(s, saved);
   const mine = job !== null && job.hash === hash;
   const report = mine && job.phase !== 'loading' ? job.report : null;
   const hv = homingView(view, settingsOf(view));
