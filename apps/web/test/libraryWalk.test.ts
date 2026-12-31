@@ -28,14 +28,14 @@ it('offers both ways to start only after projects load', () => {
   const render = () => renderToString(h(ProjectsView, { onView: () => undefined }));
   try {
     projectsState.value = { loaded: false, persistent: true, list: [] };
-    expect(render()).not.toContain('No projects');
+    expect(render()).not.toContain('Loading projects');
     projectsState.value = { ...projectsState.value, loaded: true };
-    expect(render()).toContain('Choose New project to add files.');
+    expect(render()).toContain('Start empty, then add files, photos and notes.');
     const html = render();
     expect(html).toContain('>Import project</button>');
     expect(html).toContain('>Import all projects</button>');
-    expect(html).toContain('Choose Import project for a ZIP from Download project.');
-    expect(html).toContain('Choose Import all projects for a ZIP from Download all projects.');
+    expect(html).toContain('Use the ZIP from Download project.');
+    expect(html).toContain('Use the ZIP from Download all projects.');
   } finally { projectsState.value = previous; }
 });
 

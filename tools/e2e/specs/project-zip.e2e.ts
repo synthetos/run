@@ -9,8 +9,7 @@ async function openLocalProjects(page: Page, theme: string): Promise<void> {
   await page.route('**/api/session', route => route.fulfill({ json: { account: null, signIn: false } }));
   await page.goto('/'); await ready(page);
   await page.locator('[data-region="rail"] [data-view="projects"]').click();
-  // The hidden ZIP input exists even while the initial project list is loading.
-  await expect(page.locator('[data-project-more]')).toBeEnabled();
+  await expect(page.locator('[data-action=project-new]')).toBeEnabled();
   await expect(page.locator('[data-project-saved]')).toHaveText('Saved in this browser');
 }
 
@@ -40,11 +39,10 @@ for (const theme of ['light', 'dark']) test(`project zip opens in a fresh browse
     const fresh = await context.newPage(); await stubFirmwareCatalog(fresh);
     await openLocalProjects(fresh, theme);
     await expect(fresh.locator('[data-project-row]')).toHaveCount(0);
-    await fresh.locator('[data-project-more]').click();
-    await expect(fresh.locator('[data-action="project-download-all"]')).toBeDisabled();
+    await expect(fresh.locator('[data-project-more]')).toHaveCount(0);
+    await fresh.screenshot({ path: testInfo.outputPath('empty-' + theme + '.png') });
     const chooser = fresh.waitForEvent('filechooser');
     await fresh.locator('[data-action="project-import"]').click();
-    await expect(fresh.locator('[data-project-more]')).toHaveAttribute('aria-expanded', 'false');
     await (await chooser).setFiles(zip);
     await expect(fresh.locator('[data-project-row="Project 1"]')).toBeVisible();
     await fresh.locator('[data-project-more]').click();
