@@ -25,6 +25,14 @@ it('keeps the record of a job through a lost link, a reload and another board', 
   expect((await new JobRecords(store).load()).size).toBe(0);
 });
 
+it('keeps the record when the firmware page clears UNKNOWN: the cut-off job is still open', async () => {
+  const store = new Set(['v8']);
+  const worker = new JobRecords(store);
+  await worker.load();
+  worker.observe(board({ base: 'IDLE_UNHOMED', live: { ...initial.live, interruptedJob: true } }));
+  expect([...await new JobRecords(store).load()]).toEqual(['v8']);
+});
+
 it('drops the record when the job ends with the link up', async () => {
   const store = new Set<string>();
   const worker = new JobRecords(store);
