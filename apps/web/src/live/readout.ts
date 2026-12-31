@@ -43,7 +43,7 @@ export type ReadoutPhase =
   /** The worker refused the read, or some groups answered with an error. */
   | { readonly kind: 'incomplete'; readonly message: string }
   | { readonly kind: 'noBoardId'; readonly hash: string }
-  | { readonly kind: 'recorded'; readonly hash: string }
+  | { readonly kind: 'recorded'; readonly hash: string; readonly afterWrite?: true }
   | { readonly kind: 'match'; readonly hash: string; readonly reference: SettingsReference }
   | { readonly kind: 'drift'; readonly hash: string; readonly reference: SettingsReference; readonly result: DriftResult; readonly accepted: boolean };
 
@@ -125,6 +125,7 @@ export class LiveReadout {
     }
     if (s.epoch !== this.#epoch) {
       this.#epoch = s.epoch;
+      this.#rereadFrom = null;
       this.#dialectId = dialectId;
       this.#boardId = typeof s.identity?.id === 'string' && s.identity.id.length > 0 ? s.identity.id : null;
       this.#settings = {};
@@ -172,7 +173,7 @@ export class LiveReadout {
       this.#rereadFrom = null;
       if (this.#boardId !== null) {
         await this.#deps.store.set(referenceKey(dialectId, this.#boardId), { deviceHash: hash, settings, at: this.#deps.now().toISOString() } satisfies SettingsReference).catch(() => undefined);
-        this.#set({ kind: 'recorded', hash });
+        if (epoch === this.#epoch) this.#set({ kind: 'recorded', hash, afterWrite: true });
       } else {
         this.#set({ kind: 'noBoardId', hash });
       }

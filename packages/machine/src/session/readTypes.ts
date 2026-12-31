@@ -65,6 +65,7 @@ export type FollowUp = 'homed' | 'positionSet' | 'typedCheck';
 
 export interface ChangeReceipt {
   readonly settingWorkZero?: boolean;
+  readonly settingTemporary?: boolean;
   readonly pending: ChangeNotice;
   readonly tokens: readonly string[];
   readonly text: string;

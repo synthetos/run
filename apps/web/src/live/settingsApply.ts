@@ -136,7 +136,8 @@ export class SettingsApplier {
     this.#post = post;
     this.#snapshot = s;
     const last = this.#state;
-    if ((last.kind === 'done' || last.kind === 'failed') && last.revert) {
+    if (last.kind === 'done' && s.epoch !== this.#epoch) this.reset();
+    else if ((last.kind === 'done' || last.kind === 'failed') && last.revert) {
       const reason = guardFailure(s, last.revert.guard);
       if (reason) {
         this.#state = { ...last, revert: null, revertReason: reason, ...(last.kind === 'failed' ? { revertable: false } : {}) };

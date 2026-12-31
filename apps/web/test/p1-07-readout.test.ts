@@ -112,6 +112,24 @@ describe('LiveReadout: the connect-time read and the drift check', () => {
     expect(d.drifts).toEqual([]);
   });
 
+  it('distinguishes a verified reread from the first reference and forgets an interrupted reread on reconnect', async () => {
+    const r = new LiveReadout(deps());
+    r.onSnapshot(snap({}));
+    r.onSnapshot(snap(allGroups()));
+    await done(r);
+    const banner = () => text(root(h(SettingsView, { dialectId: 'tinyg-en', phase: r.phase, settings: {}, onKeep: () => undefined })));
+    expect(banner()).toContain('First read');
+    r.reread();
+    r.onSnapshot(snap(Object.fromEntries(Object.entries(allGroups(9000)).map(([key, value]) => [key, { ...value, at: value.at + 1 }]))));
+    await done(r);
+    expect(banner()).toContain('Settings written and read back: now the reference on this computer.');
+    r.reread();
+    r.onSnapshot(snap({}, { epoch: 2 }));
+    r.onSnapshot(snap(allGroups(9000), { epoch: 2 }));
+    await done(r);
+    expect(banner()).toContain(new Date('2026-11-01T12:00:00.000Z').toLocaleString());
+  });
+
   it('a changed setting is drift: shown, and the board becomes the reference at once; the worker is not told (OD-17: no NEEDS_REVIEW, no confirmation)', async () => {
     const d = deps();
     const r = new LiveReadout(d);
@@ -297,7 +315,7 @@ describe('SettingsView', () => {
     expect(text(one(x, (e) => e.props['data-key'] === 'xvm'))).toContain('16000');
     // EN overlay keys carry a label and description; board strings are sanitised.
     expect(text(one(el, (e) => e.props['data-key'] === 'id'))).toContain('a�b');
-    expect(text(one(el, (e) => e.props['data-settings'] === 'match'))).toContain('2026-10-01');
+    expect(text(one(el, (e) => e.props['data-settings'] === 'match'))).toContain(new Date('2026-10-01').toLocaleString());
     // There is no button that writes to the board.
     expect(all(el, (e) => e.tag === 'button')).toEqual([]);
   });
@@ -313,6 +331,7 @@ describe('SettingsView', () => {
     };
     const el = root(h(SettingsView, { dialectId: 'tinyg-en', phase, settings, onKeep: () => kept++ }));
     const banner = one(el, (e) => e.props['data-settings'] === 'drift');
+    expect(text(banner)).toContain(new Date(phase.reference.at).toLocaleString());
     expect(banner.props['role']).toBe('alert');
     expect(text(one(banner, (e) => e.props['data-key'] === 'xvm'))).toBe('xvm1200016000');
     const buttons = all(el, (e) => e.tag === 'button');
@@ -322,6 +341,7 @@ describe('SettingsView', () => {
     expect(kept).toBe(1);
     const done = root(h(SettingsView, { dialectId: 'tinyg-en', phase: { ...phase, accepted: true }, settings, onKeep: () => undefined }));
     expect(all(done, (e) => e.tag === 'button')).toEqual([]);
+    expect(text(done)).toContain(new Date(phase.reference.at).toLocaleString());
     expect(text(done)).toContain('Nothing was written to the machine');
   });
 

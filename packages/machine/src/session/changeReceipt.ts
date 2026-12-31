@@ -43,7 +43,8 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
     return ['mpo', 'hom', 'pos', 'coor'].includes(e.token);
   }
   // Capture the verified offset before any later report or external change.
-  const change: Change = { kind: 'done', text: batch.text, at: read.at,
+  const zeroOffset = batch.settingTemporary && Object.values((answers['g92'] as ReadValue).value as object).every(v => v === 0);
+  const change: Change = { kind: 'done', text: zeroOffset ? 'G92 was sent. Its value is 0, so nothing shifted.' : batch.text, at: read.at,
     ...(batch.settingWorkZero ? { workZero: verifiedPoint(answers['ofs'] as ReadValue) } : {}) };
   t.set({ changeAnswers: {}, values: { ...t.s.values, ...answers }, notices: { ...t.s.notices, change } });
   recheckOffsets(t);
