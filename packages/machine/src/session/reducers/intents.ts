@@ -1,5 +1,6 @@
 import type { Decision } from '@synthetos/safety';
 import { allowed } from '@synthetos/safety';
+import { waitsForReads } from '../connectionReads.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import {
   type SessionIntent
@@ -28,6 +29,10 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
   if (t.s.job?.phase === 'loading' && startsMotionDuringLoad(request)) {
     const reason = 'Run is checking the file. Wait for the check to finish, then try again.';
     t.decide(intent, deps.deny(reason, '', 'SAFETY §4.4a'));
+    return;
+  }
+  if (waitsForReads(t.s, request)) {
+    t.decide(intent, deps.deny('The connection is still being set up.', 'Wait a moment.', 'SAFETY §4.5b'));
     return;
   }
   // Probe Z (SAFETY §4.5c): nothing else moves the machine while it is open; no Start job or Spindle on with the plate out.
