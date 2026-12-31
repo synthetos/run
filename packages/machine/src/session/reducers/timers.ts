@@ -1,5 +1,6 @@
 import { lostTravel } from './lostTravel.ts';
 import { failReadback } from '../changeReceipt.ts';
+import { onAnswerMissed } from '../owedLines.ts';
 import {
   MAX_PROBE_RESTARTS,
   type Expected,
@@ -91,6 +92,7 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   missedSetting(t, missed, deps);
   missedWork(t, { missed, at }, deps);
   finishTimeout(t, { missed, at }, deps);
+  onAnswerMissed(t, missed, deps.features.POLL_TOKENS);
 }
 
 function missedSetting(t: Tx, missed: Expected, deps: ReducerDeps): void {

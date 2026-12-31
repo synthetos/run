@@ -118,6 +118,8 @@ export interface PendingRead {
   readonly modesFor?: ModesOwner;
   /** `request` of `mpo` only: where the job stopped at a tool change, read at rest (stopPosition.ts). */
   readonly stopPosition?: true;
+  /** A G-code line behind one that was given up: the polls that settle the older one were asked for (owedLines.ts). */
+  readonly settled?: true;
 }
 
 /** Progress of the capability probe (PN §2.3). */
@@ -161,6 +163,8 @@ export interface Expected extends PendingRead {
    * as lost.
    */
   readonly late: boolean;
+  /** A late G-code line: complete polls at rest since, in a row. The second one drops it as lost (owedLines.ts). */
+  readonly restPolls?: number;
   /** A timed-out move or closing line which needs a verified stop barrier. */
   readonly stopBarrier?: true;
 }

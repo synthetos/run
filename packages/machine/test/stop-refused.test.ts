@@ -84,6 +84,19 @@ it.each(['before', 'after'] as const)('Stop job pressed %s the answer "buffer fu
   expect(h.session.state.notices.motion).toMatchObject({ kind: 'stopped', text: STOP_TEXT.stopped });
 });
 
+it.each([1, 2, 3])('Stop job while a work zero is on its attempt %i of 3, and the board is full again: the whole stop goes out', async (attempt) => {
+  const h = await jobHarness();
+  (h.device as TinyGEdgeNextModel).injectRefusal(/^G10/, 13, 3);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['x'] })).toEqual({ allowed: true });
+  const written = () => h.session.state.motion?.attempts === attempt && h.session.state.expected.some((e) => e.line?.startsWith('G10'));
+  expect(await runUntil(h, written, 5000, 1)).toBe(true);
+  expect(h.session.stopJob()).toEqual({ allowed: true });
+  expect(await runUntil(h, () => h.session.state.motion === null, 8000)).toBe(true);
+  await h.run(2000);
+  expect(gcode(h)).toEqual([...Array.from({ length: attempt }, () => 'G10 L20 P1 X0'), 'M5', 'M9', 'G90']);
+  expect(h.session.state.notices.motion).toMatchObject({ kind: 'stopped', text: STOP_TEXT.stopped });
+});
+
 it.each(['M5', 'M9'])('a running job, with %s refused: the job ends and does not say they are off', async (line) => {
   const h = await jobHarness();
   await start(h, zigzag(200));

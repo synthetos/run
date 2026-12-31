@@ -23,17 +23,14 @@ function closing(d: Driver): void {
   expect(d.state.writing?.line).toBe('M5');
 }
 
-/** Answers every line but `lost`. G-code answers name no line, so the next one is taken for the lost one's, and the last times out. */
+/** Answers every line but `lost`: each of those costs its own timeout, and reads settle it before the next line (late-lines.test.ts). */
 function finishWithout(d: Driver, lost: readonly string[]): void {
-  for (let i = 0; i < 10 && d.state.motion !== null; i++) {
-    const line = String(d.state.writing?.line);
-    if (d.writing === undefined) d.fire('answer');
-    else if (!lost.includes(line)) d.answer(answers(), () => d.state.motion === null || d.state.writing?.line !== line);
-    else {
-      d.written();
-      d.fire('answer');
-    }
+  for (const _ of lost) {
+    d.answer(answers(), () => lost.includes(String(d.state.writing?.line)));
+    d.written();
+    d.fire('answer');
   }
+  d.answer(answers());
 }
 
 it.each([
@@ -47,8 +44,8 @@ it.each([
   finishWithout(d, lost);
   expect(motionLines(d)).toEqual(['M5', 'M9', 'G90']);
   expect(d.state.motion).toBeNull();
-  expect(d.state.queue).toEqual([]);
   expect(d.state.fault?.cause).toBe('stopNotConfirmed');
+  expect(d.state).toMatchObject({ queue: [], expected: [] });
   expect(d.state.notices.motion?.text).toBe(text);
   expect(d.state.notices.adviseEstop || !advise).toBe(true);
 });
