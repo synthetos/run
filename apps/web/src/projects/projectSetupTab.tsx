@@ -2,7 +2,8 @@ import { h, type ComponentChild } from 'preact';
 import { jobStep } from '../workspace/jobWorkflow.ts';
 import { toolDisplayName } from '../workspace/tools/displayName.ts';
 import { activeJob, stockFootprint } from '../workspace/jobModel.ts';
-import { allMaterials, machineRevision, machineStore, toolStore } from '../workspace/library.ts';
+import { projectTools } from '../workspace/demoTools.ts';
+import { allMaterials, machineRevision, machineStore } from '../workspace/library.ts';
 import { reportProjectError, withProjects as act } from './browserStore.ts';
 import type { Project, ProjectSetup, RecordRef } from './store.ts';
 
@@ -39,7 +40,7 @@ export function SetupSection({ project, onView }: { readonly project: Project; r
   const save = (next: ProjectSetup): void => void act((s) => s.setSetup(project.id, next, project)).catch(reportProjectError);
   const machines = machineStore.value.value;
   const materials = allMaterials.value;
-  const tools = toolStore.value.value;
+  const tools = projectTools(project);
   const recorded = new Map(setup.tools.map(t => [t.id, t]));
   const available = tools.map(t => ({ id: t.tool.id, name: toolDisplayName(t.tool), version: t.tool.version, number: t.number }));
   const missing = setup.tools.filter(t => !available.some(a => a.id === t.id &&

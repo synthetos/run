@@ -3,9 +3,11 @@ import {
   type LibraryFork, type MachineProfile, type Material, type Tool,
 } from '@synthetos/library';
 import { browserCopy } from './cloud/browserCopy.ts';
-import { canonical } from './cloud/cloudCache.ts';
-import { SEED_TOOLS, type SeedTool } from './librarySeed.ts';
+import { canonical } from './canonical.ts';
+import type { SeedTool } from './librarySeed.ts';
 import { toolDisplayName } from './tools/displayName.ts';
+import { spareToolNumber } from './tools/freeNumber.ts';
+import { isSample,withoutSamples } from './tools/samples.ts';
 import { LIBRARY_NAMES } from './cloud/libraryRecords.ts';
 import { isObject, readStored, storedBinding } from './storage.ts';
 
@@ -22,15 +24,10 @@ type Group = keyof Library;
 const groups: Record<Group, string> = { machines: 'Machine', tools: 'Tool', materials: 'Material', forks: 'Material copy' };
 const format = 'run-library';
 const invalid = 'Choose a Run Library JSON file.';
-const seeds = new Set(SEED_TOOLS.map(canonical));
-
-export function personalTools(tools: Library['tools']): SeedTool[] {
-  return tools.filter(entry => !seeds.has(canonical(entry)));
-}
 
 export function exportLibrary(library: Library): string {
   return JSON.stringify({ format, formatVersion: 1, exportedAt: new Date().toISOString(),
-    machines: library.machines, tools: personalTools(library.tools),
+    machines: library.machines, tools: withoutSamples(library.tools),
     materials: library.materials, forks: library.forks });
 }
 
@@ -133,7 +130,6 @@ function alreadyCopied(item: Item, current: Library): boolean {
 function planner(current: Library) {
   const next = { machines: [...current.machines], tools: [...current.tools], materials: [...current.materials], forks: [...current.forks] };
   const numbers = new Set(current.tools.map(t => t.number));
-  let free = 1;
   const seen = new Map<string, Set<string>>();
   function remember(group: Group, id: string, value: unknown): void {
     const k = key(group, id);
@@ -157,8 +153,7 @@ function planner(current: Library) {
         break;
       case 'tools': {
         const requested = item.entry.number;
-        while (numbers.has(free)) free++;
-        const number = numbers.has(requested) ? free : requested;
+        const number = numbers.has(requested) ? spareToolNumber(n => numbers.has(n)) : requested;
         const tool = { ...item.value, id, name };
         if (number !== requested && tool.firmwareSlot) {
           if (number > 999) throw new Error('No free tool slot.');
@@ -178,6 +173,8 @@ function planner(current: Library) {
     if ((group === 'materials' || group === 'forks') && builtinMaterial(id)) throw new Error('Reserved built-in material.');
     const name = item.group === 'tools' ? toolDisplayName(item.value) : item.value.name;
     const kind = groups[group];
+    // An older backup can hold the demo's end mill. The demo project brings its own.
+    if (item.group === 'tools' && isSample(item.entry)) return { kind, name, status: 'same', detail: 'Skip' };
     const prior = seen.get(key(group, id));
     if (prior && (prior.has(canonical(raw)) || alreadyCopied(item, current))) return { kind, name, status: 'same', detail: 'Skip' };
     const detail = append(item, !!prior);

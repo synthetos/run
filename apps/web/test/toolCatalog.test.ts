@@ -6,19 +6,18 @@ import type { Tool } from '@synthetos/library';
 import { ONSRUD_CATALOG as DATA } from '../../../workers/run/src/catalogData.ts';
 const ONSRUD_CATALOG: readonly Tool[] = DATA;
 import { toolStore } from '../src/workspace/library.ts';
-import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { catalogDraft, matchesCatalog, catalogDescription, catalogCutLength } from '../src/workspace/tools/catalog.ts';
 import { saveToolDraft } from '../src/workspace/tools/saveTool.ts';
 import { CuttingSource, ToolCuttingTab } from '../src/workspace/views/tools/ToolRecordsTabs.tsx';
 import { root, one, all } from './tree.ts';
 import { CatalogChoices, ToolCatalog } from '../src/workspace/views/tools/ToolCatalog.tsx';
-afterEach(() => toolStore.set(SEED_TOOLS));
+afterEach(() => toolStore.set([]));
 const template = ONSRUD_CATALOG[0]!;
 describe('catalog drafts', () => {
   it('detaches a template and only saves on Add', () => {
     const before = toolStore.value.value;
     const draft = catalogDraft(template, before);
-    expect(draft.number).toBe(7); expect(draft.tool.name).toBe('');
+    expect(draft.number).toBe(1); expect(draft.tool.name).toBe('');
     expect(draft.tool.geometry).toEqual(template.geometry); expect(draft.tool.geometry).not.toBe(template.geometry);
     expect(toolStore.value.value).toBe(before);
     expect(saveToolDraft(null, draft.tool, draft.number)).toBeNull();

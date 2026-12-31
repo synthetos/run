@@ -13,6 +13,7 @@ import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
 import { chooseSpindleTool } from './helpers.ts';
 import { connect, open, phase, start } from './jobFlow.ts';
+import { ownTools } from './ownTools.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
 
@@ -30,6 +31,7 @@ async function executing(worker: Worker): Promise<number | null> {
 
 test('during a job the stock is carved to the line before the executing one, never further, and holds at the end', async ({ page }) => {
   test.setTimeout(120_000);
+  await ownTools(page);
   const worker = await connect(page);
   await open(page, passes(24), 'passes.nc');
   // No tool change in the file: say which tool is in the spindle.

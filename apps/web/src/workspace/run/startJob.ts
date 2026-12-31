@@ -1,0 +1,103 @@
+/**
+ * Start sends the job once the screen is kept awake (SAFETY §4.3). A press while that request is still running waits
+ * for its answer, for a short time. Everything Start needs is judged again just before sending, and anything that
+ * stops the machine, changes the plan or leaves the step ends the wait without a start.
+ */
+import { useLayoutEffect, useState } from 'preact/hooks';
+import { canStartAwake, screenLock, WAKE_REFUSAL } from '../../machine-worker/wakeLock.ts';
+import { loadBreakpoints } from '../../preview/gcodeList.ts';
+import { jobStep, jobViewShown } from '../jobWorkflow.ts';
+import { switchHomed } from '../switchEvidence.ts';
+import { captureRun } from './reviewedRun.ts';
+import type { PanelState } from './runPanelState.ts';
+
+/** How long Start waits for the screen lock. */
+export const LOCK_WAIT_MS = 2000;
+
+interface Wait {
+  /** What was reviewed when Start was pressed. */
+  readonly plan: string;
+  /** The worker's count of stops at the press. The worker refuses the start when it has gone up since. */
+  readonly stops: number | undefined;
+  /** The request was answered, or the time is up. */
+  readonly over: boolean;
+}
+
+function planOf({ fingerprint, job, s, view }: PanelState): string {
+  return JSON.stringify([fingerprint, job?.id, job?.phase, s?.epoch, view?.message?.stops]);
+}
+
+function refuse({ setStarting, setModal }: PanelState): void {
+  void screenLock.arm();
+  setStarting(false);
+  setModal({ refused: WAKE_REFUSAL });
+}
+
+function send(panel: PanelState, stops?: number): void {
+  const { send: post, setModal, key, ready, travelOk, setStarting, s, ticked, zeroDone, startsSpindle } = panel;
+  if (post === undefined) return;
+  screenLock.running(true);
+  setModal(null);
+  const breakpoints = key === null ? [] : [...loadBreakpoints(key)];
+  const travel = ready.travelAsk === null ? null : travelOk;
+  const pastUnhomed = ready.travelAsk?.kind === 'past' && travel !== null;
+  if (panel.model) captureRun(panel.model, panel.tools, panel.machine);
+  setStarting(true);
+  // A refusal now (the session's decision) or later (the start failed before the first line) is a modal, not text
+  // in a card: a plain title, the reason in a sentence, and OK.
+  void post({ op: 'start', breakpoints, confirm: { unhomed: switchHomed(s) || pastUnhomed || (ticked && ready.tick.includes('unhomed')), workZero: zeroDone, spindle: !startsSpindle || ticked, travel },
+    ...(stops === undefined ? {} : { stops }) }).then((refusal) => {
+    if (refusal !== null) {
+      screenLock.refused();
+      setStarting(false);
+      setModal({ refused: refusal });
+    }
+  }).catch(() => {
+    screenLock.running(false);
+    setStarting(false);
+    setModal({ refused: 'The worker could not complete the request.' });
+  });
+}
+
+/** Ends the wait: at once when anything that Start needs has changed, else with the answer of the request. */
+function settle(panel: PanelState, wait: Wait, here: boolean, setWait: (wait: null) => void): void {
+  const { ready, travelOk, travelText } = panel;
+  const answered = ready.travelAsk === null || travelOk === travelText;
+  const holds = here && !document.hidden && panel.eligible && answered && planOf(panel) === wait.plan;
+  if (holds && !wait.over) return;
+  setWait(null);
+  if (!holds) panel.setStarting(false);
+  else if (canStartAwake()) send(panel, wait.stops);
+  else refuse(panel);
+}
+
+/** The Run step's Start: one press sends at most one job. */
+export function useStartJob(panel: PanelState): () => void {
+  const [wait, setWait] = useState<Wait | null>(null);
+  // The panel stays mounted, hidden, on the other steps and views.
+  const here = jobStep.value === 'run' && jobViewShown.value;
+  useLayoutEffect(() => { if (wait) settle(panel, wait, here, setWait); });
+  useLayoutEffect(() => {
+    if (!wait) return;
+    const hidden = () => {
+      if (!document.hidden) return;
+      setWait(null);
+      panel.setStarting(false);
+    };
+    document.addEventListener('visibilitychange', hidden);
+    return () => document.removeEventListener('visibilitychange', hidden);
+  }, [wait === null]);
+  return () => {
+    if (panel.send === undefined || panel.job === null || panel.startLock.current) return;
+    if (canStartAwake()) return send(panel);
+    const request = screenLock.requesting;
+    if (request === null) return refuse(panel);
+    const pressed: Wait = { plan: planOf(panel), stops: panel.view?.message?.stops, over: false };
+    panel.setModal(null);
+    panel.setStarting(true);
+    setWait(pressed);
+    const over = () => setWait(now => (now === pressed ? { ...pressed, over: true } : now));
+    const timer = setTimeout(over, LOCK_WAIT_MS);
+    void request.then(() => { clearTimeout(timer); over(); });
+  };
+}

@@ -8,10 +8,12 @@
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { ownTools } from './ownTools.ts';
 import { pressResume } from './resumeJob.ts';
 
 test('Advanced shows the planner and cutting rows during a job, read only; Simple hides them', async ({ page }) => {
   test.setTimeout(120_000);
+  await ownTools(page);
   const worker = await connect(page);
   const block = page.locator('[data-insight="block"]');
   await expect(block).toBeHidden();

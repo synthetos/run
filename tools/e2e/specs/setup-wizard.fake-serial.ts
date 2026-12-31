@@ -128,7 +128,8 @@ test('walks all seven steps with the fake board, saves the setup record as it go
   const projects = account.ofKind('project');
   expect(projects.map((r) => (r.content as { name: string }).name)).toEqual(['Name plate']);
   expect((projects[0]?.content as { setup?: { stockSnapshot?: { width: number } } }).setup?.stockSnapshot?.width).toBe(180);
-  expect(account.ofKind('tool').map((r) => r.id)).toContain('demo.quarter-2f');
+  expect(projects[0]?.content).toMatchObject({ setup: { tools: [{ id: 'demo.quarter-2f', number: 7 }] } });
+  expect(account.ofKind('tool').map((r) => r.id)).toEqual([added?.id]);
 });
 
 test('dark: the first and the last step', async ({ page }) => {

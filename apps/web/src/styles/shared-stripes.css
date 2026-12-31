@@ -3,5 +3,6 @@
   --row-stripe: color-mix(in srgb, var(--ink) 5%, transparent);
   --row-hover: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-:where(.wizard-topics, .update-list, .update-card .flash-boxes) > li:nth-child(even),
-:where(.spec-table, .update-card table) > tbody > tr:nth-child(even) { background: var(--row-stripe); }
+:where(.wizard-topics, .update-list) > li:nth-child(even),
+:where(.update-saved .fw-options-body) > .fw-option:nth-child(even),
+:where(.spec-table, .update-restore table) > tbody > tr:nth-child(even) { background: var(--row-stripe); }

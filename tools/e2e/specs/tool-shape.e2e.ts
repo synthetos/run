@@ -1,12 +1,15 @@
 /**
  * The 3D marker's tool in the browser (docs/design/tool-sim.md, slice 1): the key names the active tool at
- * the scrubbed line, from the tool table in this browser (seed: T1 flat, T3 ball, T4 V-bit). A T number not
+ * the scrubbed line, from the tool table in this browser (T1 flat, T3 ball, T4 V-bit). A T number not
  * in the table gets a note (Notes tab) and a button that adds it to the tool table, where its T number can be changed; a
  * file that cuts before its first tool change says the tool shown is a placeholder. With no board, a scrubbed
  * line puts a planned tool there and the key says it is a preview.
  */
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
+import { ownTools } from './ownTools.ts';
+
+test.beforeEach(({ page }) => ownTools(page));
 
 const CHANGES = ['G21 G90', 'T9 M6', 'G1 X10 F600', 'T1 M6', 'G1 X20', 'T3', 'M6', 'G1 Y10', 'T4 M6', 'G1 Z-1', 'M30'].join('\n');
 

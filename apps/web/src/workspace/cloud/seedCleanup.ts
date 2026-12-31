@@ -7,7 +7,7 @@ import { enqueue, visibleRecords } from './syncQueue.ts';
 export function queueSeedCleanup(cache: CloudCache): boolean {
   let changed = false;
   for (const record of visibleRecords(cache)) {
-    if (record.kind !== 'tool' || record.archived === true) continue;
+    if (record.kind !== 'tool') continue;
     const before = record.content as Tool;
     const content = cleanSeedTool(before);
     if (content === before) continue;

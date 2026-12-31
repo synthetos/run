@@ -193,3 +193,15 @@ it('omits the old F word only on a rapid reported for the executing line', () =>
     expect(renderToString(h(JobStatus, { model }))).toContain('data-job="feed">' + expected + ' ');
   }
 });
+
+it('keeps the stopped receipt while the file is checked again', () => {
+  const { model } = liveModel(snap({ job: job({
+    phase: 'loading', previousEnd: 'stopped', startedAt: 0, endedAt: 1000,
+    stoppedAt: { n: 1, line: 8 }, executing: { n: 2, line: 9 }, total: 4,
+  }) }));
+  const html = renderToString(h(JobStatus, { model }));
+  expect(html).toContain('data-job="phase">Stopped<');
+  expect(html).toContain('stopped at 25%');
+  expect(html).toContain('Stopped at file line 8');
+  expect(model.live.value?.message?.snapshot.job?.phase).toBe('loading');
+});

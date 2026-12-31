@@ -108,11 +108,16 @@ function endedCard(ui: JobUi, job: JobSnapshot): ComponentChild {
   return job.phase === 'done' ? h(DoneCard, { job, ui }) : null;
 }
 
+// Keep the final line and progress on the receipt while the checklist shows the file check.
+function receiptJob(job: JobSnapshot | null): JobSnapshot | null {
+  return job?.phase === 'loading' && job.previousEnd ? { ...job, phase: job.previousEnd } : job;
+}
+
 /** Progress, time, the line, the feed, and Pause / Resume / Stop job (never gated). */
 export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }: { footer?: boolean; compact?: boolean; facts?: StatusFacts["facts"]; readonly model: WorkspaceModel | null } & StopHooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = jobUi(view);
-  const job = ui.job;
+  const job = receiptJob(ui.job);
   const actions = model?.actions.value ?? null;
   if (job === null || job.startedAt === null) return null;
   const s = ui.snapshot;

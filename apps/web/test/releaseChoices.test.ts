@@ -2,16 +2,16 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it, vi } from 'vitest';
 import { verifyFirmwareReleases } from '@synthetos/protocol';
-import { ReleaseChoices } from '../src/update/ReleaseChoices.tsx';
 import { OtherVersions, selectFile, type Choices } from '../src/workspace/views/firmware/OtherVersions.tsx';
+import { UpdateCard } from '../src/workspace/views/firmware/UpdateCard.tsx';
+import type { BoardSummary } from '../src/workspace/views/firmwareUpdate.ts';
 const row = { repo: 'synthetos/TinyG', tag: '450.09', file: 'tinyg-450.09.hex', date: '2026-11-15T00:00:00Z', notes: '# TinyG 450.09\nBuilt from `a9a71aff`\n**Known issue:** <img src=x onerror=alert(1)>', prerelease: true, sha256: null, size: 10, unavailable: 'GitHub did not provide a SHA-256 digest.' };
-it('both release views escape GitHub notes, label prereleases and unknown control support, and disable missing digests', async () => {
+it('the release rows escape GitHub notes, label prereleases and unknown control support, and disable missing digests', async () => {
   const verdict = await verifyFirmwareReleases({ format: 'synthetos-run/github-releases@1', releases: [row] }, { environment: 'staging', now: new Date() });
   if (!verdict.ok) throw Error('bad fixture');
   const pick = () => undefined;
   const hub = { releases: { ok: true as const, list: verdict.releases } } as Choices['hub'];
   const views = [
-    renderToString(h(ReleaseChoices, { list: verdict.releases.boards[0]!, failure: null, blocked: null, busy: false, pick })),
     renderToString(h(OtherVersions, { featured: null, current: 450.06, minimum: 450.07, rows: verdict.releases.boards[0]!.releases, releases: { hub, enabled: true, blocked: null, pick } as unknown as Choices })),
   ];
   for (const html of views) {
@@ -59,7 +59,12 @@ it('omits releases below the catalog minimum from the public update and wizard p
   if (!result.ok) throw Error('bad fixture');
   const list = result.releases.boards[0]!;
   expect(list.releases.some(r => r.fb === 450.06)).toBe(true);
-  const html = renderToString(h(ReleaseChoices, { list, failure: null, blocked: null, busy: false, pick: () => undefined }));
+  // The open update page shows the tab's card with Other versions in every mode (versions: true).
+  const hub = { releases: { ok: true as const, list: result.releases } } as Choices['hub'];
+  const board: BoardSummary = { shown: { kind: 'live', heading: '', detail: '', fb: 450.05, hv: list.hv, id: 'board' }, trusted: false, on: true, id: null, old: null, install: false };
+  const choices = { hub, shown: board.shown, advanced: false, focusRelease: null, blocked: null, running: false, fetching: false, enabled: true, pick: () => undefined } as unknown as Choices;
+  const html = renderToString(h(UpdateCard, { board, releases: choices, actions: null, versions: true }));
   expect(html).not.toContain('450.06');
-  expect(html).toContain('Install 450.07');
+  expect(html).toContain('Update to 450.07');
+  expect(html).toContain('Other versions');
 });

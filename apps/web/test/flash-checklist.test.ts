@@ -1,9 +1,44 @@
-import { h } from 'preact';
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
 import { renderToString } from 'preact-render-to-string';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { c6Boxes } from '@synthetos/safety';
 import { ConfirmSettings } from '../src/firmware/ConfirmSettings.tsx';
 import { ConfirmFlash } from '../src/firmware/FlashViews.tsx';
+import { miniHost, type MiniNode } from './miniDom.ts';
+
+it('on the open page box 7 opens only after the backup download, and cannot stay ticked without it', async () => {
+  const host = miniHost();
+  const onConfirm = vi.fn();
+  const target = { kind: 'backup' as const, id: 'test', fb: 450.02, sha256: 'a'.repeat(64) };
+  const draw = (backupDownloaded: boolean) => act(() => render(h(ConfirmFlash, { view: { message: null }, target, openUpdate: true, backupDownloaded,
+    onCancel: () => {}, onConfirm }), host as unknown as Element));
+  const box = (n: number) => host.find('aria-label', `C6 step ${n}`)!;
+  const off = (node: MiniNode) => node.attributes['disabled'] !== undefined || (node as unknown as { disabled?: boolean }).disabled === true;
+  const tick = (n: number) => act(() => { Object.assign(box(n), { checked: true }); box(n).dispatchEvent(new Event('change')); });
+  const confirm = () => host.find('data-action', 'confirm-flash')!;
+  try {
+    await draw(false);
+    for (let n = 1; n <= 6; n++) await tick(n);
+    expect(off(box(6))).toBe(false);
+    expect(off(box(7))).toBe(true);
+    await tick(7);
+    expect(off(box(8))).toBe(true);
+    expect(off(confirm())).toBe(true);
+    await draw(true);
+    expect(off(box(7))).toBe(false);
+    expect(off(confirm())).toBe(true);
+    await tick(7);
+    await tick(8);
+    expect(off(confirm())).toBe(false);
+    // The download state going back closes box 7 again and the update with it.
+    await draw(false);
+    expect(off(box(7))).toBe(true);
+    expect(off(confirm())).toBe(true);
+    await act(() => render(null, host as unknown as Element));
+  } finally { vi.unstubAllGlobals(); }
+  expect(onConfirm).not.toHaveBeenCalled();
+});
 
 it('restarts the checklist for a new custom filename or new contents under the same name', () => {
   const key = (name: string, sha256: string) => {

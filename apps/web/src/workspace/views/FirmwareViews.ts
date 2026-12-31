@@ -4,6 +4,7 @@ import { showCancelled } from '../../firmware/showCancelled.ts';
 import { CancelledCard } from './firmware/CancelledCard.tsx';
 import { UpdateDone, alreadySeen } from './firmware/UpdateDone.tsx';
 import { ReconnectCard } from './firmware/ReconnectCard.tsx';
+import { downloadLine } from './firmware/DownloadLine.tsx';
 import { VersionDiffers } from './firmware/VersionDiffers.tsx';
 import type { Choices } from './firmware/OtherVersions.tsx';
 import { comparisonDetails } from '../../firmware/comparisonDetails.ts';
@@ -223,14 +224,6 @@ function failedCard(flash: FlashView | null, actions: WorkspaceModel['actions'][
   return flash !== null && !showCancelled(flash) && flash.phase === 'failed' && !flash.recoveryOffered && flash.bootloader === undefined
     ? h(FlashFailedCard, { flash, actions })
     : null;
-}
-
-function downloadLine(download: NonNullable<InspectorPanels['download']>, retry: InspectorPanels['retry']) {
-  const words = { fetching: 'Downloading', checking: 'Checking the SHA-256', ready: 'Downloaded and checked', failed: 'Not downloaded' };
-  const total = download.total === null ? '' : ' of ' + Math.round(download.total / 1024) + ' KB';
-  return h('div', { class: 'fw-download', role: 'status', 'data-region': 'firmware-download', 'data-download-phase': download.phase },
-    words[download.phase], download.phase !== 'failed' && ' · ' + Math.round(download.received / 1024) + ' KB' + total,
-    retry && h('button', { type: 'button', class: 'small', 'data-machine-control': 'flash', onClick: retry }, 'Try again'));
 }
 
 function updateInspector(panels: InspectorPanels, releases: Choices, view: LiveView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {

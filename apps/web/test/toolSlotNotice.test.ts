@@ -88,11 +88,11 @@ it('keeps equal-time tool assignments stable through acknowledgement and reload'
 it('keeps an overflow conflict in the account queue, outside the numbered table, with a warning', async () => {
   const { resolveConflict } = await import('../src/workspace/cloud/queueConflict.ts');
   const f = fixture();
-  f.cache.records = Array.from({ length: 993 }, (_, i) => rec({
-    ...f.earlier, id: 'tool.' + i, firmwareSlot: { t: i + 7, lengthOffset: 0 },
+  f.cache.records = Array.from({ length: 999 }, (_, i) => rec({
+    ...f.earlier, id: 'tool.' + (i + 1), firmwareSlot: { t: i + 1, lengthOffset: 0 },
   }));
   enqueue(f.cache, 'tool', 'tool.7', { ...f.earlier, id: 'tool.7', name: 'My edit' });
-  await resolveConflict(f.cache, f.cache.pending[0]!, f.cache.records[7]!);
+  await resolveConflict(f.cache, f.cache.pending[0]!, f.cache.records[6]!);
   const notices = f.show();
   expect(f.rows()).toHaveLength(999);
   expect(Math.max(...f.rows().map(e => e.number))).toBe(999);
@@ -107,5 +107,9 @@ it('keeps an overflow conflict in the account queue, outside the numbered table,
   expect(f.rows().some(row => row.tool.id === pending.id)).toBe(false);
   f.cache.records = f.cache.records.filter(row => row.id !== 'tool.7');
   expect(f.show()).toEqual([]);
-  expect(f.rows().find(row => row.tool.id === pending.id)?.number).toBe(14);
+  expect(f.rows().find(row => row.tool.id === pending.id)?.number).toBe(7);
+  // T1 to T6 are the last ones to go.
+  f.cache.records = [...f.cache.records.filter(row => row.id !== 'tool.3'), rec({ ...f.earlier, id: 'tool.7', firmwareSlot: { t: 7, lengthOffset: 0 } })];
+  expect(f.rows().length + f.show().length).toBe(999);
+  expect(f.rows().some(row => row.number === 3)).toBe(true);
 });

@@ -5,6 +5,7 @@ import { w45, w46 } from '@synthetos/safety';
 import type { PostFlashView } from '../machine-worker/flashTypes.ts';
 import { signalText } from '../shell/signal.tsx';
 import { ConfirmSettings } from '../firmware/ConfirmSettings.tsx';
+import { UpdateDone, type DoneFlash } from '../workspace/views/firmware/UpdateDone.tsx';
 
 function restoreControls({ controller, state, act }: UpdateView, post: PostFlashView): ComponentChild {
   const s = state.message?.snapshot;
@@ -61,7 +62,7 @@ function switchCheck({ controller, state, hub, act }: UpdateView, post: PostFlas
         'div',
         { 'data-step': state.mainsConfirmed ? 'switches' : 'mains' },
         h('p', null, 'Your settings match the backup.'),
-        h('h3', null, '7. Check mains and switches'),
+        h('h3', null, 'Check mains and switches'),
         h(
           'label',
           null,
@@ -118,8 +119,8 @@ export function restoreStep(view: UpdateView): ComponentChild {
   return post && post.phase !== 'clear'
     ? h(
         'section',
-        { class: 'update-card', 'data-step': 'restore', 'data-post-flash': post.phase },
-        h('h2', null, '6. Check your settings'),
+        { class: 'fw-sheet fw-body update-restore', 'data-step': 'restore', 'data-post-flash': post.phase },
+        h('h2', null, 'Check your settings'),
         state.hub?.step.kind === 'failed' && state.hub.step.source === 'compare' && post.phase !== 'switchCheck'
           ? h('p', { role: 'alert', class: 'update-error' }, state.hub.step.message)
           : post.phase === 'awaitingRead' ? h('p', { role: 'status' }, 'Reading and comparing your settings with the backup…') : null,
@@ -147,54 +148,24 @@ export function confirmRestore({ state, id, post, controller }: UpdateView): Com
     : null;
 }
 
-export function doneStep({ done, id, post }: UpdateView): ComponentChild {
-  return done
-    ? h(
-        'section',
-        { class: 'update-card', 'data-step': 'done' },
-        h('h2', null, `8. Done. Your TinyG runs ${id?.fb?.toFixed(2) ?? 'the checked firmware'}.`),
-        comparisonDetails(post),
-        post?.restoreNeeded ? h('p', null, 'Your settings are restored.') : null,
-        post?.switchesChanged ? h('p', null, 'The switch check is complete.') : null,
-        h('a', { href: '/' }, 'Open the workspace'),
-        h('div', { id: 'update-done-links' }),
-      )
-    : null;
+/** The flash view when this page watched the update; after a reload, the board as it reports now (no "was"). */
+function doneFlash({ flash, id }: UpdateView): DoneFlash {
+  if (flash?.phase === 'done' && flash.versionCheck?.ok) return flash;
+  const fb = typeof id?.fb === 'number' ? id.fb : null;
+  const board = typeof id?.id === 'string' ? id.id : null;
+  return { id: -1, boardId: board, board: { id: board, hv: typeof id?.hv === 'number' ? id.hv : null, fb: null, fv: null },
+    versionCheck: { ok: true, reported: fb, expected: fb }, result: null };
 }
 
-export function savedBackups({ hub, id, flash, controller, act }: UpdateView): ComponentChild {
-  const backups = hub?.settings.filter((b) => b.boardId === (id?.id ?? flash?.boardId)) ?? [];
-  return hub && backups.length > 0
-    ? h(
-        'section',
-        { class: 'update-card', 'data-step': 'saved-backups' },
-        h('h2', null, 'Saved on this computer'),
-        h(
-          'ul',
-          { class: 'update-list' },
-          backups.map((b) =>
-            h(
-              'li',
-              { key: b.id },
-              h(
-                'span',
-                null,
-                `${b.trigger === 'before-update' ? 'Before update' : b.trigger === 'before-apply' ? 'Before restore' : 'Settings'} · ${b.takenAt.replace('T', ' ').slice(0, 16)}`,
-              ),
-              h(
-                'button',
-                {
-                  onClick: () =>
-                    act(async () => {
-                      await controller!.hub!.actions.exportSettings(b.id);
-                      return null;
-                    }),
-                },
-                'Download',
-              ),
-            ),
-          ),
-        ),
-      )
+/**
+ * Board → Firmware's done card, with its Details folded (what was compared and what was not). A setting the board
+ * keeps at another value and a changed work offset are named on the card itself.
+ */
+export function doneStep(view: UpdateView): ComponentChild {
+  const { done, post, hub, state } = view;
+  const flash = doneFlash(view);
+  return done && typeof flash.versionCheck?.reported === 'number'
+    ? h('div', { 'data-step': 'done' }, h(UpdateDone, { flash, post: post ?? null, hub, advanced: true, standalone: true,
+      defaulted: state.message?.snapshot.notices?.settingsDefaulted !== undefined }))
     : null;
 }

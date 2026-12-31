@@ -105,8 +105,11 @@ function finishTimeout(t: Tx, message: { missed: Expected; at: number; }, deps: 
     failReports(t, `the board did not answer the ${missed.token} read in time`);
   }
   enterStale(t, at);
+  // Clear either timed out itself or is discarded below behind an unanswered Home poll.
+  if (t.s.live.homeAlarm === 'clearing') t.set({ live: { ...t.s.live, homeAlarm: 'failed' } });
   const pendingReading = t.s.queue.some((q) => q.purpose === 'reading') || missed.purpose === 'reading';
-  t.set({ queue: [] });
+  // The M5 and M9 of a Spindle off press still go out: they are allowed on a stale link (SAFETY §4.1, normative rule).
+  t.set({ queue: t.s.queue.filter((q) => q.offWrite) });
   if (missed.purpose === 'verify' || t.s.ackVerify !== null) {
     t.emit({ kind: 'log', text: `no answer to the ${missed.token} read` });
     t.set({ ackVerify: null, notices: { ...t.s.notices, ackFaultRefused: `no answer to the ${missed.token} read` } });

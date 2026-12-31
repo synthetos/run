@@ -11,6 +11,7 @@ import {
   type SessionState
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { readAhead } from './lateReads.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -37,14 +38,18 @@ export function answerTimeout(t: Tx, purpose: ReadPurpose, _deps: ReducerDeps): 
 
 // --- Writing ----------------------------------------------------------------
 
+/** One line at a time, except job lines in line mode (H76): those are paced by the free slots (job.ts). */
+function answerOwed(s: SessionState): boolean {
+  return s.expected.some((e) => !e.late && (e.purpose !== 'job' || s.footerRev !== 3));
+}
+
 /** Writes the next queued read when nothing is in flight and the matrix allows a read now. */
 export function pump(t: Tx, deps: ReducerDeps): void {
-  const { linkUp, matrixSnapshot, lineFor, enterFault } = deps;
+  const { linkUp, matrixSnapshot, lineFor, enterFault, isDataEntry } = deps;
+  if (t.s.writing !== null || t.s.queue.length === 0 || !linkUp(t.s) || answerOwed(t.s)) return;
+  const ahead = readAhead(t.s, t.s.queue[0] as PendingRead, isDataEntry);
+  if (ahead !== undefined) t.set({ queue: [ahead, ...t.s.queue] });
   const s = t.s;
-  if (s.writing !== null || s.queue.length === 0 || !linkUp(s)) return;
-  // One line at a time, except job lines in line mode (H76): those are paced by the free slots (job.ts).
-  if (s.expected.some((e) => !e.late && e.purpose !== 'job')) return;
-  if (s.footerRev !== 3 && s.expected.some((e) => !e.late)) return;
   const next = s.queue[0] as PendingRead;
   const reportWrite = next.purpose === 'report' && s.reports.step?.line !== undefined;
   const lineModeWrite = next.purpose === 'lineMode' && next.value !== undefined;

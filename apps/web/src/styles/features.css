@@ -5,6 +5,7 @@
  * kept to section labels, the report mark and a project's cover rule.
  * Imported by the workspace entry only.
  */
+@import './flash-confirm.css';
 
 /* ---------------------------------------------------------------- shared */
 .quiet-link { border-color: transparent !important; background: none !important; color: var(--blue); padding: 0 6px !important; }
@@ -355,17 +356,9 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 @media (max-width: 720px) {
 }
 
-/* Firmware update, the Firmware and Backups tabs (SAFETY §4.8 as amended 2026-11-03 and 2026-11-09) */
-.flash-confirm { display: grid; gap: 10px; padding: 14px 16px; margin: 0 0 12px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet); }
-.flash-danger, .flash-warn { margin: 0; padding: 8px 12px; font-size: 12.5px; line-height: 1.45; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
-.flash-danger { border-left: 3px solid var(--danger); background: var(--danger-soft); }
-.flash-warn { border-left: 3px solid var(--warn); background: var(--warn-soft); }
+/* Firmware update, the Firmware and Backups tabs (SAFETY §4.8 as amended 2026-11-03 and 2026-11-09). The C6
+   checklist and the warning lines are in flash-confirm.css, shared with the open update page. */
 .flash-warn.pad { margin: 12px 18px 0; }
-.flash-confirm-cols, .flash-confirm-warnings { display: grid; gap: 10px; }
-.flash-boxes { display: grid; gap: 6px; font-size: 12.5px; }
-.flash-boxes label { display: flex; gap: 8px; align-items: flex-start; }
-.flash-boxes input { margin-top: 2px; }
-.flash-question { margin: 0; font-weight: 500; font-size: 13px; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
 .row-actions .file-pick { margin-top: 0; min-height: 30px; padding: 0 10px; }
 .flash-progress { display: grid; gap: 6px; margin-top: 10px; }

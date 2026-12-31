@@ -4,7 +4,7 @@ import { h, type ComponentChild, type RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { boardText, c37, c6Boxes, c6Question, w11, w28, w47 } from '@synthetos/safety';
 import { signalText } from '../shell/signal.tsx';
-import type { LiveView, ReleaseImage, FirmwareDownload } from '../workspace/model.ts';
+import type { LiveView, ReleaseImage } from '../workspace/model.ts';
 import type { FlashView } from '../machine-worker/flashService.ts';
 const fbText = (fb: number | null | undefined): string => typeof fb === 'number' ? fb.toFixed(2) : 'unknown';
 const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
@@ -62,8 +62,11 @@ function useQuietFocus(): RefObject<HTMLButtonElement | null> {
   return ref;
 }
 
-/** The C6 boxes in their order; each one opens only after the one before it is ticked. */
-function Boxes({ boxes, ticked, setTicked }: { readonly boxes: readonly string[]; readonly ticked: readonly boolean[]; readonly setTicked: (t: boolean[]) => void }): ComponentChild {
+/** C6 box 7, "I have downloaded the settings backup." */
+const BACKUP_BOX = 6;
+
+/** The C6 boxes in their order; each one opens only after the one before it is ticked. `locked` stays closed. */
+function Boxes({ boxes, ticked, setTicked, locked }: { readonly boxes: readonly string[]; readonly ticked: readonly boolean[]; readonly setTicked: (t: boolean[]) => void; readonly locked: number | null }): ComponentChild {
   return h(
     'ol',
     { class: 'flash-boxes' },
@@ -77,9 +80,10 @@ function Boxes({ boxes, ticked, setTicked }: { readonly boxes: readonly string[]
           h('input', {
             type: 'checkbox',
             checked: ticked[i],
-            disabled: i > 0 && !(ticked[i - 1] ?? false),
+            disabled: (i > 0 && !(ticked[i - 1] ?? false)) || i === locked,
             'aria-label': `C6 step ${i + 1}`,
             onChange: (e: Event) => {
+              if (i === locked) return;
               const checked = (e.currentTarget as HTMLInputElement).checked;
               setTicked(ticked.map((t, k) => k < i ? t : k === i && checked));
             },
@@ -96,7 +100,12 @@ function Boxes({ boxes, ticked, setTicked }: { readonly boxes: readonly string[]
  * warnings and the boxes are two blocks in reading order; `wide` sets them side by side so the whole confirm fits
  * the Board → Firmware page without scrolling (owner 167). The texts and their order are the same either way.
  */
-type Confirmation = { readonly view: Pick<LiveView, 'message'>; readonly target: Target; readonly openUpdate?: boolean; readonly wide?: boolean; readonly onCancel: () => void; readonly onConfirm: () => void };
+type Confirmation = {
+  readonly view: Pick<LiveView, 'message'>; readonly target: Target; readonly openUpdate?: boolean; readonly wide?: boolean;
+  /** The open update page: box 7 opens only after its own download button saved the backup. */
+  readonly backupDownloaded?: boolean;
+  readonly onCancel: () => void; readonly onConfirm: () => void;
+};
 
 export function ConfirmFlash(props: Confirmation) {
   const { view, target } = props;
@@ -106,10 +115,13 @@ export function ConfirmFlash(props: Confirmation) {
   return h(Checklist, { ...props, key });
 }
 
-function Checklist({ view, target, openUpdate = false, wide = false, onCancel, onConfirm }: Confirmation): ComponentChild {
+function Checklist({ view, target, openUpdate = false, wide = false, backupDownloaded, onCancel, onConfirm }: Confirmation): ComponentChild {
   // Owner decision, SAFETY §4.8: the open updater has no motion controls.
   const boxes = c6Boxes().boxes.map((text, i) => openUpdate && i === 4 ? '5. The tool is clear of the work.' : text);
-  const [ticked, setTicked] = useState<boolean[]>(boxes.map(() => false));
+  const [kept, setTicked] = useState<boolean[]>(boxes.map(() => false));
+  // Box 7 counts only once its own download saved the backup: closed, it shows and counts as not ticked.
+  const locked = backupDownloaded === false ? BACKUP_BOX : null;
+  const ticked = kept.map((t, i) => t && i !== locked);
   const cancel = useQuietFocus();
   const id = view.message?.snapshot.identity;
   const boardId = typeof id?.id === 'string' ? boardText(id.id) : 'unknown board';
@@ -129,7 +141,7 @@ function Checklist({ view, target, openUpdate = false, wide = false, onCancel, o
         h('p', { class: 'flash-danger', 'data-safety': 'W28' }, ...signalText(w28())),
         target.kind === 'custom' ? h('p', { class: 'flash-warn', 'data-safety': 'W47' }, ...signalText(w47())) : null,
       ),
-      h(Boxes, { boxes, ticked, setTicked }),
+      h(Boxes, { boxes, ticked, setTicked, locked }),
     ),
     h('p', { class: 'flash-question', 'data-safety': 'C6' }, c6Question({ boardId, fromBuild: fbText(id?.fb), toBuild, sha256Short: shortSha(sha) })),
     target.kind === 'custom' ? h('p', { class: 'flash-question', 'data-safety': 'C37' }, c37({ name: boardText(target.name), sha256Short: shortSha(sha), boardId })) : null,
@@ -151,26 +163,6 @@ export function Progress({ flash }: { readonly flash: FlashView }): ComponentChi
     pct === null ? null : h('div', { class: 'flash-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${pct}%` } })),
     flash.note === null ? null : h('p', { class: 'fine' }, flash.note),
     h('p', { class: 'fine' }, `Flashing ${flash.target.label} · sha256 ${shortSha(flash.target.sha256)}`),
-  );
-}
-
-/** The release image on its way from this site's own origin (OD-10), then its check against the signed entry. */
-export function DownloadCard({ download, retry }: { readonly download: FirmwareDownload; readonly retry?: (() => void) | null }): ComponentChild {
-  const pct = download.total !== null && download.total > 0 ? Math.min(100, Math.round((download.received / download.total) * 100)) : null;
-  const words: Record<FirmwareDownload['phase'], string> = { fetching: 'Downloading', checking: 'Checking the SHA-256', ready: 'Downloaded and checked', failed: 'Not downloaded' };
-  return h(
-    'section',
-    { class: 'insp', 'data-region': 'firmware-download', 'data-download-phase': download.phase },
-    h('header', null, h('h2', null, 'Release image'), h('span', { class: `tag ${download.phase === 'failed' ? 'danger' : download.phase === 'ready' ? 'ok' : ''}` }, words[download.phase])),
-    h(
-      'div',
-      { class: 'flash-progress', role: 'status' },
-      h('div', { class: 'flash-progress-head' }, h('strong', null, boardText(download.file)), pct === null ? null : h('span', { 'data-download-percent': String(pct) }, `${pct}%`)),
-      pct === null ? null : h('div', { class: 'flash-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${pct}%` } })),
-      h('p', { class: 'fine' }, `${Math.round(download.received / 1024)} KB${download.total === null ? '' : ` of ${Math.round(download.total / 1024)} KB`} from this site`),
-    ),
-    retry ? h('button', { type: 'button', class: 'small', onClick: retry }, 'Try again') : null,
-    download.message === null ? null : h('p', { class: 'backup-progress danger', role: 'alert' }, download.message),
   );
 }
 

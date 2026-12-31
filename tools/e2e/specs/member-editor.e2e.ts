@@ -14,7 +14,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-tool-field=diameter]')).toHaveCount(0);
     await view('library');
     await page.locator('#library-tab-tools').click();
-    await expect(page.locator('[data-tool-row="7"]')).toHaveCount(0);
+    await expect(page.locator('[data-action="add-tool"]')).toBeVisible();
+    await expect(page.locator('[data-tool-row]')).toHaveCount(0);
     expect(bob.ofKind('tool')).toEqual([]);
     await picture('tools');
   });

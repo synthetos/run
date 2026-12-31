@@ -266,9 +266,9 @@ function syncNote() {
   return unsynced ? 'Account sync is unavailable.' : null;
 }
 
-/** Whether anything takes a Start now: a live machine, and no Start already on its way. */
-function startTaken({ starting, send, ui }: Session): boolean {
-  return !starting && send !== undefined && ui.connected && ui.enabled;
+/** Whether a machine is there that takes jobs. */
+function liveMachine({ send, ui }: Session): boolean {
+  return send !== undefined && ui.connected && ui.enabled;
 }
 
 export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | null) {
@@ -290,9 +290,11 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const startsSpindle = report?.startsSpindle === true;
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
   const pressWaits = pressWait(session.s);
-  const canStart = startTaken(session) && pressWaits === null && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  // A Start that waits for the screen lock (startJob.ts) ends when this no longer holds, so never past an unread board.
+  const eligible = liveMachine(session) && pressWaits === null && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  const canStart = !session.starting && eligible;
   const note = session.note ?? syncNote();
-  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, canStart, pressWaits };
+  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, fingerprint, eligible, canStart, pressWaits };
 }
 
 export type PanelState = ReturnType<typeof useRunPanelState>;

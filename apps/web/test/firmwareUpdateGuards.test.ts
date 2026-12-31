@@ -53,13 +53,18 @@ it('disables Restore while a settings write is in progress', () => {
   expect(render().buttons.get('restore-after-flash')?.disabled).toBe(true);
 });
 
-it('sends opposite backup answers for Cancel and Continue', () => {
-  const { controller, render } = updater({ backup: { file: null } });
-  const answer = vi.spyOn(controller, 'answerBackup');
-  const { buttons } = render();
-  buttons.get('Cancel')!.onClick();
-  buttons.get('backup-continue')!.onClick();
-  expect(answer.mock.calls).toEqual([[false], [true]]);
+it('opens box 7 only through the checklist’s own download, and only for that backup', () => {
+  const file = { board: { id: 'SIM-EN-0001' }, takenAt: '2026-12-31T10:00:00Z', unanswered: [] } as unknown as NonNullable<UpdateState['checklistBackup']>;
+  const { controller } = updater({ checklistBackup: file });
+  const saved = vi.fn();
+  vi.stubGlobal('document', { createElement: () => ({ click: saved }) });
+  try {
+    controller.downloadBackup({ ...file });
+    expect(controller.state.value.checklistDownloaded).toBe(false);
+    controller.downloadBackup(file);
+    expect(controller.state.value.checklistDownloaded).toBe(true);
+    expect(saved).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
 });
 
 it.each(['restoreRequired', 'awaitingRead', 'switchCheck', 'clear'] as const)('guards a pending restore in %s', phase => {
@@ -175,7 +180,8 @@ it('offers Connect on both pages when cancelled after marking but before asking 
     expect(card).toContain('Nothing was changed. Connect to use your board again.');
     expect(card).not.toMatch(/bootloader|press Reset|Try the update again|starting again/i);
   }
-  expect(standalone.buttons.has('update-connect')).toBe(true);
+  // The open page shows the tab's own cancelled card, with its Connect.
+  expect(standalone.buttons.get('Connect')?.disabled).toBe(false);
 });
 
 it('shows the advice, not "Update cancelled", when a cancelled view with a mark carries one', () => {
