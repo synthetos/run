@@ -1,3 +1,5 @@
+import {FakeChannel} from './tabStopChannel.ts';
+import {parseStopRequest} from '../src/machine-worker/stopChannel.ts';
 import {expect,it,vi} from 'vitest';
 import {relayStops} from '../src/pendant-worker/relayStops.ts';
 import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
@@ -7,10 +9,10 @@ import {runningBoard} from './qr/firstReport.ts';
 
 const session='12'.repeat(16);
 const context={from:'phone',channel:'relay',axes:7,features:0} as const;
-async function fixture(){
+async function fixture(channel:FakeChannel|null=null){
   const h=await runningBoard();
   await h.run(500);
-  const stops=new MachineStopService({session:h.session,instance:'local',channel:null,locks:null});
+  const stops=new MachineStopService({session:h.session,instance:'local',channel,locks:null});
   const lock=stops.machine!;
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(lock));
   const machine=new DataView(hash).getUint32(0,true)||1;
@@ -93,4 +95,49 @@ it('changes revision on every coordinate change even between reports',async()=>{
   expect(current({...frame,values:{},motion:{op:'home',phase:'busy',held:false,hold:false,stopping:false}}))
     .toBe((start+3)>>>0);
   expect(current({...frame,epoch:s.epoch+1})).toBe((start+4)>>>0);
+});
+it.each(['channel','port'])('a late copy after resume cannot pause again, %s first',async first=>{
+  const channel=new FakeChannel({channels:[]});
+  const {h,written,ask}=await fixture(channel);
+  const pause={v:1,kind:'stop-request',action:'pause',id:'p.'+session.slice(0,16)+'.1'};
+  const another=new FakeChannel({channels:[]});
+  const other=await fixture(another);
+  const second=vi.fn();
+  const bus={postMessage:second};
+  const port={postMessage:vi.fn()} as unknown as MessagePort;
+  const route=relayStops(port,bus);
+  const peer=route.open({session,pendantId:'ab'.repeat(8),clientKind:2,n:1},async()=>{},vi.fn());
+  const request={id:4,opId:1,machine:7,action:1,target:0};
+  const broadcast=()=>{
+    peer.request(request);
+    peer.request(request);
+    peer.request({...request,opId:2,action:4,target:1});
+    expect(second.mock.calls).toEqual([[pause]]);
+    expect(parseStopRequest(second.mock.calls[0]![0])).toEqual(pause);
+    channel.deliver(pause);
+    another.deliver(pause);
+  };
+  if(first==='channel') broadcast(); else ask(1);
+  await h.run(1000);
+  expect(h.session.snapshot.job?.phase).toBe('paused');
+  expect(h.session.request({intent:'resume'}).allowed).toBe(true);
+  await h.run(100);
+  if(first==='channel') ask(1); else broadcast();
+  await h.run(100);
+  expect(written.mock.calls).toEqual([['feedhold']]);
+  expect(h.session.snapshot.job?.phase).toBe('running');
+  expect(other.written.mock.calls).toEqual([['feedhold']]);
+  peer.close();
+});
+it('a terminal receipt cannot regress when an earlier reply arrives late',()=>{
+  const port={postMessage:vi.fn()} as unknown as MessagePort;
+  const send=vi.fn(async()=>{});
+  const link=relayStops(port).open({session,pendantId:'ab'.repeat(8),clientKind:2,n:1},send,vi.fn());
+  link.request({id:4,machine:7,opId:1,action:1,target:0});
+  for(const phase of [3,2,1]){
+    const bytes=pack({...context,from:'pc'},[{id:66,opId:1,phase,applied:phase===1?0:1}]);
+    port.onmessage!({data:{kind:'send',class:'stop',session,channel:'relay',bytes}} as MessageEvent);
+  }
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({phase:3}));
+  link.close();
 });

@@ -1,4 +1,4 @@
-import {relayStops,type Route} from './relayStops.ts';
+import {pauseChannel,relayStops,type Route} from './relayStops.ts';
 let route:Route|undefined;
 import {browserPairs} from '../cloud/pendantV2/browserPairs.ts';
 import {CodeExpired} from '../cloud/pendantV2/pairSocket.ts';
@@ -205,7 +205,7 @@ async function summary(){
 
 globalThis.onmessage=({data,ports})=>{
   if(!subject && !route && data?.kind==='pendant-port' && ports[0]){
-    route=relayStops(ports[0]);
+    route=relayStops(ports[0],pauseChannel());
     return;
   }
   if(!subject && typeof data?.subject==='string' && data.subject){
