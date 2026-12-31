@@ -10,7 +10,7 @@ async function openLocalProjects(page: Page, theme: string): Promise<void> {
   await page.goto('/'); await ready(page);
   await page.locator('[data-region="rail"] [data-view="projects"]').click();
   // The hidden ZIP input exists even while the initial project list is loading.
-  await expect(page.locator('[data-action="project-import"]')).toBeEnabled();
+  await expect(page.locator('[data-project-more]')).toBeEnabled();
   await expect(page.locator('[data-project-saved]')).toHaveText('Saved in this browser');
 }
 
@@ -33,14 +33,24 @@ for (const theme of ['light', 'dark']) test(`project zip opens in a fresh browse
   await page.locator('[data-action="project-download"]').click();
   const download = await downloading; expect(download.suggestedFilename()).toBe('Project 1.zip');
   const zip = testInfo.outputPath('Project 1.zip'); await download.saveAs(zip);
-  const context = await browser.newContext({ ...(baseURL ? { baseURL } : {}), viewport: { width: 1440, height: 1000 } });
+  const context = await browser.newContext({ ...(baseURL ? { baseURL } : {}), viewport: { width: 1280, height: 800 } });
   const guard = await guardContext(context, baseURL);
   try {
     const fresh = await context.newPage(); await stubFirmwareCatalog(fresh);
     await openLocalProjects(fresh, theme);
     await expect(fresh.locator('[data-project-row]')).toHaveCount(0);
-    await fresh.locator('[data-project="zip-input"]').setInputFiles(zip);
+    await fresh.locator('[data-project-more]').click();
+    await expect(fresh.locator('[data-action="project-download-all"]')).toBeDisabled();
+    const chooser = fresh.waitForEvent('filechooser');
+    await fresh.locator('[data-action="project-import"]').click();
+    await expect(fresh.locator('[data-project-more]')).toHaveAttribute('aria-expanded', 'false');
+    await (await chooser).setFiles(zip);
     await expect(fresh.locator('[data-project-row="Project 1"]')).toBeVisible();
+    await fresh.locator('[data-project-more]').click();
+    await fresh.locator('[data-action="project-import"]').hover();
+    await fresh.screenshot({ path: testInfo.outputPath(`menu-${theme}.png`), animations: 'disabled' });
+    await fresh.keyboard.press('Escape');
+    await expect(fresh.locator('[data-project-more]')).toBeFocused();
     await fresh.locator('[data-project-tab=files]').click();
     await expect(fresh.locator('[data-project-file="plate.nc"]')).toBeVisible();
     await expect(fresh.locator('.image-strip img')).toHaveCount(1);

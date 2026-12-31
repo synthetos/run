@@ -14,7 +14,9 @@ import { formatBytes } from './limits.ts';
 import { projectsState, projectUsage } from './store.ts';
 
 import { ProjectDetail } from './ProjectDetail.tsx';
-import { AllProjectsZip, ImportProject } from './ProjectZipActions.tsx';
+import { ProjectsMenu } from './projectsMenu.tsx';
+import { useZipAction } from './useZipAction.ts';
+import { Notice } from './ProjectZipActions.tsx';
 import { dateText, Thumb } from './projectMedia.tsx';
 export { projectStore };
 const selectedProjectId = signal<string | null>(null);
@@ -24,7 +26,18 @@ function projectSavedLine(persistent: boolean): ComponentChild {
   return librarySavedLine(persistent);
 }
 
+function ProjectStatus(action: ReturnType<typeof useZipAction>): ComponentChild {
+  const state = projectsState.value;
+  const refused = state.loaded && !state.persistent;
+  const saved = !refused && state.loaded && librarySyncView.value.status === 'saved' && !descriptionDrafts.value.size && !pendingEditors.value;
+  return h('div', { class: 'project-status', 'data-saved': saved },
+    h('p', { class: refused ? 'fine tone-warn' : 'sync-line', 'data-project-saved': '', role: 'status' },
+      refused ? 'This browser refused storage: projects last for this page only.' : projectSavedLine(state.persistent)),
+    projectError.value ? h('p', { role: 'alert', class: 'fine tone-warn' }, projectError.value) : h(Notice, action));
+}
+
 export function ProjectsView({ onView }: { readonly onView: (v: string) => void }): ComponentChild {
+  const action = useZipAction();
   const state = projectsState.value;
   const openId = selectedProjectId.value;
   const remote = accountProjects.value;
@@ -45,10 +58,10 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
     h(
       'div',
       { class: 'view-head' },
-      h('div', { class: 'title-block' }, h('h1', null, 'Projects'), h('p', null, state.loaded && !state.persistent ? 'This browser refused storage: projects last for this page only.' : 'Files, photos, notes and setup.')),
-      h('p', { class: 'sync-line', 'data-project-saved': '', role: 'status' }, projectSavedLine(state.persistent)),
-      projectError.value ? h('p', { role: 'alert', class: 'fine tone-warn' }, projectError.value) : null,
-      h('div', { class: 'view-actions' }, h(AllProjectsZip, { disabled: !state.loaded, empty: state.list.length === 0 }), h(ImportProject, { onImported: setOpenId, disabled: !state.loaded }), h('button', { type: 'button', class: 'primary', disabled: !state.loaded, 'data-action': 'project-new', onClick: create }, Icon('plus', 16), 'New project')),
+      h('h1', null, 'Projects'),
+      h(ProjectStatus, action),
+      h('div', { class: 'view-actions' }, h(ProjectsMenu, { disabled: !state.loaded, empty: !open, onImported: setOpenId, action }),
+        h('button', { type: 'button', class: open ? '' : 'primary', disabled: !state.loaded, 'data-action': 'project-new', onClick: create }, Icon('plus', 16), 'New project')),
     ),
     h(
       'div',
