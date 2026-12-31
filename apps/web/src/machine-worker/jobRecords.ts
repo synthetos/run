@@ -1,11 +1,11 @@
 /**
  * Which boards have a job this browser started and never saw end (H71, P1-1). Written to the device-safety store
- * when a job is about to send, so a reload, a crash or a cut cable leaves it behind; removed once the session is
- * idle with nothing in the way. It holds no line number: it is no restart ticket.
+ * at Start, before the session hears of it (jobStart.ts), so a reload, a crash or a cut cable leaves it behind;
+ * removed once the session is idle with nothing in the way. It holds no line number: it is no restart ticket.
  *
  * Kept per board id, independent of accounts and of `liveSession` (which a clean Disconnect clears). Never awaited on
- * the job or the stop path. A write that fails still counts in this worker; after a reload `liveSession` alone then
- * asks its question, as before.
+ * the stop path. A write that fails still counts in this worker; after a reload `liveSession` alone then asks its
+ * question, as before.
  */
 import type { SessionState } from '@synthetos/machine';
 import { safetyTransaction } from './bootloaderMark.ts';
@@ -27,6 +27,7 @@ export class JobRecords {
   readonly #memory: Set<string> | undefined;
   readonly #known = new Set<string>();
   #writes = Promise.resolve();
+  #expected: string | null = null;
 
   constructor(memory?: Set<string>) {
     // Node session fixtures have no browser database.
@@ -44,14 +45,32 @@ export class JobRecords {
     return new Set(this.#known);
   }
 
+  /** Start was pressed for this board. Resolves when the record is stored, or was refused. */
+  expect(id: string): Promise<void> {
+    this.#expected = id;
+    this.#keep(id, true);
+    return this.#writes;
+  }
+
+  /** The session has answered Start. A job that did not start leaves no record. */
+  decided(s: SessionState, started: boolean): void {
+    const id = this.#expected;
+    this.#expected = null;
+    if (id !== null && !started) this.#keep(id, false);
+    this.observe(s);
+  }
+
   observe(s: SessionState): void {
     if (!s.identity) return;
     const id = s.identity.id ?? '';
-    if (sending(s) === this.#known.has(id)) return;
-    if (sending(s)) this.#known.add(id);
-    else if (settled(s)) this.#known.delete(id);
-    else return;
-    const keep = this.#known.has(id);
+    // The board is still idle while Start waits for the store.
+    if (id === this.#expected || sending(s) === this.#known.has(id)) return;
+    if (sending(s) || settled(s)) this.#keep(id, sending(s));
+  }
+
+  #keep(id: string, keep: boolean): void {
+    if (keep) this.#known.add(id);
+    else this.#known.delete(id);
     this.#writes = this.#writes.then(() => this.#save(id, keep)).catch(() => undefined);
   }
 
