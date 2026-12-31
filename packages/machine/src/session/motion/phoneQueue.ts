@@ -91,7 +91,7 @@ export function phonePoll(t: MotionTx, at: number, qr?: number): void {
   const override = Math.max(100, overrideView(t.s)?.standing.feed ?? 100);
   if (!jog.sent && !(elapsed >= 0 && elapsed * override <= 11000)) {
     beginHold(t, 'release', at);
-    setMotion(t, { refusal: 'Link slow. Lift and press again.' });
+    setMotion(t, { refusal: 'Finish this on the computer.' });
     return;
   }
   const count = countFromPoll(t.s, jog, qr);

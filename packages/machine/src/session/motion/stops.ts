@@ -137,7 +137,7 @@ export function expireHold(t: MotionTx, at: number): boolean {
   if (jog === null || jog.remainingMm !== null || ctx.phase !== 'feed' || !holdExpired(jog, at)) return false;
   beginHold(t, 'keepalive', at);
   if (jog.phone && at > jog.phone.due + 50) {
-    t.set({ motion: { ...t.s.motion!, refusal: 'Link slow. Lift and press again.' } });
+    t.set({ motion: { ...t.s.motion!, refusal: jog.sent ? 'Link slow. Lift and press again.' : 'Finish this on the computer.' } });
   }
   return true;
 }

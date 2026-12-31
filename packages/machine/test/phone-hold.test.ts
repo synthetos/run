@@ -1,3 +1,5 @@
+import { checkQueuedLine } from '../src/session/missingSwitch.ts';
+import { workspaceRuntime } from '../src/session/workspaceRuntime.ts';
 import {phonePiece} from '../src/session/motion/phoneQueue.ts';
 import {expect,it} from 'vitest';
 import {answers,connected,motionLines,num,OK,realtimeNames} from './motionHarness.ts';
@@ -110,12 +112,44 @@ it('keeps every allowed feed inside both distance bounds, including diagonals',(
   }
 });
 
-it.each([115,151])('names a slow connection before travel after %i ms of polling',at=>{
+it.each([115,151])('points to the computer before travel after %i ms of polling',at=>{
   const d=connected();
   d.intent(press);
   d.answer(reply,t=>t==='stat');
   d.at=at;
   d.answer(reply,()=>realtimeNames(d).length>0);
-  expect(d.state.motion?.refusal).toBe('Link slow. Lift and press again.');
+  expect(d.state.motion?.refusal).toBe('Finish this on the computer.');
   expect(motionLines(d).join(' ')).not.toContain('G91');
+});
+it('reports a late answer during motion as LinkSlow',()=>{
+  const d=first();
+  d.at=151;
+  d.line(OK);
+  expect(d.state.motion?.refusal).toBe('Link slow. Lift and press again.');
+});
+
+it('bounds a phone piece at 50 ms even at half feed override',()=>{
+  const d=connected();
+  const state={...d.state,identity:{...d.state.identity!,fb:450.08},
+    overrides:{since:0,epoch:d.state.epoch,nextRead:0,pending:null,error:null},
+    values:{...d.state.values,mfo:{at:0,status:0,value:0.5}}};
+  d.state=state;
+  expect(d.intent(press).allowed).toBe(true);
+  d.answer(reply,()=>motionLines(d).some(line=>line.includes('G91 G1')));
+  expect(motionLines(d)).toContain('G21 G91 G1 X0.2083 F500');
+});
+
+it.each([[0,150,151],[29880,29999,30000]])('checks the final transport write for a piece queued at %i', (at,last,late)=>{
+  const d=connected();
+  d.intent(press);
+  d.answer(reply,()=>motionLines(d).some(line=>line.includes('G91 G1')));
+  const motion=d.state.motion!;
+  const jog=motion.jog!;
+  const emitted={...d.state,motion:{...motion,jog:{...jog,until:at+250,
+    phone:{...jog.phone!,due:at+100,end:30000}}}};
+  const item={emitted,seq:emitted.writing!.seq,epoch:emitted.epoch,motion:'jog' as const,
+    bytes:new TextEncoder().encode('G21 G91 G1 X0.4166 F500\n')};
+  const check=(now:number)=>checkQueuedLine(workspaceRuntime,[emitted,emitted,d.config.release,item],now);
+  expect(check(last)).toBeUndefined();
+  expect(check(late)).toMatchObject({kind:'denied'});
 });
