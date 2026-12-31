@@ -41,7 +41,10 @@ it('four viewers behind one address can reconnect after ten minutes and still se
     const state=states.get(link.id)!;
     const pc=state.socket('pc')!,phone=state.socket('phone')!;
     const room=rooms.get(link.id);
-    for(const ws of [phone,pc,phone])await room.webSocketMessage(ws,bytes(32));
+    const id=String(pc.sent[0]).slice('candidate:'.length);
+    await room.webSocketMessage(phone,bytes(32));
+    await room.webSocketMessage(pc,new Uint8Array([...new TextEncoder().encode('reply:'+id+':'),...new Uint8Array(32)]).buffer);
+    await room.webSocketMessage(phone,bytes(32));
     await room.webSocketMessage(pc,String(pc.sent[0]).replace('candidate:','confirm:'));
     expect(pc.sent.at(-1)).toBe('peer-joined');
   }

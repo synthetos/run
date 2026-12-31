@@ -51,7 +51,8 @@ class Socket {
 }
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();sockets.length=0;});
 
-async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes,features=0,candidate?:string){
+async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes,
+  {features=0,candidate}:{features?:number;candidate?:string}={}){
   socket.onopen!();
   const noise=await start({pc:false,mode:'session',room:socket.room,local,remote,kind:2});
   const first=await noise.write(new Uint8Array([2,2,2,0,features,0,0,0]));
@@ -311,7 +312,7 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
   try{
     await host.restore(await book.load(Date.now()));
     const socket=sockets[0]!;
-    const phoneSide=await phone(socket,mobile,pc.pub,4);
+    const phoneSide=await phone(socket,mobile,pc.pub,{features:4});
     expect(await phoneSide.read()).toMatchObject([{id:82}]);
     const rt=new Socket('https://run.example/rt');
     sockets.pop();
@@ -409,7 +410,7 @@ it('confirms the current candidate once after hello and waits for the room befor
     ws.onmessage!({data:'candidate:one'});
     ws.onmessage!({data:'left:one'});
     ws.onmessage!({data:'candidate:two'});
-    const client=await phone(ws,mobile,pc.pub,0,'two');
+    const client=await phone(ws,mobile,pc.pub,{candidate:'two'});
     expect(await ws.read()).toBe('confirm:two');
     expect((await book.load(Date.now()))!.peers[0]!.n).toBe(1);
     ws.onmessage!({data:'peer-joined'});

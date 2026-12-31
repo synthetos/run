@@ -121,11 +121,11 @@ export class LocalAdmission {
       await this.leave(phone);
       return 'handled';
     }
-    if(ws===pc.ws && typeof data==='string') {
-      if(data==='confirm:'+pending.id && pending.step===3) await this.#confirm(pc,phone,owner,pending);
-      return 'handled';
-    }
-    if(ws===pc.ws && typeof data!=='string'){
+    if(ws===pc.ws){
+      if(typeof data==='string'){
+        if(data==='confirm:'+pending.id && pending.step===3) await this.#confirm(pc,phone,owner,pending);
+        return 'handled';
+      }
       const reply=this.#reply(data,pending.id);
       if(!reply) return 'handled';
       data=reply;
