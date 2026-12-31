@@ -14,6 +14,7 @@ import { all, byAttr, one, rootUntil, text, type El } from './tree.ts';
 const hooks = vi.hoisted(() => ({ index: 0, values: [] as unknown[] }));
 vi.mock('preact/hooks', async importOriginal => ({
   ...await importOriginal<typeof import('preact/hooks')>(),
+  useRef: (current: unknown) => ({ current }),
   useEffect: () => undefined,
   useState(initial: unknown) {
     const slot = hooks.index++;
@@ -136,6 +137,12 @@ it('discards a cancelled name and persists a submitted rename', async () => {
   const { render, reload } = await fixture();
   const name = () => one(render(), byAttr('data-project', 'name-input'));
   click(render(), 'rename');
+  input(name(), 'Ignored');
+  fire(one(render(), el => el.tag === 'form'), 'onKeyDown', { key: 'Escape' });
+  expect(text(render())).not.toContain('Share to forum');
+  expect(text(render())).toContain('0 files · 0 photos · changed');
+  click(render(), 'rename');
+  expect(name().props['value']).toBe('Bracket');
   input(name(), 'Discarded');
   click(render(), 'cancel-rename');
   click(render(), 'rename');
@@ -148,10 +155,14 @@ it('discards a cancelled name and persists a submitted rename', async () => {
 
 it('keeps the project until deletion is confirmed and then leaves the detail view', async () => {
   const { render, reload, onDeleted } = await fixture();
+  expect(all(render(), byAttr('data-action', 'project-delete'))).toHaveLength(0);
+  fire(one(render(), byAttr('aria-label', 'Project menu')), 'onClick');
   click(render(), 'delete');
   click(render(), 'cancel-delete');
   expect(onDeleted).not.toHaveBeenCalled();
   expect((await reload())?.name).toBe('Bracket');
+  expect(all(render(), byAttr('data-action', 'project-delete'))).toHaveLength(0);
+  fire(one(render(), byAttr('aria-label', 'Project menu')), 'onClick');
   click(render(), 'delete');
   click(render(), 'confirm-delete');
   await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));

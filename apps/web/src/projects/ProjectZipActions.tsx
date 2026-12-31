@@ -5,7 +5,7 @@ import { projectDownload } from '../workspace/cloud/projectSyncState.ts';
 import { isActiveProjectStore, publishProjects } from './browserStore.ts';
 import type { Project, ProjectStore } from './store.ts';
 import { exportProjectZip } from './zip/export.ts';
-import { useZipAction } from './useZipAction.ts';
+import type { useZipAction } from './useZipAction.ts';
 
 function saveZip(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob); const link = document.createElement('a');
@@ -15,17 +15,15 @@ function saveZip(blob: Blob, name: string): void {
 export function Notice({ text, error }: { text: string; error: boolean }): ComponentChild {
   return text ? h('p', { class: `fine${error ? ' tone-warn' : ''}`, role: error ? 'alert' : 'status', 'data-project-zip': 'notice' }, text) : null;
 }
-export function DownloadProject({ project }: { project: Project }): ComponentChild {
-  const action = useZipAction();
+export function DownloadProject({ project, action, close }: { project: Project; action: ReturnType<typeof useZipAction>; close(): void }): ComponentChild {
   const download = () => action.run(async (store, progress) => {
     progress('Preparing project ZIP…');
     const blob = await exportProjectZip(store, project.id, { progress, download: projectDownload.open });
     if (!isActiveProjectStore(store)) throw new Error('The account changed; download the project again.');
     saveZip(blob, project.name); return 'Project ZIP ready.';
   });
-  return h('div', { class: 'project-zip-action' },
-    h('button', { type: 'button', class: 'small', disabled: action.busy, 'data-action': 'project-download', onClick: () => void download() }, action.busy ? 'Preparing ZIP…' : 'Download project'),
-    h(Notice, action));
+  return h('button', { type: 'button', disabled: action.busy, 'data-action': 'project-download',
+    onClick: () => { close(); void download(); } }, 'Download project');
 }
 export function importOne(file: File, onImported: (id: string) => void, action: ReturnType<typeof useZipAction>) {
   return action.run(async (store, progress) => {

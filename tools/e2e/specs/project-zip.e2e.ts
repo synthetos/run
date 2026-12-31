@@ -29,6 +29,7 @@ for (const theme of ['light', 'dark']) test(`project zip opens in a fresh browse
   ]);
   await expect(page.locator('[data-project-file="plate.nc"]')).toBeVisible();
   await expect(page.locator('.image-strip img')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Project menu' }).click();
   const downloading = page.waitForEvent('download');
   await page.locator('[data-action="project-download"]').click();
   const download = await downloading; expect(download.suggestedFilename()).toBe('Project 1.zip');
@@ -51,6 +52,10 @@ for (const theme of ['light', 'dark']) test(`project zip opens in a fresh browse
     await fresh.screenshot({ path: testInfo.outputPath(`menu-${theme}.png`), animations: 'disabled' });
     await fresh.keyboard.press('Escape');
     await expect(fresh.locator('[data-project-more]')).toBeFocused();
+    await fresh.getByRole('button', { name: 'Project menu' }).click();
+    await fresh.locator('[data-action=project-delete]').click();
+    await fresh.screenshot({ path: testInfo.outputPath(`delete-${theme}.png`), animations: 'disabled' });
+    await fresh.locator('[data-action=project-cancel-delete]').click();
     await fresh.locator('[data-project-tab=files]').click();
     await expect(fresh.locator('[data-project-file="plate.nc"]')).toBeVisible();
     await expect(fresh.locator('.image-strip img')).toHaveCount(1);

@@ -1,3 +1,15 @@
+@media (min-width: 901px) {
+  .projects-view .projects-layout { grid-template-columns: 300px minmax(0, 1fr); gap: 14px; padding-bottom: 28px; }
+}
+.project-detail .pj-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 18px 24px 0; }
+.pj-hero .project-title { flex: 1; gap: 4px; min-height: 62px; justify-content: center; }
+.pj-hero .project-title h1, .pj-hero .project-title input.rename { font-size: 30px; font-weight: 600; }
+.pj-hero .project-meta { font-size: 13px; }
+.pj-hero .project-actions { margin: 0; max-width: 50%; flex-wrap: nowrap; overflow-wrap: anywhere; }
+.pj-hero .projects-options { min-width: 200px; }
+.pj-hero [data-action=project-delete] { color: var(--danger); }
+.project-removal { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--sheet);
+  border: 1px solid var(--danger); border-radius: var(--r); max-width: 70%; font-size: 13px; overflow-wrap: anywhere; }
 .project-tabs { min-height: 0; display: flex; flex: 1; flex-direction: column; }
 .project-tablist { display: flex; gap: 4px; padding: 12px 24px 0; border-bottom: 1px solid var(--rule); }
 .project-tablist button {
