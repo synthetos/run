@@ -238,6 +238,7 @@ export class StopControls {
   }
 
   setSnapshot(snapshot: SessionSnapshot | null, observer = false): void {
+    const wasHeld = this.#held();
     this.#observer = observer;
     const changed = snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch);
     if (changed && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
@@ -245,6 +246,8 @@ export class StopControls {
     this.#homingAnswer = response.answered;
     this.#updateReceipts(snapshot);
     this.#snapshot = snapshot;
+    // The hold this Pause asked for came and went (Resume, Stop job): only what moves now keeps the buttons loud.
+    if (wasHeld && !this.#held() && this.#pausePhase === 'none') this.#holdWanted = false;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
       if (this.#held() || response.ended) this.#setPausePhase('none');
       else if (atRest(snapshot)) {
