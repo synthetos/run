@@ -152,8 +152,8 @@ describe('the first Stop job', () => {
     ['while resuming', {}, { phase: 'resuming' }],
     ['paused but not held', { base: 'RUNNING' }, { phase: 'paused' }],
     ['while a stop is under way', {}, { stopping: true }],
-    ['while the board shows a program stop', { live: { machineClass: 'programStop' } }, {}],
-    ['while the board shows a hold', { live: { hold: 3 } }, {}],
+    ['while the board shows a program stop', { live: { pos: {}, mpo: {}, machineClass: 'programStop' } }, {}],
+    ['while the board shows a hold', { live: { pos: {}, mpo: {}, hold: 3 } }, {}],
   ])('does not open it %s', (_name, patch, job) => {
     expect(new LiftDriver(moving, patch, job).press(STOP).lift).toEqual({ state: 'closed', why: 'thisStop' });
   });

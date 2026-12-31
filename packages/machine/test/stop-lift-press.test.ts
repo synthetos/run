@@ -98,7 +98,7 @@ describe('during the lift', () => {
 
   it('letting go of a jog button changes nothing', async () => {
     const h = await lifting('settle', 150);
-    h.session.request({ intent: 'feedhold', release: true, owner: 'page' });
+    h.session.request({ intent: 'feedhold', release: true, owner: 'workspace' });
     expect(await stopped(h)).toBe(true);
     expect(liftOf(h)).toEqual({ state: 'closed', why: 'reached' });
   });

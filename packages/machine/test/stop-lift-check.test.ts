@@ -1,6 +1,6 @@
 /** T-S147, part 3: the last check before the lift. One missing or old fact, and Z stays where it is. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { SessionState } from '../src/index.ts';
+import type { LiftChance, SessionState } from '../src/index.ts';
 import type { ReadValue } from '../src/session/readTypes.ts';
 import { LIFT_TOKENS, liftCheck } from '../src/session/stopLift/check.ts';
 import { runUntil, start, zigzag } from './jobHarness.ts';
@@ -128,7 +128,7 @@ describe('Z stays put', () => {
     const closed = new LiftDriver(stopped).press({ intent: 'stopJob', origin: 'page' }).state;
     expect(closed.job?.lift?.state).toBe('closed');
     expect(check({ ...stopped, job: closed.job })).toEqual(NO);
-    const bound = (stopped.job?.lift as { bound: never }).bound;
+    const bound = (stopped.job?.lift as Extract<LiftChance, { state: 'open' }>).bound;
     expect(check({ ...stopped, job: { ...stopped.job!, lift: { state: 'armed', bound } } })).toEqual(NO);
   });
 });
