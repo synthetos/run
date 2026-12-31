@@ -95,7 +95,7 @@ function missedWork(t: Tx, message: { missed: Expected; at: number; }, deps: Red
   if (missed.purpose === 'motion') features.onJobMotionTimeout?.(t, missed.line, at);
   if (missed.intent === 'alarmRestore') features.onAlarmRestoreMissed?.(t);
   if (missed.purpose === 'probeZ') features.onProbeMissed?.(t, missed);
-  if (missed.afterJob) t.set({ offsetsMissed: (t.s.offsetsMissed as number) + 1 });
+  if (missed.afterJob) t.set({ offsetsMissed: (t.s.offsetsMissed as number) + 1, offsetsMissedAt: at });
 }
 
 function finishTimeout(t: Tx, message: { missed: Expected; at: number; }, deps: ReducerDeps): void {

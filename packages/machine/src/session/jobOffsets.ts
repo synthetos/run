@@ -6,7 +6,7 @@
  * first because g92 and g54..g59 are printed in it (@cite EN json_parser.c:828, config_app.c:858-871); with `dist`
  * it is also what the job card shows as the board's modes after the job, and with `plan` and `admo` what its start
  * line forecasts from (OD-19, boardModes.ts, jobModes.ts). The group is read again as a whole when a press went before
- * it (afterJobReads.ts), and once more when an answer was lost, until every value is newer than the job (zeroReads.ts).
+ * it (afterJobReads.ts), and when an answer was lost, until every value is newer than the job (zeroReads.ts).
  *
  * Pure: it only queues reads on the reducer's transition.
  */
@@ -27,7 +27,11 @@ export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
 
 function noteJobEnd(t: JobTx): void {
   const ended = t.s.job?.endedAt ?? null;
-  if (ended !== null && ended > (t.s.offsetsDue ?? -1)) t.set({ offsetsDue: ended, offsetsMissed: 0 });
+  if (ended === null || ended <= (t.s.offsetsDue ?? -1)) return;
+  // The zero is unknown until it is read again, never the one from before the job. `at` stays: it is still to be read.
+  const ofs = t.s.values['ofs'];
+  const values = ofs === undefined || ofs.at >= ended ? t.s.values : { ...t.s.values, ofs: { value: null, status: -1, at: ofs.at } };
+  t.set({ offsetsDue: ended, offsetsMissed: 0, values });
 }
 
 function settled(s: JobTx['s']): boolean {

@@ -18,7 +18,7 @@ import type { SessionState } from './types.ts';
 const ZERO_TOKENS: readonly string[] = ['unit', 'coor', 'ofs'];
 const JOB_END_TOKENS: readonly string[] = [...ZERO_TOKENS, 'g92', 'dist', 'plan', 'admo', 'g54', 'g55', 'g56', 'g57', 'g58', 'g59'];
 
-/** A lost answer gets one new try. */
+/** A lost answer gets one new try at once. */
 const TRIES = 2;
 
 export function jobEndTokens(s: SessionState): readonly string[] {
@@ -34,19 +34,22 @@ function unread(s: SessionState): readonly string[] {
 
 const givenUp = (s: SessionState): boolean => (s.offsetsMissed as number) >= TRIES;
 
-/** Some of the reads after a job are still to come. */
+/** After the second try the reads are asked for once more, when the board is next heard from. */
+const heardAgain = (s: SessionState): boolean => s.offsetsMissed === TRIES && (s.live.lastRxAt as number) > (s.offsetsMissedAt as number);
+
+/** Some of the reads after a job are still to come, and may be asked for now. */
 export function offsetsUnread(s: SessionState): boolean {
-  return !givenUp(s) && unread(s).length > 0;
+  return unread(s).length > 0 && (!givenUp(s) || heardAgain(s));
 }
 
-/** After the last try: the reads without an answer that no press waits for. */
+/** After the second try: the reads without an answer that no press waits for. */
 export function unanswered(s: SessionState): readonly string[] {
   return givenUp(s) ? unread(s).filter((token) => !ZERO_TOKENS.includes(token)) : [];
 }
 
 /**
- * `read`: the three are being read. `silent`: one of them got no answer twice; connecting again or the check of a file
- * reads them. Only at rest with nothing wrong: otherwise a press is refused for that reason.
+ * `read`: the three are being read. `silent`: one of them got no answer twice; it is asked for once more when the
+ * board is heard from; after that a new connection or the check of a file reads it. Only at rest with nothing wrong: otherwise a press is refused for that reason.
  */
 export function zeroUnread(s: SessionState): 'read' | 'silent' | null {
   if (!s.base.startsWith('IDLE_') || s.overlays.length > 0 || !unread(s).some((token) => ZERO_TOKENS.includes(token))) return null;

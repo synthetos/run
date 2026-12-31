@@ -106,6 +106,8 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly offsetsDue?: number;
   /** How many of the reads after that job got no answer. */
   readonly offsetsMissed?: number;
+  /** When the last of them was given up. */
+  readonly offsetsMissedAt?: number;
 }
 
 export interface ConnectionNotices {
