@@ -7,6 +7,7 @@ import { approvedBuildsFor } from '../src/machine-worker/approval.ts';
 import { releaseFor } from '../src/machine-worker/motionFlag.ts';
 import { refusal, type MachineReply, type MachineRequest } from '../src/machine-worker/rpc.ts';
 import { confirmFor, jobHarness, jobLines, load, runUntil, writes, zigzag } from '../../../packages/machine/test/jobHarness.ts';
+import { pack } from '../../../packages/pendant-wire/src/packing.ts';
 import { MachineStopService } from '../src/machine-worker/stopService.ts';
 import { TestClock } from './machineWorkerClock.ts';
 import { FakeChannel } from './tabStopChannel.ts';
@@ -143,6 +144,29 @@ it.each(['stopJob', 'feedhold', 'spindleOffNow'] as const)('%s between the press
   expect(await start.run(h.session, send, pressed)).toMatchObject({ ok: false, message: 'The job did not start.' });
   expect(send).not.toHaveBeenCalled();
   expect(await start.run(h.session, send, h.session.homeCheck.stops)).toMatchObject({ ok: true });
+});
+
+it.each([['Pause', 1], ['Stop job', 4]])('%s on a phone between the press and the request refuses the start', async (_name, action) => {
+  const h = await jobHarness();
+  await load(h, zigzag(4));
+  const pressed = h.session.homeCheck.stops;
+  const service = new MachineStopService({ session: h.session, instance: 'local', channel: null, locks: null });
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(service.machine!));
+  const machine = new DataView(digest).getUint32(0, true) || 1;
+  const port = { close() {}, onmessage: null, postMessage() {} } as unknown as MessagePort;
+  await service.attachPhone(port);
+  const session = '12'.repeat(16);
+  const from = (data: unknown) => port.onmessage!({ data } as MessageEvent);
+  from({ kind: 'open', session, pendantId: 'ab'.repeat(8), n: 1, clientKind: 2, features: 0, choices: 1 });
+  const bytes = pack({ from: 'phone', channel: 'relay', axes: 7, features: 0 }, [{ id: 4, machine, opId: 1, action, target: 0 }]);
+  from({ kind: 'records', session, channel: 'relay', pathGen: 1, bytes });
+  await turn();
+  expect(h.session.homeCheck.stops).toBe(pressed + 1);
+  await h.run(100);
+  const send = vi.fn((): MachineReply => ({ v: 3, ok: true, kind: 'job' } as MachineReply));
+  const start = new JobStart(new JobRecords(new Set<string>()), new TestClock());
+  expect(await start.run(h.session, send, pressed)).toMatchObject({ ok: false, message: 'The job did not start.' });
+  expect(send).not.toHaveBeenCalled();
 });
 
 it('while Start waits, only stops and notes pass', async () => {

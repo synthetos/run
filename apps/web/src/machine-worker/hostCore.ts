@@ -31,6 +31,7 @@
  *
  * It holds no account or network state (DECISIONS D1).
  */
+import { coordinates, workerJobRun } from './pendant/jobRun.ts';
 import { hostAccess } from './hostAccess.ts';
 import { update } from './hostFlash.ts';
 import { openReply, missingPort, denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
@@ -86,6 +87,7 @@ function refusedFirst(request: MachineRequest, observer: boolean, release: Relea
 type OpenRequest =Extract<MachineRequest, { kind: 'open' }>;
 
 export class MachineWorkerCore {
+  readonly #coordinates = coordinates();
   readonly #homes = new HomeRecords();
   readonly #jobs = new JobRecords();
   readonly #start: JobStart;
@@ -171,7 +173,7 @@ export class MachineWorkerCore {
     // Push-driven state (SAFETY §4.2 as amended 2026-11-02): nothing here polls the board. The session reads the
     // full state once at connect, sets the status report list it needs, turns on the heartbeat, and from then on
     // the snapshot follows pushed reports.
-    this.#session.subscribe(() => { this.#homes.observe(this.#session.state); this.#jobs.observe(this.#session.state); this.#schedule(); });
+    this.#session.subscribe(snapshot => { this.#coordinates(snapshot); this.#homes.observe(this.#session.state); this.#jobs.observe(this.#session.state); this.#schedule(); });
   }
 
   /** The release this worker enforces (tests). */
@@ -424,6 +426,8 @@ export class MachineWorkerCore {
           jobs: !this.#observer && this.#release.jobs === true,
           jobElapsedMs,
           stops: this.#session.homeCheck.stops,
+          jobRun: workerJobRun(this.#session),
+          revision: this.#coordinates(snapshot),
           flasher: !this.#observer && this.#release.flash === true,
           flash: this.#flash.view,
           postFlash: this.#flash.postFlash,
