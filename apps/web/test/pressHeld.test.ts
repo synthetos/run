@@ -96,3 +96,22 @@ it.each(['blur', 'hidden'])('forgets held keys and pointers on %s even if both r
   vi.advanceTimersByTime(CLICK_MS);
   expect(held.value).toBe(false);
 });
+
+it.each(['MetaLeft', 'MetaRight'])('releases shortcut keys missing their keyup on %s without releasing pointers', meta => {
+  const { held, send } = watched();
+  send('keydown', meta);
+  send('keydown', 'KeyC');
+  send('keyup', meta);
+  vi.advanceTimersByTime(CLICK_MS);
+  expect(held.value).toBe(false);
+
+  send('pointerdown', 5);
+  send('keydown', meta);
+  send('keydown', 'KeyS');
+  send('keyup', meta);
+  vi.advanceTimersByTime(CLICK_MS);
+  expect(held.value).toBe(true);
+  send('pointerup', 5);
+  vi.advanceTimersByTime(CLICK_MS);
+  expect(held.value).toBe(false);
+});

@@ -35,7 +35,12 @@ export function pressWatch(): PressWatch {
     const pointerUp = (e: PointerEvent) => { if (pointers.delete(e.pointerId)) up(); };
     window.addEventListener('pointerup', pointerUp, options);
     window.addEventListener('pointercancel', pointerUp, options);
-    window.addEventListener('keyup', e => { if (keys.delete(e.code)) up(); }, options);
+    window.addEventListener('keyup', e => {
+      // macOS can omit the letter's keyup during a Command shortcut.
+      if (e.code === 'MetaLeft' || e.code === 'MetaRight') keys.clear();
+      else if (!keys.delete(e.code)) return;
+      up();
+    }, options);
     // A release may go to another window. Field blur within this page must not count.
     const releaseAll = () => {
       pointers.clear();
