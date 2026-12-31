@@ -1,5 +1,7 @@
 /** The height a lift goes to, in machine mm, from the board's own Z travel (SAFETY §4.4a Safe Z). */
+import { homingAxis } from '@synthetos/schema';
 import { axisHomedHere } from '../homedAxes.ts';
+import { sessionSettings } from '../settingWrite.ts';
 import { travelLimits } from '../travelCheck.ts';
 import type { SessionState } from '../types.ts';
 import type { LiftBinding, LiftChoice } from './types.ts';
@@ -13,6 +15,14 @@ export function zTravel(s: SessionState): (LiftBinding['travel'] & { readonly sl
   return z.kind === 'set' && z.min !== null && z.max !== null ? { min: z.min, max: z.max, slack: z.slack } : null;
 }
 
+/**
+ * Z was homed in this connection, on the switch at the top of its travel. That homing has shown which way is up, and
+ * where the top is. A change of any Z setting since then ends it (reducers/settings.ts).
+ */
+export function zHomedAtTop(s: SessionState): boolean {
+  return axisHomedHere(s, 'z') && homingAxis(sessionSettings('tinyg-en', s.values), 'z').end === 'max';
+}
+
 /** The heights a lift may go to: from the bottom of Z travel to 1 mm below its top. */
 export function liftRange(s: SessionState): LiftBinding['travel'] | null {
   const read = zTravel(s);
@@ -20,11 +30,11 @@ export function liftRange(s: SessionState): LiftBinding['travel'] | null {
   return read === null ? null : { min: read.min, max: Math.round((read.max - BELOW_TOP_MM) * 1000) / 1000 };
 }
 
-/** The target and the travel it lies in. Null: Z was not homed on its switch in this connection, or the height is not one a lift may go to. */
+/** The target and the travel it lies in. Null: Z was not homed on its top switch in this connection, or the height is not one a lift may go to. */
 export function liftTarget(s: SessionState, choice: Exclude<LiftChoice, 'off'>): Pick<LiftBinding, 'target' | 'travel'> | null {
   const read = zTravel(s);
   const range = liftRange(s);
-  if (read === null || range === null || !axisHomedHere(s, 'z')) return null;
+  if (read === null || range === null || !zHomedAtTop(s)) return null;
   const target = choice === 'automatic' ? range.max : choice.z;
   return Number.isFinite(target) && target >= range.min && target <= range.max ? { target, travel: { min: read.min, max: read.max } } : null;
 }

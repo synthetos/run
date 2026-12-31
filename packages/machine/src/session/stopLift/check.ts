@@ -4,13 +4,12 @@
  *
  * Pure. The caller reads `LIFT_TOKENS`, counts the polls at rest and keeps the time limit.
  */
-import { axisHomedHere } from '../homedAxes.ts';
 import { interruptedRest } from '../motion/model.ts';
 import { mm, safeZLine } from '../motionLines.ts';
 import { sessionSettings } from '../settingWrite.ts';
 import type { ReadValue } from '../readTypes.ts';
 import type { SessionState } from '../types.ts';
-import { zTravel } from './target.ts';
+import { zHomedAtTop, zTravel } from './target.ts';
 import type { LiftBinding, LiftMove, LiftRun, Position } from './types.ts';
 
 const OUTPUTS = ['spe', 'spc', 'sps', 'cof', 'com'] as const;
@@ -79,10 +78,10 @@ function outputsOff(s: SessionState): boolean {
   return OUTPUTS.every((k) => s.values[k]?.value === 0 && s.live[k] === 0);
 }
 
-/** Z is a working linear axis, homed here, in the travel the height was checked against, and G90 holds. */
+/** Z is a working linear axis, homed here at its top, in the travel the height was checked against, and G90 holds. */
 function zAsBound(s: SessionState, { travel }: LiftBinding): boolean {
   const now = zTravel(s);
-  if (now === null || !axisHomedHere(s, 'z') || s.values['dist']?.value !== 0) return false;
+  if (now === null || !zHomedAtTop(s) || s.values['dist']?.value !== 0) return false;
   // Each of the two may have been printed in inches, so rounded.
   const same = (a: number, b: number): boolean => Math.abs(a - b) <= 2 * now.slack;
   return same(now.min, travel.min) && same(now.max, travel.max) && sessionSettings('tinyg-en', s.values)['zam'] === 1;

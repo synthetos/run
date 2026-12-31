@@ -93,6 +93,12 @@ describe('the height', () => {
     expect(liftTarget({ ...homed, values }, 'automatic')).toBeNull();
   });
 
+  it('only when Z homes on the switch at its top', () => {
+    expect(liftTarget(withZ({ sx: 3 }), 'automatic')?.target).toBe(4);
+    // At the bottom, on both ends, on none, as a limit only.
+    for (const fields of [{ sn: 1, sx: 0 }, { sn: 3, sx: 2 }, { sn: 1 }, { sx: 0 }, { sx: 2 }]) expect(liftTarget(withZ(fields), 'automatic'), JSON.stringify(fields)).toBeNull();
+  });
+
   it('none when Z was not homed on its switch in this connection', () => {
     expect(liftTarget({ ...homed, notices: { ...homed.notices, homedAxes: ['x', 'y'] } }, 'automatic')).toBeNull();
     expect(liftTarget({ ...homed, live: { ...homed.live, home: 0 } }, 'automatic')).toBeNull();

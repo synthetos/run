@@ -101,6 +101,10 @@ describe('Z stays put', () => {
     expect(check(fields('hom', { z: 0 }))).toEqual(NO);
   });
 
+  it('when Z does not home on the switch at its top', () => {
+    for (const patch of [{ sn: 1, sx: 0 }, { sn: 1 }, { sx: 0 }, { sx: 2 }]) expect(check(fields('z', patch)), JSON.stringify(patch)).toEqual(NO);
+  });
+
   it('when a limit has changed or is off', () => {
     for (const patch of [{ tm: 5.1 }, { tm: 4.9 }, { tn: -19 }, { tm: -1000000 }]) expect(check(fields('z', patch))).toEqual(NO);
   });
