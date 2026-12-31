@@ -53,7 +53,7 @@ function sessionAction(id: 'ack-fault' | 'clear-alarm' | 'disconnect' | 'reconne
   switch (id) {
     case 'ack-fault':
       // Later deferred the earlier check, not the new check after fault verification.
-      askUnknownAgain();
+      askUnknownAgain(model);
       void actions?.ackFault?.();
       return;
     case 'reconnect':

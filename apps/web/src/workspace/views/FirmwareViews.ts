@@ -1,3 +1,5 @@
+import { viewRequest } from '../boardNavigation.ts';
+import { unknownApplies } from '../homing.ts';
 import { comparisonDetails } from '../../firmware/comparisonDetails.ts';
 import { ConfirmFlash, Progress, DownloadCard } from '../../firmware/FlashViews.tsx';
 /**
@@ -50,7 +52,8 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
   const post = m?.postFlash ?? null;
   if (post === null) return null;
   if (post.phase === 'clear') return m?.flash?.phase === 'done'
-    ? h('div', { 'data-region': 'restore-summary' }, comparisonDetails(post))
+    ? h('div', { 'data-region': 'restore-summary' }, comparisonDetails(post),
+      unknownApplies(view) && h('button', { type: 'button', class: 'small quiet-link', onClick: () => { viewRequest.value = 'job'; } }, 'Back to Job'))
     : null;
   return h(
     'section',

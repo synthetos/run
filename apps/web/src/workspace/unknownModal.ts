@@ -20,14 +20,31 @@ import { POSITION_AXES, positionLabel } from './homeControls.ts';
 /** The connection (snapshot epoch) the question was put off for with Later, or null. */
 const laterFor = signal<number | null>(null);
 
+const requested = signal<number | null>(null);
+
+// A completed update restarted the controller. Offer the existing UNKNOWN
+// exits directly, without implying that a previous session was lost.
+function afterUpdate(view: LiveView | null): boolean {
+  const m = view?.message;
+  const s = m?.snapshot;
+  return !!s?.notices.positionCheckRequired && !s.notices.previousLiveSession && !s.live.interruptedHome &&
+    s.overlays.length === 1 && m?.flash?.phase === 'done' && m.flash.versionCheck?.ok === true &&
+    m.postFlash?.phase === 'clear';
+}
+
 /** Opens the question again (the Position panel's button, the Run step's list). */
-export function askUnknownAgain(): void {
+export function askUnknownAgain(model?: WorkspaceModel | null): void {
+  requested.value = model?.live.value.message?.snapshot.epoch ?? null;
   laterFor.value = null;
 }
 
 function unknownSnapshot(view: LiveView | null) {
   const s = view?.message?.snapshot ?? null;
   return !unknownApplies(view) || s === null || s.classification?.dialectId === null ? null : s;
+}
+
+function deferred(view: LiveView | null, epoch: number) {
+  return laterFor.value === epoch || (afterUpdate(view) && requested.value !== epoch);
 }
 
 export function UnknownModal({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
@@ -44,7 +61,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
     void send?.(command).then(setNote);
   };
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
-  if (laterFor.value === s.epoch) return null;
+  if (deferred(view, s.epoch)) return null;
   const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
   const available = hv.enabled && !alarm && !stalledHomeReport(s);
   const history = historyLine(view);
@@ -72,8 +89,8 @@ export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }
   if (!unknownApplies(view) || view?.message?.snapshot.classification?.dialectId === null) return null;
   return h('div', { class: 'unknown-chip', 'data-position': 'unknown' },
     h('strong', null, 'Position not verified.'), ' ',
-    h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'),
-    (laterFor.value === view?.message?.snapshot.epoch || canRetryHome(view)) ? h(HomeQuick, { model }) : null);
+    h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: () => askUnknownAgain(model) }, 'Check…'),
+    (laterFor.value === view?.message?.snapshot.epoch || canRetryHome(view) || afterUpdate(view)) ? h(HomeQuick, { model }) : null);
 
 }
 
