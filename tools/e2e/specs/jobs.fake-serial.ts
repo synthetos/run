@@ -114,7 +114,10 @@ test('a file streams to completion from the stepper; Start is enabled only when 
   expect(w.filter((x) => x.startsWith('{"rxm":')).slice(0, 4)).toEqual(['{"rxm":null}\n', '{"rxm":null}\n', '{"rxm":1}\n', '{"rxm":null}\n']);
   expect(w.filter((x) => x.startsWith('N'))).toHaveLength((await session(worker)).job?.total as number);
   expect(w).toContain('{"rxm":0}\n');
-  await expect(page.locator('[data-job="message"]')).toContainText('Job finished');
+  // The finished card says it in facts (DoneCard.tsx); the job's own sentence is on Live job.
+  await expect(page.locator('[data-job="status"][data-phase="done"] [data-job="phase"]')).toHaveText('Finished');
+  await expect(page.locator('[data-job="message"]')).toHaveCount(0);
+  await expect(page.locator('[data-live="events"]')).toContainText('Job finished');
   await page.locator('[data-job-step="file"]').click(); // Close job sits with the file at step 1.
   await page.locator('[data-action="job-close"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
