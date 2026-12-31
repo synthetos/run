@@ -50,6 +50,15 @@ describe('the real CODEOWNERS', () => {
     expect(checkCodeowners(removed, REQUIRED)).toContain(`missing: '${path}' (SAFETY §8) is not listed in CODEOWNERS`);
   });
 
+  it.each(['motion/', 'jogFeed.ts', 'missingSwitch.ts', 'reducers/events.ts'])(
+    'requires independent ownership of session/%s', file => {
+      const path = 'packages/machine/src/session/' + file;
+      expect(ADDITIONAL_REQUIRED_PATHS).toContain(path);
+      const removed = CODEOWNERS.split('\n').filter(line => !line.startsWith('/' + path + ' ')).join('\n');
+      expect(checkCodeowners(removed, REQUIRED)).toContain(`missing: '${path}' (SAFETY §8) is not listed in CODEOWNERS`);
+    },
+  );
+
   it('owns every required path', () => {
     expect(checkCodeowners(CODEOWNERS, REQUIRED)).toEqual([]);
   });

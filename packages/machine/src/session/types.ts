@@ -1,5 +1,5 @@
 import type { SettingWriteState } from './settingWriteTypes.ts';
-import type { JogAxis, JogFeed } from './jogFeed.ts';
+import type { JogAxis, JogFeed, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
@@ -619,6 +619,7 @@ export type HoldReason = 'pause' | 'release' | 'keepalive' | 'stopJob' | 'refuse
 export interface MotionCtx {
   readonly op: MotionOp | 'stop';
   readonly phase: MotionPhase;
+  readonly jogOwner?: PendantOwner | 'page';
   readonly jog: JogFeed | null;
   /** Go-to-zero lines still to send; each waits for polled idle before the next. */
   readonly steps: readonly string[];
@@ -706,8 +707,7 @@ export type SessionIntent =
   | { readonly intent: 'read'; readonly tokens: readonly string[] }
   // --- Phase 2 motion (SAFETY §4.5b). Denied by the matrix under any release without motion.
   /** Start a jog (`distanceMm` per axis; null = hold until released), or renew a hold jog's keep-alive. */
-  | { readonly intent: 'jog'; readonly owner?: string; readonly holdId?: string; readonly axes: Readonly<Partial<Record<JogAxis, 1 | -1>>>; readonly distanceMm: number | null; readonly feed: number }
-  | { readonly intent: 'jog'; readonly renew: true; readonly owner: string; readonly holdId: string }
+  | JogIntent
   | { readonly intent: 'goToZero'; readonly axes: readonly JogAxis[]; readonly safeZ: number }
   | { readonly intent: 'setWorkZero'; readonly axes: readonly JogAxis[] }
   // --- Amendment 2026-11-02: homing, set machine position, temporary offset, coordinate system.
@@ -726,7 +726,7 @@ export type SessionIntent =
    */
   | { readonly intent: 'typedMove'; readonly line: string; readonly travel?: string | null; readonly lowZ?: 'raise' | 'asTyped' | null }
   /** Release a hold jog (`!`, then `%` once held). Stop class: never gated. */
-  | { readonly intent: 'feedhold'; readonly release: true }
+  | { readonly intent: 'feedhold'; readonly release: true; readonly owner?: PendantOwner }
   /** Spindle or coolant off alone, idle (Phase 2). Stop class. */
   | { readonly intent: 'spindleOffNow'; readonly outputs: 'spindle' | 'coolant' }
   /** One settings write (SAFETY §4.6, amendment 2026-11-02): gate reads, `{"<key>":<value>}`, then a read-back. */
@@ -796,7 +796,7 @@ export type SessionEvent =
   /** The write of line `seq` completed. */
   | { readonly type: 'lineWritten'; readonly epoch: number; readonly seq: number; readonly at?: number }
   /** Line `seq` was not written: by the time it reached the transport the matrix no longer allowed it. `index`: a job line's. */
-  | { readonly type: 'lineDropped'; readonly epoch: number; readonly seq: number; readonly index?: number }
+  | { readonly type: 'lineDropped'; readonly at?: number; readonly epoch: number; readonly seq: number; readonly index?: number }
   | { readonly type: 'writeFailed'; readonly epoch: number; readonly at: number; readonly detail: string }
   | { readonly type: 'writeRefused'; readonly epoch: number; readonly at: number; readonly detail: string }
   | { readonly type: 'linkLost'; readonly epoch: number; readonly at: number }
