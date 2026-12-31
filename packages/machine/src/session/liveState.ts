@@ -107,7 +107,7 @@ export interface ConnectionMemory extends InterruptedRecords {
 export interface ConnectionNotices {
   readonly previousLiveSession?: true;
   readonly reloadBoard?: 'same' | 'different';
-  /** Home, Set position or the answer established the position on this connection: this board's earlier markers are settled. */
+  /** Home, Set position or the answer about an earlier session settled the position: this board's earlier markers go. */
   readonly positionSettled?: true;
   /** Independent of the interrupted search record, e.g. after a reset. */
   readonly positionCheckRequired?: true;

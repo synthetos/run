@@ -10,7 +10,7 @@ const B = 'SIM-EN-0002';
 const SWITCHES = { __layout: 10002, xam: 1, yam: 1, zam: 1, aam: 0, xsn: 1, xsv: 1500, xtm: 150, ysn: 1, ysv: 1500, ytm: 150, zsn: 0, zsx: 1, zsv: 400, ztn: 0, ztm: 40 };
 
 /** Board A after a reload, with the axes it still calls homed. */
-async function reloaded(homed: readonly ('x' | 'y' | 'z')[], records: InterruptedRecords = { previousBoards: [A] }): Promise<Harness> {
+async function reloaded(homed: readonly ('x' | 'y' | 'z')[], records: InterruptedRecords & { readonly unknown?: 'update' } = { previousBoards: [A] }): Promise<Harness> {
   const h = harness('en', { device: { start: 'ready', rxm: 0, id: A, eeprom: SWITCHES }, session: { manifest: EN_APPROVED, release: JOBS_RELEASE } });
   h.device.setHomed([...homed]);
   void h.session.connect(PORT, { unknown: true, ...records });
@@ -65,6 +65,17 @@ it('the answer settles the position; an unhomed board that ends the check does n
   expect(homed.session.request({ intent: 'positionVerify' })).toEqual({ allowed: true });
   expect(homed.session.snapshot).toMatchObject({ overlays: [], notices: { positionSettled: true } });
   expect((await reloaded([])).session.snapshot.notices.positionSettled).toBeUndefined();
+});
+
+it('after an update the answer ends UNKNOWN and settles no earlier session; Set position still does', async () => {
+  const h = await reloaded(XYZ, { unknown: 'update' });
+  expect(h.session.snapshot.notices.previousLiveSession).toBeUndefined();
+  expect(h.session.request({ intent: 'positionVerify' })).toEqual({ allowed: true });
+  expect(h.session.snapshot.overlays).toEqual([]);
+  expect(h.session.snapshot.notices.positionSettled).toBeUndefined();
+  expect(h.session.request({ intent: 'setMachinePosition', axes: [...XYZ] })).toEqual({ allowed: true });
+  await h.run(5000);
+  expect(h.session.snapshot.notices.positionSettled).toBe(true);
 });
 
 it('Set position settles it once the board has confirmed it', async () => {

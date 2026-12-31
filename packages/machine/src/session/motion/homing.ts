@@ -70,7 +70,9 @@ export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
   const cls = machineClass(s);
   const checked = cls !== undefined && ALARMED.has(cls) ? 'ALARM' : idleBase(s);
   if (checked !== 'ALARM') retireAlarmNotices(t);
-  t.set({ overlays, base: motionCapable(s, t.config) && overlays.length === 0 ? checked : s.base, notices: { ...t.s.notices, positionSettled: true } });
+  t.set({ overlays, base: motionCapable(s, t.config) && overlays.length === 0 ? checked : s.base });
+  // After an update the answer is about the restart, not about an earlier session: its marker stays (SAFETY §4.6).
+  if (s.notices.previousLiveSession) t.set({ notices: { ...t.s.notices, positionSettled: true } });
   return ALLOWED;
 }
 

@@ -14,19 +14,22 @@ export function resolveReload(t: Tx, resting: boolean, capable: boolean): void {
   const { previousBoards: prior, reloadFlags } = t.s;
   if (!prior) return;
   t.set({ previousBoards: undefined, reloadFlags: undefined });
-  if (!resting || !capable || !onlyReload(t.s, prior)) return;
+  const board = resting && capable ? onlyReload(t.s, prior) : null;
+  if (board === null) return;
   const flags = homingFlags(t.s, reloadFlags);
   // An absent flag cannot stand in for a confirmed zero.
   if (!flags.every(v => v === 0 || v === 1)) return;
   if (flags.every(v => v === 0)) t.removeOverlay('UNKNOWN');
-  else t.set({ notices: { ...t.s.notices, reloadBoard: prior.includes(t.s.identity?.id ?? '') ? 'same' : 'different' } });
+  else t.set({ notices: { ...t.s.notices, reloadBoard: prior.includes(board) ? 'same' : 'different' } });
 }
 
-/** Both boards are known by id, and nothing but the reload puts the position in doubt. */
-function onlyReload(s: SessionState, prior: readonly string[]): boolean {
-  const named = !!s.identity?.id?.trim() && prior.length > 0 && prior.every(id => !!id.trim());
-  return named && s.notices.previousLiveSession === true && !s.live.interruptedHome && !s.live.interruptedJob &&
+/** This board's id, when both boards are known by id and nothing but the reload puts the position in doubt; else null. */
+function onlyReload(s: SessionState, prior: readonly string[]): string | null {
+  const id = s.identity?.id;
+  if (!id?.trim() || prior.length === 0 || !prior.every(p => !!p.trim())) return null;
+  const alone = s.notices.previousLiveSession === true && !s.live.interruptedHome && !s.live.interruptedJob &&
     s.overlays.length === 1 && s.overlays[0] === 'UNKNOWN';
+  return alone ? id : null;
 }
 
 function homingFlags(s: SessionState, read: SessionState['reloadFlags']): readonly unknown[] {
