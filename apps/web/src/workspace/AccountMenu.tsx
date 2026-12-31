@@ -29,7 +29,8 @@ export interface AccountMenuProps {
 export const accountMenuProps = (model?: WorkspaceModel): AccountMenuProps => ({ model: model ?? null });
 
 export const SIGN_IN_WHILE_LIVE = 'Disconnect the machine before signing in.';
-export const NOT_OFFERED = 'Sign-in is unavailable on this site. Accounts are invite-only for now.';
+const NO_SIGN_IN = 'Sign-in is unavailable on this site';
+export const NOT_OFFERED = NO_SIGN_IN + '. Accounts are invite-only for now.';
 /** The signed-in user's GitHub picture, served same-origin by the run Worker (avatarRoute.ts); the page never talks to GitHub. */
 export const AVATAR_SRC = '/api/avatar';
 
@@ -99,7 +100,8 @@ function syncRow({ sync, label, note }: AccountSummary): ComponentChild {
 /** The menu without its own state: the shell's wrapper below owns open/closed. */
 export function AccountMenuView(p: AccountMenuViewProps): ComponentChild {
   const summary = accountSummary(p.state);
-  const accessible = [summary.head, summary.label, summary.note].filter(Boolean).join('. ');
+  const buttonHead = p.state.status === 'signed-out' && !p.state.signIn ? NO_SIGN_IN : summary.head;
+  const accessible = [buttonHead, summary.label, summary.note].filter(Boolean).join('. ');
   return h(
     'div',
     { class: 'account', onKeyDown: (event: KeyboardEvent) => {

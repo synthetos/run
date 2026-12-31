@@ -104,6 +104,11 @@ function reportedTool(number: number | null | undefined) {
   return number ? toolName(number,true)+' (reported)' : 'Not reported';
 }
 
+function movedText(moved: boolean | null) {
+  if (moved === null) return 'Not reported';
+  return moved ? 'Yes: Resume returns at a safe height first' : 'No';
+}
+
 function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRestart, resume, note }: ToolStop): ComponentChild {
   const reported = s?.live.tool;
   return h(
@@ -118,7 +123,7 @@ function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRe
       h('div', null, h('dt', null, 'Current tool'), h('dd', { 'data-job': 'tool-current' }, reportedTool(reported))),
       h('div', null, h('dt', null, 'Next line'), h('dd', { 'data-job':'line' }, source)),
       h('div', null, h('dt', null, 'Spindle'), h('dd', { 'data-job': 'tool-spindle' }, s?.live.spe === 0 ? (onZeroZ ? 'Stopped (Run sent M5 and M9)' : 'Stopped') : 'Run sent M5 and M9: wait until it has stopped')),
-      h('div', null, h('dt', null, 'Moved'), h('dd', { 'data-job': 'tool-moved' }, tc.moved ? 'Yes: Resume returns at a safe height first' : 'No')),
+      h('div', null, h('dt', null, 'Moved'), h('dd', { 'data-job': 'tool-moved' }, movedText(tc.moved))),
     ),
     toolControls(compact, onZeroZ),
     toolResumeAsked.value ? resumeConfirm(tc, { restart, setRestart, resume }) : null,
