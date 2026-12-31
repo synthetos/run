@@ -11,6 +11,7 @@ type Events = GrantSink & {
   frame(bytes: Bytes): void;
   /** Only this relay path ended. A live direct session remains independent. */
   ended(): void;
+  retainDirect?(): boolean;
   /** The host must also end direct sessions and discard account state. */
   signedOut(): void;
 };
@@ -140,6 +141,12 @@ export class PcRoom {
     const finish = () => {
       if (retired) return;
       const open = this.#ws === ws;
+      if (open && this.#events.retainDirect?.()) {
+        // Continue the account checks even though this session no longer needs a dialer.
+        this.#retry.stop();
+        this.#timer = setTimeout(() => { void this.#current(this.#generation); },30000);
+        return;
+      }
       notify(open ? 'closed' : 'local');
       if (open) this.#events.ended();
     };
