@@ -68,7 +68,10 @@ function retryOffset(t: MotionTx, ctx: MotionCtx & { readonly attempts: number }
   return;
 }
 
-function retryableOffset(ctx: MotionCtx | null, line: string | undefined, status: number): ctx is MotionCtx & { readonly attempts: number } { return status === 13 && ctx !== null && ctx.op === 'change' && ctx.line === line && ctx.attempts !== undefined; }
+/** Not once Stop job is pressed: its zero is not written again, and giving it up must not end the stop. */
+function retryableOffset(ctx: MotionCtx | null, line: string | undefined, status: number): ctx is MotionCtx & { readonly attempts: number } {
+  return status === 13 && ctx !== null && ctx.op === 'change' && ctx.reason !== 'stopJob' && ctx.line === line && ctx.attempts !== undefined;
+}
 
 function continueAfterAnswer(t: MotionTx, status: number, at: number): void {
 
