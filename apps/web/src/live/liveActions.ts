@@ -35,6 +35,7 @@ export async function saveTranscript(ctx: Pick<LiveContext, 'worker' | 'state' |
 export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'poller' | 'entry' | 'state' | 'publish' | 'options'>): Promise<void> {
   const worker = ctx.worker;
   let refused: string | null = null;
+  ctx.state.refusedByState = false;
   const lost = ctx.state.message?.snapshot.overlays.includes('LOST');
   const request = async () => {
     if (worker === null) return { ok: !lost };
@@ -42,6 +43,7 @@ export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'po
       ? { v: RPC_VERSION, kind: 'intent', intent: 'acknowledgeLost' }
       : { v: RPC_VERSION, kind: 'close' });
     if (!reply.ok) refused = reply.decision === undefined ? `Disconnect failed: ${reply.message}` : `${reply.decision.reason} ${reply.decision.remedy}`;
+    ctx.state.refusedByState = !reply.ok && reply.decision !== undefined;
     return reply;
   };
   const leave = () => {

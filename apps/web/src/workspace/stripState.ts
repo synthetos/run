@@ -120,10 +120,11 @@ function updateStatus(view: LiveView, base: Base): StripStatus | null {
   return null;
 }
 
+/** "Resumed" is for the moment the hold is let go. At rest, or at the next stop, it is over (bench 201, P1-4). */
 function idleNotice(s: Snapshot): string | null {
   const motion = s.notices.motion;
-  const end = s.job?.endedAt;
-  if (motion?.kind === 'resumed' && end != null && motion.at <= end) return null;
+  const resuming = s.live.machineClass === 'held' && (s.job?.phase === 'running' || s.motion?.held === false);
+  if (motion?.kind === 'resumed' && !resuming) return null;
   return motion?.text ?? null;
 }
 

@@ -2,6 +2,7 @@
  * The worker's snapshot stream on the page side (live/mount.ts): one subscription for the document's
  * lifetime, each snapshot handed to the parts in a fixed order, then published. Also the DRO tick.
  */
+import { allowed } from '@synthetos/safety';
 import type { FlashBackupsPost, SnapshotMessage } from '../machine-worker/rpc.ts';
 import { RPC_VERSION } from '../machine-worker/rpc.ts';
 import { startPagePulse } from '../machine-worker/pagePulse.ts';
@@ -28,6 +29,11 @@ export function startDroTick(ctx: Pick<LiveContext, 'options' | 'state' | 'publi
   }, DRO_TICK_MS);
 }
 
+/** The row the worker refused by, read again: "Disconnecting now would leave the machine running" is over when it allows. */
+function mayDisconnect({ base, overlays }: SnapshotMessage['snapshot']): boolean {
+  return allowed({ base, overlays, classified: true, enqCapable: false }, 'disconnect').allowed;
+}
+
 /** One snapshot, handed to every part in the same order as before the split, then published. */
 export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   const { state, readout } = ctx;
@@ -43,6 +49,7 @@ export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   ctx.lineMode.sync(message);
   updateMarker(ctx);
   state.staleSince = snapshot.overlays.includes('STALE') ? (state.staleSince ?? Date.now()) : null;
+  if (state.refusedByState && mayDisconnect(snapshot)) state.disconnectRefused = null;
   if (snapshot.base === 'NOT_CONNECTED') {
     state.disconnectRefused = null;
     if (message.flash?.phase === 'failed' && ctx.entry.state.step === 'live') ctx.entry.reset();
