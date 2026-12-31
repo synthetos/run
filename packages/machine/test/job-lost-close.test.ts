@@ -1,3 +1,4 @@
+import {w12} from '@synthetos/safety';
 import {refreshPosition} from './refreshPosition.ts';
 import {expect,it,vi} from 'vitest';
 import {jobHarness,runUntil,start,writes,zigzag} from './jobHarness.ts';
@@ -80,4 +81,12 @@ it.each(['G91 G1','G90'])('a tool-change jog lost before the board sees %s still
   expect(h.session.snapshot.overlays).toContain('FAULT');
   expect(h.session.state.motion).toBeNull();
   expect(writes(h).filter(line=>['!','%',...closing].includes(line)).slice(-5)).toEqual(['!','%',...closing]);
+});
+
+it('does not offer acknowledgment on the job card when link loss brings W12 back',async()=>{
+  const {h}=await stopped(['M5']);
+  h.endpoint.disconnect();
+  await h.run(50);
+  expect(h.session.snapshot.fault?.detail).toBe(w12());
+  expect(h.session.snapshot.job?.message).toBe(w12());
 });

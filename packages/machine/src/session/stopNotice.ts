@@ -9,7 +9,9 @@ export function needsStopJob(state: SessionState): boolean {
 }
 
 export function stopText(state: SessionState, text: string): string {
-  return text === unanswered && !needsStopJob(state)
+  if (text !== unanswered) return text;
+  if (state.fault?.detail === w12()) return state.fault.detail;
+  return !needsStopJob(state)
     ? 'The machine did not answer a command. Acknowledge the fault.'
     : text;
 }
