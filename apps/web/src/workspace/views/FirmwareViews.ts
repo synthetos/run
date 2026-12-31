@@ -1,5 +1,10 @@
-import { viewRequest } from '../boardNavigation.ts';
-import { unknownApplies } from '../homing.ts';
+import { PORT_STUCK_ADVICE } from '../../machine-worker/bootloaderAdvice.ts';
+import { uiLevel } from '../jobWorkflow.ts';
+import { CancelledCard, showCancelled } from './firmware/CancelledCard.tsx';
+import { UpdateDone, alreadySeen } from './firmware/UpdateDone.tsx';
+import { ReconnectCard } from './firmware/ReconnectCard.tsx';
+import { VersionDiffers } from './firmware/VersionDiffers.tsx';
+import type { Choices } from './firmware/OtherVersions.tsx';
 import { comparisonDetails } from '../../firmware/comparisonDetails.ts';
 import { ConfirmFlash } from '../../firmware/FlashViews.tsx';
 /**
@@ -30,7 +35,7 @@ import { UpdateCard } from './firmware/UpdateCard.tsx';
 import { trustOffered } from '../trustOffer.ts';
 import { type FirmwareActions, type FirmwareHubView, type LiveView, type WorkspaceModel } from '../model.ts';
 import { BootloaderMarkNote } from './BootloaderMarkNote.tsx';
-import { FlashDoneCard, FlashFailedCard, RecoveryCard } from './flashCards.tsx';
+import { FlashFailedCard, RecoveryCard } from './flashCards.tsx';
 
 import { flashBlocked, knownBootloader, useFirmwareUpdate, type InspectorPanels, type BootloaderControls, type HardwarePicker } from './firmwareUpdate.ts';
 import type { FlashView } from '../../machine-worker/flashService.ts';
@@ -40,36 +45,45 @@ const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}
 
 export { flashBlocked };
 
+function postHeader(view: LiveView, phase: string) {
+  const m = view.message;
+  const warning = m?.snapshot.notices?.settingsDefaulted;
+  const version = m?.snapshot.identity?.fb;
+  const title = phase === 'switchCheck' ? 'Check your switches' : 'Check your settings';
+  return [
+    h('div', { class: 'fw-done-title' }, h('h2', null, title), h('span', { class: 'tag warn' }, 'Jobs, jog and settings locked')),
+    version != null && h('p', null, version.toFixed(2) + ' is on the board.'),
+    phase === 'restoreRequired' && warning && h('p', null, 'Some saved settings were reset to their defaults.',
+      uiLevel.value.value === 'advanced' && h('span', { class: 'fine' }, ' ', boardText(warning.text)))
+  ];
+}
+
 function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: FirmwareHubView | null }): ComponentChild {
   const m = view.message;
   const post = m?.postFlash ?? null;
   if (post === null) return null;
-  if (post.phase === 'clear') return m?.flash?.phase === 'done'
-    ? h('div', { 'data-region': 'restore-summary' }, comparisonDetails(post),
-      unknownApplies(view) && h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'firmware-go-job', onClick: () => { viewRequest.value = 'job'; } }, 'Back to Job'))
-    : null;
+  if (post.phase === 'clear') return null;
   return h(
     'section',
-    { class: 'insp post-flash', 'data-region': 'post-flash', 'data-post-flash': post.phase },
-    comparisonDetails(post),
-    h('header', null, h('h2', null, 'After the update'), h('span', { class: 'tag warn' }, 'Jobs, jog and settings locked')),
+    { class: 'fw-sheet fw-body post-flash', 'data-region': 'post-flash', 'data-post-flash': post.phase },
+    postHeader(view, post.phase),
     post.phase === 'awaitingRead' ? h('p', { role: 'status' }, 'Reading every setting to compare it with your backup…') : null,
     post.phase === 'restoreRequired'
       ? h(
           'div',
           null,
           h('p', { class: 'flash-warn', role: 'alert', 'data-safety': 'W45' }, ...signalText(w45({ count: post.differences.length }))),
-          h(
+          h('div', { class: 'fw-diffs' }, h(
             'table',
             { class: 'diff-table' },
             h('thead', null, h('tr', null, h('th', null, 'Setting'), h('th', null, 'Your backup'), h('th', null, 'Board now'))),
             h('tbody', null, post.differences.map((d) => h('tr', { key: d.key }, h('td', null, h('code', null, d.key)), h('td', null, String(d.backup)), h('td', null, d.board === null ? 'not read' : boardText(String(d.board)))))),
-          ),
+          )),
           view.message?.snapshot.overlays.includes('UNKNOWN') === true
             ? h(
                 'div',
                 { class: 'post-flash-unknown', 'data-region': 'post-flash-unknown' },
-                h('p', { class: 'fine' }, 'The board restarted for the update, so run does not trust its position. Check that nothing is moving and the machine is where you expect, then confirm. That moves nothing, and it lets the restore write.'),
+                h('p', { class: 'fine' }, "First, check the machine. The board restarted, so Run doesn't trust its position. Check that nothing is moving and the machine is where you expect. This moves nothing."),
                 h('button', { type: 'button', class: 'small', 'data-machine-control': 'verify', 'data-action': 'post-flash-verify', onClick: () => void MOTION.current?.({ op: 'positionVerify' }) }, 'I’ve checked the machine'),
               )
             : null,
@@ -77,6 +91,7 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
         )
       : null,
     post.phase === 'switchCheck' ? h(SwitchCheck, { view, hub }) : null,
+    uiLevel.value.value === 'advanced' ? comparisonDetails(post) : post.restoreNotes?.map(note => h('p', { key: note }, note)),
   );
 }
 
@@ -90,13 +105,13 @@ function RestoreButton({ view }: { readonly view: LiveView }): ComponentChild {
         class: 'primary wide',
         'data-machine-control': 'settings-write',
         'data-action': 'restore-after-flash',
-        disabled: view.apply.kind === 'backingUp' || view.apply.kind === 'writing',
+        disabled: view.message?.snapshot.overlays.includes('UNKNOWN') === true || view.apply.kind === 'backingUp' || view.apply.kind === 'writing',
         // The staged values open in the review panel (Board settings spec §5.2), where Apply asks C5.
         onClick: () => void FIRMWARE_ACTIONS.current?.restore().then((m) => { setMsg(m); reviewOpen.value = m === null; }),
       },
       view.apply.kind === 'writing' ? 'Restoring…' : 'Restore my settings',
     ),
-    h('p', { class: 'fine' }, 'Your backed-up values become pending changes and open for review. Apply writes them one at a time and reads each back. Nothing else is written until they all match.'),
+    h('p', { class: 'fine' }, 'Your values open for review. Apply writes them one at a time and reads each back.'),
     msg === null ? null : h('p', { class: 'backup-progress danger', role: 'alert' }, msg),
   );
 }
@@ -169,32 +184,42 @@ function TrustOffer({ view, hub }: { readonly view: LiveView; readonly hub: Firm
   );
 }
 
-function hardwarePicker({ chooseHardware, hardwareChoice, setHardwareChoice, hub, confirm }: HardwarePicker): ComponentChild {
-  return chooseHardware ? h('div', null,
-    h('label', null, 'Hardware version printed on the board', h('select', { value: hardwareChoice, onChange: (event: Event) => setHardwareChoice((event.currentTarget as HTMLSelectElement).value) },
+function hardwarePicker({ hardwareChoice, setHardwareChoice, hub, confirm }: HardwarePicker, enabled: boolean): ComponentChild {
+  const versions = hub?.releases.ok ? bootloaderHardwareVersions(hub.releases.list) : [];
+  const valid = enabled && hardwareChoice !== '' && versions.includes(Number(hardwareChoice));
+  return h('div', null,
+    h('div', { class: 'fw-body' },
+      h('h2', null, 'Which board is it?'),
+      h('p', null, "Look for “TinyG v8” printed on the board. Run can't read it in the bootloader."),
+      h('select', { 'aria-label': 'Hardware version printed on the board', value: hardwareChoice,
+        onChange: (event: Event) => setHardwareChoice((event.currentTarget as HTMLSelectElement).value) },
       h('option', { value: '' }, 'Choose the printed version…'),
-      ...(hub?.releases.ok === true ? bootloaderHardwareVersions(hub.releases.list).map(hv => h('option', { value: String(hv) }, String(hv))) : []))),
-    h('p', null, 'Look for “TinyG v8” on the silkscreen; check your board’s printed version. Run cannot read it in the bootloader.'),
-    h('button', { type: 'button', disabled: hardwareChoice === '', onClick: confirm }, 'Confirm hardware version'),
-  ) : null;
+      versions.map(hv => h('option', { key: hv, value: String(hv) }, 'TinyG v' + hv)))),
+    h('div', { class: 'fw-foot' },
+      h('button', { type: 'button', class: 'primary', disabled: !valid, onClick: confirm }, 'Confirm and install')));
 }
 
 function bootloaderPanel({ flash, flasher, startFirmware, setChooseHardware }: BootloaderControls, hardware: HardwarePicker): ComponentChild {
-  return flash?.bootloader !== undefined && !flash.recoveryOffered ? h('section', { class: 'insp', 'data-region': 'bootloader-found' },
-    h('h2', null, 'The board is in its bootloader.'),
-    flash.message === null ? null : h('p', { role: 'alert' }, flash.message),
-    flash.bootloader.startAllowed ? h('button', { type: 'button', class: 'primary', 'data-action': 'start-firmware', onClick: startFirmware }, 'Start firmware') : null,
-    h('button', { type: 'button', 'data-action': 'bootloader-update', disabled: !flasher, onClick: () => setChooseHardware(true) }, 'Update firmware'),
-    hardwarePicker(hardware),
-  ) : null;
+  if (!flash?.bootloader || flash.recoveryOffered) return null;
+  const stuck = flash.message === PORT_STUCK_ADVICE;
+  return h('section', { class: 'fw-sheet', 'data-region': 'bootloader-found' },
+    !stuck && hardware.chooseHardware ? hardwarePicker(hardware, flasher) : [
+      h('div', { class: 'fw-body' },
+        h('h2', null, 'Your board is in its bootloader'),
+        !stuck && flash.bootloader.startAllowed && h('p', null, 'Start its firmware, or install firmware on it.'),
+        flash.message && flash.message !== 'The board is in its bootloader.' && h('p', { role: 'alert' }, flash.message)),
+      !stuck && h('div', { class: 'fw-foot' },
+        flash.bootloader.startAllowed && h('button', { type: 'button', class: 'primary', 'data-action': 'start-firmware', onClick: startFirmware }, 'Start firmware'),
+        h('button', { type: 'button', 'data-action': 'bootloader-update', disabled: !flasher, onClick: () => setChooseHardware(true) }, 'Install firmware'))]);
 }
 
 function recoveryCard(flash: FlashView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
+  if (flash && showCancelled(flash)) return h(CancelledCard, { flash, connect: actions?.connect });
   return flash !== null && (flash.phase === 'recovery' || (flash.phase === 'failed' && flash.recoveryOffered)) ? h(RecoveryCard, { flash, actions }) : null;
 }
 
 function failedCard(flash: FlashView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
-  return flash !== null && flash.phase === 'failed' && !flash.recoveryOffered && flash.bootloader === undefined
+  return flash !== null && !showCancelled(flash) && flash.phase === 'failed' && !flash.recoveryOffered && flash.bootloader === undefined
     ? h(FlashFailedCard, { flash, actions })
     : null;
 }
@@ -207,9 +232,9 @@ function downloadLine(download: NonNullable<InspectorPanels['download']>, retry:
     retry && h('button', { type: 'button', class: 'small', 'data-machine-control': 'flash', onClick: retry }, 'Try again'));
 }
 
-function updateInspector(panels: InspectorPanels, view: LiveView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
-  const { progress, bootloader, hardware, plan, feedback, download, hub } = panels;
-  const { setMsg } = feedback;
+function updateInspector(panels: InspectorPanels, releases: Choices, view: LiveView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
+  const { progress, bootloader, hardware, plan, download, hub } = panels;
+
 
   const { flash } = progress;
   return h(
@@ -220,10 +245,33 @@ function updateInspector(panels: InspectorPanels, view: LiveView | null, actions
     bootloaderPanel(bootloader, hardware),
     recoveryCard(flash, actions),
     failedCard(flash, actions),
-    flash !== null && flash.phase === 'done' ? h(FlashDoneCard, { flash, actions, onMessage: setMsg }) : null,
+    resultCard(panels, releases, view, actions),
     view !== null ? h(PostFlash, { view, hub }) : null,
     view !== null && hub !== null ? h(TrustOffer, { view, hub }) : null,
   );
+}
+
+function pastResult(flash: FlashView, view: LiveView | null) {
+  const s = view?.message?.snapshot;
+  return alreadySeen(flash.id) || (flash.checkedEpoch !== undefined &&
+    (!s || s.epoch !== flash.checkedEpoch || s.overlays.includes('LOST') || s.base === 'NOT_CONNECTED'));
+}
+
+function reconnectCard(flash: FlashView, panels: InspectorPanels, view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
+  const { advanced } = panels.progress;
+  const fw = actions?.firmware;
+  return h(ReconnectCard, { flash, advanced,
+    reconnect: view?.message?.snapshot.overlays?.includes('LOST') ? actions?.reconnectLost : fw ? () => void fw.reconnect().then(panels.feedback.setMsg) : undefined });
+}
+
+function resultCard(panels: InspectorPanels, releases: Choices, view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
+  const { flash, advanced } = panels.progress;
+  if (flash?.phase !== 'done' || pastResult(flash, view)) return null;
+  if (!flash.versionCheck) return reconnectCard(flash, panels, view, actions);
+  if (!flash.versionCheck.ok) return h(VersionDiffers, { flash, releases });
+  const post = view?.message?.postFlash ?? null;
+  const defaulted = view?.message?.snapshot.notices?.settingsDefaulted !== undefined;
+  return h(UpdateDone, { flash, advanced, post, hub: panels.hub, defaulted });
 }
 
 function notices({ hub, mark, feedback }: InspectorPanels) {
@@ -231,7 +279,7 @@ function notices({ hub, mark, feedback }: InspectorPanels) {
   const msg = step?.kind === 'failed' && step.source === 'begin' ? step.message : feedback.msg;
   return [
     msg === null ? null : h('p', { class: 'backup-progress danger', role: 'alert', 'data-flash-message': 'true' }, msg),
-    h(BootloaderMarkNote, { flash: mark }),
+    !showCancelled(mark) && h(BootloaderMarkNote, { flash: mark }),
   ];
 }
 
@@ -250,13 +298,14 @@ export function FirmwareTab({ model, view: viewProp }: { readonly model?: Worksp
     { class: 'fw-column' },
     notices(inspector),
     showChoices(view, inspector) && h(UpdateCard, { board, releases, actions, view }),
-    updateInspector(inspector, view, actions),
+    updateInspector(inspector, releases, view, actions),
   );
 }
 
 function showChoices(view: LiveView | null, panels: InspectorPanels) {
   const phase = view?.message?.postFlash?.phase;
   const flash = panels.progress.flash;
-  const offer = !flash || (flash.phase === 'done' && flash.versionCheck?.ok) || (knownBootloader(flash) && !flash.recoveryOffered);
+  if (flash?.message === PORT_STUCK_ADVICE) return false;
+  const offer = !flash || (flash.phase === 'done' && pastResult(flash, view)) || (knownBootloader(flash) && !flash.recoveryOffered);
   return (!phase || phase === 'clear') && offer && !panels.hardware.chooseHardware;
 }

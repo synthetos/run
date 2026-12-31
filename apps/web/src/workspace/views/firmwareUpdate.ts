@@ -42,15 +42,18 @@ export function useFlashTarget(blocked: string | null) {
 }
 
 /** The release asked for by the update offer or the setup wizard (boardNavigation.ts): kept marked while this view is open. */
-function useAskedRelease(): string | null {
-  const [focusRelease, setFocusRelease] = useState<string | null>(null);
+function useAskedRelease(boardId: string | null): string | null {
+  const [focus, setFocus] = useState<{ boardId: string | null; file: string } | null>(null);
   const asked = releaseRequest.value;
   useEffect(() => {
-    if (asked === null) return;
-    setFocusRelease(asked);
+    if (asked === null) {
+      setFocus(previous => previous?.boardId === boardId ? previous : null);
+      return;
+    }
+    setFocus({ boardId, file: asked });
     releaseRequest.value = null;
-  }, [asked]);
-  return focusRelease;
+  }, [asked, boardId]);
+  return focus?.boardId === boardId ? focus.file : null;
 }
 
 function boardState(view: LiveView | null) {
@@ -79,6 +82,16 @@ function progressFile(hub: LiveView['firmware'] | null, flash: FlashView | null)
   return board?.releases.find(r => r.sha256 === flash.target.sha256 && r.fb === flash.target.fb)?.file;
 }
 
+function usePrintedVersion(flash: FlashView | null) {
+  const [chooseHardware, setChooseHardware] = useState(false);
+  const [hardwareChoice, setHardwareChoice] = useState('');
+  useEffect(() => {
+    setChooseHardware(false);
+    setHardwareChoice('');
+  }, [flash?.id]);
+  return { chooseHardware, setChooseHardware, hardwareChoice, setHardwareChoice };
+}
+
 function fetchingRelease(download: FirmwareDownload | null): boolean {
   return download !== null && (download.phase === 'fetching' || download.phase === 'checking');
 }
@@ -86,14 +99,13 @@ function fetchingRelease(download: FirmwareDownload | null): boolean {
 export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
   const hub = view?.firmware ?? null;
   useCatalogRetry(actions);
-  const [chooseHardware, setChooseHardware] = useState(false);
-  const [hardwareChoice, setHardwareChoice] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const { m, s, shown, on, id, blocked, running, flash } = boardState(view);
+  const { chooseHardware, setChooseHardware, hardwareChoice, setHardwareChoice } = usePrintedVersion(flash);
   const { target, setTarget } = useFlashTarget(blocked);
   const flasher = m?.flasher === true;
   const advanced = uiLevel.value.value === 'advanced';
-  const focusRelease = useAskedRelease();
+  const focusRelease = useAskedRelease(shown.id);
   const trusted = s?.classification?.approvalSource === 'trusted';
   const old = m?.oldFirmware ?? null;
   const start = (): void => {
@@ -115,7 +127,10 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
       download, retry, hub, mark: m?.flash ?? null,
       progress: { flash, running, advanced, file: progressFile(hub, flash), cancel: () => void actions?.firmware?.cancel().then(setMsg) },
       bootloader: {
-        flash, flasher, setChooseHardware,
+        flash, flasher, setChooseHardware: (choose: boolean) => {
+          setHardwareChoice('');
+          setChooseHardware(choose);
+        },
         startFirmware: () => void actions?.firmware?.startFirmware().then(setMsg),
       },
       hardware: {

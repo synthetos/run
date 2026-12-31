@@ -71,6 +71,7 @@ export abstract class FlashConnection {
     if (s.base !== 'NOT_CONNECTED' && s.portSelector !== null && s.identity !== null) {
       this.#state.port = s.portSelector;
       this.#state.board = boardFacts(s);
+      if (this.#state.view?.cancelled && !this.#state.view.marked) this.#state.view = null;
     }
     this.#settleProbe(s);
     // After a marked Connect whose update may have written: what the board reports, once it identified.

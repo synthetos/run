@@ -11,7 +11,7 @@ import { POINT_NAMES } from '../placeFit.ts';
 import { zeroTooHighText } from '../run/zeroTooHigh.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
 
-type Edit = (change: (job: Job) => Job) => void;
+type Edit = (change: (job: Job) => Job) => boolean | void;
 
 const mm = (n: number) => n.toFixed(2);
 

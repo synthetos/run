@@ -23,7 +23,7 @@ it('rejects a legacy mixed read with valid HEX, valid hash and the xboot stub in
   // Page 0 from bench g3-3-backup-2334.hex (SHA-256 c6d10e7c…93dc77bf), synthetic payload.
   bytes.set([0x0d, 0x94, 0x00, 0x80]);
   const facts = await inspect(bytes);
-  expect(facts).toEqual({ imageKind: 'incomplete', fb: null });
+  expect(facts).toMatchObject({ imageKind: 'incomplete', fb: null });
   expect(refusal(facts.imageKind)).toContain('unfinished update');
 });
 
@@ -32,8 +32,8 @@ it('reports the decoded image version, never the cached running version, and nev
   const hash = await sha256Hex(bytes);
   backupDigests.set(hash, 450.02);
   try {
-    expect(await inspect(bytes)).toEqual({ imageKind: 'release', fb: 450.02 });
-    expect(await inspect(bytes, true)).toEqual({ imageKind: 'incomplete', fb: null });
+    expect(await inspect(bytes)).toEqual({ imageKind: 'release', fb: 450.02, imageDigest: hash });
+    expect(await inspect(bytes, true)).toEqual({ imageDigest: hash, imageKind: 'incomplete', fb: null });
   } finally { backupDigests.delete(hash); }
 });
 

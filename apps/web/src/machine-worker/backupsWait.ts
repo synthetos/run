@@ -35,9 +35,11 @@ export class BackupsWait {
   }
 
   /** Posts run `id`'s backups and resolves once the page confirmed it stored them; rejects after BACKUP_SAVE_MS. */
-  async save(id: number, board: Board, backups: FlashBackups, interrupted = false): Promise<void> {
+  async save(id: number, board: Board, backups: FlashBackups, { interrupted, cancelled }: { interrupted: boolean; cancelled: () => boolean }): Promise<void> {
     const hex = toIntelHex(backups.flash, X192A3);
     const sha256 = await sha256Hex(hex);
+    // Cancel can arrive during the receipt lookup or hashing, before drop() has a waiter.
+    if (cancelled()) return;
     const message: FlashBackupsMessage = { id, ...(interrupted ? { interrupted } : {}), boardId: board?.id ?? null, fb: board?.fb ?? null, fv: board?.fv ?? null, eeprom: backups.eeprom, hex, sha256, crc: crc16(backups.flash) };
     return new Promise<void>((resolve, reject) => {
       const timer = this.#clock.setTimeout(() => {

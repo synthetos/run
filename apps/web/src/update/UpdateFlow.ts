@@ -26,7 +26,7 @@ function browserAdvice(failure: string | null): ComponentChild {
 }
 
 function disconnectedRecovery(view: UpdateView): ComponentChild {
-  return view.state.bootloaderDisconnected && !view.bootloader && !view.flash?.bannerWait
+  return (view.state.bootloaderDisconnected || view.flash?.message === PORT_STUCK_ADVICE) && !view.bootloader && !view.flash?.bannerWait
     ? h('section', { class: 'update-card', 'data-step': 'recovery' },
       h('h2', null, 'Update stopped'),
       h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
@@ -42,7 +42,7 @@ function connectStep({ connected, flash, state, controller, bootloader, busy }: 
       h('p', { role: 'status' }, `Run is listening for the board to start: ${flash.bannerWait.seconds} s.`),
       h('button', { onClick: () => void controller?.hub?.actions.cancel() }, 'Cancel'));
   }
-  return supported && !connected && !busy && !bootloader
+  return supported && !connected && !busy && !bootloader && !flash?.restarting
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'connect' },

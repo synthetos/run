@@ -50,6 +50,11 @@ export function ConnectNotice({ model, onView, compact = false }: { readonly mod
   );
 }
 
+function waitingForCancel(view: LiveView | null): boolean {
+  const flash = view?.message?.flash;
+  return flash?.restarting === true || (flash?.cancelling === true && flash.phase !== 'failed');
+}
+
 function connectionState({ model }: { readonly model: WorkspaceModel | null }) {
   const view = model?.live.value ?? null;
   const actions = model?.actions.value ?? null;
@@ -58,6 +63,7 @@ function connectionState({ model }: { readonly model: WorkspaceModel | null }) {
   const account = accountState.value;
   const panel = h(ConnectPanel, {
     state: view?.entry ?? { step: 'idle' },
+    connectDisabled: waitingForCancel(view),
     advisoryBlocked: view?.advisoryBlocked ?? null,
     onConnect: () => actions?.connect(),
     onConfirm: (ticked) => actions?.confirm(ticked),
@@ -99,7 +105,7 @@ function compactConnect({ step, view, actions, panel }: { readonly step: string;
   return h(
     'div',
     { class: 'connect-notice compact', 'data-region': 'connect' },
-    step === 'c1' || step === 'refused' ? (step === 'refused' ? h(ConnectPanel, { state: { step: 'idle' }, advisoryBlocked: view?.advisoryBlocked ?? null, onConnect: () => actions?.connect(), onConfirm: () => undefined, onCancel: () => undefined, onDisconnect: () => undefined }) : null) : panel,
+    step === 'c1' || step === 'refused' ? (step === 'refused' ? h(ConnectPanel, { state: { step: 'idle' }, connectDisabled: waitingForCancel(view), advisoryBlocked: view?.advisoryBlocked ?? null, onConnect: () => actions?.connect(), onConfirm: () => undefined, onCancel: () => undefined, onDisconnect: () => undefined }) : null) : panel,
     // A marked board: what to do while Connect listens for its banner, and Try again (bannerWait.ts). It replaces the
     // refusal, whose text is the same advice.
     h(BannerWaitDialog, { flash, actions, where: 'strip' }),
