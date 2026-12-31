@@ -50,7 +50,10 @@ it('only says Updated for a matching read-back', () => {
   expect(card(null)).toContain('data-action="flash-reconnect"');
   expect(card(null)).not.toContain('Your board is up to date');
   expect(card({ expected: 450.08, reported: 450.07, ok: false })).toContain('The board still reports 450.07');
-  expect(card({ expected: 450.08, reported: 450.08, ok: true })).toContain('Your board is up to date');
+  const installed = card({ expected: 450.08, reported: 450.08, ok: true });
+  expect(installed).toContain('Firmware installed');
+  expect(installed).toContain('450.08');
+  expect(installed).not.toContain('Your board is up to date');
 });
 
 it('offers one recommended update and puts only eligible alternatives behind Advanced', async () => {
@@ -110,5 +113,10 @@ it('does not claim an intermediate version is current when a newer release is of
   const list = { boards: [{ hv: 8, minimumFb: 450.07, releases: [{ fb: 450.08, recommended: true, dialect: 'tinyg-en' }] }] };
   const firmware = { releases: { ok: true, list }, step: { kind: 'idle' }, settings: [], firmware: [], trust: [] };
   const props = { flash, hub: firmware, post: null, advanced: false, defaulted: false } as unknown as Parameters<typeof UpdateDone>[0];
+  expect(renderToString(h(UpdateDone, props))).toContain('Firmware installed');
+  expect(renderToString(h(UpdateDone, { ...props, hub: null }))).toContain('Firmware installed');
+  flash.versionCheck.reported = flash.versionCheck.expected = 450.08;
+  expect(renderToString(h(UpdateDone, props))).toContain('Your board is up to date');
+  flash.board.hv = 99;
   expect(renderToString(h(UpdateDone, props))).toContain('Firmware installed');
 });

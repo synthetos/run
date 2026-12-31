@@ -26,7 +26,7 @@ function browserAdvice(failure: string | null): ComponentChild {
 }
 
 function disconnectedRecovery(view: UpdateView): ComponentChild {
-  return view.state.bootloaderDisconnected && !view.bootloader && !view.flash?.bannerWait
+  return (view.state.bootloaderDisconnected || view.flash?.message === PORT_STUCK_ADVICE) && !view.bootloader && !view.flash?.bannerWait
     ? h('section', { class: 'update-card', 'data-step': 'recovery' },
       h('h2', null, 'Update stopped'),
       h('p', { 'data-safety': 'W28' }, ...signalText(w28())),

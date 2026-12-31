@@ -1,3 +1,4 @@
+import { PORT_STUCK_ADVICE } from '../../machine-worker/bootloaderAdvice.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { CancelledCard, showCancelled } from './firmware/CancelledCard.tsx';
 import { UpdateDone, alreadySeen } from './firmware/UpdateDone.tsx';
@@ -200,13 +201,14 @@ function hardwarePicker({ hardwareChoice, setHardwareChoice, hub, confirm }: Har
 
 function bootloaderPanel({ flash, flasher, startFirmware, setChooseHardware }: BootloaderControls, hardware: HardwarePicker): ComponentChild {
   if (!flash?.bootloader || flash.recoveryOffered) return null;
+  const stuck = flash.message === PORT_STUCK_ADVICE;
   return h('section', { class: 'fw-sheet', 'data-region': 'bootloader-found' },
-    hardware.chooseHardware ? hardwarePicker(hardware, flasher) : [
+    !stuck && hardware.chooseHardware ? hardwarePicker(hardware, flasher) : [
       h('div', { class: 'fw-body' },
         h('h2', null, 'Your board is in its bootloader'),
-        flash.bootloader.startAllowed && h('p', null, 'Start its firmware, or install firmware on it.'),
+        !stuck && flash.bootloader.startAllowed && h('p', null, 'Start its firmware, or install firmware on it.'),
         flash.message && flash.message !== 'The board is in its bootloader.' && h('p', { role: 'alert' }, flash.message)),
-      h('div', { class: 'fw-foot' },
+      !stuck && h('div', { class: 'fw-foot' },
         flash.bootloader.startAllowed && h('button', { type: 'button', class: 'primary', 'data-action': 'start-firmware', onClick: startFirmware }, 'Start firmware'),
         h('button', { type: 'button', 'data-action': 'bootloader-update', disabled: !flasher, onClick: () => setChooseHardware(true) }, 'Install firmware'))]);
 }
@@ -303,6 +305,7 @@ export function FirmwareTab({ model, view: viewProp }: { readonly model?: Worksp
 function showChoices(view: LiveView | null, panels: InspectorPanels) {
   const phase = view?.message?.postFlash?.phase;
   const flash = panels.progress.flash;
+  if (flash?.message === PORT_STUCK_ADVICE) return false;
   const offer = !flash || (flash.phase === 'done' && pastResult(flash, view)) || (knownBootloader(flash) && !flash.recoveryOffered);
   return (!phase || phase === 'clear') && offer && !panels.hardware.chooseHardware;
 }

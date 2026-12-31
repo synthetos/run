@@ -87,7 +87,7 @@ export function alreadySeen(id: number) { return seen.value === id; }
 function resultTitle({ flash, hub }: Props, installed: number) {
   const list = hub?.releases.ok ? releasesForHardware(hub.releases.list, flash.board?.hv) : null;
   const latest = list && offeredRelease(list.releases.filter(r => r.fb >= (list.minimumFb ?? 0)), null);
-  return installed < Math.max(flash.board?.fb ?? 0, latest?.fb ?? 0) ? 'Firmware installed' : 'Your board is up to date';
+  return !latest || installed < Math.max(flash.board?.fb ?? 0, latest.fb) ? 'Firmware installed' : 'Your board is up to date';
 }
 
 export function UpdateDone(props: Props) {

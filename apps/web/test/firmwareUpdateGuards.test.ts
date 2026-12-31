@@ -105,7 +105,7 @@ function firmware(patch: Partial<FlashView>, flasher = true) {
   model.live.value = { ...base, message: { ...base.message!, flash, flasher } };
   const actions = { cancel: vi.fn(async () => null), dismiss: vi.fn(), recover: vi.fn(async () => null) };
   model.actions.value = { firmware: actions } as unknown as LiveActions;
-  return { ...renderButtons(h(FirmwareTab, { model })), actions };
+  return { ...renderButtons(h(FirmwareTab, { model })), actions, live: model.live.value };
 }
 
 it.each([false, true])('gates the bootloader update on site flasher=%s', flasher => {
@@ -234,15 +234,29 @@ it.each([true, false])('offers only allowed bootloader actions, startAllowed=%s'
   expect(buttons.has('flash-recover')).toBe(false);
 });
 
-it('shows the unplug step after Dismiss with a stuck port in Simple and Advanced', () => {
+it.each([
+  ['Dismiss', {}],
+  ['Cancel', { cancelled: true, restarting: false, recoveryOffered: true }],
+  ['marked Connect', { recoveryOffered: true }],
+  ['detected mark', { bootloader: { startAllowed: true } }],
+  ['known hardware', { bootloader: { startAllowed: false }, board: { id: null, hv: 8, fb: null, fv: null } }],
+] as const)('only offers unplug and Connect on a stuck port after %s', (name, patch) => {
   const before = uiLevel.value.value;
   try {
     for (const level of ['simple', 'advanced'] as const) {
       uiLevel.value.value = level;
-      const { html } = firmware({ marked: true, message: PORT_STUCK_ADVICE });
-      expect(html).toContain(PORT_STUCK_ADVICE);
-      expect(html).not.toContain('To clear the mark: press Connect');
-      expect(html).toContain('flash-dismiss');
+      const { html, buttons, live } = firmware({ marked: true, message: PORT_STUCK_ADVICE, ...patch });
+      const standalone = updater({ message: live!.message }).render();
+      expect(standalone.html).toContain(PORT_STUCK_ADVICE);
+      expect(standalone.html).not.toMatch(/Try the update again|Start firmware|Confirm and install/);
+      expect(standalone.buttons.has('update-connect')).toBe(true);
+      expect(html.split(PORT_STUCK_ADVICE)).toHaveLength(2);
+      expect(html).not.toMatch(/To clear the mark|Check the cable|Try the update again|Start its firmware|Install firmware/);
+      for (const action of ['flash-recover', 'start-firmware', 'bootloader-update', 'update-release']) {
+        expect(buttons.has(action)).toBe(false);
+      }
+      if (name === 'Dismiss') expect(buttons.has('flash-dismiss')).toBe(true);
+      if ('recoveryOffered' in patch) expect(html).toContain('data-safety="W28"');
     }
   } finally { uiLevel.value.value = before; }
 });

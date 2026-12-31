@@ -55,6 +55,7 @@ function recoveryTitle(flash: FlashView, waiting: boolean, tag: ComponentChild) 
 /** Recovery after a failed update: what happened first, then the way out, then W28. */
 export function RecoveryCard({ flash, actions }: { readonly flash: FlashView; readonly actions: Actions }): ComponentChild {
   const waiting = flash.phase === 'recovery';
+  const stuck = flash.message === PORT_STUCK_ADVICE;
   // Only a run that wrote to the flash can have left the board without firmware. Run knows only what it wrote: a
   // board found in its bootloader may hold no firmware either way.
   const tag = flash.wrote ? h('span', { class: 'tag danger' }, 'No firmware running') : h('span', { class: 'tag warn', 'data-recovery-wrote': 'false' }, 'Nothing written');
@@ -62,9 +63,9 @@ export function RecoveryCard({ flash, actions }: { readonly flash: FlashView; re
     recoveryTitle(flash, waiting, tag),
     flash.wrote ? null : h('p', null, 'Run wrote nothing.'),
     flash.message === null ? null : h('p', { role: 'alert' }, recoveryMessage(flash.message)),
-    waiting && flash.countdown !== null ? h('p', { class: 'recovery-count', role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown ?? 0 })) : waiting ? null : h('p', null, 'Check the cable, then try the update again.'),
+    waiting && flash.countdown !== null ? h('p', { class: 'recovery-count', role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown ?? 0 })) : waiting || stuck ? null : h('p', null, 'Check the cable, then try the update again.'),
     h('p', { class: 'flash-danger', 'data-safety': 'W28' }, ...signalText(w28())),
     // Run only waits here (ESC and S, nothing written): Cancel ends the wait and frees the port; the mark stays.
     waiting && flash.canCancel !== false ? h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', disabled: actions?.firmware === undefined, onClick: () => void actions?.firmware?.cancel() }, 'Cancel') : null,
-    waiting ? null : h('button', { type: 'button', class: 'primary wide', 'data-machine-control': 'flash', 'data-action': 'flash-recover', disabled: actions?.firmware === undefined, onClick: () => void actions?.firmware?.recover() }, 'Try the update again'));
+    waiting || stuck ? null : h('button', { type: 'button', class: 'primary wide', 'data-machine-control': 'flash', 'data-action': 'flash-recover', disabled: actions?.firmware === undefined, onClick: () => void actions?.firmware?.recover() }, 'Try the update again'));
 }
