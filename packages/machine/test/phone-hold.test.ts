@@ -1,18 +1,18 @@
 import { checkQueuedLine } from '../src/session/missingSwitch.ts';
 import { workspaceRuntime } from '../src/session/workspaceRuntime.ts';
-import {phonePiece} from '../src/session/motion/phoneQueue.ts';
+import {phonePiece, smoothStart} from '../src/session/motion/phoneQueue.ts';
 import {expect,it} from 'vitest';
 import {answers,connected,motionLines,num,OK,realtimeNames} from './motionHarness.ts';
 
 const owner={pendantId:'a',n:1,gesture:7};
 const press={intent:'jog',owner,until:250,feed:500,distanceMm:null,axes:{x:1}} as const;
 const reply=answers({x:'{"r":{"x":{"am":1,"fr":600}},"f":[3,0,10]}'});
-function first(){
+function first(complete=true){
   const d=connected();
   expect(d.intent(press).allowed).toBe(true);
   d.answer(reply,()=>motionLines(d).some(line=>line.includes('G91 G1')));
   expect(d.writing).toBe('gc');
-  d.written();
+  if(complete) d.written();
   return d;
 }
 
@@ -24,8 +24,10 @@ it.each([501,600,1000,499.5])('refuses a phone speed of %i before writing',feed=
 
 it.each([{intent:'feedhold',release:true,owner},{intent:'feedhold'},{intent:'stopJob'}] as const)(
   'repeats ! on the first answer after %j, never sending piece two',stop=>{
-    const d=first();
+    const d=first(false);
+    expect(d.state.queue[0]?.token).toBe('gc');
     d.intent(stop);
+    d.written();
     expect(realtimeNames(d)).toEqual(['feedhold']);
     d.line(OK);
     expect(realtimeNames(d)).toEqual(['feedhold','feedhold']);
@@ -89,7 +91,7 @@ it.each([{hold:num('hold',6)},{qr:num('qr',31)},{x:'{"r":{"x":{"am":1}},"f":[3,0
   });
 
 it('expires at an answer without writing a successor',()=>{
-  const d=first();
+  const d=first(false);
   d.at=250;
   d.line(OK);
   expect(realtimeNames(d)).toContain('feedhold');
@@ -112,7 +114,7 @@ it('keeps every allowed feed inside both distance bounds, including diagonals',(
   }
 });
 
-it.each([115,151])('points to the computer before travel after %i ms of polling',at=>{
+it.each([151,201])('points to the computer before travel after %i ms of polling',at=>{
   const d=connected();
   d.intent(press);
   d.answer(reply,t=>t==='stat');
@@ -161,9 +163,11 @@ it.each([false,true])('repeats on the next answer after a phone stop, planner dr
     expect(d.writing).toBe('gc');
   }
   d.written();
+  if(drained) d.written();
   const count=motionLines(d).length;
   d.intent({intent:'stopJob'});
   expect(realtimeNames(d)).toEqual(['feedhold']);
+  if(drained) d.line(OK);
   d.line(drained?OK:num('qr',27));
   expect(realtimeNames(d)).toEqual(['feedhold','feedhold']);
   expect(motionLines(d)).toHaveLength(count);
@@ -172,3 +176,68 @@ it.each([false,true])('repeats on the next answer after a phone stop, planner dr
   d.answer(answers());
   expect(realtimeNames(d)).toEqual(['feedhold','feedhold','flush']);
 });
+function two(){
+  const d=first();
+  expect(d.writing).toBe('gc');
+  d.written();
+  expect(d.state.expected.map(e=>e.token)).toEqual(['gc','gc']);
+  expect(d.writing).toBeUndefined();
+  return d;
+}
+
+it.each([{intent:'feedhold',release:true,owner},{intent:'feedhold'},{intent:'stopJob'}] as const)(
+  'waits for the last piece before repeating %j',stop=>{
+    const d=two();
+    d.intent(stop);
+    d.line(OK);
+    expect(realtimeNames(d)).toEqual(['feedhold']);
+    expect(d.writing).toBeUndefined();
+    d.line(OK);
+    expect(realtimeNames(d)).toEqual(['feedhold','feedhold']);
+    expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(2);
+    expect(d.writing).toBe('stat');
+  });
+
+it('does not move the second deadline when replacing the first piece',()=>{
+  const d=two();
+  d.at=140;
+  d.line(OK);
+  expect(d.state.motion?.jog?.phone).toMatchObject({count:3,due:100});
+  d.written();
+  d.at=151;
+  d.line(OK);
+  expect(realtimeNames(d)).toEqual(['feedhold']);
+  d.line(OK);
+  expect(realtimeNames(d)).toEqual(['feedhold','feedhold']);
+  expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(3);
+});
+
+it('stops on a refused first piece and repeats on the second answer',()=>{
+  const d=two();
+  d.line('{"r":{},"f":[3,13,10]}');
+  expect(realtimeNames(d)).toEqual(['feedhold']);
+  expect(d.writing).toBeUndefined();
+  d.line(OK);
+  expect(realtimeNames(d)).toEqual(['feedhold','feedhold']);
+  expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(2);
+});
+
+it('checks smoothness separately from the tighter first poll deadline',()=>{
+  expect(smoothStart(199,100)).toBe(true);
+  expect(smoothStart(201,100)).toBe(false);
+});
+
+it.each([[100,150,true],[100,151,false],[150,133,true],[150,134,false]] as const)(
+  'preflight at %i percent after %i ms', (percent,elapsed,allowed)=>{
+    const d=connected();
+    const state={...d.state,identity:{...d.state.identity!,fb:450.08},
+      overrides:{since:0,epoch:d.state.epoch,nextRead:0,pending:null,error:null},
+      values:{...d.state.values,mfo:{at:0,status:0,value:percent/100}}};
+    d.state=state;
+    d.intent(press);
+    d.answer(reply,t=>t==='stat');
+    d.at=elapsed;
+    d.answer(reply,()=>!!realtimeNames(d).length || !!d.state.motion?.jog?.sent);
+    expect(motionLines(d).some(l=>l.includes('G91'))).toBe(allowed);
+    if(!allowed) expect(d.state.motion?.phoneRefusal).toBe('slowBoard');
+  });

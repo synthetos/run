@@ -70,7 +70,7 @@ it('sends no jog request without a known jerk',async()=>{
 });
 
 it('sends HoldRefused NeedsPc for slow serial preflight on the wire',async()=>{
-  const {h,press,event}=await setup(30);
+  const {h,press,event}=await setup(35);
   press();
   for(let i=0;i<7;i++){
     await h.run(50);

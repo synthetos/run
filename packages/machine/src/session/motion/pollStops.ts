@@ -51,6 +51,10 @@ export function pollFlush(t: MotionTx, at: number, { s, p, confirm }: PollContex
     requestPoll(t);
     return;
   }
+  // Two fresh complete polls after %: pre-flush input is discarded and
+  // ordered serial has delivered any earlier replies. A fabricated empty
+  // reply after this barrier cannot be distinguished from M5 at jv 3.
+  t.set({ expected: s.expected.filter(e => !e.late || e.phonePieceAt === undefined) });
   t.set({ dwellWait: null }); // two polls confirm the requested flush; its timer is cancelled
   finish(t, at);
   return;

@@ -2,7 +2,7 @@ import { overrideView } from '../overrides/model.ts';
 import { jogLine, type MotionAxisLetter } from '../motionLines.ts';
 import type { JogFeed, SessionState } from '../types.ts';
 import type { MotionTx } from './contract.ts';
-import { queueLine, requestPoll, setMotion } from './effects.ts';
+import { requestPoll, setMotion } from './effects.ts';
 import { axisRate } from './jogSpeed.ts';
 import { pastTravel, sized } from './jogTravel.ts';
 import { JOG_AXES, LETTER } from './limits.ts';
@@ -29,6 +29,13 @@ function distance(s: SessionState, jog: JogFeed): number {
   return phonePiece(speed, percent, Object.keys(jog.axes).length);
 }
 
+// A board reply can precede transport completion. Follow the remaining
+// piece through all three stages, retaining its original queue time.
+function oldestPiece(s: SessionState): number | undefined {
+  return s.expected.find(e => e.phonePieceAt !== undefined)?.phonePieceAt ??
+    s.writing?.phonePieceAt ?? s.queue.find(e => e.phonePieceAt !== undefined)?.phonePieceAt;
+}
+
 function write(t: MotionTx, jog: JogFeed, at: number): void {
   const phone = jog.phone!;
   const refusal = pastTravel(t.s, jog);
@@ -42,10 +49,12 @@ function write(t: MotionTx, jog: JogFeed, at: number): void {
     const sign = jog.axes[axis];
     if (sign) move[LETTER[axis]] = sign * jog.pieceMm;
   }
+  const oldest = oldestPiece(t.s) ?? at;
   // Charge before the write. Neither acceptance nor time ever retires a piece.
   setMotion(t, { jog: { ...jog, sent: jog.sent + 1,
-    phone: { ...phone, count: phone.count + 1, due: at + 100 } } });
-  queueLine(t, jogLine(move, jog.feed), 'jog');
+    phone: { ...phone, count: phone.count + 1, due: oldest + 100 } } });
+  t.set({ queue: [...t.s.queue, { token: 'gc', purpose: 'motion', intent: 'jog',
+    line: jogLine(move, jog.feed), phonePieceAt: at }] });
 }
 
 function read(t: MotionTx, jog: JogFeed, at: number): void {
@@ -65,7 +74,11 @@ export function phoneAnswer(t: MotionTx, at: number): void {
     return;
   }
   if (jog.phone!.count < 5) write(t, jog, at);
-  else read(t, jog, at);
+  else {
+    const last = oldestPiece(t.s);
+    if (last === undefined) read(t, jog, at);
+    else setMotion(t, { jog: { ...jog, phone: { ...jog.phone!, due: last + 100 } } });
+  }
 }
 
 function countFromPoll(s: SessionState, jog: JogFeed, qr?: number): number {
@@ -80,6 +93,10 @@ function countFromPoll(s: SessionState, jog: JogFeed, qr?: number): number {
   return planner(s) - qr;
 }
 
+export function smoothStart(elapsed: number, override: number): boolean {
+  return elapsed >= 0 && elapsed * override <= 20000;
+}
+
 export function phonePoll(t: MotionTx, at: number, qr?: number): void {
   if (expireHold(t, at)) return;
   const jog = t.s.motion!.jog!;
@@ -88,7 +105,7 @@ export function phonePoll(t: MotionTx, at: number, qr?: number): void {
   // the next full poll and a line in the five-piece horizon, including override.
   const elapsed = at - phone.fullAt;
   const override = Math.max(100, overrideView(t.s)?.standing.feed ?? 100);
-  if (!jog.sent && !(elapsed >= 0 && elapsed * override <= 11000)) {
+  if (!jog.sent && !smoothStart(elapsed, override)) {
     beginHold(t, 'release', at);
     setMotion(t, { phoneRefusal: 'slowBoard', refusal: 'Finish this on the computer.' });
     return;
@@ -100,5 +117,11 @@ export function phonePoll(t: MotionTx, at: number, qr?: number): void {
   }
   const next = { ...jog, phone: { ...phone, count, fullAt: qr === undefined ? at : phone.fullAt } };
   if (count === 5) read(t, next, at);
-  else write(t, jog.sent ? next : sized(next, distance(t.s, next)), at);
+  else {
+    write(t, jog.sent ? next : sized(next, distance(t.s, next)), at);
+    const first = t.s.motion!.jog;
+    // At an edge, allow the last legal piece to complete before refusing
+    // its successor on the answer. A refusal now would cancel both.
+    if (first && count < 4 && !pastTravel(t.s, first)) write(t, first, at);
+  }
 }

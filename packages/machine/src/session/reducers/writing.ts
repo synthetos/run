@@ -37,15 +37,22 @@ export function answerTimeout(t: Tx, purpose: ReadPurpose, _deps: ReducerDeps): 
 
 // --- Writing ----------------------------------------------------------------
 
+function canSend(s: SessionState, next: PendingRead): boolean {
+  // Only a second phone travel line may follow an unanswered one. Even in
+  // line mode, a control read could overtake travel and falsely free slots.
+  if (s.expected.some(e => !e.late && e.phonePieceAt !== undefined)) {
+    return next.phonePieceAt !== undefined && s.expected.length === 1;
+  }
+  return !s.expected.some(e => !e.late && (e.purpose !== 'job' || s.footerRev !== 3));
+}
+
 /** Writes the next queued read when nothing is in flight and the matrix allows a read now. */
 export function pump(t: Tx, deps: ReducerDeps): void {
   const { linkUp, matrixSnapshot, lineFor, enterFault } = deps;
   const s = t.s;
   if (s.writing !== null || s.queue.length === 0 || !linkUp(s)) return;
-  // One line at a time, except job lines in line mode (H76): those are paced by the free slots (job.ts).
-  if (s.expected.some((e) => !e.late && e.purpose !== 'job')) return;
-  if (s.footerRev !== 3 && s.expected.some((e) => !e.late)) return;
   const next = s.queue[0] as PendingRead;
+  if (!canSend(s, next)) return;
   const reportWrite = next.purpose === 'report' && s.reports.step?.line !== undefined;
   const lineModeWrite = next.purpose === 'lineMode' && next.value !== undefined;
   const ownLine = next.purpose === 'motion' || (next.purpose === 'probeZ' && next.line !== undefined);

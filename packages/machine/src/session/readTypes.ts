@@ -77,6 +77,8 @@ export interface PendingRead {
   readonly feedCheck?: { readonly at: number };
   /** Shared only by a hold jog and its first piece, including while a stop awaits the answer. */
   readonly firstJogPiece?: object;
+  /** Queue time, only on travel lines belonging to a phone hold. */
+  readonly phonePieceAt?: number;
   /** Capacity only, never evidence of rest. */
   readonly phoneCapacity?: true;
   readonly jogStart?: true;
