@@ -11,10 +11,10 @@ function setup(){
   };
   const state=vi.fn(),failed=vi.fn(),input=vi.fn(),signal=vi.fn(async()=>{});
   const path=directPath(page,{state,failed,input,signal});
-  function ready(){
+  function ready(bad?:string,options:RTCDataChannelInit={}){
     const port=ports.at(-1)!;
     const channels=['rt','cmd','bulk'].map(label=>({
-      label,readyState:'open',close:vi.fn(),send:vi.fn(),onclose:vi.fn(),onmessage:vi.fn(),
+      label,ordered:label!=='rt',maxRetransmits:label==='rt'?0:null,maxPacketLifeTime:null,...(label===bad?options:{}),readyState:'open',close:vi.fn(),send:vi.fn(),onclose:vi.fn(),onmessage:vi.fn(),
     }));
     port.onmessage!({data:{channels}} as MessageEvent);
     port.onmessage!({data:{offer:'v=0\r\n'}} as MessageEvent);
@@ -56,7 +56,7 @@ it('tears down on a third-channel failure, ignores old callbacks, retries after 
   await vi.advanceTimersByTimeAsync(1);
   ready();
   stale({data:new ArrayBuffer(64)});
-  expect(input).not.toHaveBeenCalled();
+  expect(input).toHaveBeenCalledWith('rt',1,expect.any(Uint8Array));
   expect(state).toHaveBeenLastCalledWith(3,true,true);
   path.close();
 });
@@ -86,7 +86,7 @@ it('refuses a first Tick when the deadline passed before the timer ran',async()=
     expect(state).toHaveBeenLastCalledWith(2,false,true);
   }finally{vi.restoreAllMocks();path.close();}
 });
-it('uses authenticated relay activity for retries at most every five seconds while down',async()=>{
+it('allows just one early retry after loss until a working direct path is restored',async()=>{
   const {path,ready,ports}=setup();
   const channels=ready();
   channels[0]!.onclose();
@@ -103,7 +103,16 @@ it('uses authenticated relay activity for retries at most every five seconds whi
   expect(ports).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(5000);
   path.relayActivity();
+  expect(ports).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(25000);
   expect(ports).toHaveLength(3);
+  const live=ready();
+  path.keep(5,11,0);
+  expect(path.tick(5,11,new Uint8Array(64))).toBe(true);
+  live[0]!.onclose();
+  await vi.advanceTimersByTimeAsync(5000);
+  path.relayActivity();
+  expect(ports).toHaveLength(4);
   path.close();
 });
 it('retries a failed connection once immediately after DirectUp',()=>{
@@ -115,5 +124,15 @@ it('retries a failed connection once immediately after DirectUp',()=>{
   expect(ports).toHaveLength(2);
   ports[1]!.onmessage!({data:{failed:true}} as MessageEvent);
   expect(ports).toHaveLength(2);
+  path.close();
+});
+it.each([
+  ['rt',{ordered:true}],['rt',{maxRetransmits:1}],['rt',{maxPacketLifeTime:1}],
+  ['cmd',{ordered:false}],['cmd',{maxRetransmits:0}],['bulk',{maxPacketLifeTime:5}],
+] as const)('checks transferred channel options on %s', (label,options)=>{
+  const {ready,state,path}=setup();
+  const channels=ready(label,options);
+  expect(state).not.toHaveBeenCalledWith(1,true,true);
+  for(const c of channels) expect(c.close).toHaveBeenCalled();
   path.close();
 });

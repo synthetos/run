@@ -1,5 +1,5 @@
 import {it,expect,vi} from 'vitest';
-import {offerParts,answerStream} from '../src/pendant-worker/signals.ts';
+import {offerParts,answerStream,localStream} from '../src/pendant-worker/signals.ts';
 import {directPage,pagePeer,supported} from '../src/pendant/directPage.ts';
 import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
 
@@ -89,4 +89,41 @@ it('hands lifecycle changes and network changes to the staging worker and detach
     win.dispatchEvent(new Event('online'));
     expect(postMessage.mock.calls.flat()).toEqual(['discarded','freeze','resume','network']);
   }finally{vi.unstubAllGlobals();}
+});
+it('filters both directions of embedded and trickled ICE without exposing addresses in measurements',()=>{
+  const bad=candidate.replace('example.local','203.0.113.5');
+  const mixed='v=0\r\na='+bad+'\r\na='+candidate+'\r\n';
+  const clean='v=0\r\na='+candidate+'\r\n';
+  const sent=vi.fn(),got=vi.fn();
+  const out=localStream(1,sent);
+  out.candidate(bad);
+  out.offer(mixed);
+  out.candidate(candidate);
+  expect(sent.mock.calls.map(([r])=>r.text)).toEqual([clean,candidate]);
+  const incoming=answerStream(1,got);
+  const ice={negotiation:1,kind:3,text:bad,parts:1,part:0};
+  incoming(ice);
+  incoming({...ice,kind:2,text:mixed});
+  incoming({...ice,text:candidate});
+  expect(got.mock.calls).toEqual([[{answer:clean}],[{candidate}]]);
+  const details=performance.getEntriesByName('pendant-answer').map(e=>(e as PerformanceMark).detail);
+  // The raw size limit counts two embedded and two trickled candidates, even those dropped.
+  expect(details).toEqual([{length:mixed.length,candidates:4}]);
+  const offers=performance.getEntriesByName('pendant-offer').map(e=>(e as PerformanceMark).detail);
+  expect(offers).toEqual(details);
+});
+it('closes the peer if ICE switches to a peer-reflexive pair',()=>{
+  const {peer,close}=page();
+  const candidate={address:'192.168.1.2',type:'host'};
+  const ice={getSelectedCandidatePair:()=>({local:candidate,remote:{...candidate}}),
+    onselectedcandidatepairchange:vi.fn()};
+  const pc=Object.assign(peer,{connectionState:'connected',onconnectionstatechange:vi.fn(),
+    sctp:{transport:{iceTransport:ice}}});
+  const port={postMessage:vi.fn(),close:vi.fn()} as unknown as MessagePort;
+  pagePeer(port,()=>pc as unknown as RTCPeerConnection);
+  pc.onconnectionstatechange();
+  expect(close).not.toHaveBeenCalled();
+  candidate.type='prflx';
+  ice.onselectedcandidatepairchange();
+  expect(close).toHaveBeenCalledOnce();
 });

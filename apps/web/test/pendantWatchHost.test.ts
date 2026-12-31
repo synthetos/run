@@ -309,7 +309,9 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
     expect(await phoneSide.read()).toMatchObject([{id:82}]);
     const rt=new Socket('https://run.example/rt');
     sockets.pop();
-    const channels=['rt','cmd','bulk'].map(label=>Object.assign(label==='rt'?rt:{close(){},send(){}},{label,readyState:'open'}));
+    const channels=['rt','cmd','bulk'].map(label=>Object.assign(label==='rt'?rt:{close(){},send(){}},{
+      label,readyState:'open',ordered:label!=='rt',maxRetransmits:label==='rt'?0:null,maxPacketLifeTime:null,
+    }));
     page.onmessage!({data:{channels}} as MessageEvent);
     page.onmessage!({data:{offer:'v=0\r\n'}} as MessageEvent);
     expect(await phoneSide.read()).toMatchObject([{id:84,kind:1,negotiation:1}]);

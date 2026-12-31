@@ -5,10 +5,16 @@ export type DirectChannel='rt'|'cmd'|'bulk';
 type Hooks={
   state:(gen:number,direct:boolean,relay:boolean)=>void;
   failed:()=>void;
-  input:(channel:DirectChannel,gen:number,bytes:Bytes)=>void;
+  input:(channel:DirectChannel,gen:number,bytes:Bytes)=>Promise<void>;
   signal:(row:Signal)=>Promise<void>;
 };
 type Timer=ReturnType<typeof setTimeout>;
+
+function correctOptions(c:RTCDataChannel){
+  if(c.maxPacketLifeTime!==null) return false;
+  return c.label==='rt'?c.ordered===false && c.maxRetransmits===0:
+    c.ordered===true && c.maxRetransmits===null;
+}
 
 class Path {
   readonly #page:()=>MessagePort;
@@ -26,6 +32,7 @@ class Path {
   #timer:Timer|undefined;
   #until=0;
   #retryAt=0;
+  #early=true;
   constructor(page:()=>MessagePort,hooks:Hooks){
     this.#page=page;
     this.#hooks=hooks;
@@ -36,7 +43,9 @@ class Path {
   generation(){return this.#gen;}
   network(){if(!this.#port && this.#relay && !this.#closed) this.#start();}
   relayActivity(){
-    if(performance.now()>=this.#retryAt) this.network();
+    if(!this.#early || this.#port || performance.now()<this.#retryAt) return;
+    this.#early=false;
+    this.network();
   }
   relayLost(){
     if(!this.#up) return false;
@@ -110,7 +119,7 @@ class Path {
         this.#hooks.state(gen,true,this.#relay);
       }
     };
-    if(this.#channels.size || channels.map(c=>c.label).join(',')!=='rt,cmd,bulk'){
+    if(this.#channels.size || !channels.every(correctOptions) || channels.map(c=>c.label).join(',')!=='rt,cmd,bulk'){
       for(const c of channels) c.close();
       return fail();
     }
@@ -121,9 +130,11 @@ class Path {
       channel.onopen=ready;
       channel.onclose=channel.onerror=fail;
       channel.onmessage=({data})=>{
-        if(!this.current(gen)) return;
-        if(!(data instanceof ArrayBuffer) || data.byteLength>2048 || label==='bulk') return fail();
-        this.#hooks.input(label,gen,new Uint8Array(data));
+        if(this.#closed) return;
+        if(!(data instanceof ArrayBuffer) || data.byteLength>2048) return fail();
+        // Authentication can finish after retirement. Only a Stop can pass then.
+        const received=this.#hooks.input(label,gen,new Uint8Array(data));
+        if(label==='bulk') void received.then(fail,fail);
       };
     }
     ready();
@@ -151,6 +162,7 @@ class Path {
     if(!this.#up && this.#probe!==probe) return false;
     if(!this.send('rt',gen,bytes)) return false;
     this.#up=true;
+    this.#early=true;
     clearTimeout(this.#timer);
     return true;
   }

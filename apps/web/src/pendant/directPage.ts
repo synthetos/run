@@ -1,3 +1,5 @@
+import {localPair} from './ice.ts';
+
 export function supported(origin:string,agent:string){
   const version=/\bChrome\/(\d+)\./.exec(agent);
   return origin==='https://staging.run.synthetos.com' && Number(version?.[1])>=130;
@@ -37,6 +39,12 @@ export function pagePeer(port:MessagePort,create:Factory,ended:(fn:()=>void)=>vo
 
 function negotiate(pc:RTCPeerConnection,port:MessagePort,close:()=>void,fail:()=>void){
   let tail=Promise.resolve();
+  function checkPair(){
+    if(pc.connectionState!=='connected') return;
+    const ice=pc.sctp?.transport.iceTransport;
+    if(!ice || !localPair(ice.getSelectedCandidatePair())) return fail();
+    ice.onselectedcandidatepairchange=checkPair;
+  }
   port.onmessage=({data})=>{
     if(data?.close) return close();
     tail=tail.then(async()=>{
@@ -45,6 +53,7 @@ function negotiate(pc:RTCPeerConnection,port:MessagePort,close:()=>void,fail:()=
     }).catch(fail);
   };
   pc.onconnectionstatechange=()=>{
+    checkPair();
     if(['closed','failed','disconnected'].includes(pc.connectionState)) fail();
   };
   pc.onicecandidate=({candidate})=>port.postMessage({candidate:candidate?.candidate??''});

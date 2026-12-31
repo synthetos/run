@@ -60,6 +60,8 @@ export function traffic(room:Room,options:Options){
       if(r.id===37) path?.answer(r as unknown as Signal);
       else options.session(r);
     },options.control);
+    // A sealed Stop is independent of path freshness, including on a misplaced bulk frame.
+    if(row.id===4) return room.dispatchDirect(channel==='rt'?'rt':'cmd',row,options.control);
     if(channel==='bulk' || !path?.current(gen)) return;
     if(row.id===36 && channel==='cmd') return options.session(row);
     room.dispatchDirect(channel,row,r=>{
@@ -79,7 +81,7 @@ export function traffic(room:Room,options:Options){
     end:()=>{if(!stopped) options.fail();},
   });
   function input(channel:Context['channel'],gen:number,bytes:Bytes){
-    void receiver.receive(out.ctx(channel,'phone'),gen,bytes).catch(options.fail);
+    return receiver.receive(out.ctx(channel,'phone'),gen,bytes).catch(options.fail);
   }
   function start(route?:Endpoint){
     if(!route?.page) return;
