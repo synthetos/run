@@ -315,3 +315,19 @@ it.each(['done','stopped','failed'] as const)('answers AlreadyOver if the run be
     expect(written).toHaveBeenCalledOnce();
   }finally{vi.useRealTimers();}
 });
+it('refuses a delayed repeat across reconnect even when the new epoch has no job',async()=>{
+  const {h,written}=await fixture();
+  const device={snapshot:{...h.session.snapshot},subscribe:vi.fn(),stopWritten:written};
+  const writes=new PhoneWrites(device);
+  written.mockResolvedValue(true);
+  vi.useFakeTimers();
+  try{
+    expect(await writes.write(session,'stopJob')).toBe(true);
+    const again=writes.write(session,'stopJob');
+    await vi.advanceTimersByTimeAsync(50);
+    device.snapshot={...device.snapshot,epoch:device.snapshot.epoch+1,job:null};
+    await vi.advanceTimersByTimeAsync(50);
+    expect(await again).toBe(false);
+    expect(written).toHaveBeenCalledOnce();
+  }finally{vi.useRealTimers();}
+});
