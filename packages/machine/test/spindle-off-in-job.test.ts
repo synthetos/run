@@ -98,5 +98,6 @@ it('Stop job when the state of the board is not known', async () => {
   expect(offActsAtOnce({ ...state, overlays: ['STALE'] })).toBe(false);
   expect(offActsAtOnce({ ...state, base: 'RUNNING' })).toBe(false);
   expect(offActsAtOnce(withJob(state, { stop: { kind: 'barrier', index: 4 } }))).toBe(false);
+  for (const sending of ['outputsOff', 'resuming', 'pausing'] as const) expect(offActsAtOnce(withJob(state, { phase: sending }))).toBe(false);
   for (const patch of [{ stat: undefined }, { hold: undefined }, { vel: undefined }, { hold: 6 }, { vel: 1 }, { stat: 5 }, { stat: 6 }]) expect(offActsAtOnce(live(patch))).toBe(false);
 });

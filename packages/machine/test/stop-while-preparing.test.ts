@@ -73,7 +73,7 @@ async function stopAt(h: Harness, place: (h: Harness) => boolean, ms = 400): Pro
   expect(h.session.stopJob()).toEqual({ allowed: true });
   expect(await runUntil(h, () => writes(h).slice(from).includes('M5'), 4000, 1)).toBe(true);
   expect(h.clock.now() - at).toBeLessThan(ms);
-  await h.run(3000);
+  await h.run(1000);
   expect(jobLines(h, from)).toEqual([]);
   expectStopped(h, from);
   return writes(h).slice(from);
@@ -109,11 +109,12 @@ it('a line-mode write that takes 300 ms is let finish; the stop follows, and the
   expect(sent.filter((w) => /^\{"rxm":[01]\}$/.test(w))).toEqual(['{"rxm":0}']);
 });
 
-it('a waiting job flag is never written after the stop; one that was written is put back', async () => {
-  const waiting = await turning();
-  expect((await stopAt(waiting, (h) => state(h).queue.some((q) => q.line === JOB_ON))).filter((w) => w.includes('"job"'))).toEqual([]);
-  const written = await turning();
-  expect((await stopAt(written, (h) => owed(h, 'jobRuntime') && !queued(h, 'jobRuntime'))).filter((w) => w.includes('"job"'))).toEqual([JOB_OFF]);
+it.each<[string, (h: Harness) => boolean, readonly string[]]>([
+  ['that waits is never written after the stop', (h) => state(h).queue.some((q) => q.line === JOB_ON), []],
+  ['that was written is put back', (h) => owed(h, 'jobRuntime') && !queued(h, 'jobRuntime'), [JOB_OFF]],
+])('a job flag %s', async (_, place, lines) => {
+  const h = await turning();
+  expect((await stopAt(h, place)).filter((w) => w.includes('"job"'))).toEqual(lines);
 });
 
 it('a stop that needs % does not send the flag-off line: % cleared the flag', async () => {

@@ -5,9 +5,9 @@
  * while a job stops, and one left at the head of the queue kept the stop's own reads from ever going out. Written
  * after the stop, it would act on a press from before it. Reads only wait: the stop's own lines go ahead of them.
  */
-import { jobFlagUnsent } from '../jobState.ts';
 import type { PendingRead, ReadPurpose } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { flagUnsent } from './flagUnsent.ts';
 import type { Tx } from './transaction.ts';
 
 function ofStop(q: PendingRead): boolean {
@@ -24,7 +24,7 @@ function dropWrites(t: Tx, deps: ReducerDeps): void {
   if (waiting.some((q) => BOOT.has(q.purpose))) deps.refuseBoot(t, 'something else is in progress: a move, a job or a settings write');
   const lineMode = waiting.some((q) => q.purpose === 'lineMode' && q.value !== undefined);
   t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'jobRuntime' && !(q.purpose === 'lineMode' && q.value !== undefined)) });
-  jobFlagUnsent(t, waiting);
+  flagUnsent(t, waiting, deps);
   if (lineMode) deps.features.onLineModeAnswer?.(t, null, t.s.live.lastRxAt as number);
 }
 

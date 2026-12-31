@@ -78,6 +78,15 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
   const {send}=wire;
   const delivery=new JobDelivery();
   let observed=0;
+  let identified:(()=>void)|undefined;
+  // Packing may reject a batch before sealing. Never retry a seal or delivery failure.
+  async function packed(rows:unknown[]){
+    try{await send(...rows);return true;}
+    catch(error){
+      if(!(error instanceof InvalidFrame)) throw error;
+      return false;
+    }
+  }
   async function report({info,job,ended,...status}:Report){
     const batch=[];
     if(info){
@@ -90,26 +99,30 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
     const next=ending || !info?0:status.jobRun || observed;
     if(ending) batch.push({id:70,seq:++seq,code:6,arg:ended.arg});
     batch.push({...status,seq:++seq});
-    try{await send(...batch);observed=next;}
-    catch(error){
-      // Packing rejected the report before sealing. Never retry a seal failure.
-      if(!(error instanceof InvalidFrame)) throw error;
+    if(!await packed(batch)){
       hub.rejected();
-      if(file){
-        try{await send(...batch.filter(row=>row.id!==72));observed=next;return;}
-        catch(second){
-          if(!(second instanceof InvalidFrame)) throw second;
-          delivery.take(null,0);
-        }
+      if(!file || !await packed(batch.filter(row=>row.id!==72))){
+        if(file) delivery.take(null,0);
+        observed=0;
+        await send(disconnected(0,++seq));
+        return;
       }
-      observed=0;
-      await send(disconnected(0,++seq));
+    }
+    observed=next;
+    if(info && identified){
+      const notify=identified;
+      identified=undefined;
+      notify();
     }
   }
   return {
     hello,send,
     receive:wire.receive,relayLost:wire.relayLost,
-    start(probe:number,endpoint?:Endpoint){control.start(report,probe,endpoint);wire.start(endpoint);},
+    start(probe:number,endpoint?:Endpoint,onMachine?:()=>void){
+      identified=onMachine;
+      control.start(report,probe,endpoint);
+      wire.start(endpoint);
+    },
     close(){
       wire.close();
       wake({id:0});

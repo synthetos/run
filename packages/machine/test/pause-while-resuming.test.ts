@@ -160,6 +160,8 @@ it('Pause, Resume and Pause again on the way back: each is kept', async () => {
     expect(h.session.snapshot).toMatchObject({ base: 'HELD', job: { message: 'Paused' }, notices: { motion: { kind: 'paused' } } });
     expect(h.device.snapshot().spindle).toBe('off');
     expect(h.session.request({ intent: 'resume' })).toEqual({ allowed: true });
+    // At rest has to be shown anew before the next line goes out: what the pause had seen does not count.
+    expect(h.session.state.job).toMatchObject({ phase: 'resuming', confirmed: 0 });
     await h.run(60);
   }
   expect(await runUntil(h, () => phase(h) === 'done', 20_000)).toBe(true);
