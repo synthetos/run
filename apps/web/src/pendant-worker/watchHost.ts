@@ -13,6 +13,11 @@ type Context={
   advance:(id:string,n:number)=>Promise<Pair>;
 };
 
+async function notifyRemoval(link:Link){
+  // The durable delete already succeeded. A lost socket cannot undo it.
+  try{await link.send({id:83,reason:2});}catch{ /* No pairing for a later join. */ }
+}
+
 function watchPeer(ctx:Context,local:Local,peer:Pair){
   let closed=false,busy=false,confirmed=false;
   let epoch=0,number=peer.n;
@@ -21,6 +26,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
   // An attached relay gate handles Pause and Stop job. Outputs remain unavailable.
   const available=ctx.route?{...limits,caps:7}:limits;
   const room=ctx.owner.add(peer.id,{
+    retainDirect:()=>!!confirmed && !!link?.relayLost(),
     frame,ended:()=>reset(false),signedOut:close,disarm(){},
     notice(value){if(value==='peer-joined') room?.setGrants(available);},
     grants(row){
@@ -55,17 +61,17 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     reset(false);
   }
   async function open(bytes:Bytes,token:number){
-    const accepted=await (await watchRoom(local,peer)).accept(bytes);
-    const active=await watchLink(accepted.keys,room!,ctx.hub,()=>{
+    const accepted=await (await watchRoom(local,peer)).accept(bytes,ctx.route?.direct);
+    const active=await watchLink({...accepted.keys,features:accepted.features},room!,ctx.hub,()=>{
       if(epoch===token) reset(true);
     });
     if(token!==epoch){active.close();throw new Error('Ended');}
     link=active;
     if(!room!.send(accepted.response)) throw new Error('Closed');
-    return {active,session:accepted.session,hello:await active.hello};
+    return {active,features:accepted.features,session:accepted.session,hello:await active.hello};
   }
   async function run(bytes:Bytes,token:number){
-    const {active,session,hello}=await room!.handshake(()=>open(bytes,token),true);
+    const {active,features,session,hello}=await room!.handshake(()=>open(bytes,token),true);
     if(token!==epoch) return;
     const probe=await confirmWatch(number,hello,async n=>{
       peer=await ctx.advance(peer.id,n);
@@ -74,7 +80,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     if(token!==epoch) return;
     confirmed=true;
     if(grants) publish(active);
-    active.start(probe,ctx.route?.open({session,pendantId:peer.id,n:number,clientKind:peer.kind},
+    active.start(probe,ctx.route?.open({session,features,pendantId:peer.id,n:number,clientKind:peer.kind},
       active.send,()=>{if(token===epoch) reset(true);}));
   }
   function frame(bytes:Bytes){
@@ -86,13 +92,9 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     void run(bytes,token).catch(()=>{if(token===epoch) reset(!!link);});
   }
   async function removed(){
-    // The durable delete already succeeded. A lost socket cannot undo it.
     closed=true;
-    try{
-      if(confirmed && link) await link.send({id:83,reason:2});
-    }catch{
-      // The next join no longer has a pairing to authenticate against.
-    }finally{reset(false);}
+    if(confirmed && link) await notifyRemoval(link);
+    reset(false);
   }
   return {dial,close,removed};
 }

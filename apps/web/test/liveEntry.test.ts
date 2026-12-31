@@ -240,7 +240,7 @@ describe('LiveEntry', () => {
     await done;
     expect(t.entry.state).toEqual({ step: 'live' });
     expect(t.calls).toEqual(['unlockAlarm', 'auth', 'advisory', 'choosePort', 'leaveFullscreen', 'auth', `open:${PORT.usbVendorId}`, 'onLive']);
-    expect(t.store.data.get(LIVE_MARKER_KEY)).toEqual({ since: DAY1.toISOString() });
+    expect(t.store.data.get((await t.store.keys(LIVE_MARKER_KEY))[0]!)).toEqual({ since: DAY1.toISOString() });
   });
 });
 

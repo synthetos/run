@@ -71,6 +71,8 @@ export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
   const checked = cls !== undefined && ALARMED.has(cls) ? 'ALARM' : idleBase(s);
   if (checked !== 'ALARM') retireAlarmNotices(t);
   t.set({ overlays, base: motionCapable(s, t.config) && overlays.length === 0 ? checked : s.base });
+  // After an update the answer is about the restart, not about an earlier session: its marker stays (SAFETY §4.6).
+  if (s.notices.previousLiveSession) t.set({ notices: { ...t.s.notices, positionSettled: true } });
   return ALLOWED;
 }
 
@@ -103,7 +105,7 @@ export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, a
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
   if (homed) settleCutJob(t);
   // Distinguish a manual origin from a switch homing even if both report home 1.
-  if (homed) t.set({ notices: { ...t.s.notices, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
+  if (homed) t.set({ notices: { ...t.s.notices, positionSettled: true, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
   if (then === 'homed') finishSearch(t, at);
   // Nothing else of ours runs and the base is idle-class (an alarm meanwhile has moved it to ALARM): follow the homing state.
   if (t.s.motion !== null || !SETTLE_BASES.has(t.s.base)) return;

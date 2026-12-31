@@ -24,8 +24,8 @@ export async function runningBoard() {
   if(!h.session.startJob([],{unhomed:true,workZero:true,spindle:true,travel}).allowed) throw new Error('Start');
   return h;
 }
-export async function firstReport(probe:number) {
-  const h=await runningBoard();
+export async function firstReport(probe:number,board?:Awaited<ReturnType<typeof runningBoard>>) {
+  const h=board??await runningBoard();
   const dialect=h.session.snapshot.classification?.dialectId;
   if(!dialect) throw new Error('Missing board classification');
   const settings=sessionSettings(dialect,h.session.state.values);

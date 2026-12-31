@@ -1,3 +1,4 @@
+import {directPage} from '../cloud/pendantV2/directPage.ts';
 import {machineLockName} from '../machine-worker/stopChannel.ts';
 import {watchFeed,type Feed} from '../pendant/watchFeed.ts';
 import {effect,signal,type ReadonlySignal} from '@preact/signals';
@@ -53,7 +54,7 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
     if(subject===next) return;
     host?.close();
     subject=next;
-    host=next?livePage(next,spawn,feed?watchFeed(feed,id=>machineLockName(id,'')):undefined):undefined;
+    host=next?livePage(next,spawn,feed?watchFeed(feed,id=>machineLockName(id,''),directPage):undefined):undefined;
   });
   const pair:PairTicket=(id,change)=>{
     function show(state:PageState){
