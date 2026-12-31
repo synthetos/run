@@ -19,7 +19,7 @@ export function onAckFault(t: Tx, matrix: Decision, deps: ReducerDeps): void {
   const { dialectOf, deny, VERIFY_TOKENS } = deps;
   const dialect = dialectOf(t.s);
   if (t.s.expected.some(e => e.stopBarrier)) {
-    t.decide('ackFault', deny('Stop not confirmed: use your E-stop.', 'Use Stop job or Reset controller, then acknowledge the fault.', 'SAFETY §4.4'));
+    t.decide('ackFault', deny('Stop not confirmed.', 'Press Stop job, then acknowledge the fault.', 'SAFETY §4.4'));
     return;
   }
   if (t.s.motion !== null || t.s.job?.stopping) {

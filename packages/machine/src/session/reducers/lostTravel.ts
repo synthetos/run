@@ -10,8 +10,16 @@ const failure = w12();
 export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps): boolean {
   const { motion, queue, base, expected } = t.s;
   const missed = expected[index] as Expected;
-  if (missed.purpose !== 'motion' || !motion || deps.features.jobActive?.(t.s)) return false;
+  if (missed.purpose !== 'motion' || !motion) return false;
   if (!['jog', 'goToZero', 'typed', 'stop'].includes(motion.op)) return false;
+  if (deps.features.jobActive?.(t.s)) {
+    // Only the final Stop job lines have already passed the rest barrier.
+    // A tool change or resume failure still belongs to the job fault path.
+    if (motion.phase !== 'finish' || motion.reason !== 'stopJob') return false;
+    const job = t.s.job!;
+    t.cancel('job');
+    t.set({ job: { ...job, phase: 'stopped', stopping: false, endedAt: at, message: failure } });
+  }
   t.set({ expected: expected.map((e,i) => i === index ? { ...e, stopBarrier: true } : e) });
   const closing = motion.phase === 'finish';
   // At confirmed rest do not inject a new feedhold behind the flush.
