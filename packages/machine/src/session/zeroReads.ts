@@ -13,10 +13,10 @@ import type { SessionState } from './types.ts';
  * Read first: every press that starts motion or changes zero waits for these three, and for no other (SAFETY,
  * amendment 2026-11-07, "After a job ends"). `ofs` is the offset in force: the active system plus the G92 and the tool
  * length (@cite EN 450.07 to 450.09 cm_coords.c:87-97, :124, :862; always mm). `unit` comes before the offsets that are
- * printed in it.
+ * printed in it. `g59` is the last, as it always was: once it is in, a stopped job's file is being checked again.
  */
 const ZERO_TOKENS: readonly string[] = ['unit', 'coor', 'ofs'];
-const JOB_END_TOKENS: readonly string[] = [...ZERO_TOKENS, 'g92', 'g54', 'g55', 'g56', 'g57', 'g58', 'g59', 'dist', 'plan', 'admo'];
+const JOB_END_TOKENS: readonly string[] = [...ZERO_TOKENS, 'g92', 'dist', 'plan', 'admo', 'g54', 'g55', 'g56', 'g57', 'g58', 'g59'];
 
 /** A lost answer gets one new try. */
 const TRIES = 2;

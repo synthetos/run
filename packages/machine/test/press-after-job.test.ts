@@ -43,7 +43,7 @@ const CHANGES = [
   ['G54 to G55', 'G21 G90\nG10 L2 P2 X3\nG55\nG0 X1', { x: 3, y: 0, z: 0 }, 2],
 ] as const;
 const G10 = CHANGES[0][1];
-const LAST = '{"admo":null}';
+const LAST = '{"g59":null}';
 const isRead = (w: string) => w.endsWith(':null}') || w.length < 2;
 const busy = (h: Harness) => { const s = h.session.state; return s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late); };
 const waiting = (h: Harness) => h.session.snapshot.connectionReads !== null;
