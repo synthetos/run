@@ -6,6 +6,13 @@ export interface PendantOwner {
   readonly gesture: number;
 }
 
+export interface JogContext {
+  readonly jogOwner?: PendantOwner | 'page';
+  readonly jog: JogFeed | null;
+  /** Shared only by a jog and its first piece, including while a stop awaits the answer. */
+  readonly firstJogPiece?: object;
+}
+
 export type JogIntent =
   | { readonly intent: 'jog'; readonly owner?: string | PendantOwner; readonly holdId?: string; readonly until?: number; readonly axes: Readonly<Partial<Record<JogAxis, 1 | -1>>>; readonly distanceMm: number | null; readonly feed: number }
   | { readonly intent: 'jog'; readonly renew: true; readonly owner: string; readonly holdId: string }
@@ -30,7 +37,7 @@ export interface JogFeed {
   /** Distance still to feed per axis, mm; null for a hold jog (until released). */
   readonly remainingMm: number | null;
   readonly feed: number;
-  /** Length of one piece, mm. */
+  /** Length of one piece, mm; 0 while a hold jog waits for the `fr` it is sized from (motion/jogSpeed.ts). */
   readonly pieceMm: number;
   /** When the owner last renewed a hold jog. */
   readonly until: number;

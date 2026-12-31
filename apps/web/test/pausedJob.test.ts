@@ -89,6 +89,16 @@ describe('Resume at the top of the paused job card (B2)', () => {
     expect(holders.map((c) => c.props['data-job'])).toEqual(['resume-row']);
   });
 
+  // Review RA-S1: the help's copy must not sit inside the live region, or opening it could be read out as news.
+  it('keeps the Resume row live region to its words, without the help or the button', async () => {
+    const { before: tree } = await resumeCard(null, snap({ base: 'HELD', identity: { fb: 450.04 }, live: { ...HELD, spe: 1 }, job: job({ phase: 'paused', message: STOP_TEXT.pausedSpindleOn, startedAt: 0, sent: 1, acked: 1, executing: { n: 1, line: 1 } }) }));
+    const row = one(tree, byAttr('data-job', 'resume-row'));
+    expect(row.props['role']).toBeUndefined();
+    const live = all(row, byAttr('role', 'status'));
+    expect(live).toHaveLength(1);
+    expect(text(live[0] as El)).toBe(STOP_TEXT.pausedSpindleOn);
+  });
+
   it('puts the help beside the phase while a running job is held, never on a line of its own', () => {
     const { model } = liveModel(snap({ identity: { fb: 450.04 }, live: { hold: 4 }, job: job({ phase: 'running', startedAt: 0, sent: 1, acked: 1, executing: { n: 1, line: 1 } }) }));
     const grid = one(root(h(JobStatus, { model })), (e) => e.props['class'] === 'job-status-grid');

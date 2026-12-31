@@ -12,7 +12,7 @@ import type { JogAxis, SessionBase } from '../types.ts';
 export const MOTION_LIMITS = Object.freeze({
   /** Polled reads while motion is in progress. */
   pollMs: 100,
-  /** Longest travel time of one jog piece at the jog feed. */
+  /** Longest travel time of one hold-jog piece, at the speed the board runs the piece (jogSpeed.ts). */
   pieceMs: 150,
   /** Most hold-jog pieces queued in the planner at once (enough that the planner never brakes between them). */
   lookahead: 4,
