@@ -92,7 +92,11 @@ export interface InterruptedRecords {
   readonly interruptedJobs?: ReadonlySet<string> | undefined;
   /** After a reload, when every unfinished session names its board (reloadCheck.ts). */
   readonly previousBoards?: readonly string[] | undefined;
+  /** Pairs of a board in `previousBoards` and a board settled since: for the second one, the first one's markers count as absent. */
+  readonly settledBoards?: SettledBoards | undefined;
 }
+
+export type SettledBoards = readonly (readonly [marked: string, settled: string])[];
 
 /** What the session keeps for one connection. */
 export interface ConnectionMemory extends InterruptedRecords {

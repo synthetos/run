@@ -54,7 +54,7 @@ export class Tx {
 
   /** A reset or a fault seen on this link: its check is its own, so the reload may not end it (reloadCheck.ts). */
   requireOwnPositionCheck(): void {
-    this.set({ previousBoards: undefined, reloadFlags: undefined });
+    this.set({ previousBoards: undefined, settledBoards: undefined, reloadFlags: undefined });
     this.requirePositionCheck();
   }
 
