@@ -38,7 +38,7 @@ it('publishes only the named machine, board axes, position and active job',async
   expect(a?.info).toMatchObject({axes:3,name:'Shop',lagMs:2400,staleMs:3000});
   expect(a?.status).toMatchObject({state:3,progress:2500,x:3000,y:5000,z:0,posAge:57});
   expect(a?.status.jobRun).toBeGreaterThan(0);
-  expect(a?.job).toMatchObject({name:'private.nc',machine:a?.info.machine,jobRun:a?.status.jobRun});
+  expect(a?.jobName).toBe('private.nc');
   expect(JSON.stringify([a?.status,a?.info])).not.toContain('private');
   expect(encode('pc',{...a!.info,seq:1},3)).not.toBeNull();
   expect(encode('pc',{...a!.status,seq:1},3)).not.toBeNull();
@@ -86,22 +86,17 @@ it('uses the latest mark and invalidates the old report on port loss',async()=>{
   await Promise.resolve();
   expect(sent).toHaveLength(2);
 });
-it('projects only the active base name and keeps it out of diagnostics',async()=>{
+it('passes the name to the worker and keeps it out of diagnostics',async()=>{
   const read=reportSource(lockFor);
   const live=view();
   const sample=()=>read(live,null,lockFor('one'),100);
   const job=live.message!.snapshot.job!;
-  const first=await sample();
-  expect((await sample())?.job).toEqual(first?.job);
   Object.assign(job,{name:'private/\u0001'+'é'.repeat(31)+'猫.nc'});
   const next=await sample();
-  expect(next?.job).toMatchObject({name:'é'.repeat(31),flags:1,length:62,seq:2});
+  expect(next?.jobName).toBe(job.name);
   expect(environmentText({version:'1',sha:'',channel:'bench',userAgent:'',view:'watch',
     snapshot:live.message!.snapshot})).not.toContain('é');
-  Object.assign(job,{name:''});
-  expect((await sample())?.job?.name).toBe('');
-  Object.assign(job,{phase:'done'});
-  expect((await sample())?.job).toBeNull();
+
 });
 it.each([['done',1],['stopped',2],['failed',3]] as const)('reports %s only for a known run',async(phase,arg)=>{
   const read=reportSource(lockFor);

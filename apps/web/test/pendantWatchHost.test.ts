@@ -1,3 +1,4 @@
+import {JobProjection} from '../../../packages/pendant-wire/src/jobInfo.ts';
 import {afterEach,expect,it,vi} from 'vitest';
 import {hostRooms} from '../src/cloud/pendantV2/host.ts';
 import {generate,aes,type Bytes} from '../src/cloud/pendantV2/crypto.ts';
@@ -111,7 +112,14 @@ async function checkDelivery(host:ReturnType<typeof watchHost>,client:Awaited<Re
     else expect((await client.read()).map(row=>(row as {id:number}).id))
       .toEqual(elapsed===1?[71,72,65]:[71,65]);
   }
-  host.publish({...sample,job:{...sample.job!,seq:2,length:300}},mark);
+  const name='private/\u0001'+'é'.repeat(31)+'猫.nc';
+  host.publish({...sample,jobName:name},mark);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await client.read()).toMatchObject([{id:71},{id:72,name:'é'.repeat(31),flags:1,length:62},{id:65}]);
+  const file=new JobProjection().update(sample.status,'broken.nc')!;
+  const mock=vi.spyOn(JobProjection.prototype,'update').mockReturnValueOnce({...file,seq:3,length:300});
+  host.publish(sample,mark);
+  mock.mockRestore();
   await vi.advanceTimersByTimeAsync(100);
   expect(await client.read()).toMatchObject([{id:71},{id:65,state:3}]);
 }
@@ -211,7 +219,7 @@ it.each([1,2,3])('sends end %i once and only to a session that saw the job',asyn
     const socket=sockets[0]!;
     const first=await phone(socket,mobile,pc.pub);
     await first.read();
-    const end={info:sample.info,job:null,ended:{jobRun:1,arg},
+    const end={info:sample.info,jobName:'',ended:{jobRun:1,arg},
       status:{...sample.status,state:2,valid:0,posAge:0,trust:0,feed:0,progress:0,jobRun:0,x:0,y:0,z:0}};
     async function report(client:typeof first,value:typeof sample|typeof end){
       host.publish(value,0);

@@ -1,4 +1,4 @@
-import {JobDelivery} from '../../../../packages/pendant-wire/src/jobInfo.ts';
+import {JobDelivery,JobProjection} from '../../../../packages/pendant-wire/src/jobInfo.ts';
 import {Receiver} from '../../../../packages/pendant-wire/src/receiver.ts';
 import {Sender} from '../../../../packages/pendant-wire/src/frames.ts';
 import {aes,type Bytes} from '../cloud/pendantV2/crypto.ts';
@@ -9,19 +9,21 @@ import type {WatchSample} from '../pendant/report.ts';
 export type Owner=Parameters<Parameters<typeof hostRooms>[3]>[0];
 class InvalidFrame extends Error {}
 type Room=NonNullable<ReturnType<Owner['add']>>;
-type Report=WatchSample['status'] & Pick<WatchSample,'job'|'ended'> & {info:WatchSample['info']|null};
+type Report=WatchSample['status'] & Pick<WatchSample,'ended'> & {
+  job:ReturnType<JobProjection['update']>;info:WatchSample['info']|null};
 function disconnected(machine:number,seq:number){
   return {id:65,seq,machine,revision:0,state:0,probe:0,links:2,gate:1,
     trust:0,valid:0,posAge:0,x:0,y:0,z:0,feed:0,override:0,progress:0,jobRun:0,
     gesture:0,outputs:0,homed:0};
 }
 export function reports(post:(mark:number)=>void,rejected:()=>void){
+  const projection=new JobProjection();
   const hub=statusHub<Report>(post);
   let machine=0;
   function publish(sample:WatchSample|null,mark:number){
     if(sample){
       machine=sample.info.machine;
-      hub.publish({...sample.status,info:sample.info,job:sample.job,ended:sample.ended},mark);
+      hub.publish({...sample.status,info:sample.info,job:projection.update(sample.status,sample.jobName),ended:sample.ended},mark);
     }else{
       hub.publish({info:null,job:null,ended:null,...disconnected(machine,1)},mark);
     }

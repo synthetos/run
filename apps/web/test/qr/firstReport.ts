@@ -1,4 +1,3 @@
-import {JobProjection} from '../../../../packages/pendant-wire/src/jobInfo.ts';
 import { PHASE_2_RELEASE,withJobs } from '@synthetos/safety';
 import { harness } from '../../../../packages/machine/test/sessionHarness.ts';
 import { PORT } from '../../../../packages/machine/test/simTransport.ts';
@@ -40,7 +39,7 @@ export async function firstReport(probe:number) {
     const status={id:65,seq:1,machine:7,revision:0,state:3,probe,links:2,gate:0,...sample,
       ...pendantPosition(axes,sample),valid:sample.valid|8,override:0,progress:pct*100,
       jobRun:1,gesture:0,outputs:0,homed:0};
-    return {info,status,ended:null,job:new JobProjection().update(status,job.name)};
+    return {info,status,ended:null,jobName:'private/'+job.name};
   }
   throw new Error('No running report');
 }
