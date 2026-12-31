@@ -119,7 +119,8 @@ export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps
   }
   const { e, r, at, value } = message;
 
-  t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });
+  const check = e.feedCheck ? { feedCheck: e.feedCheck } : {};
+  t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at, ...check } } });
   noteHomingRead(t, e.token, r.footer.status, value);
   if (t.s.base === 'IDLE_HOMED' && !allSwitchHomed(t.s)) t.set({ base: 'IDLE_UNHOMED' });
   return;

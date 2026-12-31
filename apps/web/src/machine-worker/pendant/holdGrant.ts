@@ -76,7 +76,8 @@ export function controlPhone(gate:ArmGate,source:Source){
   let policy:{grant:Grant|null;reset:number}|undefined;
   const phone=gate.open(source.session,now=>{
     const c=sample(now);
-    const grant=holdGrant({...c,quality:true,overridePending:false});
+    // Compare the physical grant independently of a pending board read.
+    const grant=holdGrant({...c,quality:true,overridePending:false,percent:c.overridePending?100:c.percent});
     if(!policy || policy.reset!==ticks.reset || !matches(grant,policy.grant))
       policy={grant,reset:ticks.reset};
     return {policy,kind:c.kind,features:c.features,path,grant:gen,caps:matches(holdGrant(c)) ? current!.caps : 0,

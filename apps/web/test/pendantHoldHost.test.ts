@@ -1,6 +1,8 @@
 import {expect,it,vi} from 'vitest';
+import {feedAtToolChange} from '../../../packages/machine/test/overridesFixture.ts';
+import {overrideView} from '../../../packages/machine/src/session/overrides/model.ts';
 import {harness} from '../../../packages/machine/test/sessionHarness.ts';
-import {JOBS_RELEASE_NO_FI,writes} from '../../../packages/machine/test/jobHarness.ts';
+import {JOBS_RELEASE_NO_FI,runUntil,start,writes} from '../../../packages/machine/test/jobHarness.ts';
 import {PORT} from '../../../packages/machine/test/simTransport.ts';
 import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
 import {holdHost} from '../src/machine-worker/pendant/holdHost.ts';
@@ -257,4 +259,54 @@ it('withholds Hold during an override write without losing the armed phone',asyn
   press(2);
   expect(request).toHaveBeenCalledWith(expect.objectContaining({intent:'jog'}));
   phone.close();
+});
+it('withdraws Hold at M30 and restores it from the idle board without a second Arm',async()=>{
+  const {h,phone,ticks,now,indicator,send,press}=await setup();
+  await start(h,'G21 G90\nG1 X2 F600\nM30');
+  // Keep link quality good, then step the simulator just to the M30 transition.
+  for(let i=0;i<10;i++){
+    const row=ticks.tick(1,i,now())!;
+    phone.received();
+    ticks.echo(1,row,now());
+    await h.run(50);
+  }
+  expect(await runUntil(h,()=>h.session.snapshot.job?.phase==='done',1500,1)).toBe(true);
+  const pending=send.mock.calls.at(-1)![0];
+  expect(pending.caps).toBe(7);
+  expect(h.session.snapshot.overrides?.standing.feed).toBeNull();
+  const request=vi.spyOn(h.session,'request');
+  press();
+  expect(request).not.toHaveBeenCalled();
+  expect(await runUntil(h,()=>h.session.snapshot.overrides?.standing.feed===100)).toBe(true);
+  await h.run(50);
+  const ready=send.mock.calls.at(-1)![0];
+  expect(ready.caps).toBe(23);
+  expect(ready.gen).toBeGreaterThan(pending.gen);
+  expect(indicator).toHaveBeenCalledExactlyOnceWith('session');
+  press(2);
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({intent:'jog'}));
+});
+it('uses the confirmed post-M6 factor to check each new press at the grant boundary',async()=>{
+  const {h,phone,ticks,now,host,send,indicator}=await setup();
+  const {change,late,fresh}=feedAtToolChange();
+  const request=vi.spyOn(h.session,'request');
+  const snapshot=h.session.snapshot;
+  const view=vi.spyOn(h.session,'snapshot','get');
+  async function attempt(state:typeof change,gesture:number,feed:number){
+    view.mockReturnValue({...snapshot,overrides:overrideView(state)});
+    host.check();
+    phone.receive({...ticks.tick(1,now(),now())!,id:2,machine:42,dir:1,gesture,feed},1);
+    await h.run(50);
+  }
+  await attempt(change,1,432000);
+  expect(send.mock.calls.at(-1)![0].caps).toBe(7);
+  await attempt(late,2,432000);
+  expect(send.mock.calls.at(-1)![0].caps).toBe(7);
+  await attempt(fresh,3,289000);
+  expect(send.mock.calls.at(-1)![0]).toMatchObject({caps:23,capX:432000});
+  expect(request).not.toHaveBeenCalled();
+  await attempt(fresh,4,288000);
+  expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({intent:'jog',feed:288}));
+  expect(indicator).toHaveBeenCalledExactlyOnceWith('session');
+  view.mockRestore();
 });

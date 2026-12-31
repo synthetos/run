@@ -3,6 +3,7 @@ import type { Intent } from '@synthetos/safety';
 
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
+  readonly feedCheck?: { readonly at: number };
   readonly travelUnit?: number;
   readonly value: JsonValue | null;
   readonly status: number;
@@ -72,6 +73,8 @@ export interface ChangeReceipt {
 }
 
 export interface PendingRead {
+  /** Local proof that this mfo request was queued after the last override answer or job end. */
+  readonly feedCheck?: { readonly at: number };
   /** Shared only by a hold jog and its first piece, including while a stop awaits the answer. */
   readonly firstJogPiece?: object;
   /** Capacity only, never evidence of rest. */
