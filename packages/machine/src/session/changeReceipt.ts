@@ -1,3 +1,4 @@
+import { reportedOffsets, TRAVEL_AXES } from '@synthetos/schema';
 import { changeShown } from './changeShown.ts';
 import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
 
@@ -9,10 +10,11 @@ type Change = NonNullable<SessionState['notices']['change']>;
 export function beginReceipt(t: Tx, tokens: readonly string[], text: string, at: number): ChangeReceipt {
   const pending: Change = { kind: 'pending', text: '', at };
   const values = { ...t.s.values };
+  const temporaryBefore = values['g92'];
   for (const token of tokens) delete values[token];
   const { posAt: _previous, ...live } = t.s.live;
   t.set({ values, live: { ...live, pos: {} }, notices: { ...t.s.notices, change: pending }, changeAnswers: {} });
-  return { pending, tokens, text, epoch: t.s.epoch };
+  return { pending, tokens, text, temporaryBefore, epoch: t.s.epoch };
 }
 
 function valid(token: string, read: ReadValue): boolean {
@@ -38,6 +40,17 @@ export function endPendingChange(t: Tx, at: number): void {
   t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
 }
 
+function receiptText(batch: ChangeReceipt, answers: Readonly<Record<string, ReadValue>>): string {
+  const before = batch.temporaryBefore;
+  if (!batch.settingTemporary) return batch.text;
+  // The batch has already verified XYZ. An absent or failed earlier read cannot prove no shift.
+  const now = reportedOffsets(answers['g92']!.value)!;
+  if (now.active) return batch.text;
+  const prior = before && valid('g92', before) && reportedOffsets(before.value)!;
+  const same = prior && TRAVEL_AXES.every(axis => prior.axes[axis] === now.axes[axis]);
+  return same ? 'G92 was sent. Its value is 0, so nothing shifted.' : 'G92 was sent. Its value is 0.';
+}
+
 /** Publish groups together only after the last successful answer. */
 export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean {
   const batch = e.receipt;
@@ -52,7 +65,7 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
   }
   if (batch.expected !== undefined && !changeShown(batch.expected, answers)) return failReadback(t, e, read.at);
   // Capture the verified offset before any later report or external change.
-  const change: Change = { kind: 'done', text: batch.text, at: read.at,
+  const change: Change = { kind: 'done', text: receiptText(batch, answers), at: read.at,
     ...(batch.settingWorkZero ? { workZero: verifiedPoint(answers['ofs'] as ReadValue) } : {}) };
   t.set({ changeAnswers: {}, values: { ...t.s.values, ...answers }, notices: { ...t.s.notices, change } });
   recheckOffsets(t);

@@ -1,4 +1,4 @@
-import { confirming } from '../workspace/settings/reviewState.ts';
+import { confirming, reviewOpen } from '../workspace/settings/reviewState.ts';
 /**
  * Wires LIVE entry into the workspace page (ROADMAP P1-05). Called by the
  * workspace entry after hydration with the build channel and the machine
@@ -148,11 +148,12 @@ function createApplier(ctx: ApplierParts): SettingsApplier {
     ...TIMERS,
     onChange: (next) => {
       if (typeof confirming.peek() === 'object') confirming.value = false;
+      if (next.kind === 'idle') reviewOpen.value = false;
       state.apply = next;
       if ((next.kind === 'done' || next.kind === 'failed') && next.revert !== null) {
         // Verified changes are on the board now: drop them from the pending tray, and read the settings again.
         if (next.mode === 'apply') clearDraft(next.steps.filter((x) => x.status === 'verified').map((x) => x.key));
-        if (next.steps.some((x) => x.status !== 'pending' && x.status !== 'notRun')) ctx.readout.reread();
+        if (next.steps.some((x) => x.status !== 'pending' && x.status !== 'notRun')) ctx.readout.reread(next.steps);
       }
       ctx.publish();
     },
