@@ -12,7 +12,7 @@ import { JobBedEditor, JobSetupPanel } from '../src/workspace/views/SetupView.ts
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 function change(el: El, value: string) {
-  if (el.props.inputmode === 'decimal') {
+  if (el.props.onChange === undefined) {
     (el.props.onInput as (event: unknown) => void)({ currentTarget: { value } });
     (el.props.onBlur as () => void)();
     return;
@@ -23,7 +23,7 @@ function change(el: El, value: string) {
 function checkField(section: El, name: string, step: number, min: number) {
   const label = one(section, el => el.tag === 'label' && text(el) === name + 'mm', name);
   const input = one(label, el => el.tag === 'input');
-  expect(input.props).toMatchObject({ ...(section.props['data-setup-section'] === 'bed' || section.tag === 'label' ? { type: 'number' } : { inputmode: 'decimal' }), step, min });
+  expect(input.props).toMatchObject({ type: 'text', inputmode: 'decimal', step, min });
   return input;
 }
 

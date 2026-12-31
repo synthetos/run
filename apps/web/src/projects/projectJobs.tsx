@@ -9,6 +9,7 @@ import { activeJob, type Job } from '../workspace/jobModel.ts';
 import { uiLevel } from '../workspace/jobWorkflow.ts';
 import { bedSizeText } from '../workspace/revisionWords.ts';
 import { FixtureThumb } from '../workspace/views/SetupView.tsx';
+import { BedTopField } from './BedTopField.tsx';
 import { reportProjectError, withProjects as act, projectStore } from './browserStore.ts';
 import { type Project } from './store.ts';
 import { applyImport, checkDrawing, JOB_ROLE_LABEL, scaled, skippedText, type ImportCheck, type Units } from './useInJob.ts';
@@ -65,7 +66,7 @@ export function DrawingImport({ request, onDone }: { readonly request: ImportReq
                 h('label', { class: 'field' }, h('span', null, 'Drawing units'), h('span', { class: 'select-wrap' }, h('select', { 'aria-label': 'Drawing units', 'data-import': 'units', value: units, onChange: (e: Event) => setUnits((e.currentTarget as HTMLSelectElement).value as Units) }, h('option', { value: 'mm' }, 'mm'), h('option', { value: 'in' }, 'inches')))),
                 h('label', { class: 'field' }, h('span', null, 'Scale'), h('span', { class: 'unit-input' }, h('input', { type: 'number', step: 0.001, min: 0.001, value: scale, 'data-import': 'scale', onInput: (e: Event) => { const n = num(e, 0.001); if (n !== null) setScale(n); } }), h('i', null, '×'))),
                 h('label', { class: 'field' }, h('span', null, heightLabel(role)), h('span', { class: 'unit-input' }, h('input', { type: 'number', step: 0.1, min: 0.1, value: height, 'data-import': 'height', onInput: (e: Event) => { const n = num(e, 0.1); if (n !== null) setHeight(n); } }), h('i', null, 'mm'))),
-                role !== 'bed' ? null : h('label', { class: 'field' }, h('span', null, 'Bed top, machine Z'), h('span', { class: 'unit-input' }, h('input', { type: 'number', step: 0.1, value: bedTopZ, 'data-import': 'bed-top', onInput: (e: Event) => { const n = num(e, -100000); if (n !== null) setBedTopZ(n); } }), h('i', null, 'mm'))),
+                role !== 'bed' ? null : h(BedTopField, { value: bedTopZ, save: setBedTopZ }),
               ),
               h('p', { class: 'fine', key: 'note' }, 'Check one known dimension against the size above before accepting. The original file and its hash stay in the project; a photo is never used as geometry.'),
             ],

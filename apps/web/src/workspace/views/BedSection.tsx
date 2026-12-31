@@ -19,6 +19,7 @@ import { uiLevel } from '../jobWorkflow.ts';
 import { bedIsPlaceholder, bedOf, saveMachineBed, type MachineProfile } from '../library.ts';
 import { CATALOGUE } from '../machineDrawings.ts';
 import { BED_TOP_PURPOSE, bedTag } from '../revisionWords.ts';
+import { numberInput } from './numberField.ts';
 
 export function BedSection({ machine }: { readonly machine: MachineProfile }): ComponentChild {
   const bed = bedOf(machine);
@@ -29,13 +30,10 @@ export function BedSection({ machine }: { readonly machine: MachineProfile }): C
     if (saved !== null) setNote(uiLevel.value.value === 'advanced' ? `Saved · bed revision ${saved.revision}` : 'Saved');
   };
   const numField = (label: string, value: number, onChange: (n: number) => void, limits: readonly [number, number?]): ComponentChild =>
-    h('label', { class: 'field', key: label }, h('span', null, label), h('span', { class: 'unit-input' }, h('input', { type: 'number', min: limits[0], step: limits[1] ?? 1, value, 'aria-label': `${label}, bed`, onChange: (e: Event) => {
-      const input = e.currentTarget as HTMLInputElement;
-      const n = Number.parseFloat(input.value);
-      if (Number.isFinite(n) && n >= limits[0]) return onChange(n);
-      input.value = String(value);
-      setNote(limits[0] > 0 && !(n > 0) ? 'Enter a valid positive number.' : `Enter at least ${limits[0]} mm.`);
-     } }), h('i', null, 'mm')));
+    h('label', { class: 'field', key: label }, h('span', null, label), h('span', { class: 'unit-input' }, h('input', {
+      ...numberInput({ value, save: onChange, min: limits[0], step: limits[1], refused: (n) => setNote(limits[0] > 0 && (n === null || n <= 0) ? 'Enter a valid positive number.' : `Enter at least ${limits[0]} mm.`) }),
+      'aria-label': `${label}, bed`,
+    }), h('i', null, 'mm')));
   const placeholder = bedIsPlaceholder(bed);
   return h(
     'div',
