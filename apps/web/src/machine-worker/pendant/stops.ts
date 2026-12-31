@@ -21,6 +21,12 @@ const ctx={channel:'relay',from:'pc',features:0,axes:7} as const;
 type Snapshot=StopSession['snapshot'];
 type Pending={pause:boolean;epoch:number;start:number|null;scoped:boolean;local?:{before:Snapshot['notices']['motion']}};
 
+function awaitingEnd({job,live,motion}:Snapshot,entry:Pending){
+  if(entry.scoped) return !!motion;
+  if(entry.pause) return job?.phase!=='paused' && !live.hold;
+  return !job || job.startedAt!==entry.start || !['done','stopped','failed'].includes(job.phase);
+}
+
 function stopped(s:Snapshot,local:NonNullable<Pending['local']>){
   // complete() in motion/endings.ts creates this notice after the stop polls
   // and all closing answers. Neither an old notice nor idle alone proves it.
@@ -45,15 +51,14 @@ function phone(board:Board,session:string,machine:()=>number,{post,clients}:{pos
   });
   function check(){
     const snapshot=device.snapshot;
-    const {epoch,job,live,overlays}=snapshot;
+    const {epoch,overlays}=snapshot;
     for(const [id,entry] of pending){
       if(entry.epoch!==epoch || overlays.includes('LOST')){pending.delete(id);continue;}
       if(entry.local){
         if(snapshot.motion?.stopping && snapshot.base==='STOPPING_JOB') continue;
         // Only the end of the stop observed at Written can confirm this ID.
         if(!stopped(snapshot,entry.local)){pending.delete(id);continue;}
-      }else if(entry.scoped ? !!snapshot.motion : entry.pause ? job?.phase!=='paused' && !live.hold :
-        !job || job.startedAt!==entry.start || !['done','stopped','failed'].includes(job.phase)) continue;
+      }else if(awaitingEnd(snapshot,entry)) continue;
       pending.delete(id);
       void gate.done(id,send);
     }

@@ -27,13 +27,7 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
   // (finish not while a lift may follow).
   const ctx = t.s.motion as MotionCtx;
   if (stopExpired(ctx, at)) {
-    t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
-    const failure = 'Stop not confirmed: use your E-stop.';
-    if (ctx.lostAnswer) invalidateStop(t);
-    else message(t, 'failed', failure, at);
-    // A partial hold (for example EN 4) is an answer but not a completed hold.
-    const detail = stopDetail(t, ctx, failure);
-    deps.fault(t, 'stopNotConfirmed', 'integrity', detail, at);
+    failExpiredStop(t, deps, ctx, at);
     return;
   }
   if (ctx.phase === 'finish') return tick(t); // kept only for the lift that may follow
@@ -66,3 +60,13 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
 }
 
 function stopExpired(ctx: MotionCtx, at: number): boolean { return (ctx.phase === 'hold' || ctx.phase === 'flush') && ctx.deadline !== null && at > ctx.deadline; }
+
+function failExpiredStop(t: MotionTx, deps: MotionDeps, ctx: MotionCtx, at: number): void {
+  t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
+  const failure = 'Stop not confirmed: use your E-stop.';
+  if (ctx.lostAnswer) invalidateStop(t);
+  else message(t, 'failed', failure, at);
+  // A partial hold (for example EN 4) is an answer but not a completed hold.
+  const detail = stopDetail(t, ctx, failure);
+  deps.fault(t, 'stopNotConfirmed', 'integrity', detail, at);
+}

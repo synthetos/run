@@ -271,8 +271,7 @@ export class StopControls {
   setSnapshot(snapshot: SessionSnapshot | null, observer = false): void {
     const wasHeld = this.#held();
     this.#observer = observer;
-    const changed = snapshot === null || disconnected(snapshot) || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch);
-    if (changed && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
+    if (connectionChanged(this.#snapshot, snapshot) && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
     const response = homeAnswer(this.#snapshot, snapshot, this.#homingAnswer);
     this.#homingAnswer = response.answered;
     this.#updateReceipts(snapshot);
@@ -393,4 +392,8 @@ function onlyHolds(controls: boolean, snapshot: SessionSnapshot | null): { reado
 // Another worker's lock can be visible before the local subscription starts.
 function observerStartup(previous: SessionSnapshot | null, next: SessionSnapshot | null, controls: boolean, role: TabRole): boolean {
   return !controls && role.observing && next?.base === 'NOT_CONNECTED' && (!previous || previous.base === 'NOT_CONNECTED');
+}
+
+function connectionChanged(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
+  return now === null || disconnected(now) || (before !== null && now.epoch !== before.epoch);
 }

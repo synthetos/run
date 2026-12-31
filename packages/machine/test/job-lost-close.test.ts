@@ -103,17 +103,21 @@ it.each(['M5','M9','G90'])('offers only an actionable remedy every 50 ms through
   const sentence='The machine did not answer a command.';
   const stop=sentence+' Press Stop job, then acknowledge the fault.';
   const ack=sentence+' Acknowledge the fault.';
+  function expectNotices(text:string,retry:boolean){
+    const {notices,job}=h.session.snapshot;
+    const output=line!=='G90' && (!retry || h.session.state.motion!==null);
+    expect(notices.motion?.text).toBe(output ? warning : text);
+    if(output) expect(notices.adviseEstop).toBe(true);
+    expect(job?.message).toBe(output && !retry && h.session.state.motion ? warning : text);
+  }
   async function timeline(ms:number,retry=false){
     const changes:string[]=[];
     for(let at=0;at<ms;at+=50){
       await h.run(50);
-      const {fault,notices,job}=h.session.snapshot;
+      const {fault}=h.session.snapshot;
       if(!fault) continue;
       const text=fault.detail;
-      const output=line!=='G90' && (!retry || h.session.state.motion!==null);
-      expect(notices.motion?.text).toBe(output ? warning : text);
-      if(output) expect(notices.adviseEstop).toBe(true);
-      expect(job?.message).toBe(output && !retry && h.session.state.motion ? warning : text);
+      expectNotices(text,retry);
       if(text===w12()) continue;
       if(text!==changes.at(-1)) changes.push(text);
       const {motion,job:active}=h.session.state;

@@ -24,18 +24,7 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
     dropCheckAnswer(t, r);
     return;
   }
-  if (t.s.footerRev === undefined) {
-    t.set({ footerRev: r.footer.rev });
-  } else if (r.footer.rev !== t.s.footerRev) {
-    // H77: the answer to the line-mode write carries the new footer (revision 3 in line mode, 2 in character mode).
-    const expect = t.s.rxm.footerExpect;
-    if (expect === null || r.footer.rev !== expect || t.s.rxm.step?.kind !== 'write') {
-      enterFault(t, 'footerRevisionChanged', 'integrity', `the footer revision changed from ${t.s.footerRev} to ${r.footer.rev}: the board was reset or reconfigured`, at);
-      return;
-    }
-    t.set({ footerRev: r.footer.rev, rxm: { ...t.s.rxm, footerExpect: null } });
-    t.emit({ kind: 'log', text: `line mode: the footer is now revision ${r.footer.rev}` });
-  }
+  if (!acceptFooter(t, r, at, enterFault)) return;
   // Line mode (H76): f[2] is the free line slots, in every answer.
   updateFreeSlots(t, r, deps);
   if (leftoverAnswer(t.s, r)) {
@@ -245,4 +234,20 @@ function repeatPhoneStop(t: Tx, deps: ReducerDeps): void {
   if (t.s.expected.some(e => !e.late && e.phonePieceAt !== undefined) || t.s.writing?.phonePieceAt !== undefined) return;
   t.set({ motion: { ...m, repeatPhoneStop: undefined } });
   deps.writeFeedhold(t);
+}
+
+function acceptFooter(t: Tx, r: Response, at: number, enterFault: ReducerDeps['enterFault']): boolean {
+  if (t.s.footerRev === undefined) {
+    t.set({ footerRev: r.footer.rev });
+  } else if (r.footer.rev !== t.s.footerRev) {
+    // H77: the answer to the line-mode write carries the new footer (revision 3 in line mode, 2 in character mode).
+    const expect = t.s.rxm.footerExpect;
+    if (expect === null || r.footer.rev !== expect || t.s.rxm.step?.kind !== 'write') {
+      enterFault(t, 'footerRevisionChanged', 'integrity', `the footer revision changed from ${t.s.footerRev} to ${r.footer.rev}: the board was reset or reconfigured`, at);
+      return false;
+    }
+    t.set({ footerRev: r.footer.rev, rxm: { ...t.s.rxm, footerExpect: null } });
+    t.emit({ kind: 'log', text: `line mode: the footer is now revision ${r.footer.rev}` });
+  }
+  return true;
 }

@@ -13,6 +13,10 @@ import { motionLinesSettled, returnBase } from './model.ts';
 import { stopLineFailed } from './stopOutputs.ts';
 import { beginHold } from './stops.ts';
 
+function refusedBeforeStart(ctx: MotionCtx): boolean {
+  return (ctx.op === 'change' && ctx.reason !== 'stopJob') || (ctx.op === 'home' && ctx.phase === 'homing');
+}
+
 // TinyG can consume ! in the RX interrupt while still idle, before parsing the
 // first piece, or the lift after Stop job. The reducer consumes the matching answer once, before polling.
 function repeatEarlyHold(t: MotionTx, entry: PendingRead, status: number): void {
@@ -42,7 +46,7 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
   if (status !== 0) {
     const text = motionRefusal(t.s, line, status);
     // Once Stop job is pressed its sequence goes on to M5 and M9, whatever is refused.
-    if (ctx !== null && ((ctx.op === 'change' && ctx.reason !== 'stopJob') || (ctx.op === 'home' && ctx.phase === 'homing'))) {
+    if (ctx !== null && refusedBeforeStart(ctx)) {
       // Nothing was started: end without a hold, and say why.
       t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
       t.cancel('motion');

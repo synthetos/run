@@ -13,8 +13,7 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
   if (missed.purpose !== 'motion' || !motion) return false;
   if (!['jog', 'goToZero', 'typed', 'stop'].includes(motion.op)) return false;
   const failure = motion.phase === 'finish' ? unanswered : w12();
-  // A closing timeout bypasses dropQueue. Preserve an earlier failed output through a later G90 timeout.
-  const outputsUnconfirmed = motion.outputsUnconfirmed || (missed.intent === 'stopJob' && (missed.line === 'M5' || missed.line === 'M9'));
+  const outputsUnconfirmed = outputsAtRisk(motion, missed);
   const text = outputsUnconfirmed ? OUTPUTS_MAY_BE_ON : failure;
   const recovery = jobRecovery(t, deps, { motion, missed, at, failure });
   if (recovery === 'jobLayer') return false;
@@ -25,8 +24,7 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
   deps.enterFault(t, 'stopNotConfirmed', 'integrity', failure, at);
   t.set({ notices: { ...t.s.notices, adviseEstop: t.s.notices.adviseEstop || outputsUnconfirmed, motion: { kind: 'failed', text, at, ...(outputsUnconfirmed ? { outputsPending: true as const, outputWarning: true as const } : {}) } } });
   if (closing) {
-    const remaining = queue.filter(closingLine);
-    if (remaining.length) t.set({ base, motion: { ...motion, ...(outputsUnconfirmed ? { outputsUnconfirmed: true as const } : {}), lostAnswer: true }, queue: remaining });
+    resumeClosing(t, { motion, queue, base }, outputsUnconfirmed);
   } else {
     const stop = stopping(motion, at);
     if (recovery === 'fullStop') t.set({ base: 'STOPPING_JOB', motion: { ...stop, reason: 'stopJob' } });
@@ -63,4 +61,14 @@ function closingLine(line: PendingRead): boolean {
 function stopping(ctx: MotionCtx, at: number): MotionCtx {
   return { ...ctx, lostAnswer: true, phase: 'hold', reason: ctx.reason ?? 'release',
     deadline: ctx.deadline ?? at + 3000, confirmed: 0, holdPolls: 0, steps: [], jog: null };
+}
+
+function outputsAtRisk(motion: MotionCtx, missed: Expected) {
+  // A closing timeout bypasses dropQueue. Preserve an earlier failed output through a later G90 timeout.
+  return motion.outputsUnconfirmed || (missed.intent === 'stopJob' && (missed.line === 'M5' || missed.line === 'M9'));
+}
+
+function resumeClosing(t: Tx, { motion, queue, base }: Pick<Tx['s'], 'queue' | 'base'> & { motion: MotionCtx }, outputsUnconfirmed: boolean): void {
+  const remaining = queue.filter(closingLine);
+  if (remaining.length) t.set({ base, motion: { ...motion, ...(outputsUnconfirmed ? { outputsUnconfirmed: true as const } : {}), lostAnswer: true }, queue: remaining });
 }

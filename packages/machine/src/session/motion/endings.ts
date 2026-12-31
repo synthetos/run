@@ -74,16 +74,7 @@ export function complete(t: MotionTx, at: number): void {
   const ctx = t.s.motion as MotionCtx;
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  if (ctx.op === 'change' && ctx.reason === null && ctx.refusal === null) {
-    const change = ctx.change as ChangeKind;
-    if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
-    const tokens = CHANGE_READBACK[change](t.s);
-    const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
-    readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
-      ...receipt, settingWorkZero: change === 'setZero', settingTemporary: change === 'tempOffset',
-      ...(ctx.changeUnanswered ? { expected: CHANGE_SHOWS[change](ctx) } : {}),
-    });
-  }
+  readBackChange(t, ctx, at);
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
     readBack(t, ['hom', 'pos', 'home']);
@@ -96,11 +87,7 @@ export function complete(t: MotionTx, at: number): void {
   }
   if (ctx.op === 'typed') typedEnded(t, ctx, at);
   if (ctx.lostAnswer) {
-    // A successful retry clears the earlier output warning, never the latched fault.
-    if (ctx.reason === 'stopJob' && !ctx.outputsUnconfirmed && !ctx.refusal && t.s.notices.motion?.outputWarning) {
-      t.set({ notices: { ...t.s.notices, adviseEstop: false } });
-      message(t, 'failed', unanswered, at);
-    }
+    clearRetriedWarning(t, ctx, at);
     return;
   }
   if (ctx.reason === 'stopJob') stopEnded(t, ctx, at);
@@ -132,4 +119,25 @@ function releaseOrphan(t: MotionTx, ctx: MotionCtx, at: number): boolean {
   const overlays = OVERLAYS.filter(o => o !== 'ORPHANED_MOTION' && (o === 'UNKNOWN' || t.s.overlays.includes(o)));
   t.set({ base: 'CONNECTED_UNKNOWN', overlays, notices: { ...notices, homedAxes: [] } });
   return true;
+}
+
+function readBackChange(t: MotionTx, ctx: MotionCtx, at: number): void {
+  if (ctx.op === 'change' && ctx.reason === null && ctx.refusal === null) {
+    const change = ctx.change as ChangeKind;
+    if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
+    const tokens = CHANGE_READBACK[change](t.s);
+    const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
+    readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
+      ...receipt, settingWorkZero: change === 'setZero', settingTemporary: change === 'tempOffset',
+      ...(ctx.changeUnanswered ? { expected: CHANGE_SHOWS[change](ctx) } : {}),
+    });
+  }
+}
+
+function clearRetriedWarning(t: MotionTx, ctx: MotionCtx, at: number): void {
+  // A successful retry clears the earlier output warning, never the latched fault.
+  if (ctx.reason === 'stopJob' && !ctx.outputsUnconfirmed && !ctx.refusal && t.s.notices.motion?.outputWarning) {
+    t.set({ notices: { ...t.s.notices, adviseEstop: false } });
+    message(t, 'failed', unanswered, at);
+  }
 }
