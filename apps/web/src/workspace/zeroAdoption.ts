@@ -1,4 +1,4 @@
-import { batch, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import { fileKey } from '../preview/gcodeList.ts';
 import { currentFile } from './fileBridge.ts';
 import { heldJob, keptAxes, XYZ, type Axes, type HeldZero } from './heldZero.ts';
@@ -16,8 +16,12 @@ interface Pin { readonly held: HeldZero; readonly source: Source; readonly plans
 const pin = signal<Pin | null>(null);
 const planAxes = new WeakMap<Job, Axes>();
 
+function trusted(s: Snapshot | null): s is Snapshot {
+  return s !== null && s.base !== 'NOT_CONNECTED' && s.overlays.length === 0;
+}
+
 function established(s: Snapshot | null): s is Snapshot {
-  return s !== null && s.base !== 'NOT_CONNECTED' && placementHome(s) === 1 && s.overlays.length === 0;
+  return trusted(s) && placementHome(s) === 1;
 }
 
 /** G54 alone is in force. A running file may use other offsets; that is judged when it ends. */
@@ -27,11 +31,32 @@ function inG54(view: LiveView, ui: JobUi): boolean {
   return (system === null || system === 'G54') && !temporaryInForce;
 }
 
-function sourceHolds({ model, epoch, bytes }: Source): boolean {
+function sourceHolds({ model, epoch, bytes }: Source, stands: (s: Snapshot | null) => s is Snapshot = established): boolean {
   const view = model.live.value;
   const ui = jobUi(view);
-  return established(ui.snapshot) && ui.snapshot.epoch === epoch && currentFile.value?.bytes === bytes && inG54(view, ui);
+  return stands(ui.snapshot) && ui.snapshot.epoch === epoch && currentFile.value?.bytes === bytes && inG54(view, ui);
 }
+
+/** The axes zeroed in Run for this job. A board that was never homed keeps them too: its zero cannot be compared with the plan. */
+interface Press { readonly source: Source; readonly job: Job; readonly axes: Axes }
+const pressed = signal<Press | null>(null);
+
+function pressedAxes({ source, job, axes }: Press): Axes {
+  if (!sourceHolds(source, trusted) || !completed(source.model.live.value.message?.snapshot.notices.change)) return [];
+  return keptAxes({ job, axes, point: { x: 0, y: 0, z: 0 }, saved: null, plans: false }, activeJob.value);
+}
+
+function recordPress(source: Source, job: Job, axes: Axes, earlier: Axes): void {
+  pressed.value = { source, job, axes: XYZ.filter(axis => axes.includes(axis) || earlier.includes(axis)) };
+}
+
+/** X, Y and Z were all zeroed in Run and read back: 'here' while the tool still stands there. Null until then. */
+export const zeroPress = computed<'here' | 'away' | null>(() => {
+  const press = pressed.value;
+  if (press === null || pressedAxes(press).length < XYZ.length) return null;
+  const shown = press.source.model.live.value.message?.dro.axes ?? [];
+  return XYZ.every(axis => Math.abs(shown.find(d => d.axis === axis)?.work ?? NaN) < 0.0005) ? 'here' : 'away';
+});
 
 /**
  * The job as it stands now: the one place that says where the stock is. While a work zero set on the board is held,
@@ -73,12 +98,15 @@ export async function sendWithPlan(model: WorkspaceModel | null | undefined, sen
   const file = currentFile.peek();
   const ui = jobUi(model?.live.peek() ?? null);
   const before = ui.snapshot;
-  if (!model || command.op !== 'setZero' || ui.active || !job || !established(before)) return send(command);
+  if (!model || command.op !== 'setZero' || ui.active || !job || !trusted(before)) return send(command);
+  const earlier = pressed.peek() ? pressedAxes(pressed.peek()!) : [];
   const result = await send(command);
   if (result !== null) return result;
   const axes = XYZ.filter(axis => command.axes.includes(axis));
   if (!axes.length) return result;
-  waitForZero(before, { job, source: { model, epoch: before.epoch, bytes: file?.bytes }, axes, key: planKey(job, file) });
+  const source = { model, epoch: before.epoch, bytes: file?.bytes };
+  recordPress(source, job, axes, earlier);
+  if (established(before)) waitForZero(before, { job, source, axes, key: planKey(job, file) });
   return result;
 }
 

@@ -403,16 +403,17 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
     await expect(line).toBeVisible();
     expect(await line.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
   }
+  // Stop and M30 both read the offsets again, and a stopped file is then checked again by itself (jobOffsets.ts):
+  // the phase is "loading" until that check is done. Run again itself only changes the page.
+  await expect.poll(async () => {
+    const s = await session(worker) as unknown as { values: Record<string, { at: number }>; job: { endedAt: number; phase: string } };
+    return (s.values['g59']?.at ?? 0) > s.job.endedAt && s.job.phase;
+  }).toBe(ending);
   const again = await page.locator('[data-action="run-again"]').boundingBox();
   await page.locator('[data-action="run-again"]').click();
   expect(await phase(worker)).toBe(ending);
   await expect(page.locator('[data-action="start-job"]')).toBeVisible();
   expect(await page.locator('[data-action="start-job"]').boundingBox()).toEqual(again);
-  // Stop and M30 both trigger an offset refresh. Start is refused while those reads are owed.
-  await expect.poll(async () => {
-    const s = await session(worker) as unknown as { values: Record<string, { at: number }>; job: { endedAt: number } };
-    return (s.values['g59']?.at ?? 0) > s.job.endedAt;
-  }).toBe(true);
   await expect(page.locator('[data-strip="wake"]')).toHaveText('Wake lock: ON');
   await start(page);
   await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);

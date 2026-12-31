@@ -14,7 +14,7 @@
  */
 import { NO_TOOL, type ToolChanges } from '@synthetos/gcode';
 import { SEGMENT, type CarveToolTable, type SegmentList, type ToolShape } from '@synthetos/gcode-view';
-import { notInTable, toolNumbered, type ToolTableEntry } from './activeTool.ts';
+import { notInTable, toolNumbered, UNNAMED_TOOL, type ToolTableEntry } from './activeTool.ts';
 
 export interface CarvePlan {
   readonly tools: CarveToolTable;
@@ -55,18 +55,19 @@ const range = (a: number, b: number): string => (a === b ? `Line ${String(a)}` :
 
 /**
  * The carve worker's tools and the key's uncarved notes, for a file's tool changes, the tool table, and the T
- * number the user chose as already in the spindle (for the lines before the first tool change), or null.
+ * number the user chose as already in the spindle (for the lines before the first tool change, and those the file
+ * gives to T0), or null.
  */
 export function carvePlan(changes: Pick<ToolChanges, 'lines' | 'tools'>, sourceLines: Uint32Array, segments: Pick<SegmentList, 'kinds' | 'lineToVertex'>, table: readonly ToolTableEntry[], spindleTool: number | null = null): CarvePlan {
   const first = spindleTool === null ? null : toolNumbered(spindleTool, table).shape;
   const starts: number[] = [0];
   const shapes: (ToolShape | null)[] = [first];
-  const reasons: (string | null)[] = [spindleTool === null ? NO_CHANGE_REASON : first === null ? notInTable(spindleTool) : null];
+  const unnamed = { shape: first, reason: spindleTool === null ? NO_CHANGE_REASON : first === null ? notInTable(spindleTool) : null };
+  const reasons: (string | null)[] = [unnamed.reason];
   for (let k = 0; k < changes.lines.length; k++) {
     const start = firstSentAt(sourceLines, changes.lines[k] as number);
     const t = changes.tools[k] as number;
-    const shape = t === NO_TOOL ? null : toolNumbered(t, table).shape;
-    const reason = t === NO_TOOL ? NO_T_REASON : shape === null ? notInTable(t) : null;
+    const { shape, reason } = t === UNNAMED_TOOL ? unnamed : changedTool(t, table);
     // A change on the first sent line (or two at one line) replaces the entry there.
     if (starts[starts.length - 1] === start) {
       shapes[shapes.length - 1] = shape;
@@ -79,6 +80,13 @@ export function carvePlan(changes: Pick<ToolChanges, 'lines' | 'tools'>, sourceL
   }
   const uncarved = uncarvedNotes(starts, reasons, sourceLines, segments);
   return { tools: { starts: Uint32Array.from(starts), shapes }, uncarved };
+}
+
+/** What a tool change carves with, or why nothing. */
+function changedTool(t: number, table: readonly ToolTableEntry[]): { readonly shape: ToolShape | null; readonly reason: string | null } {
+  if (t === NO_TOOL) return { shape: null, reason: NO_T_REASON };
+  const { shape } = toolNumbered(t, table);
+  return { shape, reason: shape === null ? notInTable(t) : null };
 }
 
 function uncarvedNotes(starts: readonly number[], reasons: readonly (string | null)[], sourceLines: Uint32Array, segments: Pick<SegmentList, 'kinds' | 'lineToVertex'>): readonly string[] {
