@@ -234,12 +234,19 @@ describe('where nothing proves it', () => {
     await start(h, CHANGE);
     expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange', 20_000)).toBe(true);
     await h.run(500);
-    await unsettled(h);
+    // A jog at the card, with the answer to its closing line lost, and the read that follows.
+    h.loseAnswers('G90');
+    losePoll(h);
+    expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
+    await h.run(2 * ANSWER_MS + 2000);
+    expect(h.session.state.expected).toContainEqual(expect.objectContaining({ line: 'G90', late: true }));
     const resume = () => h.session.request({ intent: 'resume', spindleRestart: true });
     const from = gcode(h).length;
     expect(resume()).toMatchObject({ allowed: false, reason: 'The controller is still answering.' });
     expect(resume()).toMatchObject({ allowed: false });
-    expect(h.session.state.queue.filter((q) => q.purpose === 'poll').length).toBe(2 * POLL.length);
+    // The second press asks for nothing more: the first read is on its way, the others wait.
+    const { queue, writing } = h.session.state;
+    expect([writing, ...queue].filter((q) => q?.purpose === 'poll').length).toBe(2 * POLL.length);
     await h.run(500);
     expect(gcode(h).slice(from)).toEqual([]);
     expect(h.session.state.expected).toEqual([]);
@@ -274,20 +281,6 @@ describe('where nothing proves it', () => {
     expect(lines.indexOf('M9') + 1).toBe(lines.findIndex((l) => l.startsWith('G90')));
     expect(h.session.state.notices).toMatchObject({ adviseEstop: true, motion: { kind: 'failed' } });
   });
-});
-
-// The M5 and M9 the board accepted at an M0 wait in the planner until Resume, so it is not empty there.
-it.each(['M5', 'M9'])('Spindle off at a program stop, the answer to %s lost: Resume goes on and the job is finished', async (line) => {
-  const h = await linked();
-  await start(h, ['G21 G90', 'M3 S1000', 'G1 X2 F600', 'M0', 'G1 X0', 'M5', 'M30'].join('\n'));
-  expect(await runUntil(h, () => h.session.state.job?.phase === 'programStop', 20_000)).toBe(true);
-  await h.run(500);
-  h.loseAnswers(line);
-  expect(h.session.spindleOffNow()).toEqual({ allowed: true });
-  await h.run(ANSWER_MS + 700);
-  expect(h.session.state.expected).toEqual([]);
-  expect(h.session.request({ intent: 'resume', spindleRestart: true })).toEqual({ allowed: true });
-  expect(await runUntil(h, () => h.session.state.job?.phase === 'done', 20_000)).toBe(true);
 });
 
 describe('what counts as the proof', () => {

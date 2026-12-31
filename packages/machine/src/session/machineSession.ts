@@ -94,17 +94,15 @@ export class MachineSession extends SessionExecutor {
   }
 
   /** Delivery only. Physical standstill is verified separately by the polled sequence. */
-  async stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow' = 'stopJob'): Promise<boolean | 'not-needed'> {
+  async stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow' = 'stopJob'): Promise<boolean> {
     const before = this.realtimeWrite;
-    const { epoch, overlays, job } = this.state;
+    const { epoch, overlays } = this.state;
     const prior = new Set(this.#offWrites.pending());
     const decision = this[intent]();
     const issued = this.realtimeWrite;
-    const checking = job?.phase === 'checking' || job?.phase === 'preparing';
     if (!decision.allowed || overlays.includes('LOST')) return false;
     const off = this.#offWrites.pending().filter(key => !prior.has(key));
     if (off.length === 2) return this.#offWrites.written(off, () => this.#sameLink(epoch));
-    if (checking && this.state.job?.phase === 'stopped' && issued === before) return 'not-needed';
     return issued !== before && issued !== null &&
       await issued && this.#sameLink(epoch);
   }

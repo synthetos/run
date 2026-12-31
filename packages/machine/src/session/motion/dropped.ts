@@ -17,7 +17,7 @@ import { changeNotice, message, readBack, setMotion, tick } from './effects.ts';
 import { complete } from './endings.ts';
 import { onFollowUp } from './homing.ts';
 import { motionLinesSettled, returnBase } from './model.ts';
-import { stopLineFailed } from './stopOutputs.ts';
+import { offLineMissed, stopLineFailed } from './stopOutputs.ts';
 import { beginHold } from './stops.ts';
 
 /** The intents of the lines a motion context owns. An output, a clear or a job's line has its own owner. */
@@ -49,6 +49,12 @@ function hasMore(ctx: MotionCtx): boolean {
  * back as it was to be written is both.
  */
 export function onMotionDropped(t: MotionTx, dropped: readonly PendingRead[], missed: PendingRead, at: number): void {
+  endPress(t, dropped, missed, at);
+  // Last: what may still be turning goes before how a move ended.
+  offLineMissed(t, missed, at);
+}
+
+function endPress(t: MotionTx, dropped: readonly PendingRead[], missed: PendingRead, at: number): void {
   const ctx = t.s.motion;
   if (ctx === null) return;
   if (ctx.reason === 'stopJob') return stopLineMissed(t, ctx, missed, at);
