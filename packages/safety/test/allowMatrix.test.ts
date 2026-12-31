@@ -229,6 +229,26 @@ describe('Overlay restrictions and local cleanup', () => {
   });
 });
 
+describe('T-S86: after Stop job and a reported hold, on an unclassified board', () => {
+  it('reads as well, and nothing else, over every state and overlay', () => {
+    let opened = 0;
+    for (const { s, intent } of cells()) {
+      const before = allowed(s, intent, OPEN).allowed;
+      const after = allowed({ ...s, identifyAfterStop: true }, intent, OPEN).allowed;
+      if (after === before) continue;
+      opened++;
+      expect({ intent, classified: s.classified, orphaned: s.overlays.includes('ORPHANED_MOTION') }).toEqual({ intent: 'read', classified: false, orphaned: true });
+    }
+    expect(opened).toBeGreaterThan(0);
+  });
+
+  it('IDENTIFYING with ORPHANED_MOTION: the whole list', () => {
+    const s = { ...snap('IDENTIFYING', ['ORPHANED_MOTION'], false, false), identifyAfterStop: true as const };
+    const ok = INTENTS.filter((i) => allowed(s, i, OPEN).allowed && intentKind(i) !== 'cloud');
+    expect(ok.sort()).toEqual(['disconnect', 'feedhold', 'read', 'resetController', 'spindleOffNow', 'stopJob', 'unloadJob']);
+  });
+});
+
 describe('T-S58: account intents are denied in every LIVE state', () => {
   it('sign-out, account switch, armed-file delete and profile switch, generated over the matrix', () => {
     for (const release of [CURRENT_RELEASE, OPEN]) {
