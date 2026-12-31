@@ -58,7 +58,7 @@ it.each(['M2','M30'])('normal %s ends without a separate closing sequence',async
   expect(writes(h).slice(from).filter(line=>closing.includes(line))).toEqual([]);
 });
 
-it.each(['G91 G1','G90'])('a tool-change jog missing %s is not a job stop',async missing=>{
+it.each(['G91 G1','G90'])('a tool-change jog lost before the board sees %s still ends the job',async missing=>{
   const h=await jobHarness({rxm:1});
   await start(h,'G21 G90\nG1 X2 F600\nT1 M6\nG1 X0\nM30');
   expect(await runUntil(h,()=>h.session.snapshot.job?.phase==='toolChange',20000)).toBe(true);
@@ -72,5 +72,8 @@ it.each(['G91 G1','G90'])('a tool-change jog missing %s is not a job stop',async
   expect(h.session.request({intent:'jog',axes:{z:1},distanceMm:1,feed:600}).allowed).toBe(true);
   await h.run(5000);
   expect(dropped).toBe(true);
-  expect(h.session.snapshot.job?.phase).not.toBe('stopped');
+  expect(h.session.snapshot.job?.phase).toBe('stopped');
+  expect(h.session.snapshot.overlays).toContain('FAULT');
+  expect(h.session.state.motion).toBeNull();
+  expect(writes(h).filter(line=>['!','%',...closing].includes(line)).slice(-5)).toEqual(['!','%',...closing]);
 });

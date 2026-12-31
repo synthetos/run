@@ -1,8 +1,8 @@
 import { w12 } from '@synthetos/safety';
+import { failJob, patchJob } from '../jobState.ts';
 import type { Expected, MotionCtx, PendingRead } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
-
 import { unanswered } from '../stopNotice.ts';
 
 // The fault path abandons the move and discards the entire queue. Preserve
@@ -13,16 +13,10 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
   if (missed.purpose !== 'motion' || !motion) return false;
   if (!['jog', 'goToZero', 'typed', 'stop'].includes(motion.op)) return false;
   const failure = motion.phase === 'finish' || motion.stoppedReport ? unanswered : w12();
-  if (deps.features.jobActive?.(t.s)) {
-    // Only the final Stop job lines have already passed the rest barrier.
-    // A tool change or resume failure still belongs to the job fault path.
-    if (motion.phase !== 'finish' || motion.reason !== 'stopJob') return false;
-    const job = t.s.job!;
-    t.cancel('job');
-    t.set({ job: { ...job, phase: 'stopped', stopping: false, endedAt: at, message: failure } });
-  }
+  const recovery = jobRecovery(t, deps, { motion, missed, at, failure });
+  if (recovery === 'jobLayer') return false;
   t.set({ expected: expected.map((e,i) => i === index ? { ...e, stopBarrier: true } : e) });
-  const closing = motion.phase === 'finish';
+  const closing = motion.phase === 'finish' && recovery !== 'fullStop';
   // At confirmed rest do not inject a new feedhold behind the flush.
   if (closing) deps.features.abandonMotion?.(t);
   deps.enterFault(t, 'stopNotConfirmed', 'integrity', failure, at);
@@ -31,10 +25,30 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
     const remaining = queue.filter(closingLine);
     if (remaining.length) t.set({ base, motion: { ...motion, lostAnswer: true }, queue: remaining });
   } else {
-    t.set({ base, motion: stopping(motion, at) });
+    const stop = stopping(motion, at);
+    if (recovery === 'fullStop') t.set({ base: 'STOPPING_JOB', motion: { ...stop, reason: 'stopJob' } });
+    else t.set({ base, motion: stop });
     deps.features.onMotionTimer?.(t, deps.MOTION_DEPS, at);
   }
   return true;
+}
+
+function jobRecovery(t: Tx, deps: ReducerDeps,
+  { motion, missed, at, failure }: { motion: MotionCtx; missed: Expected; at: number; failure: string }): 'fullStop' | 'jobLayer' | 'ordinary' {
+  // The tool-change card is past the file drain. Only the jog's own
+  // lines need a new stop, never a second flush for Stop job's tail.
+  const changeJog = t.s.job?.phase === 'toolChange' && motion.op === 'jog' && missed.intent === 'jog';
+  if (changeJog) {
+    failJob(t, at, 'The job ended. The machine did not answer a command.');
+    patchJob(t, { phase: 'stopped', stopping: false });
+    return 'fullStop';
+  }
+  if (deps.features.jobActive?.(t.s)) {
+    if (motion.phase !== 'finish' || motion.reason !== 'stopJob') return 'jobLayer';
+    t.cancel('job');
+    patchJob(t, { phase: 'stopped', stopping: false, endedAt: at, message: failure });
+  }
+  return 'ordinary';
 }
 
 function closingLine(line: PendingRead): boolean {
