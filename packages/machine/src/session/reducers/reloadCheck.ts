@@ -1,23 +1,39 @@
+/**
+ * After a reload, whether the board itself can end the position check (SAFETY §4.6 "On load").
+ *
+ * Every configured axis read as not homed: there is no old position to trust, so the check ends as on a first
+ * connect. Any axis read as homed: the check stays, and the page asks only when this is the board of an unfinished
+ * session. A cut-off job or search, or any other reason for UNKNOWN, always keeps its own check.
+ */
 import { rotaryConfigured } from '../homedAxes.ts';
+import type { SessionState } from '../types.ts';
 import type { Tx } from './transaction.ts';
 
-// Consume this evidence once, at the end of the initial READING pass.
-// An absent flag cannot stand in for a confirmed zero.
-export function resolveReload(t: Tx, resting: boolean): void {
-  const s = t.s;
-  const prior = s.previousBoards;
+/** Decided once, at the end of the first READING pass. */
+export function resolveReload(t: Tx, resting: boolean, capable: boolean): void {
+  const { previousBoards: prior, reloadFlags } = t.s;
   if (!prior) return;
   t.set({ previousBoards: undefined, reloadFlags: undefined });
-  const id = s.identity?.id;
-  if (!resting || !id?.trim() || !prior.length || prior.some(v => !v.trim()) ||
-      !s.notices.previousLiveSession || s.live.interruptedHome ||
-      s.overlays.length !== 1 || s.overlays[0] !== 'UNKNOWN') return;
-  const { home, hom: raw } = s.reloadFlags ?? {};
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-  const hom = raw as Record<string, unknown>;
-  const flags = [home, hom['x'], hom['y'], hom['z']];
-  if (rotaryConfigured(s) || 'a' in hom) flags.push(hom['a']);
-  if (flags.some(v => v !== 0 && v !== 1)) return;
+  if (!resting || !capable || !onlyReload(t.s, prior)) return;
+  const flags = homingFlags(t.s, reloadFlags);
+  // An absent flag cannot stand in for a confirmed zero.
+  if (!flags.every(v => v === 0 || v === 1)) return;
   if (flags.every(v => v === 0)) t.removeOverlay('UNKNOWN');
-  else t.set({ notices: { ...s.notices, reloadBoard: prior.includes(id) ? 'same' : 'different' } });
+  else t.set({ notices: { ...t.s.notices, reloadBoard: prior.includes(t.s.identity?.id ?? '') ? 'same' : 'different' } });
+}
+
+/** Both boards are known by id, and nothing but the reload puts the position in doubt. */
+function onlyReload(s: SessionState, prior: readonly string[]): boolean {
+  const named = !!s.identity?.id?.trim() && prior.length > 0 && prior.every(id => !!id.trim());
+  return named && s.notices.previousLiveSession === true && !s.live.interruptedHome && !s.live.interruptedJob &&
+    s.overlays.length === 1 && s.overlays[0] === 'UNKNOWN';
+}
+
+function homingFlags(s: SessionState, read: SessionState['reloadFlags']): readonly unknown[] {
+  const raw = read?.hom;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [undefined];
+  const hom = raw as Record<string, unknown>;
+  const flags = [read?.home, hom['x'], hom['y'], hom['z']];
+  if (rotaryConfigured(s) || 'a' in hom) flags.push(hom['a']);
+  return flags;
 }

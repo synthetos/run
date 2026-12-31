@@ -15,7 +15,7 @@ import type { WorkspaceModel } from '../model.ts';
 import { motionUi } from '../motion.ts';
 import { ProbeBlocked } from './ProbeBlocked.tsx';
 import { positionReason } from '../manualPosition.ts';
-import { BLOCK_COPY } from './probeCopy.ts';
+import { blockCopy } from './probeCopy.ts';
 import { initialForm, type ProbeForm } from './probeForm.ts';
 import { lastThickness, rememberThickness } from './probeMemory.ts';
 import { ProbeSetup, type ProbeSetupPlan } from './ProbeSetup.tsx';
@@ -81,7 +81,7 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
   const setup = (): ComponentChild => {
     if (!open) return null;
     const close = (): void => setOpen(false);
-    if (pv.block !== null) return h(ProbeBlocked, { block: pv.block, label: 'Close', onClose: close });
+    if (pv.block !== null) return h(ProbeBlocked, { block: pv.block, cutJob: pv.cutJob, label: 'Close', onClose: close });
     return h(ProbeSetup, {
       form: current, zjh: pv.probe.zjh, system, advanced,
       remembered: remembered !== null && current.thickness === String(remembered),
@@ -103,7 +103,7 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
 }
 
 function probeRow(pv: ProbeView, done: string | null, begin: () => void, plateOff: () => void): ComponentChild {
-  const reason = pv.block === null ? null : BLOCK_COPY[pv.block].reason;
+  const reason = pv.block === null ? null : blockCopy(pv.block, pv.cutJob).reason;
   const probe = pv.probe;
   return h(
     'div',

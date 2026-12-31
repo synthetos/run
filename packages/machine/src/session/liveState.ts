@@ -2,7 +2,8 @@ import type { MachineClass } from '@synthetos/protocol';
 
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
-  readonly jogRead?: { readonly axes: readonly ('x' | 'y' | 'z' | 'a')[]; readonly pending: boolean; readonly received?: readonly string[] };
+  /** `pressed`: a jog on this axis was refused while its travel is read, so the page says so until the next press. */
+  readonly jogRead?: { readonly axes: readonly ('x' | 'y' | 'z' | 'a')[]; readonly pending: boolean; readonly received?: readonly string[]; readonly pressed?: 'x' | 'y' | 'z' | 'a' };
   readonly manualDirection?: 'cw' | 'ccw' | 'checkingOff';
   readonly reportedDirection?: 'cw' | 'ccw' | 'unknown';
   /** EN may report the search endpoint instead of the stop position after hold. */
@@ -11,6 +12,8 @@ export interface LiveState {
   /** Exists only for an alarm witnessed during a search on this connection. */
   readonly homeAlarm?: 'clearable' | 'clearing' | 'answered' | 'failed';
   readonly interruptedHome?: readonly ('x' | 'y' | 'z' | 'a')[];
+  /** This board's last job was cut off (Run's own record, cutJob.ts). Until the position is established again. */
+  readonly interruptedJob?: true;
   /** Positive evidence for the warning display only. Re-established only by a complete idle push. */
   readonly outputsOff?: boolean;
   readonly outputsRevokedAt?: number;
@@ -84,9 +87,24 @@ export interface Identity {
   readonly fbs?: string;
 }
 
+/** What this browser kept per board id, handed to Connect: a search, a job or a session it never saw end. */
+export interface InterruptedRecords {
+  readonly interruptedHomes?: ReadonlyMap<string, readonly ('x' | 'y' | 'z' | 'a')[]> | undefined;
+  readonly interruptedJobs?: ReadonlySet<string> | undefined;
+  /** After a reload, when every unfinished session names its board (reloadCheck.ts). */
+  readonly previousBoards?: readonly string[] | undefined;
+}
+
+/** The records with the homing reads of the first READING pass, until the reload check is decided. */
+export interface ConnectRecords extends InterruptedRecords {
+  readonly reloadFlags?: { readonly home?: unknown; readonly hom?: unknown } | undefined;
+}
+
 export interface ConnectionNotices {
   readonly previousLiveSession?: true;
   readonly reloadBoard?: 'same' | 'different';
+  /** Home, Set position or the answer established the position on this connection: this board's earlier markers are settled. */
+  readonly positionSettled?: true;
   /** Independent of the interrupted search record, e.g. after a reset. */
   readonly positionCheckRequired?: true;
   readonly recoveredSearch?: { readonly at: number };

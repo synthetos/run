@@ -30,11 +30,12 @@ import { machineInput } from '../advisorState.ts';
 import { selectedMachine } from '../library.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { spindleSpeeds, zeroComparison } from './readyFacts.ts';
+import { fileSpeedRanges } from './boardSpeed.ts';
 
 function speedRange(session: Session): string {
   const bound = activeJob.value?.machine;
   const dial = bound && selectedMachine.value?.id === bound.id ? machineInput.value.machine?.spindle.dial : null;
-  return spindleSpeeds(session.job?.report?.speeds ?? [], session.result?.facts?.toolRuns ?? [], dial ?? []);
+  return spindleSpeeds(session.job?.report?.speeds ?? [], session.result?.facts?.toolRuns ?? [], dial ?? [], fileSpeedRanges(session.view));
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
@@ -136,13 +137,15 @@ function resetCompleted({ model, s, job }: Session) {
 function useFileReview(session: Session) {
   const { model, result, job, s, ui, idle, text, hash, state, send, setNote } = session;
   const retry = retryInterrupted(session);
+  // G10 and its read-back can keep the idle base while loadJob still refuses work.
+  const available = idle && !s?.motion && !s?.rxm.busy;
   useEffect(() => {
     resetCompleted(session);
-    if (!send || !ui.enabled || !idle || text === null || state.fileName === null || ui.active) return;
+    if (!send || !ui.enabled || !available || text === null || state.fileName === null || ui.active) return;
     if (!result || closingPreviews.has(result) || job?.phase === 'loading') return;
     if (job?.hash === hash && !(retry && takeRetry(session))) return;
     void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
-  }, [model, result, send, retry, job?.id, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
+  }, [model, result, send, retry, job?.id, ui.enabled, available, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
 }
 
 function useSessionEffects(session: Session, fingerprint: string) {
@@ -228,8 +231,13 @@ function position({ s }: Session, { zero, established }: Facts) {
   };
 }
 
+/** What the board keeps from one job to the next. */
+function boardHolds({ s }: Session) {
+  return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing };
+}
+
 function checklist(session: Session, facts: Facts) {
-  const { ui, state, s, job } = session;
+  const { ui, state, job } = session;
   const { block, wait, canHome, report, homeable, zero, firstMismatch, mismatches } = facts;
   const input: ReadyInput = {
     connected: ui.connected,
@@ -243,7 +251,7 @@ function checklist(session: Session, facts: Facts) {
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
     travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
-    modes: s?.boardModes.text ?? null,
+    ...boardHolds(session),
     feeds: advisorSummary.value,
     unknownTool: session.result ? missingCutter(session.result)?.label ?? null : null,
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],

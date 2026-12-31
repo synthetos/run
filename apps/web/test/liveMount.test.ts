@@ -247,6 +247,22 @@ it('still subscribes when firmware startup fails and clears a disconnect refusal
   expect(h.view().disconnectRefused).toBeNull();
 });
 
+it('drops "Disconnecting now would leave the machine running" when the job it names is over (bench 201, P1-4)', async () => {
+  const h = harness();
+  await h.mount();
+  h.emit(snapshot(1, 'RUNNING'));
+  vi.mocked(callMachineWorker).mockResolvedValueOnce({ ok: false, message: 'denied', decision: { allowed: false, reason: 'Disconnecting now would leave the machine running what it has queued.', remedy: 'Use Stop job.' } } as unknown as Awaited<ReturnType<typeof callMachineWorker>>);
+  h.actions.value!.disconnect();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.view().disconnectRefused).toContain('Disconnecting now would leave');
+  for (const base of ['RUNNING', 'STOPPING_JOB']) {
+    h.emit(snapshot(1, base));
+    expect(h.view().disconnectRefused).toContain('Disconnecting now would leave');
+  }
+  h.emit(snapshot(1, 'IDLE_HOMED'));
+  expect(h.view().disconnectRefused).toBeNull();
+});
+
 it('preserves the unclean-session marker while disconnecting to recheck orphaned motion', async () => {
   const h = harness();
   await h.mount();
@@ -303,6 +319,21 @@ it.each([true, false])('Reconnect waits for LOST acknowledgement and preserves u
   expect(begin).toHaveBeenCalledTimes(ok ? 1 : 0);
   if (ok) expect(h.previousSession.value).toBe(true);
   else expect(h.view().disconnectRefused).toContain('busy');
+});
+
+it.each(['still in the other tab', 'taken over by this tab'])('a loss seen in another tab is not this page\'s loss: %s', async where => {
+  const h = harness();
+  await h.mount();
+  const elsewhere = (epoch: number, base: string, overlay: string) => {
+    const m = snapshot(epoch, base);
+    m.snapshot.overlays.push(overlay);
+    return { ...m, observer: true };
+  };
+  h.emit(elsewhere(1, 'IDLE_HOMED', 'LOST'));
+  expect(h.view().lostHere).toBeUndefined();
+  const { observer, ...unknown } = elsewhere(2, 'CONNECTED_UNKNOWN', 'UNKNOWN');
+  h.emit(where.startsWith('still') ? { ...unknown, observer } : unknown);
+  expect(h.view().lostHere).toBeUndefined();
 });
 
 it('retains a same-page loss only until the question clears', async () => {

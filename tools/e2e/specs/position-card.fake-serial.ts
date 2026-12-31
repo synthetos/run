@@ -147,6 +147,9 @@ test('Space chooses once and leaving idle closes the list without choosing', asy
   await picker.click();
   await expect(choices()).toHaveCount(6);
   expect(await choices().evaluateAll(fullyVisible)).toBe(true);
+  const list = (await page.locator('.sec-position [role=listbox]').boundingBox())!;
+  const button = (await picker.boundingBox())!;
+  expect(list.y >= button.y + button.height || list.y + list.height <= button.y, 'the list leaves its button clear').toBe(true);
   const changes = async () => (await writes(worker)).filter(w => /^G5[4-9]\b/.test(w));
   const initial = await changes();
   await page.keyboard.press('ArrowDown');

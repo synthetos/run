@@ -18,11 +18,11 @@ globalThis.onmessage=({data})=>{
   void pairAndroid(book,{
     origin:'http://127.0.0.1:39727',pcName:'Mac',
     signal:control.signal,
-    show:matrix=>postMessage(matrix?{phase:'qr',matrix,refused:false}:{phase:'pairing'}),
+    show:matrix=>postMessage(matrix?{phase:'qr',matrix}:{phase:'pairing'}),
     compare:(code,kind)=>new Promise(resolve=>{answer=resolve;postMessage({phase:'compare',code,kind});}),
   }).then(async peer=>{
-    postMessage({phase:'paired'});
-    try {await watchOnce(book,peer.id);} catch {postMessage({phase:'disconnected'});}
+    postMessage({phase:'saved',names:[peer.name]});
+    try {await watchOnce(book,peer.id);} catch {postMessage({phase:'notSaved'});}
   },()=>postMessage({phase:'notSaved'}))
     .finally(()=>globalThis.close());
 };

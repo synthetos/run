@@ -7,7 +7,7 @@ import type {PageState,PairTicket} from './pairPage.ts';
 function Dialog({state,close,trigger}:{state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
   const {ref}=useDialogDismiss(close,false,trigger);
   return <div class="dialog-wrap pendant-wrap" role="presentation" ref={ref}>
-    <PairPopover state={state} act={close} v2/>
+    <PairPopover state={state} act={close}/>
   </div>;
 }
 
@@ -22,8 +22,12 @@ export function PairChipV2({subject,pair}:{subject:string;pair:PairTicket}){
     trigger.current?.focus();
   }
   useLayoutEffect(()=>{
+    const unsubscribe=pair.listen?.(subject,()=>{
+      if(!pending.current) pending.current=pair(subject,setState);
+    });
     window.addEventListener('pagehide',close);
     return ()=>{
+      unsubscribe?.();
       window.removeEventListener('pagehide',close);
       pending.current?.();
     };

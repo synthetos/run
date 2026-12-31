@@ -13,7 +13,7 @@ import { stripStatus } from '../src/workspace/status.ts';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
 import { positionLabel } from '../src/workspace/homeControls.ts';
 import { remember, restoreMotionAnswers } from '../src/live/motionAnswers.ts';
-import { UnknownChip, UnknownModal } from '../src/workspace/unknownModal.ts';
+import { UnknownChip, UnknownModal, askUnknownAgain } from '../src/workspace/unknownModal.ts';
 import { snap, view, type Snapshot } from './runMotionHarness.ts';
 
 const HOMING = { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2, yam: 1, ysn: 1, ysx: 0, ysv: 500, yam2: 0, zam: 1, zsn: 0, zsx: 0, zsv: 0, aam: 0, asn: 0, asx: 0, asv: 0 };
@@ -142,6 +142,27 @@ it.each([true, false])('keeps the failed search visible after a stop timeout and
   expect(card).toContain('The machine is not homed:');
 });
 
+it('never offers "It hasn\'t moved" after a job was cut off, and keeps Set position (bench 201, P1-1)', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap({}).live, interruptedJob: true } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).not.toContain('data-action="unknown-verify"');
+  expect(html).toContain('data-action="unknown-position"');
+  expect(html).toContain('data-action="unknown-later"');
+});
+
+it.each([1, 0])('says that the last job was cut off, and that the spindle is on while the board reports it (spe %i)', spe => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN', notices: { previousLiveSession: true },
+    live: { ...snap({}).live, spe, interruptedJob: true } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  // The cut-off job comes before how the link ended: a cable pull on this page changes nothing here.
+  expect(renderToString(h(UnknownModal, { model: model({ ...v, lostHere: true }) }))).toBe(html);
+  expect(html).toContain('>The last job was cut off.<');
+  expect(html).toContain(`>${spe ? 'The spindle is on. Stop job turns it off. ' : ''}The tool may still be in the work. Home the machine or set its position before the next job.<`);
+  expect(html).not.toContain('last session ended');
+  expect(html).not.toContain('Has the machine moved');
+});
+
 it('keeps a soft limit in the machine check without claiming a switch hit', async () => {
   const limitHit = 'The board refused part of this move because it exceeded a soft limit.';
   const board = await typedLimit();
@@ -246,15 +267,51 @@ it.each([false, true])('W6 distinguishes a reload from a cable pull on this page
     : 'Position not verified: the last session ended while connected.');
 });
 
-it.each(['verified', 'lost', 'restore', 'unchecked', 'review'])('post-update position exits: %s', state => {
-  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', primaryOverlay: 'UNKNOWN',
+/** After a reload. `cut`: the board's last job was cut off. */
+function reloaded(reloadBoard?: 'same' | 'different', cut = false) {
+  return model(withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, ...(cut ? { interruptedJob: true as const } : {}) },
+    notices: { ...snap().notices, previousLiveSession: true, ...(reloadBoard ? { reloadBoard } : {}) } }), HOMING));
+}
+
+it.each([['same', 'Run closed while connected to this board.'], [undefined, 'The last session ended while connected']] as const)('W6 after a reload asks once (board: %s)', (board, body) => {
+  const question = renderToString(h(UnknownModal, { model: reloaded(board) }));
+  for (const text of ['Is the position still right?', body, 'Position is right', 'Not sure']) expect(question).toContain(text);
+  expect(question).not.toContain('unknown-position');
+  expect(renderToString(h(UnknownChip, { model: reloaded(board) }))).not.toContain('Set machine zero here');
+});
+
+it('W6 after a reload on another board asks nothing and shows the exits', () => {
+  expect(renderToString(h(UnknownModal, { model: reloaded('different') }))).toBe('');
+  const card = renderToString(h(UnknownChip, { model: reloaded('different') }));
+  expect(card).toContain('Position not verified');
+  expect(card).toContain('Set machine zero here');
+});
+
+it.each(['same', 'different', undefined] as const)('a job that was cut off wins over the reload question (board: %s)', board => {
+  const question = renderToString(h(UnknownModal, { model: reloaded(board, true) }));
+  expect(question).toContain('The last job was cut off.');
+  expect(question).toContain('unknown-position');
+  expect(question).toContain('Later');
+  expect(question).not.toContain('unknown-verify');
+  expect(question).not.toContain('Is the position still right?');
+});
+
+/** A board that needs its position checked after an update. `later`: a connection after the one the update checked. */
+function updated(state: string, epoch = 5) {
+  const v = withSettings(snap({ epoch, base: 'CONNECTED_UNKNOWN', primaryOverlay: 'UNKNOWN',
     overlays: state === 'review' ? ['UNKNOWN', 'NEEDS_REVIEW'] : ['UNKNOWN'],
+    live: { ...snap().live, ...(state === 'interrupted' ? { interruptedHome: ['x' as const] } : {}), ...(state === 'cut job' ? { interruptedJob: true as const } : {}) },
     notices: { ...snap().notices, positionCheckRequired: true, ...(state === 'lost' ? { previousLiveSession: true as const } : {}) },
   }), HOMING);
-  const m = model({ ...v, message: { ...v.message,
-    flash: { phase: 'done', versionCheck: { ok: state !== 'unchecked' } },
+  return model({ ...v, message: { ...v.message,
+    flash: { phase: 'done', versionCheck: { ok: state !== 'unchecked' }, checkedEpoch: state === 'later' ? epoch - 1 : epoch },
     postFlash: { phase: state === 'restore' ? 'restoreRequired' : 'clear' },
   } } as LiveView);
+}
+
+it.each(['verified', 'lost', 'restore', 'unchecked', 'review', 'interrupted', 'cut job', 'later'])('post-update position exits: %s', state => {
+  const m = updated(state);
   const card = renderToString(h(UnknownChip, { model: m }));
   expect(card.includes('Home all configured axes')).toBe(state === 'verified');
   expect(card.includes('Set machine zero here')).toBe(state === 'verified');
@@ -262,21 +319,10 @@ it.each(['verified', 'lost', 'restore', 'unchecked', 'review'])('post-update pos
   expect(question.includes('data-action="unknown-later"')).toBe(state !== 'verified');
 });
 
-it.each(['same', 'different'] as const)('W6 after reload on a %s board with a homed axis', reloadBoard => {
-  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
-    notices: { ...snap({}).notices, previousLiveSession: true, reloadBoard } }), HOMING);
-  const m = model(v);
-  const question = renderToString(h(UnknownModal, { model: m }));
-  if (reloadBoard === 'same') {
-    expect(question).toContain('Is the position still right?');
-    expect(question).toContain('Run closed while connected to this board.');
-    expect(question).toContain('Position is right');
-    expect(question).toContain('Not sure');
-    expect(question).not.toContain('unknown-position');
-  } else {
-    expect(question).toBe('');
-    const card = renderToString(h(UnknownChip, { model: m }));
-    expect(card).toContain('Position not verified');
-    expect(card).toContain('Set machine zero here');
-  }
+it('asks the question after an update once something asks for it, on that connection only', () => {
+  const asked = (epoch: number) => renderToString(h(UnknownModal, { model: updated('verified', epoch) })).includes('data-action="unknown-later"');
+  expect(asked(71)).toBe(false);
+  askUnknownAgain(updated('verified', 71));
+  expect(asked(71)).toBe(true);
+  expect(asked(72)).toBe(false);
 });

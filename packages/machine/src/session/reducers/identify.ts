@@ -9,6 +9,7 @@ import {
   type ProbeResult
 } from '@synthetos/protocol';
 import { isReadAllowed } from '@synthetos/schema';
+import { recallCutJob } from '../cutJob.ts';
 import { resolveReload } from './reloadCheck.ts';
 import { homeRecordKey } from '../homedAxes.ts';
 import { writeLineCapFor } from '../../writeShape.ts';
@@ -78,6 +79,7 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
     t.set({ live: { ...t.s.live, interruptedHome } });
     t.addOverlay('UNKNOWN');
   }
+  recallCutJob(t);
   beginReading(t, c, deps);
 }
 
@@ -123,11 +125,12 @@ export function finishReading(t: Tx, deps: ReducerDeps): void {
   if (resting) retireAlarmNotices(t);
   if (!resting && !alarmed) t.addOverlay('ORPHANED_MOTION');
   checkFlowControl(t, live, deps);
-  resolveReload(t, resting && !!features.motionCapable?.(t.s, t.config));
+  const capable = features.motionCapable?.(t.s, t.config) === true;
+  resolveReload(t, resting, capable);
   t.set({ base: 'CONNECTED_UNKNOWN', queue: t.s.queue.filter((q) => q.purpose !== 'reading') });
   // A motion session with nothing in the way goes to idle (or ALARM). UNKNOWN (after a reconnect) waits
   // for "I've checked the machine" (positionVerify); any other overlay keeps CONNECTED_UNKNOWN.
-  if (features.motionCapable?.(t.s, t.config) && t.s.overlays.length === 0) t.set({ base: alarmed ? 'ALARM' : features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });
+  if (capable && t.s.overlays.length === 0) t.set({ base: alarmed ? 'ALARM' : features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });
   startSeed(t);
 }
 

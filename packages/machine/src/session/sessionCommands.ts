@@ -1,6 +1,7 @@
 /** Session commands, snapshot subscriptions and log access. */
 import type { Decision } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
+import type { InterruptedRecords } from './liveState.ts';
 import type { SessionSnapshot } from './snapshot.ts';
 import type { SessionEvent, SessionIntent, SessionState } from './types.ts';
 import type { TranscriptReader, TranscriptExport } from './transcript.ts';
@@ -62,8 +63,9 @@ export abstract class SessionCommands {
    * Connect to the port the window chose. Resolves when the port is open
    * (the probe has started) or the attempt failed.
    */
-  connect(port: PortSelector, options: { readonly expectedDeviceId?: string | null; readonly previousBoards?: readonly string[] | undefined; readonly unknown?: boolean | 'update'; readonly interruptedHomes?: SessionState['interruptedHomes'] } = {}): Promise<ConnectOutcome> {
-    const decision = this.decide({ intent: 'connect', port, expectedDeviceId: options.expectedDeviceId ?? null, unknown: options.unknown ?? false, previousBoards: options.previousBoards, interruptedHomes: options.interruptedHomes });
+  connect(port: PortSelector, options: { readonly expectedDeviceId?: string | null; readonly unknown?: boolean | 'update' } & InterruptedRecords = {}): Promise<ConnectOutcome> {
+    const { interruptedHomes, interruptedJobs, previousBoards } = options;
+    const decision = this.decide({ intent: 'connect', port, expectedDeviceId: options.expectedDeviceId ?? null, unknown: options.unknown ?? false, interruptedHomes, interruptedJobs, previousBoards });
     if (!decision.allowed) return Promise.resolve({ ok: false, code: 'denied', decision });
     const epoch = this.state.epoch;
     // Settles on the first snapshot that leaves PORT_REQUEST/OPENING for this epoch, or moves to another one.

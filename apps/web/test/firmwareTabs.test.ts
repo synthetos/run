@@ -32,6 +32,15 @@ describe('FirmwareSection', () => {
     expect(custom).toContain('Trusted custom builds');
   });
 
+  it.each([['release', true], ['custom', true], ['incomplete', false], ['unverified', false]] as const)('a %s copy offers Put back: %s', (imageKind, offered) => {
+    const row = { id: 'f1', boardId: 'SIM-EN-0001', imageKind, fb: 450.07, fv: 0.97, takenAt: '2026-12-30T08:00:00.000Z', sha256: 'a'.repeat(64), size: 1024 };
+    const view = { ...boardView(), firmware: { firmware: [row], notice: null } } as unknown as LiveView;
+    firmwareSubTab.value = 'images';
+    const out = renderToString(h(FirmwareSection, { model: model(view) }));
+    expect(out).toContain('data-action="firmware-download"');
+    expect(out.includes('data-action="firmware-put-back"')).toBe(offered);
+  });
+
   it('only Update while a settings check after an update is open', () => {
     const v = boardView();
     const m = v.message as NonNullable<LiveView['message']>;

@@ -201,6 +201,13 @@ it('asks before homing and sends only the requested travel axis', async () => {
   await Promise.resolve();
 });
 
+it('shows an override the board kept after Stop job in the Spindle and feed rows (bench 201)', () => {
+  const s = snap({ ...snapshot('IDLE_HOMED', 'spindle'), overrides: { standing: { feed: 90, spindle: 110 } } });
+  const node = root(panel('IDLE_HOMED', 'spindle', false, { s })());
+  expect(text(one(node, byAttr('data-ready-summary', 'spindle')))).toBe('Run turns it on. 12 000, then 18 000 rpm. 110 % override still set.');
+  expect(text(one(node, byAttr('data-ready-summary', 'feeds')))).toMatch(/\. 90 % override still set\.$/);
+});
+
 it('pins the questions, safety details and refusal dialogs', () => {
   const dialogs = [
     ['past', 'travel'], ['unchecked', 'travel'], ['spindle', 'start'],
@@ -256,36 +263,36 @@ it('pins the state × flag × tick matrix', async () => {
   }
   expect(sums).toMatchInlineSnapshot(`
     {
-      "ALARM": "7f53fc6d20b0fad7f72df79290d89d4feb128825639f952cffebdc9f1f5543eb",
-      "ARMED": "0e15f082cab837f166287a812e5b2b7f2633d24e5fc1ddb2a0d9c735fdc87026",
-      "BARRIER_DRAINING": "db7205bf9f214a472e5c67d955b91d3f1f604105455787d598bc7786228b5403",
-      "BLOCKED": "a1f25b9d56341052333db00bde79088bca10da4305842d32a51826589593cd7c",
-      "BOOTLOADER_MODE": "d6b8c5bc435db1f7954df5e225e1ac64ff99df273944f5bcb8d233cb98dfbb7b",
-      "CONNECTED_UNKNOWN": "db6bdb1159238013e0a6346871e43581ffbb9eb4f14fc3e534442f14cad369e3",
-      "DONE": "4d309a744c79c6f496021240de239d9c6250641a64332500c43a78a9e086bd0c",
-      "END_HOLDBACK": "b2fae3837ef1da0806ffeb5c97892aec27e4ef64dd0c01693009b36bf07fa039",
-      "HELD": "0f56a75f38d0d1a5b428619d551899d341af086ed916eb841ab04cdd4dfd94d5",
-      "HOLD_REQUESTED": "0c48d2b2c825d349fae29c215248ee3a0ed6cfd3bfeea106981a1ecdd5b19c7d",
-      "HOMING": "638226fbee1bec228245dea02db6c3e57f3f557a2b6c5220ba48b64ff765b677",
-      "IDENTIFYING": "718967787051bc3b14c419e1e13d4e1219c51bd9700a4d2ce419c262ab5f8dd9",
-      "IDLE_HOMED": "bfa31461470d3be5cabb26d1f1bd9eabdc40a94dfbcee807f749c9ca0b9b6fdd",
-      "IDLE_UNHOMED": "6ebae1658b65df3d9e9024df6f28d20e303c302c2fea53fff2e4616a0b652557",
-      "INTERLOCK": "92ab0b2916ea082fc21f96ad12d52100aa3bba74479b1b081bb65ee1bf2ad192",
-      "JOB_LOADED": "bee7e307d56b37ef55cc3230f830ea95a3f4dfb18bc95f69813364aeee983469",
-      "JOGGING": "36e567cbe14fadcae6e80c421029ca355239819f897013685196045d81b78103",
+      "ALARM": "2f26031f1eb10c36334841ac163cd26217e4331e901877e5dc66f9d9306f759b",
+      "ARMED": "3c0506bae08b0ff6eb57328e62f2cf4940cf7d201cc81be80d279f81993c9d3f",
+      "BARRIER_DRAINING": "082eb2e57616172e6002b5d94431605657cd0dc574ee64f89c710a6f6b8adc9f",
+      "BLOCKED": "fa51b16316f6c3ead239db916a3e508363e0bb86ee1cbc165ffe28e7c08f6137",
+      "BOOTLOADER_MODE": "5f24bcb9401af0bfbfaba1aa815e1f3af8ee5399a76635488c2c6468978c95a8",
+      "CONNECTED_UNKNOWN": "a3d212bc9a5c284079ea40b914f98f485b5762f9929826f2a30e758605f754dd",
+      "DONE": "b7afeb3d6bcf390a050244b6e05badb5b4488641189cf264c75b85a0f2c8ccbe",
+      "END_HOLDBACK": "c930e9d31e5b4004713345e9780b1388b438457014e1f2bc939e8c9235c8d61e",
+      "HELD": "03abda347942750eff1eccc5586c3ba6b808b83a32943dbb0683090ffe7596da",
+      "HOLD_REQUESTED": "beb4d70761c5682668273cc2382a90d63bd309593b8ec8a2f98a034913fabb12",
+      "HOMING": "c2741179726c26b4fc99ce661d3d8ba292b888da2e2fd3ce286e4376ec3eb0d6",
+      "IDENTIFYING": "d2995125760c1985ce81d4d89872cf8a629b430e8906b6e02cbcedf3a0b11579",
+      "IDLE_HOMED": "1acf567bafdc5af79957ad6daf84714b3a10ce1ea9d1ba1016b1eac22e47e969",
+      "IDLE_UNHOMED": "5c070ba8c9dad849ec368c8aa5825fe66fdbc94e39dd779f80ebcc193e9e55a0",
+      "INTERLOCK": "eec0a8707b61368e684fd6bae233ada5f6eabb98430f659c5833fe23894a05fb",
+      "JOB_LOADED": "de45e25a24a577250d2c4ab383aafe227e60e41c15c10c521258b4de8159cd18",
+      "JOGGING": "347393a3325583123d996fe65703dfd802ad94f45a821e0640353e7f41d70649",
       "NOT_CONNECTED": "670f9a21b5b282fc4ac4077bd6eaed5390b107a6ff400b5286f659cfe4560453",
-      "OPENING": "0c795b900e0ffcbd79683a8803c4ae992417f11c150e1c480d6d90634826eccc",
-      "PANIC": "a62b59b06f5372da4fc2d49fbee63d234b20a33540d5645dc93db13239d212f8",
-      "PORT_REQUEST": "6c8cfa00d885f34ecd7133225fd6a89d50f2137711e9c86a48831176e8c9657f",
-      "PREAMBLE": "e1abafda87d244f473730a1c3fefb5326c0bf58fe8c1ea56c50149a2311dff8d",
-      "PREFLIGHT_BLOCKED": "43c2ba7976ea0fc85cb6f0d02f2790fc0301b356edffa05e42f31da65e44aafc",
-      "PREFLIGHT_OK": "1468d9fbb0183a2bd7b64de2d56d45576e5ce8708a4d3f67a41a488a5c4e80bc",
-      "PROGRAM_PAUSED": "ae45234bb0b8ef7dcea0f3a4a6eb129378d2e35b576fb03a8714d5ee68bf4607",
-      "READING": "cb526687297833730103e11e1c76a15d3b40ccea72dea6482bc6d95ad2ab3265",
-      "RUNNING": "f390e0876be341f9c4bbfd167e9791eef59cc526cbbc3f21350822ef33dd0663",
-      "SETTINGS_WRITE": "60af6513c6776b97c92d9789d9a31dde83faf9ddc8767c51ad066b3b6a3e9efa",
-      "SHUTDOWN": "baaccae1b81a350a5773c263ed84b5c715cd3c2294e49634081f842e1b625d9f",
-      "STOPPING_JOB": "ac872088ef1470310d1b588e91f237ae219cf81223c8cda7922a4b0240e985e5",
+      "OPENING": "47eebf2e825a0c68f49de9d080e1c996ff6a856c1d7637b989071be4bb421349",
+      "PANIC": "5c5891a990c490ba2d52fbd231936e8b9558e5905cc3a6fa8a05e7173a497705",
+      "PORT_REQUEST": "69fa191b2ab795c3ae93d4b57fd35fbf3680e6ecee85a80e036a820bad5d6de0",
+      "PREAMBLE": "0569aeb975b84b0d747644b275a801805ceca588e05297255e7d5712784c73dc",
+      "PREFLIGHT_BLOCKED": "226db46eb67ab925b7680bb4bd4f6714b223d6d728e5b793690e78055fe5e8f7",
+      "PREFLIGHT_OK": "5635b6baddab0b4e3f9e5f7e4d76e5c2e573663e4183421e6a9bbab963ae49c3",
+      "PROGRAM_PAUSED": "526870913cb99c3faef02b1ea10a2f844f6bc5578831da2f4c1b135bdb7149aa",
+      "READING": "e570e36d47562ca879f4074cdda2f9cd0f9118b459253bcd447511d48d9acc7e",
+      "RUNNING": "f6bf7a4f1d1d195a8b700cc06d02d430ec8619585d79fa099c381669ae4f8949",
+      "SETTINGS_WRITE": "83166eb18e32a3a8b7a800137c7eb03949b8c02229058c75ea1f6b6b4e38c150",
+      "SHUTDOWN": "18fe3775fed671aa396281f341680d5f3b9dbb843adaf3972478729939bf635a",
+      "STOPPING_JOB": "735e544ee41b1de729e15f3e359f7046b73e047b9b3b0226e36fc99a08c9e1a2",
     }
   `);
 });
@@ -400,4 +407,21 @@ it.each(['busy','UNKNOWN','motion'])('hides manual Check again during %s', guard
   const node = panel('IDLE_UNHOMED', 'refused-load', false, { s: { ...s, motion: guard === 'motion' ? {} as never : null,
     job: { ...s.job!, phase: 'blocked', report: null } } })();
   expect(renderToString(h('div', null, node))).not.toContain('Check again');
+});
+
+it.each(['motion', 'busy'])('waits for %s to finish before loading a newly opened file', guard => {
+  const s = snapshot('IDLE_HOMED', 'no-job');
+  const props = scenario('IDLE_HOMED', 'no-job', s);
+  function render(waiting: boolean) {
+    hooks.index = 0;
+    hooks.events = [];
+    hooks.effects = [];
+    props.model.live.value = view({ ...s, motion: waiting && guard === 'motion' ? {} as never : null,
+      rxm: { ...s.rxm, busy: waiting && guard === 'busy' } }, true);
+    RunPanel(props);
+    for (const effect of hooks.effects) effect();
+    return hooks.events.filter(e => !Array.isArray(e));
+  }
+  expect(render(true)).toEqual([]);
+  expect(render(false)).toMatchObject([{ op: 'load' }]);
 });

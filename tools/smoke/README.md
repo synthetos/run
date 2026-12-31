@@ -28,7 +28,7 @@ The checker sends only GET requests. It never follows redirects, submits forms, 
 | Run / | 200 HTML, Vary includes Cookie, hashed script under /assets/ |
 | Run /api/health | 200 JSON with healthy staging service and version |
 | Run /api/session | 200 JSON, null account and sign-in offered on staging |
-| Run /.well-known/apple-app-site-association | Staging host only. 200 JSON with only the staging iPhone webcredentials entry, without a redirect. |
+| Run /.well-known/apple-app-site-association | Staging host only. 200 JSON with the staging iPhone webcredentials entry and an app link limited to /p/, without a redirect. |
 | Run script | 200 nonempty JavaScript, public and immutable for one year |
 | Accounts / | 303 to /login |
 | Accounts /login | 200 HTML with local login form |

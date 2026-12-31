@@ -29,7 +29,7 @@ export function jogBudget(t: JobTx, jog: JogFeed) {
     const sample = measured(t.s, axis);
     if (!sample || t.s.live.jogRead) {
       const live = t.s.live;
-      if (!live.jogRead) t.set({ live: { ...live, jogRead: { axes, pending: true } } });
+      t.set({ live: { ...live, jogRead: { ...(live.jogRead ?? { axes, pending: true }), pressed: axis } } });
       return checking(axis);
     }
     const { start, limits } = sample;
@@ -51,7 +51,7 @@ export function pastTravel(s: SessionState, jog: JogFeed): string | undefined {
   return undefined;
 }
 
-/** A refused press carries no motion across this read. Only a new press can start. */
+/** A refused press carries no motion across this read. Only a new press can start, and the refusal stays until then. */
 export function refreshJog(t: JobTx): boolean {
   const { live, dialect, values, notices } = t.s;
   const read = live.jogRead;
@@ -59,7 +59,7 @@ export function refreshJog(t: JobTx): boolean {
   const { axes } = read;
   const tokens = ['unit', ...axes, 'mpo'];
   if (read.pending && tokens.every(token => isReadAllowed(dialect.id, token))) {
-    t.set({ live: { ...live, jogRead: { axes, pending: false } },
+    t.set({ live: { ...live, jogRead: { ...read, pending: false } },
       queue: tokens.map(token => ({ token, purpose: 'seed', jogTravel: true })) });
     return true;
   }
@@ -72,11 +72,11 @@ export function refreshJog(t: JobTx): boolean {
     const mpo = { ...rest.mpo };
     for (const axis of axes) delete mpo[axis];
     t.set({ live: { ...rest, mpo } });
-    const text = `Run could not check ${LETTER[missing]} travel. Try the jog again.`;
+  } else t.set({ live: rest });
+  const refused = missing ?? read.pressed;
+  if (refused) {
+    const text = `Run could not check ${LETTER[refused]} travel. Try the jog again.`;
     t.set({ notices: { ...notices, motion: { kind: 'refused', text, at: live.lastRxAt as number } } });
-  } else {
-    t.set({ live: rest });
-    if (notices.motion?.text.startsWith('Run could not check ')) clearMotionNotice(t);
-  }
+  } else if (notices.motion?.text.startsWith('Run could not check ')) clearMotionNotice(t);
   return false;
 }

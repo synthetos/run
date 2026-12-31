@@ -1,14 +1,13 @@
 import { historyLine } from '../live/linkHistory.ts';
 /**
- * After a reconnect (UNKNOWN), one question on connect (owner, 2026-11-09; registered with W6, OD-32): "Has the machine moved since last time?",
- * with verification ("It hasn't moved", one click where allowed) and Set position… (G28.3, C26).
- * Later leaves Home (C4) in the Position card when configured. Check… reopens the question.
+ * While the position is not verified (UNKNOWN), one question on connect (W6): its words and answers are in
+ * unknownQuestion.ts. The answer that trusts the position is one click where allowed; Set position… is G28.3 (C26).
+ * Putting it off leaves Home (C4) in the Position card when configured. Check… reopens the question.
+ * After a reload another board gets no question: its Position card shows the exits at once.
  * It is drawn inside the one machine-message modal (AppShell's banner
  * stack). A board Run could not identify is the control card's, not this.
  */
-import { stalledHomeReport } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
-import { RESET_AFTER_INTERRUPTED_HOME, W6_RELOAD, w6LostBody, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
@@ -16,20 +15,33 @@ import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from 
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import { POSITION_AXES, positionLabel } from './homeControls.ts';
+import { cutShort, positionQuestion } from './unknownQuestion.ts';
 
-/** The connection (snapshot epoch) the question was put off for with Later, or null. */
+/** The connection (snapshot epoch) the question was put off for, or null. */
 const laterFor = signal<number | null>(null);
 
 const requested = signal<number | null>(null);
 
 // A completed update restarted the controller. Offer the existing UNKNOWN
-// exits directly, without implying that a previous session was lost.
+// exits directly, without implying that a previous session was lost. Only on
+// the connection the update itself made: a later one asks as usual.
 function afterUpdate(view: LiveView | null): boolean {
   const m = view?.message;
   const s = m?.snapshot;
-  return !!s?.notices.positionCheckRequired && !s.notices.previousLiveSession && !s.live.interruptedHome &&
+  return !!s?.notices.positionCheckRequired && !s.notices.previousLiveSession && !cutShort(s) &&
     s.overlays.length === 1 && m?.flash?.phase === 'done' && m.flash.versionCheck?.ok === true &&
-    m.postFlash?.phase === 'clear';
+    m.flash.checkedEpoch === s.epoch && m.postFlash?.phase === 'clear';
+}
+
+/** After a reload, a board that was not the one connected then: the last session says nothing about its position. */
+function otherBoard(view: LiveView | null): boolean {
+  const s = view?.message?.snapshot;
+  return s?.notices.reloadBoard === 'different' && view?.lostHere !== true && !cutShort(s);
+}
+
+/** The Position card shows the exits at once, and the question waits until it is asked for. */
+function directExits(view: LiveView | null): boolean {
+  return afterUpdate(view) || otherBoard(view);
 }
 
 /** Opens the question again (the Position panel's button, the Run step's list). */
@@ -43,10 +55,6 @@ function unknownSnapshot(view: LiveView | null) {
   return !unknownApplies(view) || s === null || s.classification?.dialectId === null ? null : s;
 }
 
-function directExits(view: LiveView | null) {
-  return afterUpdate(view) || (!view?.lostHere && view?.message?.snapshot.notices.reloadBoard === 'different');
-}
-
 function deferred(view: LiveView | null, epoch: number) {
   return laterFor.value === epoch || (directExits(view) && requested.value !== epoch);
 }
@@ -57,7 +65,6 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   const view = model?.live.value ?? null;
   const s = unknownSnapshot(view);
   if (s === null) return null;
-  const reload = s.notices.previousLiveSession && !view?.lostHere && !s.live.interruptedHome && !s.notices.limitHit;
   const send = model?.actions.value?.motion;
   const hv = homingView(view, settingsOf(view));
   const run = (command: Parameters<NonNullable<typeof send>>[0]): void => {
@@ -67,23 +74,23 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   };
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
   if (deferred(view, s.epoch)) return null;
-  const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
-  const available = hv.enabled && !alarm && !stalledHomeReport(s);
+  const question = positionQuestion(s, view?.lostHere === true);
+  const available = question.setPosition && hv.enabled;
   const history = historyLine(view);
-  const { reading, status } = positionStatus(s, alarm, note, !!view?.lostHere);
+  const { reading, status } = positionStatus(s, question.body, note);
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
-    h('h2', { id: 'unknown-question-title', class: 'choice-title' }, reload ? W6_RELOAD.title : w6Question()),
+    h('h2', { id: 'unknown-question-title', class: 'choice-title' }, question.title),
     status,
     history === null ? null : h('p', null, history),
     h(
       'div',
       { class: 'notice-actions' },
-      s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, reload ? W6_RELOAD.verify : w6Verify()),
-      available && !reload ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
-      h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, reload ? W6_RELOAD.later : 'Later'),
+      question.verify === null ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, question.verify),
+      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
+      h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, question.later),
     ),
   );
 }
@@ -106,18 +113,12 @@ function canRetryHome(view: LiveView | null): boolean {
   return hv.enabled && hv.configured.length > 0;
 }
 
-function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, note: string | null, lostHere: boolean) {
+function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, body: string, note: string | null) {
   const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
   const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
   const status = h('div', null,
-    h('p', null, questionDetail(s, alarm, lostHere)),
+    h('p', null, body),
     reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
   );
   return { reading, status };
-}
-
-function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, lostHere: boolean): string {
-  if (stalledHomeReport(s)) return RESET_AFTER_INTERRUPTED_HOME;
-  if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
-  return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : lostHere ? w6LostBody() : s.notices.reloadBoard === 'same' ? W6_RELOAD.body : w6QuestionBody());
 }

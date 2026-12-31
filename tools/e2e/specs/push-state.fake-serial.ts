@@ -112,7 +112,7 @@ test('Home all from the Home tab: C4 names the configured axes, one G28.2, then 
   expect(g).toEqual(['G28.2 X0 Z0\n']);
 });
 
-test('after a reconnect one question offers its exits: "It hasn\'t moved" clears it', async ({ page }) => {
+test('after a reload one question offers its exits: "Position is right" clears it', async ({ page }) => {
   const worker = await connect(page, { unknown: true });
   const banner = page.locator('[data-region="unknown-exits"]');
   await expect(banner).toContainText('Is the position still right?');

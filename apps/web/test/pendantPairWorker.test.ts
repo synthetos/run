@@ -3,8 +3,9 @@ import {afterEach,expect,it,vi} from 'vitest';
 const grant=vi.hoisted(()=>vi.fn());
 const pair=vi.hoisted(()=>vi.fn());
 const load=vi.hoisted(()=>vi.fn());
+const remove=vi.hoisted(()=>vi.fn());
 vi.mock('../src/cloud/account.ts',()=>({readSession:grant}));
-vi.mock('../src/cloud/pendantV2/pairBook.ts',()=>({PairBook:class {load=load;}}));
+vi.mock('../src/cloud/pendantV2/pairBook.ts',()=>({PairBook:class {load=load;remove=remove;}}));
 vi.mock('../src/cloud/pendantV2/browserPairs.ts',()=>({browserPairs:()=>({})}));
 vi.mock('../src/pendant-worker/pairAndroid.ts',()=>({pairAndroid:pair}));
 
@@ -42,6 +43,43 @@ it.each(['production','account','other tab','full'])('opens no QR for %s',async 
   const phase=reason==='other tab'?'elsewhere':reason==='full'?'full':'notSaved';
   await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase},1));
   expect(pair).not.toHaveBeenCalled();
+});
+
+it.each(['remove','cancel','account','failure'])('binds the list action to its ticket, peer and account: %s',async mode=>{
+  const {post,start,send}=await setup();
+  const peers=['one','two','three','four'].map((id,i)=>({id,state:'confirmed',name:'Run app on iPhone',lastUsedAt:i+1}));
+  load.mockResolvedValue({peers});
+  remove.mockImplementation(async()=>{
+    if(mode==='failure') throw new Error('storage');
+    peers.splice(1,1);
+  });
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({
+    phase:'list',revision:1,full:true,rows:peers.map(({name,lastUsedAt})=>({name,lastUsedAt})),
+  },1));
+  expect(pair).not.toHaveBeenCalled();
+  if(mode==='account') grant.mockResolvedValue({signedIn:null});
+  if(mode==='cancel') send({ticket:1,cancel:true});
+  const action={ticket:1,revision:1,index:1};
+  send({...action,ticket:0});
+  send(action);
+  send(action);
+  if(mode==='cancel') await new Promise(resolve=>setTimeout(resolve,0));
+  else if(mode==='remove'){
+    await vi.waitFor(()=>expect(post).toHaveBeenCalledWith(expect.objectContaining({phase:'list',revision:2,full:false}),1));
+    send(action);
+    send({...action,index:-1,revision:2});
+    await vi.waitFor(()=>expect(pair).toHaveBeenCalledOnce());
+  }else if(mode==='failure'){
+    await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({
+      phase:'list',revision:2,full:true,rows:peers.map(({name,lastUsedAt})=>({name,lastUsedAt})),
+    },1));
+    expect(pair).not.toHaveBeenCalled();
+    send({ticket:1,cancel:true});
+  }else await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'notSaved'},1));
+  if(mode==='remove'||mode==='failure'){
+    expect(remove).toHaveBeenCalledExactlyOnceWith('two');
+  }else expect(remove).not.toHaveBeenCalled();
 });
 
 function blockedLock(_name:string,options:unknown){
@@ -115,6 +153,33 @@ it('keeps the same host across cancelled and completed dialogs and ignores stale
   }
   expect(request).toHaveBeenCalledOnce();
   expect(pair).toHaveBeenCalledTimes(3);
+});
+
+it('closes the live room when only the dialog reload confirms removal',async()=>{
+  const {send,post}=await setup();
+  const {generate}=await import('../src/cloud/pendantV2/crypto.ts');
+  const close=vi.fn();
+  const local=await generate();
+  const peer={id:'stable',state:'confirmed',kind:2,name:'iPhone',
+    pub:(await generate()).pub,h:new Uint8Array(32),n:1,lastUsedAt:Date.now()};
+  vi.stubGlobal('fetch',async()=>Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
+  vi.stubGlobal('WebSocket',function socket(){return {close};});
+  load.mockResolvedValue({local,peers:[peer]});
+  remove.mockImplementationOnce(async()=>{
+    load.mockRejectedValueOnce(new Error('host read failed')).mockResolvedValue({local,peers:[]});
+    throw new Error('committed before error');
+  });
+  send({subject:'a',watch:true});
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({ready:true},undefined));
+  send({ticket:1,start:true});
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith(expect.objectContaining({phase:'list',revision:1}),1));
+  expect(close).not.toHaveBeenCalled();
+  send({ticket:1,revision:1,index:0});
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'list',revision:2,rows:[],full:false},1));
+  expect(remove).toHaveBeenCalledExactlyOnceWith('stable');
+  expect(load).toHaveBeenCalledTimes(4);
+  expect(close).toHaveBeenCalledOnce();
+  send({ticket:1,cancel:true});
 });
 
 it('never dials stored peers from a pairing-only tab',async()=>{

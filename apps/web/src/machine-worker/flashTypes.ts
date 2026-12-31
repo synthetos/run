@@ -76,6 +76,8 @@ export interface FlashView {
   readonly recoveryOffered: boolean;
   /** After the reconnect: what the board reports against what was flashed. */
   readonly versionCheck: { readonly expected: number | null; readonly reported: number | null; readonly ok: boolean } | null;
+  /** The connection (session epoch) that check was read on. This view outlives it; a later connection is not the update's. */
+  readonly checkedEpoch?: number;
   readonly result: { readonly written: number; readonly unchanged: number; readonly resyncs: number; readonly crc: number } | null;
   /** The board carries the failed-update mark (possibly in its bootloader): only a live banner from it clears it. */
   readonly marked?: boolean;

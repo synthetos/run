@@ -23,10 +23,9 @@ function cursor(key: string, i: number): number | undefined {
   }
 }
 
-function placeList(list: HTMLElement) {
+export function placeList(list: HTMLElement, button: HTMLElement) {
   const rail = list.closest('.run-inspector')?.getBoundingClientRect();
-  const anchor = list.parentElement?.getBoundingClientRect();
-  if (!anchor) return;
+  const anchor = button.getBoundingClientRect();
   const above = anchor.top - Math.max(0, rail?.top ?? 0);
   const below = Math.min(innerHeight, rail?.bottom ?? innerHeight) - anchor.bottom;
   const down = above < list.offsetHeight + 8 && below > above;
@@ -47,8 +46,9 @@ export function SystemPicker({ reported, disabled, reason, choose }: Props) {
       return;
     }
     const popup = list.current;
-    if (!popup) return;
-    const align = () => placeList(popup);
+    const anchor = button.current;
+    if (!popup || !anchor) return;
+    const align = () => placeList(popup, anchor);
     align();
     window.addEventListener('resize', align);
     window.addEventListener('scroll', align, true);

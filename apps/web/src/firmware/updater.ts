@@ -248,9 +248,10 @@ export class FirmwareUpdater {
     try {
       const takenAt = this.#d.now().toISOString();
       const record: FirmwareBackupRecord = {
-        id: recordId('firmware', b.boardId, takenAt),
+        id: recordId('firmware', b.boardId, takenAt) + '/' + crypto.randomUUID(),
         boardId: b.boardId,
-        fb: b.fb,
+        ...(b.interrupted ? { interrupted: true } : {}),
+        fb: b.interrupted ? null : b.fb,
         fv: b.fv,
         takenAt,
         sha256: await sha256Hex(b.hex),

@@ -53,7 +53,7 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
   if (post === null) return null;
   if (post.phase === 'clear') return m?.flash?.phase === 'done'
     ? h('div', { 'data-region': 'restore-summary' }, comparisonDetails(post),
-      unknownApplies(view) && h('button', { type: 'button', class: 'small quiet-link', onClick: () => { viewRequest.value = 'job'; } }, 'Back to Job'))
+      unknownApplies(view) && h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'firmware-go-job', onClick: () => { viewRequest.value = 'job'; } }, 'Back to Job'))
     : null;
   return h(
     'section',

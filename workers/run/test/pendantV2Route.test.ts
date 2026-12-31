@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { PRODUCTION_ORIGIN } from './authHarness.ts';
 import { route } from '../src/routes.ts';
 import { PendantRoom } from '../src/pendantRoom.ts';
 import { FakeState, roomDeps } from './pendantHarness.ts';
@@ -14,6 +15,23 @@ async function setup() {
   };
   return { ...h, ask };
 }
+
+it.each(['production', 'development', undefined])('both v2 rooms stay dark in %s even with bindings and a key', async environment => {
+  const h = await setup();
+  const { RUN_ENV: _stage, ...base } = h.env;
+  const env = environment ? { ...base, RUN_ENV: environment } : base;
+  for (const kind of ['p', 's']) {
+    for (const side of ['pc', 'phone'] as const) {
+      const upgrade = h.ask(side, kind);
+      const url = new URL(upgrade.url);
+      const request = new Request(PRODUCTION_ORIGIN + url.pathname, upgrade);
+      request.headers.set('origin', PRODUCTION_ORIGIN);
+      expect((await route(request, env)).status).toBe(404);
+    }
+  }
+  expect(h.forwarded).toHaveLength(0);
+  expect(h.sql.prepare('SELECT * FROM login_rate').all()).toEqual([]);
+});
 
 it('requires same-origin sessions on the browser branch and strips external headers', async () => {
   const h = await setup();

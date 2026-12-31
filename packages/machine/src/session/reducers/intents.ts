@@ -53,9 +53,10 @@ function onIntentConnect(t: Tx, message: Omit<IntentMessage, 'request'> & { requ
   const { features, initialState } = deps;
 
   const epoch = t.s.epoch + 1;
+  // A loss this session saw itself keeps its own check: only a reload can be decided by the board (reloadCheck.ts).
   const previousBoards = request.unknown === true && !t.s.unknownOnNextConnect ? request.previousBoards : undefined;
   t.s = { ...initialState(), epoch, previousBoards, unknownOnNextConnect: t.s.unknownOnNextConnect === true || request.unknown || t.s.unknownOnNextConnect, timerSeq: t.s.timerSeq, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
-  t.set({ ...(request.interruptedHomes ? { interruptedHomes: request.interruptedHomes } : {}), base: 'PORT_REQUEST', port: request.port, expectedDeviceId: request.expectedDeviceId });
+  t.set({ ...(request.interruptedHomes ? { interruptedHomes: request.interruptedHomes } : {}), ...(request.interruptedJobs ? { interruptedJobs: request.interruptedJobs } : {}), base: 'PORT_REQUEST', port: request.port, expectedDeviceId: request.expectedDeviceId });
   t.emit({ kind: 'acquireTransport', epoch, port: request.port });
   t.decide(intent, matrix);
   return;

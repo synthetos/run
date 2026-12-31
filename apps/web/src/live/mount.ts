@@ -39,7 +39,7 @@ import { SettingsApplier } from './settingsApply.ts';
 import { clearDraft, setDraft } from '../workspace/boardFacts.ts';
 import { ConsoleReader } from './consoleRead.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
-import { identifyLive, installLiveLifecycle, previousBoards, previousSessionEnded } from './liveMarker.ts';
+import { installLiveLifecycle, previousBoards, previousSessionEnded, trackLive } from './liveMarker.ts';
 import type { StopControls } from './stopControls.ts';
 import { AxisModeTracker } from './axisModeTracker.ts';
 import { LineModeSync } from './lineModeSync.ts';
@@ -103,16 +103,16 @@ function createEntry({ options, store, advisoryDeps, poller, alarm }: EntryParts
       if (worker === null) return { ok: false, message: UNAVAILABLE.message };
       const trusted = (await activeTrust(store).catch(() => [])).map((t) => ({ boardId: t.boardId, sha256: t.sha256, dialect: t.dialect, fb: t.fb, fbs: t.fbs, name: t.name }));
       const prior = await previousBoards(store);
-      const ended = options.previousSession.value || prior?.length !== 0;
-      const eligible = !(document as Document & { wasDiscarded?: boolean }).wasDiscarded && !options.model.live.peek().lostHere;
-      const ids = eligible && prior?.length ? prior : undefined;
-      return openConfirmedPort(request => callMachineWorker(worker, request), port, confirm, ended, trusted, ids);
+      // A discarded page, or a link this page lost, keeps its own check: only a reload names the boards.
+      const reloaded = !(document as Document & { wasDiscarded?: boolean }).wasDiscarded && !options.model.live.peek().lostHere;
+      const previous = reloaded && prior?.length ? prior : options.previousSession.value || prior?.length !== 0;
+      return openConfirmedPort((request) => callMachineWorker(worker, request), port, confirm, previous, trusted);
     },
     leaveFullscreen: () => leaveFullscreen(document),
     unlockAlarm: () => alarm.unlock(),
     onLive: () => {
       const m = options.model.live.peek().message;
-      if (m && !m.observer) identifyLive(store, m.snapshot.identity?.id);
+      if (m && !m.observer) trackLive(store, m.snapshot);
       options.previousSession.value = false;
       poller.start();
     },

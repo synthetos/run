@@ -31,3 +31,38 @@ export const STOP_TEXT = Object.freeze({
 export const BOARD_NOT_STOPPED = 'The board has not stopped.';
 export const RESET_AFTER_INTERRUPTED_HOME = 'Reset or power-cycle the controller, then reload this page and connect again.';
 export const FAILED_HOME_ADVICE = 'Homing failed. ' + RESET_AFTER_INTERRUPTED_HOME;
+
+/** W6 after a reload (owner, 2026-12-30): the question. */
+export const w6ReloadQuestion = (): string => 'Is the position still right?';
+
+/** Its sentence when this is the board of the unfinished session. */
+export const w6ReloadBody = (): string => 'Run closed while connected to this board. If the machine was bumped or moved by hand, choose Not sure.';
+
+/** Its two answers: `positionVerify`, and closing the question for this connection. */
+export const w6ReloadVerify = (): string => 'Position is right';
+export const w6ReloadLater = (): string => 'Not sure';
+
+/** W6 after a job that was cut off (amendment 2026-12-30): the title in place of the question. */
+export function w6CutJobQuestion(): string {
+  return 'The last job was cut off.';
+}
+
+/** Its sentence while the board reports the spindle on. */
+export function w6CutJobBodySpindleOn(): string {
+  return `The spindle is on. Stop job turns it off. ${w6CutJobBody()}`;
+}
+
+/** Its sentence otherwise. */
+export function w6CutJobBody(): string {
+  return 'The tool may still be in the work. Home the machine or set its position before the next job.';
+}
+
+/** The machine strip's line after a job that was cut off. */
+export function w6CutJobStrip(): string {
+  return 'Position not verified: the last job was cut off.';
+}
+
+/** The machine strip at rest, with no job running, while the board reports the spindle on. */
+export function w6SpindleOn(): string {
+  return 'The spindle is on.';
+}

@@ -15,13 +15,21 @@ import { BASE_STATES, INTENTS, OVERLAYS, allowed, type Release } from '../src/in
 import { MOTION, START, run } from './sanitizeHelpers.ts';
 
 const reconnectMessages = {
-  w6: S.w6(),
+  w6ReloadQuestion: S.w6ReloadQuestion(),
+  w6ReloadBody: S.w6ReloadBody(),
+  w6ReloadVerify: S.w6ReloadVerify(),
+  w6ReloadLater: S.w6ReloadLater(),
   w6LostBody: S.w6LostBody(),
   w6LostStrip: S.w6LostStrip(),
   w6Question: S.w6Question(),
   w6QuestionBody: S.w6QuestionBody(),
   w6Verify: S.w6Verify(),
   w6Strip: S.w6Strip(),
+  w6CutJobQuestion: S.w6CutJobQuestion(),
+  w6CutJobBodySpindleOn: S.w6CutJobBodySpindleOn(),
+  w6CutJobBody: S.w6CutJobBody(),
+  w6CutJobStrip: S.w6CutJobStrip(),
+  w6SpindleOn: S.w6SpindleOn(),
 };
 
 describe('W and C strings', () => {
