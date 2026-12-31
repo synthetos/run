@@ -44,6 +44,8 @@
 .pendant-panel .pair-main { font-weight: 600; background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
 .pendant-panel .pair-cancel { min-width: auto; min-height: 40px; font-size: 14px; }
 .pendant-panel button:hover { box-shadow: inset 0 0 0 2px currentColor; }
+/* Outranks the shared button:hover, which would leave the light text on a light background. */
+.pendant-panel button.pair-main:hover { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
 .pair-scan { display: flex; align-items: center; justify-content: center; gap: 30px; margin-top: 8px; }
 .pair-scan > div { width: min(236px,100%); }
 .pair-scan > div > svg, .pair-busy { display: grid; place-items: center; width: 100%; aspect-ratio: 1;
