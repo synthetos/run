@@ -129,4 +129,11 @@ export interface Expected extends PendingRead {
    * as lost.
    */
   readonly late: boolean;
+  /** A timed-out move or closing line which needs a verified stop barrier. */
+  readonly stopBarrier?: true;
+}
+
+export interface MotionRecovery {
+  /** Only a confirmed flush can retire a missing travel answer. Never report success. */
+  readonly lostAnswer?: true;
 }

@@ -3,7 +3,7 @@ import type { JogAxis, JogFeed, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
-import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
+import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -616,7 +616,7 @@ export type MotionPhase = 'feed' | 'drain' | 'hold' | 'flush' | 'held' | 'finish
 /** `homeAbort`: Pause during homing ends the homing (hold, then flush); the machine is then not homed. */
 export type HoldReason = 'pause' | 'release' | 'keepalive' | 'stopJob' | 'refused' | 'homeAbort';
 
-export interface MotionCtx {
+export interface MotionCtx extends MotionRecovery {
   readonly op: MotionOp | 'stop';
   readonly phase: MotionPhase;
   readonly jogOwner?: PendantOwner | 'page';
