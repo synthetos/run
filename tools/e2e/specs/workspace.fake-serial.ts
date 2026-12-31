@@ -287,7 +287,7 @@ for (const width of [1440, 1280] as const) {
       await page.locator('[data-job-step="run"]').click();
       await expect(page.locator('[data-action="start-job"]')).toBeVisible();
       await shot('run-job-details');
-      await page.locator('[data-tab="live"]').click();
+      await page.locator('#dock-tab-live').click();
       await shot('run-live');
       if (width !== 1440) return;
       await show(page, 'setup');
