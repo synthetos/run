@@ -1,4 +1,4 @@
-import type { JobHold } from './job/earlyHold.ts';
+import type { JobHold } from './job/holdTypes.ts';
 import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';

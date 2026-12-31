@@ -1,13 +1,7 @@
 import { patchJob } from '../jobState.ts';
-import type { Expected, JobState, PendingRead, SessionState } from '../types.ts';
+import type { JobState, PendingRead, SessionState } from '../types.ts';
 import type { JobLayerTx } from './contract.ts';
 import { writeRealtime } from './shared.ts';
-
-export interface JobHold {
-  /** When the current pause was asked for (Pause, or a refused line). */
-  readonly pauseAt: number | null;
-  readonly repeatOn?: { readonly entry: Expected; readonly epoch: number } | null;
-}
 
 // A control poll can overtake several buffered job lines. Match the actual entry,
 // never just its line number, which can be reused by the next job.
