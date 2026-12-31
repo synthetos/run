@@ -8,6 +8,7 @@ import { complete } from './endings.ts';
 import { feeding, feedMore } from './jog.ts';
 import { MOTION_LIMITS } from './limits.ts';
 import { motionLinesSettled, returnBase } from './model.ts';
+import { stopLineFailed } from './stopOutputs.ts';
 import { beginHold } from './stops.ts';
 
 // TinyG can consume ! in the RX interrupt while still idle, before parsing the
@@ -45,16 +46,12 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
     if (ctx === null) {
       message(t, 'refused', text, at);
     } else {
-      setMotion(t, { refusal: ctx.refusal ?? text, ...stopOutputRefused(entry) });
+      setMotion(t, { refusal: ctx.refusal ?? text });
+      stopLineFailed(t, entry, at);
       if (ctx.phase === 'feed' || ctx.phase === 'drain') beginHold(t, 'refused', at);
     }
   }
   continueAfterAnswer(t, status, at);
-}
-
-/** The full stop's own M5 or M9 was refused: the outputs may still be on, as when it gets no answer (dropped.ts). */
-function stopOutputRefused({ intent, line }: PendingRead): Pick<MotionCtx, 'outputsUnconfirmed'> {
-  return intent === 'stopJob' && (line === 'M5' || line === 'M9') ? { outputsUnconfirmed: true } : {};
 }
 
 function retryOffset(t: MotionTx, ctx: MotionCtx & { readonly attempts: number }, line: string | undefined, at: number): void {

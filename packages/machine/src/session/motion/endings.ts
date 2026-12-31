@@ -95,7 +95,6 @@ export function complete(t: MotionTx, at: number): void {
 function stopEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const released = releaseOrphan(t, ctx, at);
   if (ctx.outputsUnconfirmed) {
-    t.set({ notices: { ...t.s.notices, adviseEstop: true } });
     if (released) message(t, 'failed', OUTPUTS_MAY_BE_ON, at);
     return jobStopped(t, at, OUTPUTS_MAY_BE_ON);
   }
@@ -108,7 +107,7 @@ function stopEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
 // cycle verified rest and an empty planner before queuing the closing lines.
 function releaseOrphan(t: MotionTx, ctx: MotionCtx, at: number): boolean {
   if (ctx.op !== 'stop' || !t.s.overlays.includes('ORPHANED_MOTION')) return true;
-  const pending = ctx.refusal ?? (ctx.outputsUnconfirmed ? OUTPUTS_MAY_BE_ON : null);
+  const pending = ctx.outputsUnconfirmed ? OUTPUTS_MAY_BE_ON : ctx.refusal;
   if (pending !== null) {
     t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: pending, at, outputsPending: true } } });
     return false;

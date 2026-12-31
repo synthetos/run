@@ -17,6 +17,7 @@ import { changeNotice, message, readBack, setMotion, tick } from './effects.ts';
 import { complete } from './endings.ts';
 import { onFollowUp } from './homing.ts';
 import { motionLinesSettled, returnBase } from './model.ts';
+import { stopLineFailed } from './stopOutputs.ts';
 import { beginHold } from './stops.ts';
 
 /** The intents of the lines a motion context owns. An output, a clear or a job's line has its own owner. */
@@ -98,7 +99,7 @@ function heldBack(t: MotionTx, ctx: MotionCtx, lost: readonly PendingRead[]): vo
 /** A closing line of a full stop got no answer. The rest still goes out; then it ends and says what is not known. */
 function stopLineMissed(t: MotionTx, ctx: MotionCtx, missed: PendingRead, at: number): void {
   if (ctx.phase !== 'finish' || missed.intent !== 'stopJob') return;
-  if (missed.line === 'M5' || missed.line === 'M9') setMotion(t, { outputsUnconfirmed: true });
+  stopLineFailed(t, missed, at);
   if (motionLinesSettled(t.s)) complete(t, at);
 }
 

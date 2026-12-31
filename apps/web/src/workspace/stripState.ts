@@ -66,6 +66,7 @@ function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
 function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
   const o = s.overlays;
   if (o.includes('LOST')) return { ...base, stopPriority: true, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
+  if (s.motion?.outputsUnconfirmed && !o.includes('FAULT')) return { ...base, stopPriority: true, title: 'Stopping', tone: 'warn', pill: null, text: idleNotice(s) };
   if (o.includes('FAULT')) return { ...base, stopPriority: s.fault?.cause === 'stopNotConfirmed', title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
   if (o.includes('ORPHANED_MOTION')) return { ...orphanStatus(s, base, view), stopPriority: true };
   if (s.base === 'OPENING' || s.base === 'PORT_REQUEST' || s.base === 'IDENTIFYING') return { ...base, title: 'Identifying the board', tone: 'live', pill: null, text: s.probe === null ? 'Asking the board what it is…' : `Asking the board what it is: ${s.probe.answered} of ${s.probe.of} answers` };
