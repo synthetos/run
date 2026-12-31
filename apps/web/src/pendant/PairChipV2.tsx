@@ -1,12 +1,12 @@
 /** @jsxImportSource preact */
 import {useLayoutEffect,useRef,useState} from 'preact/hooks';
-import {useDialogDismiss} from '../workspace/dialogs/useDialogDismiss.ts';
+import {useStripDialog} from '../workspace/dialogs/useDialogDismiss.ts';
 import {words} from './pairWords.ts';
 import {PairPopover} from './PairPopover.tsx';
 import type {PageState,PairTicket} from './pairPage.ts';
 
 function Dialog({state,close,trigger,retry,connected,available,owner}:{owner:string|null|undefined;retry:()=>void;connected:boolean;available:boolean;state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
-  const {ref}=useDialogDismiss(close,false,trigger);
+  const {ref}=useStripDialog(close,trigger);
   return <div class="dialog-wrap pendant-wrap" role="presentation" ref={ref}>
     <PairPopover owner={owner} state={state} act={close} retry={retry} connected={connected} available={available}/>
   </div>;
