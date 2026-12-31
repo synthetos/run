@@ -12,7 +12,7 @@ import type { LiveView, WorkspaceModel } from '../model.ts';
 import type { ApplyState } from '../../live/settingsApply.ts';
 import { editBlocked, readOnlyNotice } from './editGate.ts';
 import { pendingPlan, settingsWriteBlocked } from './pending.ts';
-import { reviewOpen } from './reviewState.ts';
+import { openReview, reviewOpen } from './reviewState.ts';
 
 const RUN_WORDS: Readonly<Record<Exclude<ApplyState['kind'], 'idle'>, string>> = { backingUp: 'Backing up…', writing: 'Writing changes…', done: 'Changes written', failed: 'Writing stopped' };
 
@@ -58,7 +58,7 @@ function BarActions({ s }: { readonly s: BarState }): ComponentChild {
     reviewOpen.value || s.apply.kind !== 'idle' ? null : h(
       'button',
       // A refused change still opens the review: the panel says why each one can't be written.
-      { type: 'button', class: 'small primary', 'data-action': 'review-apply', disabled: s.refused === 0 && (s.blocked !== null || s.changes.length === 0), title: s.blocked ?? 'See every change before it is written', onClick: () => { reviewOpen.value = true; } },
+      { type: 'button', class: 'small primary', 'data-action': 'review-apply', disabled: s.refused === 0 && (s.blocked !== null || s.changes.length === 0), title: s.blocked ?? 'See every change before it is written', onClick: openReview },
       'Review and apply…',
     ),
   );

@@ -150,6 +150,20 @@ describe('PendingBar', () => {
   });
 });
 
+it('the drawer takes the focus when it opens, not when the page comes back to it', () => {
+  setDraft('xsn', 3);
+  const view = boardView({ settings: BOARD });
+  const mount = () => {
+    let focused = 0;
+    const { ref } = ReviewPanel({ model: fakeModel(view).model }) as unknown as { ref: (el: unknown) => void };
+    ref({ dataset: {}, focus: () => { focused++; } });
+    return focused;
+  };
+  click(bar(view) as El, 'review-apply');
+  expect(mount()).toBe(1);
+  expect(mount()).toBe(0);
+});
+
 describe('ReviewPanel', () => {
   it('reads an unknown switch before C5 and keeps Apply unavailable after a failed read', () => {
     setDraft('xsn', 3);
