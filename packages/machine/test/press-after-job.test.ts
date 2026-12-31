@@ -6,15 +6,13 @@
 import { expect, it } from 'vitest';
 import type { SessionIntent } from '../src/index.ts';
 import { offsetsUnread, zeroUnread } from '../src/session/zeroReads.ts';
-import { JOBS_RELEASE_NO_FI, confirmFor, runUntil, writes } from './jobHarness.ts';
+import { JOB, asked, deafTo, ended, firstLine, inInches, positioned, refusals, running, waiting } from './afterJobHarness.ts';
+import { runUntil, writes } from './jobHarness.ts';
 import { model } from './jobLayerHarness.ts';
-import { BUILD_450_02, EN_450_02_APPROVED } from './probeHarness.ts';
 import { refreshPosition } from './refreshPosition.ts';
-import { harness, type Harness } from './sessionHarness.ts';
+import type { Harness } from './sessionHarness.ts';
 import { PORT } from './simTransport.ts';
 
-const fb = 450.07;
-const EEPROM = { __layout: 10002, xsn: 1, xsv: 1500, xtm: 100, ysn: 1, ysv: 1500, ytm: 100, zsx: 1, zsv: 1500, ztm: 60, aam: 3 };
 const home = { intent: 'home', axes: ['x', 'y', 'z'] } as const;
 const jog = { intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } as const;
 const hold = { ...jog, distanceMm: null, owner: 'workspace', holdId: 'h' } as const;
@@ -33,7 +31,6 @@ const PRESSES: readonly [string, SessionIntent][] = [
 ];
 // It first reads its own travel limits and offsets (H91), so its first line takes longer.
 const TYPED: [string, SessionIntent] = ['typed move', { intent: 'typedMove', line: 'G0 X0 Y0' }];
-const JOB = 'G21 G90\nG0 X5\nG1 X10 F800\nM30';
 /** The offsets of a job that ends in inches: every value the later reads must get right. */
 const INCHES = 'G20 G90\nG10 L2 P2 X1 Y2\nG55\nG0 X0.1\nM2';
 /** What a job can do to zero, and the `ofs` and `coor` after it. No M30 where it would go back to G54. */
@@ -46,61 +43,7 @@ const G10 = CHANGES[0][1];
 const LAST = '{"g59":null}';
 const isRead = (w: string) => w.endsWith(':null}') || w.length < 2;
 const busy = (h: Harness) => { const s = h.session.state; return s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late); };
-const waiting = (h: Harness) => h.session.snapshot.connectionReads !== null;
-const positioned = (h: Harness) => h.session.state.live.xyzAt !== undefined;
 const atRest = (h: Harness) => runUntil(h, () => h.session.state.motion === null, 10_000, 1);
-
-/** A board whose answers take 15 ms longer, as through a USB adapter, with its job running. */
-async function running(text: string): Promise<Harness> {
-  const h = harness('en', {
-    // A copy: the board writes a G10 into it.
-    device: { start: 'ready', rxm: 0, build: { ...BUILD_450_02, fb }, eeprom: { ...EEPROM } },
-    session: { manifest: { ...EN_450_02_APPROVED, builds: EN_450_02_APPROVED.builds.map((b) => ({ ...b, fb })) }, release: JOBS_RELEASE_NO_FI },
-    faults: { faults: [{ kind: 'latency', direction: 'toHost', fromMs: 0, toMs: 1e9, extraMs: 15 }] } as never,
-  });
-  void h.session.connect(PORT);
-  await h.run(4000);
-  expect(h.session.loadJob({ name: 'part.nc', text })).toEqual({ allowed: true });
-  await runUntil(h, () => h.session.state.job?.phase === 'ready');
-  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
-  return h;
-}
-
-/** The moment its job has ended. */
-async function ended(text = JOB): Promise<Harness> {
-  const h = await running(text);
-  expect(await runUntil(h, () => h.session.state.job?.phase === 'done' && h.session.state.base.startsWith('IDLE_'), 60_000, 1)).toBe(true);
-  return h;
-}
-
-/** The unit last read (0 is inches) and G55's X and Y as the board printed them. */
-function inInches(h: Harness): unknown[] {
-  const { unit, g55 } = h.session.state.values;
-  const { x, y } = g55?.value as { x: number; y: number };
-  return [unit?.value, x, y];
-}
-
-/** How long until the first line that is not a read goes out, in ms. */
-async function firstLine(h: Harness): Promise<number> {
-  const from = writes(h).length;
-  let ms = 0;
-  while (ms < 1000 && writes(h).slice(from).every(isRead)) { await h.run(1); ms++; }
-  return ms;
-}
-
-/** Pressed again every ms until it is taken; how often it was refused. Nothing moves for a refusal. */
-async function refusals(h: Harness, request: SessionIntent): Promise<number> {
-  for (let refused = 0; ; refused += 1) {
-    const wait = waiting(h);
-    const decision = h.session.request(request);
-    if (decision.allowed) return refused;
-    if (wait) expect(decision).toMatchObject({ reason: 'Wait a moment.', remedy: '' });
-    else expect(positioned(h)).toBe(false);
-    expect(h.session.state.motion).toBeNull();
-    expect(refused).toBeLessThan(150);
-    await h.run(1);
-  }
-}
 
 it.each([...PRESSES, TYPED])('%s is refused until the new zero is read, and never sent for a refused press', async (_, request) => {
   for (const [, text, zero, coor] of CHANGES) {
@@ -181,14 +124,6 @@ it.each(['unit', 'coor', 'ofs', 'g56'])('a lost answer to %s: the usual reason w
   await refreshPosition(h);
   expect(h.session.request(go)).toEqual({ allowed: true });
 }, 30_000);
-
-/** From now on the board gets none of these reads. */
-function deafTo(h: Harness, token: string): { heard: () => void } {
-  const send = h.endpoint.hostWrite.bind(h.endpoint);
-  h.endpoint.hostWrite = (bytes) => { if (new TextDecoder().decode(bytes).trim() !== `{"${token}":null}`) send(bytes); };
-  return { heard: () => { h.endpoint.hostWrite = send; } };
-}
-const asked = (h: Harness, from: number, token: string) => writes(h).slice(from).filter((w) => w === `{"${token}":null}`).length;
 
 it.each(['unit', 'coor', 'ofs'])('two lost answers to %s: the zero is unknown, and the reads come once more when the board is heard from', async (token) => {
   const h = await ended(G10);
@@ -301,6 +236,32 @@ it.each(['unit', 'coor', 'ofs'])('no answer to %s, ever: two new tries, then the
     await h.run(4000);
     expect(waiting(h), way).toBe(false);
   }
+}, 60_000);
+
+it.each(['unit', 'coor', 'ofs'])('no answer to %s: each press refused for it asks again, one group at a time, until the board answers', async (token) => {
+  const h = await ended();
+  const from = writes(h).length;
+  const { heard } = deafTo(h, token);
+  await h.run(25_000);
+  expect(asked(h, from, token)).toBe(3);
+  // A stop, a read or a refused disconnect is no such press.
+  h.session.spindleOffNow();
+  await h.run(3000);
+  expect(asked(h, from, token)).toBe(3);
+  const refused = () => expect(h.session.request(go)).toMatchObject({ allowed: false, reason: 'No status from the machine.' });
+  refused();
+  refused();
+  await h.run(100);
+  refused();
+  await h.run(10_000);
+  expect(asked(h, from, token)).toBe(4);
+  heard();
+  refused();
+  await h.run(1000);
+  expect(asked(h, from, token)).toBe(5);
+  expect(waiting(h)).toBe(false);
+  await refreshPosition(h);
+  expect(h.session.request(go)).toEqual({ allowed: true });
 }, 60_000);
 
 it('no answer to g56, ever: no press waits for it, and it is unknown after one new try', async () => {

@@ -39,7 +39,13 @@ const heardAgain = (s: SessionState): boolean => s.offsetsMissed === TRIES && (s
 
 /** Some of the reads after a job are still to come, and may be asked for now. */
 export function offsetsUnread(s: SessionState): boolean {
-  return unread(s).length > 0 && (!givenUp(s) || heardAgain(s));
+  return unread(s).length > 0 && (!givenUp(s) || heardAgain(s) || s.offsetsAgain === true);
+}
+
+/** A press was refused because the zero is not known (`silent`): the reads go out once again, unless they are under way. */
+export function askAgain(s: SessionState): Pick<SessionState, 'offsetsAgain'> {
+  const underWay = [...s.queue, s.writing, ...s.expected.filter((e) => !e.late)].some((q) => q?.afterJob);
+  return { offsetsAgain: !underWay };
 }
 
 /** After the second try: the reads without an answer that no press waits for. */
@@ -49,7 +55,7 @@ export function unanswered(s: SessionState): readonly string[] {
 
 /**
  * `read`: the three are being read. `silent`: one of them got no answer twice; it is asked for once more when the
- * board is heard from; after that a new connection or the check of a file reads it. Only at rest with nothing wrong: otherwise a press is refused for that reason.
+ * board is heard from, and again at each press refused for it; a new connection or the check of a file reads it too. Only at rest with nothing wrong: otherwise a press is refused for that reason.
  */
 export function zeroUnread(s: SessionState): 'read' | 'silent' | null {
   if (!s.base.startsWith('IDLE_') || s.overlays.length > 0 || !unread(s).some((token) => ZERO_TOKENS.includes(token))) return null;

@@ -17,7 +17,7 @@ const SHORT: ReadonlySet<string> = new Set(['mpo', ...OVERRIDE_TOKENS]);
 
 /**
  * `setup`: the connection is still being set up. `read`: something else is read, and the setup is over. `silent`: the
- * board did not say where zero is after a job, and is not asked again.
+ * board did not say where zero is after a job; a press refused for it asks again (zeroReads.ts).
  */
 export type ReadsRunning = 'setup' | 'read' | 'silent';
 

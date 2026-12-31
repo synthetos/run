@@ -108,6 +108,8 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly offsetsMissed?: number;
   /** When the last of them was given up. */
   readonly offsetsMissedAt?: number;
+  /** A press was refused for them: they are asked for once again. */
+  readonly offsetsAgain?: boolean;
 }
 
 export interface ConnectionNotices {
