@@ -30,6 +30,13 @@ export function failReadback(t: Tx, e: PendingRead, at: number): false {
   return false;
 }
 
+/** The rest of the read-back never comes: a change still waiting for it is not verified. */
+export function endPendingChange(t: Tx, at: number): void {
+  if (t.s.notices.change?.kind !== 'pending') return;
+  const change: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
+  t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
+}
+
 /** Publish groups together only after the last successful answer. */
 export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean {
   const batch = e.receipt;

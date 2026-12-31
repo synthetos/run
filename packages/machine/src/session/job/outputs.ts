@@ -6,6 +6,7 @@ import {
 import { jobEvent, patchJob } from '../jobState.ts';
 import { queueModeReads } from '../modes.ts';
 import { idleBase } from '../motion.ts';
+import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import type { JobReportSummary, JobState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { feedLimitLine } from './runtime.ts';
@@ -64,7 +65,7 @@ export function onJobMotionTimeout(t: JobLayerTx, line: string | undefined, at: 
 function outputsOffFailed(t: JobLayerTx, at: number, why: string): void {
   const j = job(t.s);
   const line = j.lines[(j.toolChange as NonNullable<JobState['toolChange']>).index]?.sourceLine ?? 0;
-  const text = `The job ended at the tool change at line ${line}: ${why}. The spindle and coolant may still be on: use your E-stop or the controller's own stop.`;
+  const text = `The job ended at the tool change at line ${line}: ${why}. ${OUTPUTS_MAY_BE_ON}`;
   t.cancel('job');
   t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'motion'), base: idleBase(t.s), notices: { ...t.s.notices, adviseEstop: true } });
   patchJob(t, { phase: 'failed', message: text, endedAt: at, toolChange: null, stop: null });

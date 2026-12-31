@@ -5,6 +5,7 @@ import { jobStopped } from '../jobState.ts';
 import {
   restoreLine
 } from '../motionLines.ts';
+import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeKind, JogAxis, MotionCtx, SessionState } from '../types.ts';
@@ -72,21 +73,30 @@ export function complete(t: MotionTx, at: number): void {
     t.set({ live });
   }
   if (ctx.op === 'typed') typedEnded(t, ctx, at);
-  if (ctx.reason === 'stopJob') {
-    if (!releaseOrphan(t, ctx, at)) return;
-    message(t, 'stopped', STOP_TEXT.stopped, at);
-    jobStopped(t, at);
-  }
+  if (ctx.reason === 'stopJob') stopEnded(t, ctx, at);
   else if (ctx.reason === 'keepalive') message(t, 'failed', 'Jog stopped: the button was let go, or the page lost touch with it.', at);
   else if (ctx.refusal !== null) message(t, 'refused', ctx.refusal, at);
+}
+
+function stopEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
+  const released = releaseOrphan(t, ctx, at);
+  if (ctx.outputsUnconfirmed) {
+    t.set({ notices: { ...t.s.notices, adviseEstop: true } });
+    if (released) message(t, 'failed', OUTPUTS_MAY_BE_ON, at);
+    return jobStopped(t, at, OUTPUTS_MAY_BE_ON);
+  }
+  if (!released) return;
+  message(t, 'stopped', STOP_TEXT.stopped, at);
+  jobStopped(t, at);
 }
 
 // Only the local stop sequence can retire the warning. The hold or flush
 // cycle verified rest and an empty planner before queuing the closing lines.
 function releaseOrphan(t: MotionTx, ctx: MotionCtx, at: number): boolean {
   if (ctx.op !== 'stop' || !t.s.overlays.includes('ORPHANED_MOTION')) return true;
-  if (ctx.refusal !== null) {
-    t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: ctx.refusal, at, outputsPending: true } } });
+  const pending = ctx.refusal ?? (ctx.outputsUnconfirmed ? OUTPUTS_MAY_BE_ON : null);
+  if (pending !== null) {
+    t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: pending, at, outputsPending: true } } });
     return false;
   }
   const { position: _position, ...notices } = t.s.notices;

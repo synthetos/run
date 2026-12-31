@@ -13,7 +13,8 @@ import type { MotionCtx, PendingRead, TypedMoveCtx } from '../types.ts';
 import type { MotionTx } from './contract.ts';
 import { changeNotice, message, readBack, setMotion, tick } from './effects.ts';
 import { complete } from './endings.ts';
-import { returnBase } from './model.ts';
+import { onFollowUp } from './homing.ts';
+import { motionLinesSettled, returnBase } from './model.ts';
 import { beginHold } from './stops.ts';
 
 /** The intents of the lines a motion context owns. An output, a clear or a job's line has its own owner. */
@@ -40,7 +41,9 @@ function waitsFor(ctx: MotionCtx, line: PendingRead): boolean {
 /** Lines were dropped, and `missed` (written) got no answer. Ends the press they belong to, if there is one. */
 export function onMotionDropped(t: MotionTx, dropped: readonly PendingRead[], missed: PendingRead, at: number): void {
   const ctx = t.s.motion;
-  if (ctx === null || ctx.reason === 'stopJob') return;
+  if (ctx === null) return;
+  if (ctx.reason === 'stopJob') return stopLineMissed(t, ctx, missed, at);
+  if (ctx.phase === 'readback') return homeUnread(t, at);
   if (ctx.phase === 'finish') {
     if (dropped.some(owns)) return closingDropped(t);
     // Written and not answered: it is not written twice. Whoever needs the board's modes next reads them first.
@@ -55,6 +58,19 @@ export function onMotionDropped(t: MotionTx, dropped: readonly PendingRead[], mi
   // Go to zero drains: the step it sent last may finish, and the closing line follows. A jog or a typed move is held,
   // as when the board refuses one of its pieces.
   if (ctx.op !== 'goToZero') beginHold(t, 'refused', at);
+}
+
+/** A closing line of a full stop got no answer. The rest still goes out; then it ends and says what is not known. */
+function stopLineMissed(t: MotionTx, ctx: MotionCtx, missed: PendingRead, at: number): void {
+  if (ctx.phase !== 'finish' || missed.intent !== 'stopJob') return;
+  if (missed.line === 'M5' || missed.line === 'M9') setMotion(t, { outputsUnconfirmed: true });
+  if (motionLinesSettled(t.s)) complete(t, at);
+}
+
+/** The last read after a Home never comes: whether the axes are homed is not known, so Home did not succeed. */
+function homeUnread(t: MotionTx, at: number): void {
+  setMotion(t, { refusal: 'Position not verified.' });
+  onFollowUp(t, 'homed', at);
 }
 
 function endUnsent(t: MotionTx, ctx: MotionCtx, at: number): void {

@@ -20,8 +20,8 @@ export function onSpindleOn(t: MotionTx, request: Extract<SessionIntent, { reado
     }
     const reason = startBlocks(t.s)[direction];
     if (reason) return deny(reason, '');
+    queueLine(t, spindleLine(direction, rpm), 'spindleOn', { directionBefore: t.s.live.manualDirection ?? null });
     t.set({ live: { ...t.s.live, manualDirection: direction } });
-    queueLine(t, spindleLine(direction, rpm), 'spindleOn');
     return ALLOWED;
   }
   if (request.output !== 'mist' && request.output !== 'flood') return deny('Unknown output.', 'Choose spindle, mist or flood.');

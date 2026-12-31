@@ -1,5 +1,6 @@
 import type { Banner, JsonValue, ProbeKey, Response } from '@synthetos/protocol';
 import type { Intent } from '@synthetos/safety';
+import type { LiveState } from './liveState.ts';
 
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
@@ -79,6 +80,8 @@ export interface PendingRead {
   readonly jogTravel?: boolean;
   /** Local identity retained when a queued output-off line becomes the active write. */
   readonly offWrite?: object;
+  /** A spindle start: the direction reserved before it (null: none), put back if the line is never written. */
+  readonly directionBefore?: LiveState['manualDirection'] | null;
   readonly receipt?: ChangeReceipt;
   readonly token: string;
   readonly purpose: ReadPurpose;

@@ -5,7 +5,7 @@ import {
   type TimerId
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
-import { dropQueue } from './dropQueue.ts';
+import { clearQueue, dropQueue } from './dropQueue.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -70,7 +70,7 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   if (missed.purpose === 'splice' || missed.purpose === 'probe') {
     // A busy or silent board (PN §2.3 step 0): only stop-class bytes from now on.
     t.addOverlay('ORPHANED_MOTION');
-    t.set({ queue: [] });
+    clearQueue(t, deps);
     return;
   }
   missedSetting(t, missed, deps);

@@ -6,8 +6,12 @@ import { allowed, type Decision } from '@synthetos/safety';
 import type { PortSelector } from '../../transport.ts';
 import { restingUsesHold } from '../resting.ts';
 import { gateTokens, judgeGate } from '../settingWrite.ts';
+import type { ReadPurpose } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
+
+/** The queued lines and reads that belong to a press: a move, an output, a file or a settings write. */
+const PRESSED: ReadonlySet<ReadPurpose> = new Set<ReadPurpose>(['motion', 'probeZ', 'jobPrep', 'gate']);
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function refuseBoot(t: Tx, why: string, _deps: ReducerDeps): void {
@@ -62,6 +66,11 @@ export function onBootGateAnswer(t: Tx, message: { token: string; r: Response; }
   // The settings gate's rule without the units (the bootloader does not care whether the board works in inches).
   if (t.s.dwellWait != null) {
     refuseBoot(t, 'the dwell has not been confirmed finished');
+    return;
+  }
+  // A press made during the gate: `{"boot":1}` would go ahead of its lines and close the link, and they would be lost.
+  if (t.s.motion !== null || t.s.queue.some((q) => PRESSED.has(q.purpose))) {
+    refuseBoot(t, 'something else is in progress: a move, a job or a settings write');
     return;
   }
   const verdict = judgeGate(dialect, { ...gate, unit: 1 }, restingUsesHold(dialect), 'flash');
