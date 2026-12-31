@@ -151,8 +151,8 @@ it('offers Stop for classified queued moves only with full motion control and ke
   }
 });
 
-it('keeps the fault warning on the strip even after losing the link', () => {
+it('keeps W3 on the lost strip and W12 in the fault notice', () => {
   const s = snap({ overlays: ['LOST', 'FAULT'], fault: {cause:'stopNotConfirmed',kind:'integrity',detail:w12(),at:1} });
   expect(eventNotice(s)?.detail).toBe(w12());
-  expect(stripStatus(view(s), null)).toMatchObject({title:'Connection lost',text:w12()});
+  expect(stripStatus(view(s), null)).toMatchObject({title:'Connection lost',text:'The machine may still be moving. Use your E-stop if anything is unsafe.'});
 });
