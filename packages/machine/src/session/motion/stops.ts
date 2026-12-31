@@ -32,8 +32,8 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   const s = t.s;
   const stop = reason === 'stopJob';
   writeRealtime(t, 'feedhold', stop ? 'stopJob' : 'feedhold');
-  // Stop feeding: unsent pieces and steps never go out.
-  const queue = t.s.queue.filter((q) => q.purpose !== 'motion');
+  // Discard unsent moves and their startup read. Only full polls can confirm a hold.
+  const queue = t.s.queue.filter((q) => q.purpose !== 'motion' && !q.jogStart);
   // OD-31: a typed move's pieces still waiting are counted back, so Resume queues them again.
   const current = s.motion === null ? newCtx(s, 'stop') : afterHold(s.motion, t.s.queue);
   const ctx = current.op === 'home' ? interruptHome(t, current, at) : current;

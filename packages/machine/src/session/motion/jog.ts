@@ -84,7 +84,7 @@ function invalidJogDistance(distanceMm: number | null): boolean { return distanc
 
 /** Sends the next jog piece when fewer than the lookahead are believed queued and nothing is being written. */
 export function feedMore(t: MotionTx, at: number): void {
-  if (expireHold(t, at)) return;
+  if (expireHold(t, at) || t.s.queue.some(q => q.jogStart)) return;
   const ctx = t.s.motion as MotionCtx;
   if (ctx.queued < MOTION_LIMITS.lookahead && motionLinesSettled(t.s)) {
     if (ctx.op === 'typed') sendTypedPiece(t);
@@ -134,5 +134,10 @@ function sendPiece(t: MotionTx): void {
     if (sign !== undefined) move[LETTER[axis]] = sign * d;
   }
   queueLine(t, jogLine(move, jog.feed), 'jog');
+  // EN commits a lone first block with zero exit speed after 50 ms. Check capacity before
+  // its successor, then resume complete polls. Never change the step or phone queues.
+  if (jog.sent === 0 && jog.remainingMm === null && ctx.jogOwner === 'page' && t.s.dialect?.id === 'tinyg-en') {
+    t.set({ queue: [...t.s.queue, { purpose: 'poll', token: 'qr', jogStart: true }] });
+  }
   setMotion(t, { jog: { ...jog, sent: jog.sent + 1, remainingMm: jog.remainingMm === null ? null : Math.max(0, jog.remainingMm - d) }, queued: ctx.queued + 1 });
 }

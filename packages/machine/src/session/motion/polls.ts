@@ -2,15 +2,22 @@ import { checkAlarm } from './alarms.ts';
 import { type MotionTx } from './contract.ts';
 import { requestPoll, setMotion } from './effects.ts';
 import { pollHoming } from './homing.ts';
-import { completedPoll } from './model.ts';
+import { feedMore } from './jog.ts';
+import { completedPoll, planner } from './model.ts';
 import { pollDrain, pollFeed } from './pollFeed.ts';
 import { pollFlush, pollHold } from './pollStops.ts';
 
 /** One poll cycle was answered (after `qr`). */
-export function onPollDone(t: MotionTx, at: number): void {
+export function onPollDone(t: MotionTx, at: number, startQr?: number): void {
   const ctx = t.s.motion;
   if (ctx === null || !checkAlarm(t, at)) return;
   const s = t.s;
+  if (startQr !== undefined) {
+    // Even on refusal, or a release in flight, the next check must be a full cycle.
+    if (ctx.phase === 'feed' && ctx.jog?.sent === 1 && startQr === planner(s) - 1) feedMore(t, at);
+    requestPoll(t);
+    return;
+  }
   const p = completedPoll(s);
   if (p === null) {
     // A read of this cycle was rejected, damaged or missing: it confirms nothing, whatever the live view says (R5;
