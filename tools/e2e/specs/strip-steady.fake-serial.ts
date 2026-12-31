@@ -124,6 +124,14 @@ async function phoneStops(page: Page): Promise<Map<number, readonly number[]>> {
   return found;
 }
 
+/** The phones on which something moved, with both places. */
+function movedStops(before: Map<number, readonly number[]>, after: Map<number, readonly number[]>): string[] {
+  return [...after].flatMap(([width, now]) => {
+    const was = before.get(width)!;
+    return was.some((v, i) => Math.abs(v - now[i]!) > 0.5) ? [`${String(width)} px ${JSON.stringify({ was, now })}`] : [];
+  });
+}
+
 test('on a phone, Pause and Stop job stay put from running to paused, program stop, tool change and stopped', async ({ page }) => {
   test.setTimeout(120_000);
   const worker = await connect(page);
@@ -132,11 +140,8 @@ test('on a phone, Pause and Stop job stay put from running to paused, program st
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
   const running = await phoneStops(page);
   const expectPut = async (state: string): Promise<void> => {
-    for (const [width, now] of await phoneStops(page)) {
-      const was = running.get(width)!;
-      const moved = Math.max(...was.map((v, i) => Math.abs(v - now[i]!)));
-      expect.soft(moved, `${state} at ${String(width)} px ${JSON.stringify({ was, now })}`).toBeLessThanOrEqual(0.5);
-    }
+    // Polled: the end of a job lets the screen lock go and the Run step asks for it again, so its line is out for a moment.
+    await expect.poll(async () => movedStops(running, await phoneStops(page)), { message: `the stops moved: ${state}`, timeout: 5000 }).toEqual([]);
   };
   const resume = page.locator(`${STRIP} [data-machine-control="resume"]`);
   await page.locator(`${STRIP} [data-safety="W2"]`).click();
