@@ -128,6 +128,8 @@ for (const key of ['Enter', 'Space']) {
     const { worker } = await placeJob(page, zigzag(24), true);
     await expect(page.locator('[data-job="confirm-start"]')).toHaveCount(0);
     const start = page.locator('[data-action="start-job"]');
+    // A disabled button takes no focus, and the key would go elsewhere.
+    await expect(start).toBeEnabled();
     await start.focus();
     await page.keyboard.press(key);
     await expect.poll(async () => (await session(worker)).job?.phase).toBe('running');
