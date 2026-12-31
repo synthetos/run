@@ -1,5 +1,10 @@
+import { h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BUILTIN_MATERIALS } from '@synthetos/library';
+import { DrawingImport } from '../src/projects/projectJobs.tsx';
+import type { ImportRequest } from '../src/projects/projectMedia.tsx';
+import { checkDrawing } from '../src/projects/useInJob.ts';
 import { ReportDialog } from '../src/report/ReportDialog.tsx';
 import { closeReport, openReport, reportRequest } from '../src/report/state.ts';
 import { myMaterialStore, ownMaterialStore } from '../src/workspace/library.ts';
@@ -127,13 +132,13 @@ it('selects the new copy, edits it by ID and requires confirmation to delete it'
   expect(material(id)).toBeNull();
 });
 
-it('brings an invalid number to the user and keeps the material editor open', () => {
+it.each(['0', '2,5', '−5', '5 mm'])('brings "%s", which is no number greater than zero, to the user and keeps the material editor open', (value) => {
   const save = vi.fn();
   const close = vi.fn();
   const draw = replay(() => root(MaterialForm({ initial: null, onClose: close, onSave: save })));
   const focus = vi.fn();
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => callback());
-  const invalid = { validity: { valid: true }, value: '0', valueAsNumber: 0, focus,
+  const invalid = { value, focus,
     labels: [{ querySelector: () => ({ textContent: 'Density' }) }] };
   const form = one(draw(), byAttr('data-region', 'material-form'));
   expect(form.props['noValidate']).toBe(true);
@@ -144,6 +149,26 @@ it('brings an invalid number to the user and keeps the material editor open', ()
   expect(close).not.toHaveBeenCalled();
   fire(action(draw(), 'cancel-material'));
   expect(close).toHaveBeenCalledOnce();
+});
+
+it('a drawing keeps its scale and height when the new text is no number', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect x="0" y="0" width="300" height="200"/></svg>';
+  const file = { id: 'f1', name: 'plate.svg', role: 'drawing', size: svg.length, hash: 'a'.repeat(64) } as unknown as ImportRequest['file'];
+  // The drawing is read by an effect, which stays off here: its answer is the second state.
+  hooks.values = [];
+  hooks.values[1] = checkDrawing(file, svg);
+  const draw = replay(() => {
+    let el: El | undefined;
+    renderToString(h(() => { el = root(DrawingImport({ request: { file, role: 'fixture' }, onDone: vi.fn() })); return null; }, null));
+    return el!;
+  });
+  const enter = (name: string, value: string) => { fire(one(draw(), byAttr('data-import', name)), 'onChange', { value }); };
+  const shown = () => [text(one(draw(), byAttr('data-import', 'size'))), one(draw(), byAttr('data-import', 'height')).props['defaultValue']];
+  for (const typed of ['2,5', '−5', '']) { enter('scale', typed); enter('height', typed); }
+  expect(shown()).toEqual(['300 × 200 mm', 12]);
+  enter('scale', '2.5');
+  enter('height', '15.5');
+  expect(shown()).toEqual(['750 × 500 mm', 15.5]);
 });
 
 const backup = replay(() => root(LibraryBackup({ live: false, active: true })));

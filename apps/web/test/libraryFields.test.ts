@@ -85,6 +85,20 @@ it('keeps refused purchase details for correction and clears them on save', () =
   expect(all(form(), byAttr('role', 'alert'))).toHaveLength(0);
 });
 
+it.each(['2,5', '−5', '5 USD'])('a price of "%s" is cleared on leaving and never added as another price', typed => {
+  const onAdd = vi.fn().mockReturnValue(null);
+  const form = replay(() => root(AddLink({ onAdd })));
+  const field = (label: string) => one(form(), byAttr('aria-label', label));
+  fire(one(form(), byAttr('data-action', 'more-link')), 'onClick');
+  fire(field('Link'), 'onInput', 'https://example.com/one');
+  fire(field('Price in US dollars'), 'onInput', typed);
+  fire(form(), 'onSubmit');
+  expect(onAdd).toHaveBeenLastCalledWith({ kind: 'link', url: 'https://example.com/one', vendor: 'example.com' });
+  fire(field('Price in US dollars'), 'onInput', typed);
+  fire(field('Price in US dollars'), 'onChange', typed);
+  expect(field('Price in US dollars').props['value']).toBe('');
+});
+
 it('restores the saved T number after a clash and clears the warning on a free number', () => {
   toolStore.set(SEED_TOOLS);
   const render = replay(() => root(ToolNumberField({ id: 'seed.t1', number: toolStore.value.peek()[0]!.number })));
