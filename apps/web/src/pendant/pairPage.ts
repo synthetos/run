@@ -62,7 +62,7 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
 
       if(!worker){change({phase:'notSaved'});return ()=>{};}
       const current=worker;
-      const request=requestPair(++ticket,current,change,data=>system(current,data),machineName);
+      const request=requestPair({ticket:++ticket,machineName},current,change,data=>system(current,data));
       failed=request.fail;
       cancel=request.stop;
       return cancel;
@@ -81,7 +81,8 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
   };
 }
 
-function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,system:(data:object)=>void,machineName?:string){
+function requestPair({ticket,machineName}:{ticket:number;machineName:string|undefined},
+  worker:Worker,change:(state:PageState)=>void,system:(data:object)=>void){
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;

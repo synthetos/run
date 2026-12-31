@@ -184,7 +184,8 @@ async function run(d:Dialog,owner:Host){
   }
 }
 
-function begin(ticket:number){
+function begin(ticket:number,name=''){
+  machineName=name;
   last=ticket;
   dialog={ticket,control:new AbortController()};
   if(host) void run(dialog,host);
@@ -198,8 +199,7 @@ function request(data:Choice & {ticket:number; start?:boolean; machineName?:stri
   if(data.start===true && ticket>last && !dialog){
     // No watch sample exists before the first phone. Record 81 requires a
     // non-empty value. Local phones omit the 'Run' fallback on screen.
-    machineName=data.machineName??'';
-    begin(ticket);
+    begin(ticket,data.machineName);
   }else if(dialog && dialog.ticket===ticket){
     if(data.cancel===true){
       clearTimeout(opening);
