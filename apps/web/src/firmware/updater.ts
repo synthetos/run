@@ -1,5 +1,6 @@
 import { completeStockBackup, INCOMPLETE_STOCK_BACKUP } from '../machine-worker/stockBackup.ts';
 import { backupTarget } from './backupTarget.ts';
+import { requireCompleteBackup } from './backupGuard.ts';
 /**
  * The firmware update, page side (SAFETY §4.8 as amended 2026-11-03;
  * WORKSPACE_FEATURES "Firmware update"). The machine worker decides and does
@@ -7,9 +8,10 @@ import { backupTarget } from './backupTarget.ts';
  * orders the page's part and keeps the records:
  *
  * 1. The settings backup, token by token (live/backup.ts), stored on this
- *    computer as "before update" and kept as the post-flash baseline. A board
- *    whose firmware cannot be read that way (no read allowlist) is flashed
- *    with the raw EEPROM read as its only settings copy, and the page says so.
+ *    computer as "before update" and kept as the post-flash baseline. Nothing
+ *    is written unless every setting answered (backupGuard.ts). Only a board
+ *    found in its bootloader goes without: the raw EEPROM read is its only
+ *    settings copy.
  * 2. The pending-restore record (`flashRestorePending/<board>`, device-safety)
  *    committed by the worker with the first-write mark, so a reload or a crash forces the settings check
  *    on the next connect (H81).
@@ -60,10 +62,9 @@ export interface UpdateRequest {
 
 export interface UpdaterDeps {
   readonly flash: (command: FlashCommand) => Promise<string | null>;
-  /** The full settings backup, or null when this firmware cannot be read token by token. Throws on failure. */
+  /** The full settings backup, or null when this firmware cannot be read token by token (refused unless the board
+   *  is in its bootloader). Throws on failure. */
   readonly settingsBackup: () => Promise<BackupFile | null>;
-  /** Open page: offer the saved backup before boot entry. Cancel writes nothing. */
-  readonly confirmBackup?: (file: BackupFile | null) => Promise<boolean>;
   readonly repo: BackupRepository;
   readonly store: DeviceSafetyStore;
   readonly now: () => Date;
@@ -148,7 +149,7 @@ async function collectBackup(d: UpdaterDeps, bootloader: boolean, initial: Snaps
         !completeStockBackup(file.tokens)) throw new Error(INCOMPLETE_STOCK_BACKUP);
     if (file.units.unit !== 1) throw new Error(NOT_MILLIMETRES);
   }
-  if (d.confirmBackup && !await d.confirmBackup(file)) return undefined;
+  requireCompleteBackup(file, bootloader);
   return file;
 }
 
@@ -201,10 +202,6 @@ export class FirmwareUpdater {
       if (s.epoch !== this.#message?.snapshot.epoch) return this.#fail('The connection changed.');
       this.#set({ kind: 'preparing', what: 'Backing up every setting' });
       const file = await collectBackup(this.#d, bootloader, initial);
-      if (file === undefined) {
-        this.#set({ kind: 'idle' });
-        return null;
-      }
       this.#baseline = file;
       if (s.epoch !== this.#message?.snapshot.epoch) return this.#fail('The connection changed.');
       if (boardId !== null && await this.#d.store.get(pendingKey(boardId)) !== undefined) return this.#fail(pendingReason(this.#message));
