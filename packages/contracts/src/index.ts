@@ -51,3 +51,9 @@ export interface SessionBody {
 
 export * from './records.ts';
 export * from './files.ts';
+
+// Published store listings only. Empty until the corresponding app is available.
+export const pendantStores: Readonly<{apple:string;google:string}> = Object.freeze({
+  apple: '',
+  google: '',
+});

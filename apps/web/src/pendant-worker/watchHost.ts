@@ -92,8 +92,8 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
   return {dial,close,removed};
 }
 
-export function watchHost(owner:Owner,post:(mark:number)=>void){
-  const hub=reports(post);
+export function watchHost(owner:Owner,post:(mark:number)=>void,rejected:()=>void=()=>{}){
+  const hub=reports(post,rejected);
   const peers=new Map<string,ReturnType<typeof watchPeer>>();
   let closed=false;
   // Invalidate snapshots already being walked before waiting for durable deletion.

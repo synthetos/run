@@ -1,3 +1,4 @@
+import {installPage} from './pendantInstall.ts';
 import { dataRoute } from './dataRoute.ts';
 /**
  * Routing for the run Worker (ROADMAP P0-04). Kept apart from index.ts
@@ -35,9 +36,12 @@ function phoneRoute(request: Request, env: Env, url: URL): Response | null {
   if (pathname === '/auth/pendant/ios' || pathname === '/auth/pendant/android') {
     return new Response(null, { status: 404, headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
   }
-  if (env.RUN_ENV !== 'staging' || pathname !== '/.well-known/apple-app-site-association') return null;
+  if (env.RUN_ENV !== 'staging' || (pathname !== '/.well-known/apple-app-site-association' && pathname !== '/p/')) return null;
   if (url.protocol !== 'https:' || url.host !== STAGING_HOST ||
     (request.method !== 'GET' && request.method !== 'HEAD')) return notFound();
+  if (pathname === '/p/') return new Response(request.method === 'HEAD' ? null : installPage(), {
+    headers: {'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer'},
+  });
   const apps = ['YJ6Y72HALX.com.synthetos.pendant.staging'];
   const file = json(200, {
     applinks: { details: [{ appIDs: apps, components: [{ '/': '/p/' }] }] },
