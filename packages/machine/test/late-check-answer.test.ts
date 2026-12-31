@@ -134,6 +134,25 @@ it('a line that is not a read ends it, on a board at rest', () => {
   expect(d.state.checkAnswerOwed).toBe(false);
 });
 
+it('at rest, the report configuration (an intent, no motion line) ends it: a later late answer is a fault', () => {
+  const d = opened();
+  const owed: (boolean | undefined)[] = [];
+  const configures = () => d.last.some(e => e.kind === 'writeLine' && e.intent === 'configureReports');
+  d.answer(answers(), () => {
+    if (!configures()) owed.push(d.state.checkAnswerOwed);
+    return configures();
+  });
+  expect(configures()).toBe(true);
+  expect(new Set(owed)).toEqual(new Set([true]));
+  expect(d.state.checkAnswerOwed).toBe(false);
+  d.answer(answers());
+  expect(motionLines(d)).toEqual([]);
+  expect(d.realtime()).toEqual([]);
+  expect(d.state.fault).toBeNull();
+  d.line(LATE);
+  expect(cause(d)).toBe('unexpectedResponse');
+});
+
 it.each([true, false])('the session takes it from the port it opens (%s)', async owed => {
   const h = harness('en');
   const session = new MachineSession({ clock: h.clock, source: simSource(() => Object.assign(new SimTransport(h.endpoint), { checkAnswerOwed: owed })) });
