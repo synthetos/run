@@ -59,8 +59,8 @@ export interface JobView {
     readonly mist: boolean;
     readonly flood: boolean;
     readonly restartsSpindle: boolean;
-    /** The machine was moved since the job stopped (Resume returns at a safe height). */
-    readonly moved: boolean;
+    /** The machine was moved since the job stopped (Resume returns at a safe height); null until that point is read. */
+    readonly moved: boolean | null;
   } | null;
   /** Only an interrupted idle review may be submitted again automatically. */
   readonly retryCheck?: boolean;

@@ -10,6 +10,8 @@ import type { JobReportSummary, JobState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { feedLimitLine } from './runtime.ts';
 import { dataSettled, job, queue, startFailed } from './shared.ts';
+import { stopUnread } from '../stopPosition.ts';
+import { readStopPosition } from './readStop.ts';
 
 /**
  * A motion line of the job layer was answered: a tool change's `M5` or `M9` (`outputsOff`, R6), or a resume step.
@@ -18,7 +20,7 @@ import { dataSettled, job, queue, startFailed } from './shared.ts';
  */
 export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, status: number, at: number): boolean {
   const j = t.s.job;
-  if (j === null) return false;
+  if (j === null || leftToStop(j, status !== 0)) return false;
   // OD-19: the start-modes line; its read-back decides, a refusal ends the start at once.
   if (j.phase === 'checking') {
     if (status !== 0) startFailed(t, at, `The job did not start: the controller refused ${String(line)} (status ${status}).`);
@@ -29,8 +31,11 @@ export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, statu
       outputsOffFailed(t, at, `the controller refused ${String(line)} (status ${status})`);
       return true;
     }
-    // Both M5 and M9 answered with status 0 (one line at a time, in order): now the card may say they are off.
-    if (dataSettled(t.s)) changeReady(t, at);
+    // Both M5 and M9 answered with status 0 (one line at a time, in order): now the card may say they are off, as
+    // soon as the position to come back to is read (reducers/answerCases.ts comes here again with it).
+    if (!dataSettled(t.s)) return true;
+    if (stopUnread(j)) readStopPosition(t);
+    else changeReady(t, at);
     return true;
   }
   if (j.phase !== 'resuming') return false;
@@ -41,10 +46,18 @@ export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, statu
   return true;
 }
 
+/**
+ * Stop job wins: what is answered after the press belongs to its own sequence, and nothing brings the card back.
+ * Only an `M5` or `M9` that fails still ends the job here, with the E-stop advice (R6).
+ */
+function leftToStop(j: JobState, failed: boolean): boolean {
+  return j.stopping && !(failed && j.phase === 'outputsOff');
+}
+
 /** A motion line of the job layer went unanswered (the answer timer, `readAnswerMs`): fail closed (R6). */
 export function onJobMotionTimeout(t: JobLayerTx, line: string | undefined, at: number): void {
   const j = t.s.job;
-  if (j === null) return;
+  if (j === null || leftToStop(j, true)) return;
   if (j.phase === 'checking') {
     startFailed(t, at, `The job did not start: the controller did not answer ${String(line)} in time.`);
     return;
@@ -111,7 +124,7 @@ export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobStat
     patchJob(t, {
       phase: 'outputsOff',
       message: `Tool change at line ${line}: turning the spindle and coolant off (M5, M9). Wait for the card.`,
-      toolChange: { index: stop.index, ...tc, at: { ...s.live.mpo }, units: undefined, dist: undefined, stoppedAt: at },
+      toolChange: { index: stop.index, ...tc, at: null, units: undefined, dist: undefined, stoppedAt: at },
     });
     jobEvent(t, at, 'toolchange', `Tool change at line ${line}${tc.tool === null ? '' : `: T${tc.tool}`}: sending M5 and M9.`, line);
     return;
