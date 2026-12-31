@@ -32,6 +32,8 @@ describe('step 5 Tools (render)', () => {
     const html = renderToString(h(Tools, base));
     expect(html).toContain('data-action="wizard-catalog"');
     expect(html).toContain('data-action="wizard-create-tool"');
+    // Both plain: Next is the step's one blue button (first walk, finding 8).
+    expect(html).not.toContain('primary');
     expect(html).not.toContain('wizard-add-stock');
     expect(html).not.toContain('wizard-num');
     expect(html).not.toMatch(/[Ss]tock/);

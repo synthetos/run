@@ -1,6 +1,7 @@
 import { PORT_STUCK_ADVICE } from '../../machine-worker/bootloaderAdvice.ts';
 import { uiLevel } from '../jobWorkflow.ts';
-import { CancelledCard, showCancelled } from './firmware/CancelledCard.tsx';
+import { showCancelled } from '../../firmware/showCancelled.ts';
+import { CancelledCard } from './firmware/CancelledCard.tsx';
 import { UpdateDone, alreadySeen } from './firmware/UpdateDone.tsx';
 import { ReconnectCard } from './firmware/ReconnectCard.tsx';
 import { VersionDiffers } from './firmware/VersionDiffers.tsx';

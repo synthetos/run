@@ -3,7 +3,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import type { FirmwareRelease, FirmwareReleases } from '@synthetos/protocol';
 import { offerText } from '../src/firmware/updateOffer.ts';
-import { firmwareGate, firmwareState, HELD_TEXT, type FirmwareState } from '../src/wizard/firmwareStep.ts';
+import { firmwareGate, firmwareState, HELD_TEXT, stepNamesFirmware, type FirmwareState } from '../src/wizard/firmwareStep.ts';
 import { CHECKING_TEXT, CONNECT_FOR_FIRMWARE, Firmware, FIRMWARE_LEAD, FIRMWARE_TITLE, firmwareUpdating, LIST_FAILED_TEXT, startUpdate, UPDATING_TEXT } from '../src/wizard/steps/Firmware.tsx';
 import { setupAway } from '../src/wizard/setupActions.ts';
 import { releaseRequest } from '../src/workspace/boardNavigation.ts';
@@ -209,8 +209,23 @@ it('distinguishes supported 450.07 from a newer read-only build even with an old
   expect(firmwareState(board(450.09, READ_ONLY_EN))).toEqual({ kind: 'newer' });
 });
 
-it('labels the optional firmware comparison as available', () => {
+it('the board line leaves out the version only where the step names it itself', () => {
+  const named = (s: FirmwareState) => stepNamesFirmware(s);
+  expect(named(firmwareState(board(450.02)))).toBe(true);
+  expect(named(firmwareState(board(450.00, READ_ONLY_EN)))).toBe(true);
+  expect(named({ kind: 'current', fb: 450.06 })).toBe(true);
+  for (const kind of ['updating', 'checking', 'list-failed', 'newer'] as const) expect(named({ kind })).toBe(false);
+  expect(named({ kind: 'unlisted', hv: 9 })).toBe(false);
+});
+
+it('an optional update: one line from the real values, and Update firmware plain so Next is the only blue button', () => {
   const model = createWorkspaceModel();
   const base = { updating: false, onUpdate: () => undefined, board: null, mismatch: null };
-  expect(renderToString(h(Firmware, { ...base, model, state: firmwareState(board(450.02)) }))).toContain('Firmware update available');
+  const html = renderToString(h(Firmware, { ...base, model, state: firmwareState(board(450.02)) }));
+  expect(html).toContain('data-firmware-step="text">450.06 is ready; this board has 450.02.<');
+  expect(html).not.toContain('wizard-facts');
+  expect(html).toMatch(/<button type="button" data-action="wizard-update">Update firmware</);
+  expect(html).not.toContain('primary');
+  // A needed update holds Next, so its Update firmware stays the blue button.
+  expect(renderToString(h(Firmware, { ...base, model, state: firmwareState(board(450.00, READ_ONLY_EN)) }))).toMatch(/class="primary" data-action="wizard-update"/);
 });

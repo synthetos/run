@@ -168,6 +168,24 @@ it('keeps a refused begin visible when the checklist view was replaced', () => {
   expect(html).toContain('data-flash-message="true">Restore your settings first');
 });
 
+it('offers Connect on both pages when cancelled after marking but before asking the board to restart', () => {
+  const { html, live } = firmware({ cancelled: true, restarting: false, marked: true, recoveryOffered: false });
+  const standalone = updater({ message: live!.message }).render();
+  for (const card of [html, standalone.html]) {
+    expect(card).toContain('Nothing was changed. Connect to use your board again.');
+    expect(card).not.toMatch(/bootloader|press Reset|Try the update again|starting again/i);
+  }
+  expect(standalone.buttons.has('update-connect')).toBe(true);
+});
+
+it('shows the advice, not "Update cancelled", when a cancelled view with a mark carries one', () => {
+  const { html, live } = firmware({ cancelled: true, restarting: false, marked: true, recoveryOffered: false, message: PORT_STUCK_ADVICE });
+  for (const card of [html, updater({ message: live!.message }).render().html]) {
+    expect(card).toContain(PORT_STUCK_ADVICE);
+    expect(card).not.toContain('Nothing was changed. Connect to use your board again.');
+  }
+});
+
 it('only the guarded Connect is offered on cancel, with recovery if startup was not heard', () => {
   const state = { cancelled: true, marked: true, recoveryOffered: true };
   for (const patch of [{ restarting: true }, {}, { restarting: false, marked: false }]) {

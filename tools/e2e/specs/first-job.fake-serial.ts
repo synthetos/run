@@ -11,7 +11,7 @@ async function demo(page: Page, skipFirmware = false) {
   await next(page).click();
   await expect(step(page, 3)).toContainText('450.08');
   await expect(step(page, 3).locator('[data-action=wizard-update]')).toBeVisible();
-  await expect(step(page, 3)).toContainText('Firmware update available');
+  await expect(step(page, 3)).toContainText('450.08 is ready; this board has 450.07.');
   if (skipFirmware) await page.locator('[data-action=wizard-skip]').click();
   else await next(page).click();
   await page.locator('input[name="wizard-homing"][value="none"]').check();
@@ -75,6 +75,21 @@ test('no limit switches keeps homing setup out of the matching Job controls', as
   await demo(page);
   await expect(page.locator('[data-region=home-quick]')).toBeAttached();
   await expect(page.locator('[data-action=homing-setup]')).toHaveCount(0);
+});
+
+test('no limit switches: Run offers Set machine zero and leaves out the comparison it cannot make', async ({ page }) => {
+  await demo(page);
+  await page.locator('[data-job-step=run]').click();
+  const position = page.locator('[data-ready-item="position"]');
+  await expect(position.locator('[data-ready-summary="position"]')).toHaveText('Machine zero not set.');
+  await expect(position.locator('button')).toHaveText(['Set machine zero']);
+  await expect(page.locator('[data-job=steps]')).not.toContainText('Not homed');
+  await expect(page.locator('[data-job=steps]')).not.toContainText('Can’t compare');
+  await expect(page.locator('[data-ready-item="zero"]')).toHaveCount(0);
+  await position.locator('[data-action="ready-machine-zero"]').click();
+  await page.locator('[data-job=steps] [data-safety="C26"]').getByRole('button', { name: 'Set machine position' }).click();
+  await expect(page.locator('[data-ready-summary="position"]')).toHaveText('Set by hand.');
+  await expect(page.locator('[data-ready-item="zero"]')).toHaveCount(1);
 });
 
 test('Done opens File and the demo keeps its declared zero through Check and Run', async ({ page }) => {

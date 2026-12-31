@@ -263,7 +263,7 @@ export class FlashService extends FlashConnection {
       this.#state.set({ marked: true });
       if (!recovery && this.#state.cancelled) {
         await this.#state.deps.session.disconnect();
-        this.#finish(id, { phase: 'failed', cancelled: true, cancelling: false, message: BOOTLOADER_ADVICE, recoveryOffered: true });
+        this.#finish(id, { phase: 'failed', cancelled: true, cancelling: false, restarting: false, message: null, recoveryOffered: false });
         return;
       }
       const entry = await this.#entryLink(id, auth, port, recovery);
