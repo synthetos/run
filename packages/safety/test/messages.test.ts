@@ -34,6 +34,11 @@ const reconnectMessages = {
 };
 
 describe('W and C strings', () => {
+  it.each([[1, 'setting'], [2, 'settings']] as const)('counts %i settings in C5', (settings, noun) => {
+    const question = S.c5({ settings, machineName: 'Mill', boardId: '123', changes: 'xjm', highRisk: [] });
+    expect(question).toMatch(new RegExp('^Write ' + settings + ' ' + noun + ' to Mill '));
+  });
+
   const range = { min: -1.5, max: 20 };
   const rendered: Record<string, unknown> = {
     w1: S.w1(),

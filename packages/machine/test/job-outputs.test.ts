@@ -8,7 +8,7 @@ describe('T-S113: breakpoints and program stops (H75, H36)', () => {
     const before = await start(h, zigzag(12, [], 0.5), [8]);
     await runUntil(h, () => h.session.snapshot.job?.phase === 'breakpoint');
     const s = h.session.snapshot;
-    expect(s.job?.message).toBe('Stopped at breakpoint · line 8');
+    expect(s.job?.message).toBe('Stopped at breakpoint · before line 8');
     expect(s.job?.acked).toBe(s.job?.sent);
     expect(jobLines(h, before).at(-1)).toMatch(/^N7 /);
     expect(model(h).snapshot().hold).toBe(0);
