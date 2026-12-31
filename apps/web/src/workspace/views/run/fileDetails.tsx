@@ -1,6 +1,7 @@
 import { speedList } from '../../run/boardSpeed.ts';
+import { zeroTooHigh, zeroTooHighText } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
-import { missingCutter, reviewed } from '../check/verdict.ts';
+import { missingCutter, openMissingTool, reviewed } from '../check/verdict.ts';
 import { h, type ComponentChild } from 'preact';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { shownCounts } from '../../../preview/gcodeList.ts';
@@ -12,6 +13,7 @@ import { num } from '../../status.ts';
 import { toolStore } from '../../library.ts';
 import { toolLabel } from '../../tools/displayName.ts';
 import type { JobSnapshot } from '../../jobUi.ts';
+import { jobStep } from '../../jobWorkflow.ts';
 import { CheckRow } from '../../ui.ts';
 
 
@@ -31,6 +33,8 @@ function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
   if (!job || job.hash !== hash) return null;
   if (job.phase === 'loading') return h(CheckRow, { tone: 'todo', label: 'Checking with this board…', attr: 'verdict' });
   if (job.phase !== 'blocked' && !job.report?.blocked) return null;
+  if (zeroTooHigh(job.report)) return h(CheckRow, { tone: 'danger', label: zeroTooHighText(), attr: 'verdict',
+    action: h('button', { type: 'button', class: 'small', 'data-action': 'check-zero', onClick: () => { jobStep.value = 'zero'; } }, 'Go to Zero') });
   const label = job.report?.blocks[0]?.message ?? job.message ?? 'The check stopped this file.';
   return h(CheckRow, { tone: 'danger', label, attr: 'verdict' });
 }
@@ -38,18 +42,18 @@ function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
 interface Board {
   readonly job?: JobSnapshot | null;
   readonly ranges?: SpindleRanges | null;
-  /** Leads to where the person names the tool in the spindle. */
-  readonly onChooseTool?: (() => void) | undefined;
+  /** Opens the view where a tool Run does not know is put right. */
+  readonly onView?: ((view: string) => void) | undefined;
 }
 
-function reviewRows(result: PreviewResult, stock: string | null, { job = null, onChooseTool }: Board, changes: number) {
+function reviewRows(result: PreviewResult, stock: string | null, { job = null, onView }: Board, changes: number) {
   const missing = missingCutter(result);
   const board = boardVerdict(job, result.hash);
-  const choose = onChooseTool && missing?.number === null && result.segments
-    ? { action: h('button', { type: 'button', class: 'small', 'data-action': 'choose-tool', onClick: onChooseTool }, 'Choose the tool') } : {};
-  const unknown = missing && h(CheckRow, { tone: 'todo', label: missing.label, attr: 'verdict', ...choose });
+  const way = onView && missing?.way
+    ? { action: h('button', { type: 'button', class: 'small', 'data-action': 'missing-tool', onClick: () => openMissingTool(missing, onView) }, missing.way.label) } : {};
+  const unknown = missing && h(CheckRow, { tone: 'todo', label: missing.label, attr: 'verdict', ...way });
   const rows = verdictRows(result.summary, stock, changes, { board: board || unknown, checked: reviewed(job, result.hash) });
-  if (missing && (board || result.summary.blocked)) rows.push(h(CheckRow, { tone: 'todo', label: missing.label, attr: 'missing-tool', ...choose }));
+  if (missing && (board || result.summary.blocked)) rows.push(h(CheckRow, { tone: 'todo', label: missing.label, attr: 'missing-tool', ...way }));
   return rows;
 }
 

@@ -2,6 +2,7 @@ import { w40 } from '@synthetos/safety';
 import { ACTIVE_PHASES, failJob, jobActive, patchJob } from '../jobState.ts';
 import { beginHold, idleBase } from '../motion.ts';
 import { type JobLayerTx } from './contract.ts';
+import { owedMove } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { jobsCapable } from './shared.ts';
 
@@ -19,7 +20,7 @@ export function onJobStop(t: JobLayerTx, at: number): boolean {
     t.cancel('job');
     return true;
   }
-  patchJob(t, { stopping: true, faultStopAt: null, resumeSteps: [] });
+  patchJob(t, { stopping: true, repeatOn: owedMove(t.s, j), faultStopAt: null, resumeSteps: [] });
   t.cancel('job');
   if (t.s.motion?.reason === 'stopJob') return false; // already stopping: the motion layer re-sends `!`
   beginHold(t, 'stopJob', at);

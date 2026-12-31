@@ -1,3 +1,4 @@
+import { classifyLine } from '@synthetos/protocol';
 import { PHASE_2_RELEASE } from '@synthetos/safety';
 import { expect, it } from 'vitest';
 import { JOBS_RELEASE_NO_FI, writes } from './jobHarness.ts';
@@ -105,13 +106,23 @@ for (const stage of ['before ack', 'after ack', 'qr outstanding'] as const) {
     const mark = d.effects.length;
     expect(d.intent(intent).allowed).toBe(true);
     expect(realtimeNames(d, mark)).toEqual(['feedhold']);
-    if (stage === 'before ack') d.line(OK);
+    if (stage === 'before ack') {
+      d.at += 15;
+      const ordered = d.line(OK).filter(e => e.kind === 'writeLine' || e.kind === 'writeRealtime');
+      expect(ordered).toMatchObject([
+        { kind: 'writeRealtime', byte: 33, intent: intent.intent },
+        { kind: 'writeLine', line: '{"stat":null}' },
+      ]);
+    }
     if (stage === 'after ack') d.written();
     if (stage !== 'before ack') d.line(num('qr', 31));
     expect(d.state.motion?.confirmed).toBe(0);
     expect(d.writing).toBe('stat');
     d.answer(answers({ stat: num('stat', 6), hold: num('hold', 6) }), () => d.realtime().includes(37));
-    expect(d.realtime()).toContain(37);
+    const expected = stage === 'before ack' ? ['feedhold', 'feedhold', 'flush'] : ['feedhold', 'flush'];
+    expect(realtimeNames(d, mark)).toEqual(expected);
+    d.answer(answers());
+    expect(realtimeNames(d, mark)).toEqual(expected);
     firstOnly(d);
   });
 
@@ -190,4 +201,59 @@ it('the hold deadline wins over capacity even when its timer has not run', () =>
   d.line(num('qr', 31));
   expect(d.realtime()).toContain(33);
   firstOnly(d);
+});
+
+it('two Escape requests before acknowledgement add one repeat, without waiting for a timer', () => {
+  const d = atFirst('before ack');
+  d.intent({ intent: 'feedhold' });
+  d.intent({ intent: 'feedhold' });
+  const mark = d.effects.length;
+  d.line(OK);
+  expect(realtimeNames(d, mark)).toEqual(['feedhold']);
+  firstOnly(d);
+});
+
+it('a refused piece does not repeat the stop already sent', () => {
+  const d = atFirst('before ack');
+  d.intent({ intent: 'stopJob' });
+  const mark = d.effects.length;
+  d.line('{"r":{},"f":[3,204,10]}');
+  expect(realtimeNames(d, mark)).toEqual([]);
+});
+
+it('does not reassert a stop for a different jog, or in the flush phase', () => {
+  for (const phase of ['hold', 'flush'] as const) {
+    const d = atFirst('before ack');
+    d.intent({ intent: 'feedhold' });
+    const other = atFirst('before ack');
+    other.intent({ intent: 'feedhold' });
+    d.state = { ...d.state, motion: { ...(phase === 'hold' ? other : d).state.motion!, phase } };
+    const mark = d.effects.length;
+    d.line(OK);
+    expect(realtimeNames(d, mark)).toEqual([]);
+  }
+});
+
+it('ignores an earlier epoch, then reasserts only on the current matching answer', () => {
+  const d = atFirst('before ack');
+  d.intent({ intent: 'feedhold' });
+  const mark = d.effects.length;
+  const state = d.state;
+  d.feed({ type: 'inbound', epoch: state.epoch - 1, at: d.at, event: classifyLine(OK) });
+  expect(realtimeNames(d, mark)).toEqual([]);
+  d.line(OK);
+  expect(realtimeNames(d, mark)).toEqual(['feedhold']);
+});
+
+it('a lost acknowledgement leaves the existing hold deadline in force', () => {
+  const d = atFirst('before ack');
+  d.intent({ intent: 'feedhold' });
+  const deadline = d.state.motion!.deadline!;
+  const mark = d.effects.length;
+  d.at = 25;
+  d.fire('motion');
+  expect(realtimeNames(d, mark)).toEqual([]);
+  d.at = deadline + 1;
+  d.fire('motion');
+  expect(d.state.fault?.cause).toBe('stopNotConfirmed');
 });

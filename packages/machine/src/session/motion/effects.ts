@@ -9,10 +9,10 @@ import { type MotionTx } from './contract.ts';
 import { ALLOWED, MOTION_LIMITS, POLL_TOKENS } from './limits.ts';
 import { dialect } from './model.ts';
 
-export function queueLine(t: MotionTx, line: string, intent: Intent): void {
+export function queueLine(t: MotionTx, line: string, intent: Intent, firstJogPiece?: object): void {
   // Built here, from the grammar's own builders; the write gate checks the exact bytes again.
   const token = line === CLEAR_LINE ? 'clear' : 'gc';
-  const entry: PendingRead = { token, purpose: 'motion', line, intent, ...(intent === 'spindleOffNow' ? { offWrite: {} } : {}) };
+  const entry: PendingRead = { token, purpose: 'motion', line, intent, ...(firstJogPiece ? { firstJogPiece } : {}), ...(intent === 'spindleOffNow' ? { offWrite: {} } : {}) };
   t.set({ queue: [...t.s.queue, entry] });
 }
 
