@@ -16,15 +16,16 @@ import type { Tx } from './transaction.ts';
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: ReducerDeps): void {
   const { r, at } = message;
-  const { enterFault, owedAnswers, isDataEntry, consumeOwed, onAnswer } = deps;
+  const { enterFault, consumeOwed, onAnswer } = deps;
   if (answerBeforeReset(t)) return; // answers a line from before the reset
   if (t.s.footerRev === undefined) {
     t.set({ footerRev: r.footer.rev });
-  } else if (r.footer.rev !== t.s.footerRev) {
+  } else if (r.footer.rev !== t.s.footerRev && r.footer.rev !== t.s.motion?.footer) {
     // H77: the answer to the line-mode write carries the new footer (revision 3 in line mode, 2 in character mode).
     const expect = t.s.rxm.footerExpect;
     if (expect === null || r.footer.rev !== expect || t.s.rxm.step?.kind !== 'write') {
       enterFault(t, 'footerRevisionChanged', 'integrity', `the footer revision changed from ${t.s.footerRev} to ${r.footer.rev}: the board was reset or reconfigured`, at);
+      answersStop(t, r, deps);
       return;
     }
     t.set({ footerRev: r.footer.rev, rxm: { ...t.s.rxm, footerExpect: null } });
@@ -40,11 +41,7 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
   // so the answers come as two queues, each in order: data answers (no key but `gc`) match the oldest data line,
   // the rest the oldest control line. Late (timed-out) entries ahead of the match in its queue are lost. The line
   // being written comes last: its answer can arrive before the transport reports the write complete.
-  const owed = owedAnswers(t.s);
-  // A data answer: `r` empty, or the firmware's echo of the line (`gc` at jv 5, and `n` for an N-numbered line at jv 4
-  // or more), which run accepts as it comes (independent review 2026-11-03, R7).
-  const data = Object.keys(r.r).every((k) => k === 'gc' || k === 'n') && owed.some(isDataEntry);
-  const index = matchingAnswer({ owed, r, data }, deps);
+  const { owed, data, index } = answered(t.s, r, deps);
   if (index < 0 || r.tid !== undefined) {
     // No tid is ever sent in Phase 1, so an echoed one answers a request this session never made (SAFETY §3).
     enterFault(t, 'unexpectedResponse', 'integrity', `a response nobody asked for: ${r.line.slice(0, 80)}`, at);
@@ -55,6 +52,26 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
   if (entry.late) return;
   if (entry.purpose !== 'job') t.cancel('answer');
   onAnswer(t, entry, r, at);
+}
+
+/** The line `r` answers: its place in `owed`, or -1. */
+function answered(s: SessionState, r: Response, deps: ReducerDeps): { readonly owed: readonly Expected[]; readonly data: boolean; readonly index: number } {
+  const owed = deps.owedAnswers(s);
+  // A data answer: `r` empty, or the firmware's echo of the line (`gc` at jv 5, and `n` for an N-numbered line at jv 4
+  // or more), which run accepts as it comes (independent review 2026-11-03, R7).
+  const data = Object.keys(r.r).every((k) => k === 'gc' || k === 'n') && owed.some(deps.isDataEntry);
+  return { owed, data, index: matchingAnswer({ owed, r, data }, deps) };
+}
+
+/**
+ * A stop runs under the FAULT that this answer's footer latched: the stop goes by that footer from here on. The answer
+ * itself is no proof of anything, but its line is not waited for, or the stop would stand still for 2 s.
+ */
+function answersStop(t: Tx, r: Response, deps: ReducerDeps): void {
+  if (t.s.motion?.reason !== 'stopJob') return;
+  t.set({ motion: { ...t.s.motion, footer: r.footer.rev } });
+  const { owed, data, index } = answered(t.s, r, deps);
+  deps.consumeOwed(t, owed, index, data);
 }
 
 /**
