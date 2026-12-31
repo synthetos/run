@@ -86,6 +86,30 @@ it('Stop job ends when one of the polls that confirm its hold is lost', async ()
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'stopped', 10_000)).toBe(true);
 });
 
+describe.each(['stat', 'hold', 'vel', 'qr'])('one %s poll of a jog is lost', (token) => {
+  async function jogging(): Promise<Harness> {
+    const h = await jobHarness();
+    lose(h, 1, (line) => line === get(token) && h.session.state.motion !== null);
+    expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 600 })).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.state.expected.some((e) => e.late), 5000, 1)).toBe(true);
+    return h;
+  }
+
+  it('the jog ends', async () => {
+    const h = await jogging();
+    expect(await runUntil(h, () => h.session.state.motion === null, 5000)).toBe(true);
+    expect(h.session.state.fault).toBeNull();
+  });
+
+  it('Stop job is confirmed', async () => {
+    const h = await jogging();
+    expect(h.session.request({ intent: 'stopJob' })).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.state.motion === null, 8000)).toBe(true);
+    expect(h.session.state.fault).toBeNull();
+    expect(h.session.state.notices.motion?.kind).toBe('stopped');
+  });
+});
+
 it('nothing lost: no extra read', async () => {
   const h = await stopped();
   const from = writes(h).length;
