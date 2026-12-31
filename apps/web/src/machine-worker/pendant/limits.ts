@@ -11,7 +11,7 @@ export function holdLimits(values:Values,axes:readonly Axis[]){
   let jm=Infinity,vm=Infinity,fr=Infinity;
   for(const axis of axes){
     const jerk=values[axis+'jm'],velocity=values[axis+'vm'],feed=values[axis+'fr'];
-    if(!positive(jerk) || !positive(velocity) || !positive(feed)) return unknown;
+    if(!positive(jerk) || jerk>100000 || !positive(velocity) || !positive(feed)) return unknown;
     jm=Math.min(jm,jerk);
     vm=Math.min(vm,velocity);
     fr=Math.min(fr,feed);
@@ -22,9 +22,15 @@ function positive(value:unknown):value is number{
   return typeof value==='number' && Number.isFinite(value) && value>0;
 }
 
+function metricBuild(s:State){
+  const fb=s.identity?.fb;
+  return s.classification?.mode==='full' && s.classification.dialectId==='tinyg-en' &&
+    typeof fb==='number' && Number.isFinite(fb) && fb>=450.07;
+}
+
 function ready(s:State){
   if(s.base!=='IDLE_HOMED' && s.base!=='IDLE_UNHOMED') return false;
-  if(s.classification?.mode!=='full' || s.classification.dialectId!=='tinyg-en') return false;
+  if(!metricBuild(s)) return false;
   if(s.settingWrite && s.settingWrite.phase!=='done') return false;
   if(s.job && !['done','stopped','failed'].includes(s.job.phase)) return false;
   return !s.motion && !s.writing && !s.queue.length && !s.expected.length && !s.overlays.includes('LOST');
@@ -35,7 +41,7 @@ function ready(s:State){
 export function measured(s:State,before:State['values']):Values{
   const {values}=s;
   if(tokens.some(k=>values[k]===before[k] || values[k]?.status!==0)) return {};
-  if(values['unit']?.value!==1) return {};
+  if(!metricBuild(s) || values['unit']?.value!==1) return {};
   return sessionSettings('tinyg-en',{x:values['x']!,y:values['y']!,z:values['z']!});
 }
 
@@ -47,7 +53,7 @@ export function pendantReads(session:MachineSession){
   function observe(){
     const s=session.state;
     const next=s.settingWrite?.id??0;
-    if(epoch!==s.epoch || write!==next || s.base==='NOT_CONNECTED' || s.overlays.includes('LOST')){
+    if(epoch!==s.epoch || write!==next || !metricBuild(s) || s.base==='NOT_CONNECTED' || s.overlays.includes('LOST')){
       epoch=s.epoch;
       write=next;
       sample=undefined;
