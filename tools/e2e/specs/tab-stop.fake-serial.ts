@@ -38,6 +38,18 @@ async function connectedTab(page: Page): Promise<Worker> {
   return worker;
 }
 
+/**
+ * The firmware offer can open just before the press, and an open dialog refuses presses outside it: press again until
+ * Advanced is on. This is only the setup, before anything is timed.
+ */
+async function advanced(page: Page): Promise<void> {
+  const button = page.locator('[data-action="ui-level-advanced"]');
+  await expect(async () => {
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+}
+
 function bangs(list: readonly string[]): number {
   return list.filter((w) => w === '!').length;
 }
@@ -149,7 +161,7 @@ test('Escape reaches the wire as `!` in under 100 ms with a 1M-segment preview l
   // T-S19's load: a 1M-segment program drawn in the full 3D preview (TB-03), in this same tab.
   const sheet = page.locator('[data-region="preview"]');
   // The preview options are an Advanced setting.
-  await page.locator('[data-action="ui-level-advanced"]').click();
+  await advanced(page);
   await expect(sheet.locator('[data-action="preview-detail"]')).toHaveText('Fine');
   const million = Buffer.from('G21 G90 G17\n' + 'G1 X10 Y5 F800\nG1 X0 Y0\n'.repeat(500_000));
   await sheet.locator('[data-preview="file"]').setInputFiles({ name: 'million.nc', mimeType: 'text/plain', buffer: million });
@@ -227,7 +239,7 @@ for (const offset of offsets) {
     await signalResult(page, offset);
     const worker = await connectedTab(page);
     const sheet = page.locator('[data-region="preview"]');
-    await page.locator('[data-action="ui-level-advanced"]').click();
+    await advanced(page);
     await expect(sheet.locator('[data-action="preview-detail"]')).toHaveText('Fine');
     await traceWorker(worker);
     await expectOwnPause(page, worker, BOARD);
