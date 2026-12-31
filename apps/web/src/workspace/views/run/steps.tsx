@@ -18,6 +18,7 @@ import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
 import type { FileFacts } from '../../samples.ts';
 import { JobStatus, JobStopCard, type StopHooks } from '../JobViews.ts';
+import { OverrideControls } from '../OverrideControls.tsx';
 import { ToolResumeButton } from './toolResume.ts';
 import { JobSetupPanel } from '../SetupView.tsx';
 import { JobFileBlock } from './fileBlock.tsx';
@@ -33,7 +34,7 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const receipt = useReceipt(ui, result);
   const current = currentFacts(result, ui);
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
-  return h(PanelShell, { runFooter, active: ui.active, tool, fileOpen: result !== null },
+  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui), tooHigh: zeroTooHighFor(ui.job, result) }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
