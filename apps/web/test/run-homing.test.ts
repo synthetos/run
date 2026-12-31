@@ -151,6 +151,16 @@ it('never offers "It hasn\'t moved" after a job was cut off, and keeps Set posit
   expect(html).toContain('data-action="unknown-later"');
 });
 
+it.each([1, 0])('says that the last job was cut off, and that the spindle is on while the board reports it (spe %i)', spe => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN', notices: { previousLiveSession: true },
+    live: { ...snap({}).live, spe, interruptedJob: true } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).toContain('>The last job was cut off.<');
+  expect(html).toContain(`>${spe ? 'The spindle is on. Stop job turns it off. ' : ''}The tool may still be in the work. Home the machine or set its position before the next job.<`);
+  expect(html).not.toContain('last session ended');
+  expect(html).not.toContain('Has the machine moved');
+});
+
 it('keeps a soft limit in the machine check without claiming a switch hit', async () => {
   const limitHit = 'The board refused part of this move because it exceeded a soft limit.';
   const board = await typedLimit();

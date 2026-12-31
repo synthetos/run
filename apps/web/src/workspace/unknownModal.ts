@@ -8,7 +8,7 @@ import { historyLine } from '../live/linkHistory.ts';
  */
 import { stalledHomeReport } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
-import { RESET_AFTER_INTERRUPTED_HOME, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
+import { RESET_AFTER_INTERRUPTED_HOME, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
@@ -16,6 +16,7 @@ import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from 
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import { POSITION_AXES, positionLabel } from './homeControls.ts';
+import { displayReadouts } from './spindleReadout.ts';
 
 /** The connection (snapshot epoch) the question was put off for with Later, or null. */
 const laterFor = signal<number | null>(null);
@@ -53,7 +54,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   return h(
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
-    h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
+    h('h2', { id: 'unknown-question-title', class: 'choice-title' }, questionTitle(s)),
     status,
     history === null ? null : h('p', null, history),
     h(
@@ -98,5 +99,14 @@ function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alar
 function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean): string {
   if (stalledHomeReport(s)) return RESET_AFTER_INTERRUPTED_HOME;
   if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
-  return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody());
+  return s.notices.limitHit ?? questionBody(s);
+}
+
+function questionTitle(s: NonNullable<ReturnType<typeof unknownSnapshot>>): string {
+  return s.live.interruptedJob ? w6CutJobQuestion() : w6Question();
+}
+
+function questionBody(s: NonNullable<ReturnType<typeof unknownSnapshot>>): string {
+  if (s.live.interruptedJob) return displayReadouts(s)?.spe === 1 ? w6CutJobBodySpindleOn() : w6CutJobBody();
+  return s.notices.previousLiveSession ? w6QuestionBody() : 'The machine is not homed: home again before relying on positions.';
 }

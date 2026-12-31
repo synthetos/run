@@ -45,6 +45,25 @@ it('keeps reported direction ahead of the direction bit and a held machine ahead
   expect(s.readouts[1]?.value).toBe('On · CCW · 7 500 rpm commanded');
 });
 
+it.each([1, 0])('names the cut-off job, and the spindle only while the board reports it on (spe %i, bench 201, P1-1)', spe => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], notices: { previousLiveSession: true }, live: { ...snap().live, spe, interruptedJob: true } });
+  expect(stripStatus(view(s), null).text).toBe('Position not verified: the last job was cut off.' + (spe ? ' The spindle is on.' : ''));
+});
+
+it('without a record says only that the spindle is on, at rest and with no job running', () => {
+  const live = { ...snap().live, spe: 1 };
+  const text = (extra: Record<string, unknown>) => stripStatus(view(snap({ live, ...extra })), null).text;
+  expect(text({})).toBe('The spindle is on.');
+  expect(text({ live: { ...live, spe: 0 } })).toBeNull();
+  expect(text({ job: { phase: 'done' } })).toBe('The spindle is on.');
+  for (const phase of ['running', 'toolChange', 'paused']) expect(text({ job: { phase, startedAt: 1, endedAt: null, acked: 0, executing: null, toolChange: null } }), phase).toBeNull();
+  expect(text({ live: { ...live, machineClass: 'running' } })).toBeNull();
+  // The record could not be written: the question of today, and the board's own report.
+  expect(text({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], notices: { previousLiveSession: true } }))
+    .toBe('Position not verified: the last session ended while connected. The spindle is on.');
+  expect(text({ overlays: ['LOST'] })).not.toContain('spindle is on');
+});
+
 it('uses the board family with or without hardware and firmware numbers', () => {
   const classification = { dialectId: 'g2core' };
   expect(boardLabel(view(snap({ classification })))).toBe('g2core v8 · firmware 450.01 · SIM-EN-0001');

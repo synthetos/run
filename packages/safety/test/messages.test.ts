@@ -14,6 +14,16 @@ import * as S from '../src/strings.ts';
 import { BASE_STATES, INTENTS, OVERLAYS, allowed, type Release } from '../src/index.ts';
 import { MOTION, START, run } from './sanitizeHelpers.ts';
 
+/** W6's strip line, and W6 after a job that was cut off (amendment 2026-12-30). */
+const strip = {
+  w6Strip: S.w6Strip(),
+  w6CutJobQuestion: S.w6CutJobQuestion(),
+  w6CutJobBodySpindleOn: S.w6CutJobBodySpindleOn(),
+  w6CutJobBody: S.w6CutJobBody(),
+  w6CutJobStrip: S.w6CutJobStrip(),
+  w6SpindleOn: S.w6SpindleOn(),
+};
+
 describe('W and C strings', () => {
   const range = { min: -1.5, max: 20 };
   const rendered: Record<string, unknown> = {
@@ -28,7 +38,7 @@ describe('W and C strings', () => {
     w6Question: S.w6Question(),
     w6QuestionBody: S.w6QuestionBody(),
     w6Verify: S.w6Verify(),
-    w6Strip: S.w6Strip(),
+    ...strip,
     w7: S.w7(),
     w8: S.w8({ machineName: 'Shapeoko', boardId: '0084-1234', firmware: '450.01', port: 'COM3' }),
     w9: S.w9({ axis: 'Y' }),

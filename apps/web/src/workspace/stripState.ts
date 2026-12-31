@@ -1,7 +1,7 @@
 import { stalledHomeReport, strandedSearch } from './interruptedSearch.ts';
 import { pendingRestore, pendingUpdate } from './pendingUpdate.ts';
 import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } from '../live/linkHistory.ts';
-import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
+import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6CutJobStrip, w6SpindleOn, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
@@ -104,8 +104,19 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6Strip() };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: [unknownText(s), spindleNote(s, base)].filter(Boolean).join(' ') };
   return null;
+}
+
+function unknownText(s: Snapshot): string {
+  if (s.live.interruptedJob) return w6CutJobStrip();
+  return s.notices.previousLiveSession ? w6Strip() : 'The machine is not homed: home again before relying on positions.';
+}
+
+/** At rest with no job running here, the board's own report that the spindle is on (W6 as amended 2026-12-30). */
+function spindleNote(s: Snapshot, base: Base): string | null {
+  const running = s.job?.startedAt != null && s.job.endedAt == null;
+  return base.spindleOn && !running && s.motion == null ? w6SpindleOn() : null;
 }
 
 function updateStatus(view: LiveView, base: Base): StripStatus | null {
@@ -141,7 +152,7 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   // The board can report idle between the clearance, traverse and final Z moves.
   const action = s.motion?.op === 'goToZero' && !s.motion.stopping;
   const status = action ? { title: 'Go to zero', tone: 'run' as const, text: null }
-    : { title, tone: 'live' as const, text: idleNotice(s) };
+    : { title, tone: 'live' as const, text: idleNotice(s) ?? spindleNote(s, base) };
   // A custom build the user trusted on this board (SAFETY H87): a persistent banner while it is in use (W48).
   if (trusted) return { ...base, ...status, pill: { text: w48(), tone: 'warn' }, text: status.text ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
   // Phase 2: the last motion result in plain words ("Stopped: queue cleared, spindle and coolant off"), from polled state.
