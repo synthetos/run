@@ -68,8 +68,12 @@ export function onPollAnswered(t: LinesTx, p: PolledValues | null): void {
   t.set({ expected: counted.filter((e) => e.restPolls < POLLS_AT_REST || !isDataLine(e)) });
 }
 
-/** Nothing keeps the board from reading its next G-code line: no cycle, no motion, an empty planner. */
+/**
+ * Nothing keeps the board from reading its next G-code line: no cycle, no motion, and room in the planner. The planner
+ * need not be empty: `plannerHeadroom` free buffers (12 on edge-next) let the board read on. At an M0 the M5 and M9 it
+ * accepted wait there until Resume.
+ */
 function readsOn(s: SessionState, p: PolledValues): boolean {
   const dialect = s.dialect as Dialect; // G-code goes only to a classified board
-  return ['idle', 'end', 'programStop'].includes(mapStat(dialect, p.stat)) && p.vel === 0 && p.qr === dialect.limits.plannerBlocks;
+  return ['idle', 'end', 'programStop'].includes(mapStat(dialect, p.stat)) && p.vel === 0 && p.qr >= dialect.limits.plannerHeadroom;
 }

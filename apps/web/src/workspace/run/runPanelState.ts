@@ -1,6 +1,6 @@
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
-import { boardZeroCheck } from '../boardZeroCheck.ts';
+import { boardZeroCheck, zeroSetHere } from '../boardZeroCheck.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
@@ -224,7 +224,7 @@ function fileCheck(session: Session, { report, mine }: Facts): ReadyInput['check
 
 function position({ s }: Session, { zero, established }: Facts) {
   return {
-    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', distance: zeroDistance(zero), comparison: zeroComparison(zero,uiLevel.value.value === 'advanced'), hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup' } as const,
+    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', distance: zeroDistance(zero), comparison: zeroComparison(zero,uiLevel.value.value === 'advanced'), hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup', setHere: zeroSetHere(s) } as const,
     homed: s === null || s.live.home === undefined ? null : s.missingSwitchAxes?.length === 0,
     homedBy: s?.missingSwitchAxes?.length === 0 ? 'homing' : s?.notices.position?.by,
   };

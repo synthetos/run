@@ -77,7 +77,7 @@ function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null
   if (s.base === 'READING') return { ...base, title: 'Reading the board', tone: 'live', pill: null, text: 'Reading state and settings. Nothing is written.' };
   if (s.base === 'BLOCKED') return { ...base, title: 'Not the selected board', tone: 'alarm', pill: { text: 'Blocked', tone: 'danger' }, text: 'Nothing is sent to this board.' };
   // Push-driven (amendment 2026-11-02): neither a report nor a heartbeat for the silence window. The link is suspect.
-  if (o.includes('STALE')) return { ...base, title: 'No reports from the board', tone: 'warn', pill: { text: 'Stale', tone: 'warn' }, text: 'Nothing has arrived from the board for a while. Commands are blocked; what you see may be out of date.' };
+  if (o.includes('STALE')) return { ...base, title: 'No reports from the board', tone: 'warn', pill: { text: 'Stale', tone: 'warn' }, text: outputsPendingText(s) ?? 'Nothing has arrived from the board for a while. Commands are blocked; what you see may be out of date.' };
   return null;
 }
 
@@ -117,7 +117,7 @@ function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus |
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: [liftResult(s), unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: outputsPendingText(s) ?? [liftResult(s), unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
   return null;
 }
 
@@ -186,10 +186,16 @@ export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripS
   return status.text === STOP_TEXT.pauseNoAnswer || showsOutputsPending(s, status) ? { ...status, stopPriority: true } : status;
 }
 
-/** A stop that ended with its M5 or M9 unconfirmed, while the strip shows those words. */
-function showsOutputsPending(s: Snapshot, status: StripStatus): boolean {
+/** The words of a stop that ended with its M5 or M9 unconfirmed. */
+function outputsPendingText(s: Snapshot): string | null {
   const motion = s.notices.motion;
-  return motion?.outputsPending === true && status.text === motion.text;
+  return motion?.outputsPending === true ? motion.text : null;
+}
+
+/** The strip shows those words. */
+function showsOutputsPending(s: Snapshot, status: StripStatus): boolean {
+  const text = outputsPendingText(s);
+  return text !== null && status.text === text;
 }
 
 function faultText(s: Snapshot): string {
