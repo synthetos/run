@@ -10,17 +10,17 @@ import type { Axis, JobState, SessionState } from './types.ts';
 
 type Position = Readonly<Partial<Record<Axis, number>>>;
 
-/** The position of the tool change is still to be read. */
+/** The position of the tool change is still to be read; not once Stop job was pressed. */
 export function stopUnread(j: JobState): boolean {
-  return j.phase === 'outputsOff' && j.toolChange?.at === null;
+  return j.phase === 'outputsOff' && !j.stopping && j.toolChange?.at === null;
 }
 
 /** The read was answered. True when the position is known now. */
 export function takeStopPosition(t: { s: SessionState; set(patch: Partial<SessionState>): void }, value: JsonValue | undefined): boolean {
   const job = t.s.job;
   const at = positionOf(value);
-  if (job === null || job.toolChange === null || !stopUnread(job) || at === null) return false;
-  t.set({ job: { ...job, toolChange: { ...job.toolChange, at } } });
+  if (job === null || !stopUnread(job) || at === null) return false;
+  t.set({ job: { ...job, toolChange: { ...(job.toolChange as NonNullable<JobState['toolChange']>), at } } });
   return true;
 }
 
@@ -29,7 +29,8 @@ export function movedFromStop({ job, live, motion }: SessionState): boolean | nu
   const at = job?.toolChange?.at ?? null;
   // After a jog the last report can be from while it still moved: nothing is said until its end is read.
   if (at === null || (motion === null && live.awaitingAxes !== undefined)) return null;
-  return (['x', 'y', 'z'] as const).some((a) => at[a] !== undefined && !(Math.abs((live.mpo[a] ?? NaN) - at[a]) <= 0.01));
+  // An axis with no number is not shown to be there: moved.
+  return (['x', 'y', 'z'] as const).some((a) => !(Math.abs(Number(live.mpo[a]) - Number(at[a])) <= 0.01));
 }
 
 /** Every axis of the answer, mm; null unless X, Y and Z are all numbers. */

@@ -34,12 +34,10 @@ interface ModesTx {
 
 /** Queues the `unit` and `dist` reads for `owner`, through the read allowlist. Queue them before the first line that changes a mode. */
 export function queueModeReads(t: ModesTx, owner: ModesOwner): void {
-  t.set({ queue: [...t.s.queue, ...modeReads(t.s, owner)] });
-}
-
-export function modeReads({ dialect }: SessionState, owner: ModesOwner): PendingRead[] {
-  if (dialect === null) return [];
-  return MODE_TOKENS.filter((token) => isReadAllowed(dialect.id, token)).map((token) => ({ token, purpose: 'modes', modesFor: owner }));
+  const dialect = t.s.dialect;
+  if (dialect === null) return;
+  const reads: PendingRead[] = MODE_TOKENS.filter((token) => isReadAllowed(dialect.id, token)).map((token) => ({ token, purpose: 'modes', modesFor: owner }));
+  t.set({ queue: [...t.s.queue, ...reads] });
 }
 
 /** A mode read was answered: `value` is the answer when its status was 0, else undefined (refused or damaged). */

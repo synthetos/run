@@ -36,6 +36,17 @@ describe('the M5 and M9 of a tool change', () => {
     expect(await runUntil(h, () => phase(h) === 'done', 20_000)).toBe(true);
   });
 
+  // The review's case, 2026-12-31: phase outputsOff without end, no card, no fault, and the spindle on.
+  it('turn the spindle off, 15 s are more than enough', async () => {
+    const h = await jobHarness({ rxm: 1 });
+    loseRead(h, 'unit');
+    const from = await start(h, 'G21 G90\nM3 S1000\nG1 X2 F600\nT1 M6\nM30');
+    expect(await runUntil(h, () => phase(h) === 'toolChange', 15_000)).toBe(true);
+    expect(outputs(h, from)).toEqual(['M5', 'M9']);
+    await h.run(500);
+    expect(h.session.snapshot.live.spe).toBe(0);
+  });
+
   it('the card waits for the modes when they are lost again after M9', async () => {
     const h = await jobHarness({ rxm: 1 });
     loseRead(h, 'unit', 2);

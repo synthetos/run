@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { reduce, type JobState, type SessionState } from '../src/index.ts';
 import { onJobMotionAnswer, onJobPoll } from '../src/session/job.ts';
 import { jobView } from '../src/session/jobSnapshot.ts';
+import { movedFromStop, takeStopPosition } from '../src/session/stopPosition.ts';
 import { DEFAULT_TIMINGS } from '../src/session/types.ts';
 import { EN_APPROVED, JOBS_RELEASE, jobHarness, runUntil, start, writes } from './jobHarness.ts';
 import { ready, tx } from './jobLayerHarness.ts';
@@ -138,6 +139,20 @@ function waits(s: SessionState): void {
   expect(resume.effects.find((e) => e.kind === 'decision')).toMatchObject({ decision: { allowed: false } });
 }
 
+it('the read is asked for once, also while it is being written', async () => {
+  const s = await reading();
+  const { late: _late, ...read } = s.expected[0]!;
+  expect(owed(again({ ...s, expected: [], writing: { ...read, seq: 1 } }))).toBe(1);
+  expect(owed(again(s))).toBe(1);
+});
+
+it('a card with no position to come back to does not resume', async () => {
+  const card = answer(await reading(), { mpo: { x: 5, y: 0, z: 10, a: 0 } });
+  const job = { ...(card.job as JobState), toolChange: TOOL };
+  const resume = reduce(CONFIG, { ...card, queue: [], writing: null, expected: [], job }, { type: 'intent', at: 30, request: { intent: 'resume' } });
+  expect(resume.effects.find((e) => e.kind === 'decision')).toMatchObject({ decision: { allowed: false, reason: 'The machine position is not known.' } });
+});
+
 describe('until the position is known', () => {
   it('the card, its Moved line and Resume wait for a complete answer', async () => {
     const s = await reading();
@@ -173,6 +188,29 @@ describe('until the position is known', () => {
     waits(still);
     expect(owed(again({ ...still, overlays: still.overlays.filter((o) => o !== 'STALE'), stale: null }))).toBe(1);
   });
+});
+
+it.each([undefined, null, 5, 'x', [1, 2, 3], { x: 5, y: 0 }, { x: 5, y: 0, z: 'up' }])('%j is no position', async (value) => {
+  const r = tx(await reading());
+  expect(takeStopPosition(r.t, value)).toBe(false);
+  expect(r.t.s.job?.toolChange?.at).toBeNull();
+});
+
+it('a position that comes when no job waits for it is not kept', async () => {
+  const s = await reading();
+  const value = { x: 5, y: 0, z: 10 };
+  expect(takeStopPosition(tx(s).t, value)).toBe(true);
+  for (const job of [null, { ...(s.job as JobState), stopping: true }, { ...(s.job as JobState), phase: 'running' as const }]) {
+    expect(takeStopPosition(tx({ ...s, job }).t, value)).toBe(false);
+  }
+});
+
+it('an axis with no number is not shown to be there: moved', async () => {
+  const s = await reading();
+  const job = { ...(s.job as JobState), toolChange: { ...TOOL, at: { x: 5, y: 0, z: 4 } } };
+  expect(movedFromStop({ ...s, job })).toBe(false);
+  expect(movedFromStop({ ...s, job, live: { ...s.live, mpo: { x: 5, y: 0 } } })).toBe(true);
+  expect(movedFromStop({ ...s, job: null })).toBeNull();
 });
 
 describe('the end of a jog at the tool change', () => {
