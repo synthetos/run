@@ -6,6 +6,7 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { setToolNumber } from '../toolNumbers.ts';
+import { readNumber } from './fields/readNumber.ts';
 
 export function ToolNumberField({ id, number }: { readonly id: string; readonly number: number }): ComponentChild {
   const [error, setError] = useState<string | null>(null);
@@ -15,15 +16,14 @@ export function ToolNumberField({ id, number }: { readonly id: string; readonly 
     { class: 'field', key: 'tool-number' },
     h('span', null, 'T number'),
     h('span', { class: 'unit-input' }, h('input', {
-      type: 'number',
-      min: 1,
-      step: 1,
+      type: 'text',
+      inputmode: 'numeric',
       value: draft ?? String(number),
       'data-tool-field': 'number',
       'aria-invalid': error === null ? undefined : 'true',
       onInput: (e: Event) => setDraft((e.currentTarget as HTMLInputElement).value),
       onChange: (e: Event) => {
-        const issue = setToolNumber(id, Number((e.currentTarget as HTMLInputElement).value));
+        const issue = setToolNumber(id, readNumber((e.currentTarget as HTMLInputElement).value) ?? NaN);
         setError(issue);
         setDraft(null);
       },

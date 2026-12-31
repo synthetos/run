@@ -2,6 +2,7 @@ import { sendWithPlan } from '../../zeroAdoption.ts';
 import { positionReason } from '../../manualPosition.ts';
 import { viewWait } from '../../pressWait.ts';
 import { useLayoutEffect } from 'preact/hooks';
+import { safeZField } from './safeZField.ts';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
@@ -56,7 +57,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
       'label',
       { class: 'jog-feed' },
       h('span', null, 'Safe Z'),
-      safeZInput({ safe, enabled, setSafeZ }),
+      safeZField({ safe, enabled, setSafeZ }),
       h('small', null, 'mm'),
     ),
     h('h3', { class: 'tan-label' }, h(ContextHelp, { id: 'g92-help', label: 'Temporary offset: what it does', trigger: 'Temporary offset', below: true }, `G92 shifts work positions so the axes read 0 here without changing the saved ${system} offset. It is not saved: a reset or a program end clears it; Clear sends G92.1.`)),
@@ -88,18 +89,6 @@ function offsetsMachine({ model }: { readonly model: WorkspaceModel | null | und
   const ui = motionUi(view);
   const send = model?.actions.value?.motion;
   return { ui, view, send };
-}
-
-function safeZInput({ safe, enabled, setSafeZ }: { readonly safe: number; readonly enabled: boolean; readonly setSafeZ: (v: number | null) => void }): ComponentChild {
-  return h('input', {
-    type: 'number',
-    step: 1,
-    value: safe,
-    ...(enabled ? { onInput: (e: Event) => setSafeZ(Number((e.currentTarget as HTMLInputElement).value)) } : { disabled: true }),
-    'aria-label': 'Safe Z height in machine coordinates, mm',
-    'data-machine-control': 'zero',
-    title: 'Machine Z that Go rises to before X and Y move; never lower than Z is now.',
-  });
 }
 
 function coordinateSystems({ off, blocked, enabled, choose }: { readonly off: OffsetsView; readonly blocked: string | null; readonly enabled: boolean; readonly choose: (command: MotionCommand) => void }): ComponentChild {
