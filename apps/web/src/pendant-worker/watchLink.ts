@@ -11,6 +11,11 @@ export type Owner=Parameters<Parameters<typeof hostRooms>[3]>[0];
 type Room=NonNullable<ReturnType<Owner['add']>>;
 type Report=WatchSample['status'] & Pick<WatchSample,'ended'> & {
   job:ReturnType<JobProjection['update']>;info:WatchSample['info']|null};
+function gestureStatus(status:WatchSample['status']){
+  const valid=status.gesture?status.valid|16:status.valid&~16;
+  return {...status,valid};
+}
+
 function disconnected(machine:number,seq:number){
   return {id:65,seq,machine,revision:0,state:0,probe:0,links:2,gate:1,
     trust:0,valid:0,posAge:0,x:0,y:0,z:0,feed:0,override:0,progress:0,jobRun:0,
@@ -102,7 +107,7 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
     const ending=ended && ended.jobRun===observed;
     const next=ending || !info?0:status.jobRun || observed;
     if(ending) batch.push({id:70,seq:++seq,code:6,arg:ended.arg});
-    batch.push({...status,...(info && route?.status()),seq:++seq});
+    batch.push(gestureStatus({...status,...(info && route?.status()),seq:++seq}));
     try{await send(...batch);observed=next;}
     catch(error){
       // Packing rejected the report before sealing. Never retry a seal failure.
