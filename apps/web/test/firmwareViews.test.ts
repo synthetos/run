@@ -1,4 +1,3 @@
-import { FlashDoneCard } from '../src/workspace/views/flashCards.tsx';
 import type { FlashView } from '../src/machine-worker/flashService.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
@@ -43,14 +42,14 @@ it.each(['RUNNING','JOGGING','HOMING','HELD','SETTINGS_WRITE'])('refuses to offe
 
 it('only says Updated for a matching read-back', () => {
   function card(versionCheck: FlashView['versionCheck']) {
-    const flash = { versionCheck, result: null, message: versionCheck ? null : 'The new firmware started, but Run lost the board while reconnecting.' } as FlashView;
-    return renderToString(h(FlashDoneCard, { flash, actions: null, onMessage: () => {} }));
+    const flash = { id: 55, phase: 'done', board: null, target: { fb: 450.08 }, versionCheck, result: null, message: versionCheck ? null : 'The new firmware started, but Run lost the board while reconnecting.' } as FlashView;
+    return renderToString(h(FirmwareTab, { view: board({ flash }) }));
   }
   expect(card(null)).toContain('Reconnect to finish');
   expect(card(null)).toContain('data-action="flash-reconnect"');
-  expect(card(null)).not.toContain('Updated');
-  expect(card({ expected: 450.08, reported: 450.07, ok: false })).toContain('Not updated');
-  expect(card({ expected: 450.08, reported: 450.08, ok: true })).toContain('Updated');
+  expect(card(null)).not.toContain('Your board is up to date');
+  expect(card({ expected: 450.08, reported: 450.07, ok: false })).toContain('The board still reports 450.07');
+  expect(card({ expected: 450.08, reported: 450.08, ok: true })).toContain('Your board is up to date');
 });
 
 it('offers one recommended update and puts only eligible alternatives behind Advanced', async () => {

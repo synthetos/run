@@ -1,5 +1,7 @@
-import { viewRequest } from '../boardNavigation.ts';
-import { unknownApplies } from '../homing.ts';
+import { UpdateDone, alreadySeen } from './firmware/UpdateDone.tsx';
+import { ReconnectCard } from './firmware/ReconnectCard.tsx';
+import { VersionDiffers } from './firmware/VersionDiffers.tsx';
+import type { Choices } from './firmware/OtherVersions.tsx';
 import { comparisonDetails } from '../../firmware/comparisonDetails.ts';
 import { ConfirmFlash } from '../../firmware/FlashViews.tsx';
 /**
@@ -30,7 +32,7 @@ import { UpdateCard } from './firmware/UpdateCard.tsx';
 import { trustOffered } from '../trustOffer.ts';
 import { type FirmwareActions, type FirmwareHubView, type LiveView, type WorkspaceModel } from '../model.ts';
 import { BootloaderMarkNote } from './BootloaderMarkNote.tsx';
-import { FlashDoneCard, FlashFailedCard, RecoveryCard } from './flashCards.tsx';
+import { FlashFailedCard, RecoveryCard } from './flashCards.tsx';
 
 
 import { flashBlocked, useFirmwareUpdate, type InspectorPanels, type BootloaderControls, type HardwarePicker } from './firmwareUpdate.ts';
@@ -45,10 +47,7 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
   const m = view.message;
   const post = m?.postFlash ?? null;
   if (post === null) return null;
-  if (post.phase === 'clear') return m?.flash?.phase === 'done'
-    ? h('div', { 'data-region': 'restore-summary' }, comparisonDetails(post),
-      unknownApplies(view) && h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'firmware-go-job', onClick: () => { viewRequest.value = 'job'; } }, 'Back to Job'))
-    : null;
+  if (post.phase === 'clear') return null;
   return h(
     'section',
     { class: 'insp post-flash', 'data-region': 'post-flash', 'data-post-flash': post.phase },
@@ -208,9 +207,9 @@ function downloadLine(download: NonNullable<InspectorPanels['download']>, retry:
     retry && h('button', { type: 'button', class: 'small', 'data-machine-control': 'flash', onClick: retry }, 'Try again'));
 }
 
-function updateInspector(panels: InspectorPanels, view: LiveView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
-  const { progress, bootloader, hardware, plan, feedback, download, hub } = panels;
-  const { setMsg } = feedback;
+function updateInspector(panels: InspectorPanels, releases: Choices, view: LiveView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
+  const { progress, bootloader, hardware, plan, download, hub } = panels;
+
 
   const { flash } = progress;
   return h(
@@ -223,11 +222,34 @@ function updateInspector(panels: InspectorPanels, view: LiveView | null, actions
 
     recoveryCard(flash, actions),
     failedCard(flash, actions),
-    flash !== null && flash.phase === 'done' ? h(FlashDoneCard, { flash, actions, onMessage: setMsg }) : null,
+    resultCard(panels, releases, view, actions),
     view !== null ? h(PostFlash, { view, hub }) : null,
     view !== null && hub !== null ? h(TrustOffer, { view, hub }) : null,
 
   );
+}
+
+function pastResult(flash: FlashView, view: LiveView | null) {
+  const s = view?.message?.snapshot;
+  return alreadySeen(flash.id) || (flash.checkedEpoch !== undefined &&
+    (!s || s.epoch !== flash.checkedEpoch || s.overlays.includes('LOST') || s.base === 'NOT_CONNECTED'));
+}
+
+function reconnectCard(flash: FlashView, panels: InspectorPanels, view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
+  const { advanced } = panels.progress;
+  const fw = actions?.firmware;
+  return h(ReconnectCard, { flash, advanced,
+    reconnect: view?.message?.snapshot.overlays?.includes('LOST') ? actions?.reconnectLost : fw ? () => void fw.reconnect().then(panels.feedback.setMsg) : undefined });
+}
+
+function resultCard(panels: InspectorPanels, releases: Choices, view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
+  const { flash, advanced } = panels.progress;
+  if (flash?.phase !== 'done' || pastResult(flash, view)) return null;
+  if (!flash.versionCheck) return reconnectCard(flash, panels, view, actions);
+  if (!flash.versionCheck.ok) return h(VersionDiffers, { flash, releases });
+  const post = view?.message?.postFlash ?? null;
+  const defaulted = view?.message?.snapshot.notices?.settingsDefaulted !== undefined;
+  return h(UpdateDone, { flash, advanced, post, hub: panels.hub, defaulted });
 }
 
 function notices({ hub, mark, feedback }: InspectorPanels) {
@@ -254,11 +276,12 @@ export function FirmwareTab({ model, view: viewProp }: { readonly model?: Worksp
     { class: 'fw-column' },
     notices(inspector),
     showChoices(view, inspector) && h(UpdateCard, { board, releases, actions }),
-    updateInspector(inspector, view, actions),
+    updateInspector(inspector, releases, view, actions),
   );
 }
 
 function showChoices(view: LiveView | null, panels: InspectorPanels) {
   const phase = view?.message?.postFlash?.phase;
-  return (!phase || phase === 'clear') && !panels.progress.flash && !panels.hardware.chooseHardware;
+  const flash = panels.progress.flash;
+  return (!phase || phase === 'clear') && (!flash || (flash.phase === 'done' && pastResult(flash, view))) && !panels.hardware.chooseHardware;
 }

@@ -170,11 +170,11 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   await expect(page.locator('[data-region="firmware-update"]')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-flash-phase="write"], [data-flash-phase="verify"]')).toBeVisible({ timeout: 90_000 });
   await checkProgress(page);
-  await waitDone(page);
+  await expect(page.locator('[data-post-flash="restoreRequired"]')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('[data-region="flash-done"]')).toHaveCount(0);
   expect(await eraseCount(worker)).toBe(0);
   expect((await status(worker)).session.identity?.fb).toBe(451);
   // The settings check: the new layout loaded the defaults, so the restore is required and jog is locked.
-  await expect(page.locator('[data-post-flash="restoreRequired"]')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-safety="W45"]')).toBeVisible();
   const jog = (await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } })) as { ok: boolean };
   expect(jog.ok).toBe(false);
@@ -290,7 +290,7 @@ test('put a firmware backup back: the image read before the update returns the b
   expect((await status(worker)).session.identity?.fb).toBe(450.02);
   await expect(page.locator('[data-region="restore-summary"]')).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => (await status(worker)).session.base).toBe('CONNECTED_UNKNOWN');
-  await page.locator('[data-region="restore-summary"]').locator('[data-action="firmware-go-job"]').click();
+  await page.locator('[data-region="flash-done"]').locator('[data-action="firmware-go-job"]').click();
   const recovery = page.locator('[data-position="unknown"] [data-region="home-quick"]');
   await expect(recovery.getByRole('button', { name: /Home all configured axes/ })).toBeVisible();
   await expect(recovery.locator('[data-machine-control="home"]').last()).toBeEnabled();
@@ -299,6 +299,8 @@ test('put a firmware backup back: the image read before the update returns the b
   await page.locator('[data-action="unknown-later"]').click();
   await expect(recovery).toBeVisible();
   await openFirmware(page);
+  await expect(page.locator('[data-region="flash-done"]')).toHaveCount(0);
+  await expect(page.locator('.fw-sheet')).toContainText('Your board is up to date');
   await firmwarePart(page, 'images');
   const putBack = page.locator('[data-action="firmware-put-back"]').first();
   await expect(putBack).toBeEnabled({ timeout: 30_000 });

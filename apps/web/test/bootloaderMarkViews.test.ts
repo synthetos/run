@@ -85,11 +85,11 @@ it('a Recovery card where Run wrote nothing says only that', () => {
   expect(html).not.toContain('old firmware is still there');
 });
 
-it('after the banner, a version that differs: "Not updated", with what the board reports', () => {
+it('after the banner, a version that differs shows both the reported and expected values', () => {
   const html = page({ ...flash(null), phase: 'done', marked: false, recoveryOffered: false, message: null, versionCheck: { expected: 450.06, reported: 449.01, ok: false } });
   expect(html).toContain('data-version-check="differs"');
-  expect(html).toContain('Not updated');
-  expect(html).toContain('The board reports 449.01 (expected 450.06).');
+  expect(html).toContain('Run expected 450.06. Try the update again.');
+  expect(html).toContain('The board still reports 449.01');
 });
 
 it('a note about another board’s mark replaces Recovery while this board is connected', () => {
