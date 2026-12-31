@@ -57,18 +57,20 @@ export interface MachineStripProps {
 // What Stop job does (stopJobText.ts, shared with the Safety view so the two never disagree).
 export { STOP_JOB_PHASE1, STOP_JOB_PHASE2 };
 
-function holdBand({ gatedDisconnect, onResume, stopsOnly }: Pick<MachineStripProps, 'gatedDisconnect' | 'onResume' | 'stopsOnly'>, off: boolean): ComponentChild {
+function holdBand({ gatedDisconnect, onResume, stopsOnly }: Pick<MachineStripProps, 'gatedDisconnect' | 'onResume' | 'stopsOnly'>, view: StopBarView): ComponentChild {
+  const off = view.outputsOff === true;
+  const note = view.onlyHolds === true ? null : h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`);
   return h(
     'div',
     { class: 'state-meta state-band', 'data-state': 'held', ...(off ? { role: 'status' } : { 'data-safety': 'W30', role: 'alert' }) },
-    off ? h('strong', { class: 'band-text' }, STOP_TEXT.paused) : h('span', { class: 'band-text' }, h('strong', null, w30()), h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`)),
+    off ? h('strong', { class: 'band-text' }, STOP_TEXT.paused) : h('span', { class: 'band-text' }, h('strong', null, w30()), note),
     onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', disabled: stopsOnly, title: gatedDisconnect ? 'Signed out' : stopsOnly ? 'Close setup to resume' : undefined, 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
   );
 }
 
 function band(props: MachineStripProps): ComponentChild {
   const { status, stop: view, previousSession, stopsOnly } = props;
-  if (view?.band === 'held') return holdBand(props, view.outputsOff === true);
+  if (view?.band === 'held') return holdBand(props, view);
   if (view?.band === 'pausing') {
     return h('div', { class: 'state-meta state-band', 'data-state': 'pausing', role: 'status' }, h('span', { class: 'band-text' }, h('strong', null, STOP_TEXT.pausing)));
   }

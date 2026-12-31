@@ -44,6 +44,7 @@ export function onAnswerSplice(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     t.emit({ kind: 'log', text: `probe: the first line was answered as G-code (no "sr" key, status ${r.footer.status}): a leftover partial line in the board's buffer joined it and may have run → ORPHANED_MOTION` });
     t.addOverlay('ORPHANED_MOTION');
     clearQueue(t, deps);
+    t.set({ secondTry: 'never' });
     return;
   }
   if (r.footer.status === 0) {

@@ -34,6 +34,12 @@ export interface TinyGModelOptions {
   readonly stockBuild?: 440.20 | 440.21;
   /** Model kinematics: feedhold deceleration time. Default 100 ms. Not a firmware fact. */
   readonly holdDecelMs?: number;
+  /**
+   * Edge-next model: the reported speed (`vel`) rises and falls over this time at the ends of a move, so a board that
+   * crosses corners reports speed changes (bench 201, 2026-12-31). The motion itself keeps its cruise speed. Default 0:
+   * `vel` never changes from one corner to the next. Not a firmware fact.
+   */
+  readonly reportedRampMs?: number;
   /** Model timing: boot time before the first banner. Default 1000 ms. Not a firmware fact. */
   readonly bootMs?: number;
   /**

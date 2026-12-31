@@ -1,4 +1,4 @@
-import { RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
+import { RESET_AND_RECONNECT } from '@synthetos/safety';
 import { expect, it } from 'vitest';
 import { droView } from '../src/index.ts';
 import { writes } from './jobHarness.ts';
@@ -31,7 +31,7 @@ it('retains the stat answer behind an interrupted Z search and never trusts its 
   const beforeFault = writes(h).length;
   await h.run(3500);
   expect(h.session.snapshot.fault?.cause).toBe('stopNotConfirmed');
-  expect(h.session.snapshot.fault?.detail).toBe('Stop not confirmed: use your E-stop. Homing failed. ' + RESET_AFTER_INTERRUPTED_HOME);
+  expect(h.session.snapshot.fault?.detail).toBe('Stop not confirmed: use your E-stop. Homing failed. ' + RESET_AND_RECONNECT);
   // SAFETY §3 requires a separate feedhold on entry to FAULT.
   expect(writes(h).slice(beforeFault).filter(line => line === '!')).toEqual(['!']);
   expect(writes(h).slice(mark)).not.toContain('%');
