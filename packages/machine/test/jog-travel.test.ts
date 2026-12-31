@@ -127,3 +127,10 @@ it('losing homing evidence while feeding releases the hold', () => {
   d.answer(answers(), () => realtimeNames(d).includes('feedhold') || motionLines(d).length > 5);
   expect(realtimeNames(d)).toContain('feedhold');
 });
+it('keeps the phone burst inside the travel limit even at startup',()=>{
+  const d=atX(149.5);
+  d.intent({...hold,feed:500,owner:{pendantId:'a',n:1,gesture:1},until:250});
+  d.answer(answers(),()=>realtimeNames(d).length>0 || motionLines(d).length>3);
+  expect(motionLines(d).filter(l=>l.includes('G91'))).toEqual(['G21 G91 G1 X0.4166 F500']);
+  expect(d.state.motion?.refusal).toBe('X would go past its travel limit.');
+});

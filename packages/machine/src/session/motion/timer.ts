@@ -51,7 +51,7 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
     return;
   }
   if (expireHold(t, at)) return;
-  requestPoll(t);
+  if (!ctx.jog?.phone) requestPoll(t);
   tick(t, at);
 }
 

@@ -148,7 +148,7 @@ export function onAnswerPoll(t: Tx, message: AnswerMessage, deps: ReducerDeps): 
 
   const ok = r.footer.status === 0 && typeof value === 'number' && Number.isFinite(value);
   if (ok) t.set({ live: withNumber(t, t.s.live, e.token, value) });
-  if (e.jogStart) {
+  if (e.jogStart || e.phoneCapacity) {
     features.onPollDone?.(t, message.at, ok ? value as number : -1);
     return;
   }

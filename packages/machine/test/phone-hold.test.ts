@@ -1,0 +1,121 @@
+import {phonePiece} from '../src/session/motion/phoneQueue.ts';
+import {expect,it} from 'vitest';
+import {answers,connected,motionLines,num,OK,realtimeNames} from './motionHarness.ts';
+
+const owner={pendantId:'a',n:1,gesture:7};
+const press={intent:'jog',owner,until:250,feed:500,distanceMm:null,axes:{x:1}} as const;
+const reply=answers({x:'{"r":{"x":{"am":1,"fr":600}},"f":[3,0,10]}'});
+function first(){
+  const d=connected();
+  expect(d.intent(press).allowed).toBe(true);
+  d.answer(reply,()=>motionLines(d).some(line=>line.includes('G91 G1')));
+  expect(d.writing).toBe('gc');
+  d.written();
+  return d;
+}
+
+it.each([501,600,1000,499.5])('refuses a phone speed of %i before writing',feed=>{
+  const d=connected();
+  expect(d.intent({...press,feed}).allowed).toBe(false);
+  expect(motionLines(d)).toEqual([]);
+});
+
+it.each([{intent:'feedhold',release:true,owner},{intent:'feedhold'},{intent:'stopJob'}] as const)(
+  'repeats ! on the first answer after %j, never sending piece two',stop=>{
+    const d=first();
+    d.intent(stop);
+    expect(realtimeNames(d)).toEqual(['feedhold']);
+    d.line(OK);
+    expect(realtimeNames(d)).toEqual(['feedhold','feedhold']);
+    expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(1);
+  });
+
+function firstFive(){
+  const d=first();
+  d.line(OK);
+  for(let i=1;i<5;i++){
+    expect(d.writing).toBe('gc');
+    d.written();
+    d.line(OK);
+  }
+  expect(d.writing).toBe('qr');
+  return d;
+}
+
+it('charges every write, keeps five at most and only credits completed travel on a report',()=>{
+  const d=firstFive();
+  for(const qr of [27,27,28]){
+    expect(d.writing).toBe('qr');
+    d.written();
+    d.line(num('qr',qr));
+    if(qr!==27){
+      expect(d.writing).toBe('gc');
+      d.written();
+      d.line(OK);
+    }
+    expect(d.state.motion?.queued).toBe(0);
+  }
+  expect(motionLines(d).filter(l=>l.includes('G91'))).toEqual(Array(6).fill('G21 G91 G1 X0.4166 F500'));
+});
+
+it.each([26,-1,30.5,33])('ends on inconsistent qr %i',qr=>{
+  const d=firstFive();
+  d.written();
+  d.line(num('qr',qr));
+  expect(realtimeNames(d)).toContain('feedhold');
+});
+
+it('a late capacity answer cannot extend travel with timers frozen',()=>{
+  const d=firstFive();
+  d.written();
+  d.at=151;
+  d.line(num('qr',28));
+  expect(realtimeNames(d)).toContain('feedhold');
+  expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(5);
+});
+it.each([{z:1},{z:1,x:1}] as const)('accepts Z alone and rejects a mixed Z gesture %j',axes=>{
+  expect(connected().intent({...press,axes}).allowed).toBe(!('x' in axes));
+});
+
+it.each([{hold:num('hold',6)},{qr:num('qr',31)},{x:'{"r":{"x":{"am":1}},"f":[3,0,10]}'}])(
+  'requires a rest poll and axis rate %j',patch=>{
+    const d=connected();
+    d.intent(press);
+    d.answer({...reply,...patch},()=>realtimeNames(d).length>0);
+    expect(realtimeNames(d)).toContain('feedhold');
+    expect(motionLines(d).join(' ')).not.toContain('G91');
+  });
+
+it('expires at an answer without writing a successor',()=>{
+  const d=first();
+  d.at=250;
+  d.line(OK);
+  expect(realtimeNames(d)).toContain('feedhold');
+  expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(1);
+});
+
+it('does not top up with an unknown state even when capacity returns',()=>{
+  const d=firstFive();
+  d.state={...d.state,live:{...d.state.live,stat:999}};
+  d.written();
+  d.line(num('qr',32));
+  expect(realtimeNames(d)).toContain('feedhold');
+});
+it('keeps every allowed feed inside both distance bounds, including diagonals',()=>{
+  for(const dimensions of [1,2]) for(let feed=1;feed<=500;feed++){
+    const length=phonePiece(feed,100,dimensions)*Math.sqrt(dimensions);
+    expect(length).toBeGreaterThan(0);
+    expect(length).toBeLessThanOrEqual(feed*50/60000+1e-12);
+    expect(length*5).toBeLessThanOrEqual(feed*250/60000+1e-12);
+  }
+});
+
+it.each([115,151])('names a slow connection before travel after %i ms of polling',at=>{
+  const d=connected();
+  d.intent(press);
+  d.answer(reply,t=>t==='stat');
+  d.at=at;
+  d.answer(reply,()=>realtimeNames(d).length>0);
+  expect(d.state.motion?.refusal).toBe('Link slow. Lift and press again.');
+  expect(motionLines(d).join(' ')).not.toContain('G91');
+});

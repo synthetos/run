@@ -1,3 +1,4 @@
+import { phoneStart } from './phoneQueue.ts';
 import { copyOwner, sameOwner } from '../jogFeed.ts';
 import { rotaryAvailable } from '../homedAxes.ts';
 import { holdPieceMm, unreadRates } from './jogSpeed.ts';
@@ -39,6 +40,14 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   // The pieces are sized from the speed the board runs them at, read first when it is not known.
   const pieceMm = distanceMm ?? holdPieceMm(s, axes, feed);
   const jog: JogFeed = { owner: copyOwner(owner), until: until ?? at, holdId, axes: { ...axes }, bounds: [], sent: 0, remainingMm: distanceMm, feed, pieceMm, renewedAt: at };
+  return prepare(t, s, jog, at);
+}
+
+function prepare(t: MotionTx, s: SessionState, jog: JogFeed, at: number): Decision {
+  if (typeof jog.owner === 'object') {
+    if (!phoneStart(s, jog)) return deny('Not available now.', '');
+    return startJog(t, s, { ...jog, pieceMm: 0, phone: { count: 0, due: Infinity, fullAt: at, end: at + 30000 } }, at);
+  }
   return startJog(t, s, jog, at);
 }
 

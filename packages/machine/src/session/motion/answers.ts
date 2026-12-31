@@ -1,3 +1,4 @@
+import { phoneAnswer } from './phoneQueue.ts';
 import { CLEAR_LINE } from '../motionLines.ts';
 import { onClearAnswered } from '../alarmRestore.ts';
 import { motionRefusal } from '../limitHit.ts';
@@ -70,6 +71,7 @@ function retryableOffset(ctx: MotionCtx | null, line: string | undefined, status
 function continueAfterAnswer(t: MotionTx, status: number, at: number): void {
 
   const now = t.s.motion;
+  if (now?.jog?.phone) return phoneAnswer(t, at);
   // A piece was taken: top the planner up at once rather than waiting for the next poll (no stutter).
   if (status === 0 && now !== null && now.phase === 'feed' && (now.jog !== null || now.op === 'typed') && feeding(now)) feedMore(t, at);
   if (now !== null && now.phase === 'finish' && motionLinesSettled(t.s)) complete(t, at);
