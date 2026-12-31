@@ -84,6 +84,7 @@ export function interpretJob(result: SanitizeResult, dialect: Dialect, options: 
     findings,
     pausePoints: it.pausePoints,
     frameTable: it.frameTable.finish(),
+    cutSystems: it.cuts.finish(),
     events: it.events.finish(),
     stats: { lines: lines.length, rapidMm: it.rapidMm, feedMm: it.feedMm, arcs: it.arcs, estimatedSeconds: it.seconds, chordMm: emitted.chordMm },
     end: {

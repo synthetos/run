@@ -26,7 +26,11 @@ export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords }: Off
 
   if (has('G49')) ctx.tool = zero();
   if (has('G43.1')) for (const [a, v] of axisWords) if (!ROTARY.has(a)) ctx.tool[a] = v * unitScale(ctx);
-  for (const w of WCS_CODES) if (has(w)) ctx.wcs = w;
+  for (const w of WCS_CODES) {
+    if (!has(w)) continue;
+    ctx.wcs = w;
+    ctx.cuts.select(w);
+  }
   for (const d of ['G90', 'G91'] as const) {
     if (has(d)) {
       ctx.distance = d;

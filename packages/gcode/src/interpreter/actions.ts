@@ -57,6 +57,7 @@ export function g10(ctx: InterpreterContext, ...[params, axisWords, src, n, i]: 
     addFinding(ctx, src, n, 'block', 'bad-parameter', 'G10 needs P1 to P6');
     return;
   }
+  if (axisWords.size > 0) ctx.cuts.write(target);
   for (const [a, v] of axisWords) {
     const mm = offsetMm(ctx, a, v);
     if (l === 2) ctx.wcsOffsets[target][a] = mm;

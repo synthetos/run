@@ -7,18 +7,17 @@
  * Pure.
  */
 import type { ZeroPoint } from '../jobUi.ts';
-import { zeroText } from '../jobUi.ts';
 import { placeWords, type RunZeroCheck, type SetupPlan } from '../zeroPlan.ts';
 
 /** `established`: the machine position is set, so a setup plan can be compared with the board. */
 export function c30ZeroWords(board: ZeroPoint | null, zero: RunZeroCheck, setup: SetupPlan | null, established: boolean): string {
   if (board === null) return 'not read';
   if (zero.state === 'match') return zero.source === 'setup' && setup !== null ? placeWords(setup) : 'the work zero you saved';
-  if (zero.source === 'none') return 'the board’s work zero';
+  if (zero.source === 'none' || zero.comparable === false) return 'the board’s work zero';
   return zero.state === 'differs' && (zero.source === 'saved' || established) ? 'the board’s work zero, not your plan’s' : 'the board’s work zero';
 }
 
-/** The board's numbers, for C30's Details. */
-export function c30ZeroNumbers(board: ZeroPoint | null): string | null {
-  return board === null ? null : `Work zero on the board: ${zeroText(board)}.`;
+/** The board's numbers (cutZeroText), for C30's Details. */
+export function c30ZeroNumbers(numbers: string | null): string | null {
+  return numbers === null ? null : `Work zero on the board: ${numbers}.`;
 }
