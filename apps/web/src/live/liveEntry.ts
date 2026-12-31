@@ -24,7 +24,7 @@ import type { AdvisoryCheck } from './advisoryGate.ts';
 import { signInAvailable, type AuthGate } from './authGate.ts';
 import { c1Checklist, c1FormFor, recordC1, type C1Form } from './c1.ts';
 import type { DeviceSafetyStore } from './deviceSafety.ts';
-import { markLive } from './liveMarker.ts';
+import { beginLiveMarker } from './liveMarker.ts';
 import type { MachineRequest } from '../machine-worker/rpc.ts';
 
 export type PortChoice = Extract<MachineRequest, { kind: 'open' }>['port'];
@@ -140,7 +140,7 @@ export class LiveEntry {
     }
     if (!opened.ok) return this.#refuse({ kind: 'open-failed', message: opened.message });
     try {
-      await markLive(this.deps.store, this.deps.now());
+      await beginLiveMarker(this.deps.store, this.deps.now());
     } catch {
       // The marker could not be written; the session still runs under its own rules.
     }

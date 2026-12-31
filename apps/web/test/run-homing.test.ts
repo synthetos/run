@@ -269,6 +269,53 @@ it.each([false, true])('W6 distinguishes a reload from a cable pull on this page
     : 'Position not verified: the last session ended while connected.');
 });
 
+/** After a reload. `cut`: the board's last job was cut off. */
+function reloaded(reloadBoard?: 'same' | 'different', cut = false) {
+  return model(withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, ...(cut ? { interruptedJob: true as const } : {}) },
+    notices: { ...snap().notices, previousLiveSession: true, ...(reloadBoard ? { reloadBoard } : {}) } }), HOMING));
+}
+
+it.each([['same', 'Run closed while connected to this board.'], [undefined, 'The last session ended while connected']] as const)('W6 after a reload asks once (board: %s)', (board, body) => {
+  const question = renderToString(h(UnknownModal, { model: reloaded(board) }));
+  for (const text of ['Is the position still right?', body, 'Position is right', 'Not sure']) expect(question).toContain(text);
+  expect(question).not.toContain('unknown-position');
+  expect(renderToString(h(UnknownChip, { model: reloaded(board) }))).not.toContain('Set machine zero here');
+});
+
+it('W6 after a reload on another board asks nothing and shows the exits', () => {
+  expect(renderToString(h(UnknownModal, { model: reloaded('different') }))).toBe('');
+  const card = renderToString(h(UnknownChip, { model: reloaded('different') }));
+  expect(card).toContain('Position not verified');
+  expect(card).toContain('Set machine zero here');
+});
+
+it('Check… on another board says nothing about that machine having moved', () => {
+  const other = reloaded('different');
+  askUnknownAgain(other);
+  const question = renderToString(h(UnknownModal, { model: other }));
+  for (const text of ['Is the position still right?', '>Position not verified.<', 'Position is right', 'Not sure']) expect(question).toContain(text);
+  expect(question).not.toMatch(/moving|moved|last session/);
+  askUnknownAgain();
+});
+
+it('a page that was not reloaded keeps the question it had', () => {
+  const question = renderToString(h(UnknownModal, { model: model({ ...reloaded().live.value, notReloaded: true }) }));
+  for (const text of ['Has the machine moved since last time?', 'after this page stopped', 'It hasn&#39;t moved', 'unknown-position', 'Later']) {
+    expect(question.replaceAll("'", '&#39;')).toContain(text);
+  }
+  expect(question).not.toContain('Not sure');
+});
+
+it.each(['same', 'different', undefined] as const)('a job that was cut off wins over the reload question (board: %s)', board => {
+  const question = renderToString(h(UnknownModal, { model: reloaded(board, true) }));
+  expect(question).toContain('The last job was cut off.');
+  expect(question).toContain('unknown-position');
+  expect(question).toContain('Later');
+  expect(question).not.toContain('unknown-verify');
+  expect(question).not.toContain('Is the position still right?');
+});
+
 /** A board that needs its position checked after an update. `later`: a connection after the one the update checked. */
 function updated(state: string, epoch = 5) {
   const v = withSettings(snap({ epoch, base: 'CONNECTED_UNKNOWN', primaryOverlay: 'UNKNOWN',

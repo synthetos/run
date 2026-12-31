@@ -48,6 +48,8 @@ export type BackupStatus =
 
 export interface LiveView {
   readonly lostHere?: boolean;
+  /** The last session did not end with a reload: a discarded page, or a session this page left open. */
+  readonly notReloaded?: boolean;
   readonly lostJob?: import('../live/linkHistory.ts').LostJob;
   readonly entry: EntryState;
   readonly advisoryBlocked: AdvisoryCheck | null;
