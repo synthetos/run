@@ -72,6 +72,8 @@ export interface ChangeReceipt {
 }
 
 export interface PendingRead {
+  /** Capacity only, never evidence of rest. */
+  readonly jogStart?: true;
   readonly jogTravel?: boolean;
   /** Local identity retained when a queued output-off line becomes the active write. */
   readonly offWrite?: object;

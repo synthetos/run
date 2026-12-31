@@ -33,12 +33,23 @@ export function jogBudget(t: JobTx, jog: JogFeed) {
       return checking(axis);
     }
     const { start, limits } = sample;
-    const delta = Number(mm(jog.axes[axis] === 1 ? jog.pieceMm : -jog.pieceMm));
-    const edge = limits.kind === 'none' ? null : delta > 0 ? limits.max : limits.min;
-    bounds.push({ axis, start, delta, edge });
+    const edge = limits.kind === 'none' ? null : jog.axes[axis] === 1 ? limits.max : limits.min;
+    bounds.push({ axis, start, delta: pieceDelta(jog, axis, jog.pieceMm), edge });
   }
   return bounds;
 }
+
+function pieceDelta(jog: JogFeed, axis: JogAxis, pieceMm: number): number {
+  return Number(mm(jog.axes[axis] === 1 ? pieceMm : -pieceMm));
+}
+
+/** A hold jog whose pieces could only be sized now, before the first one: its travel budget counts in that size. */
+export function sized(jog: JogFeed, pieceMm: number): JogFeed {
+  return { ...jog, pieceMm, bounds: jog.bounds.map(b => ({ ...b, delta: pieceDelta(jog, b.axis, pieceMm) })) };
+}
+
+/** An axis setting the jog needs was not answered. */
+export function couldNotCheck(axis: JogAxis): string { return `Run could not check ${LETTER[axis]} travel. Try the jog again.`; }
 
 export function pastTravel(s: SessionState, jog: JogFeed): string | undefined {
   for (const { axis, start, delta, edge } of jog.bounds) {
@@ -72,8 +83,7 @@ export function refreshJog(t: JobTx): boolean {
     const mpo = { ...rest.mpo };
     for (const axis of axes) delete mpo[axis];
     t.set({ live: { ...rest, mpo } });
-    const text = `Run could not check ${LETTER[missing]} travel. Try the jog again.`;
-    t.set({ notices: { ...notices, motion: { kind: 'refused', text, at: live.lastRxAt as number } } });
+    t.set({ notices: { ...notices, motion: { kind: 'refused', text: couldNotCheck(missing), at: live.lastRxAt as number } } });
   } else {
     t.set({ live: rest });
     if (notices.motion?.text.startsWith('Run could not check ')) clearMotionNotice(t);
