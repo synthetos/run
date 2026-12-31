@@ -39,6 +39,16 @@ it('omits E-stop advice only on the open updater, retaining danger notes and mai
   expect(update).toContain('Spindle and VFD mains are switched off');
   expect(update).toContain('Spindle, VFD, laser and coolant mains power are switched off');
 });
+it('names each setting in plain words in the first lines, and keeps the tick and the typed word', () => {
+  const risk = { category: 'other' as const, highRisk: true, consequence: 'The axis may stall.', afterWrite: null };
+  const changes = [{ key: 'xvm', label: 'X velocity maximum', from: 100, to: 200, words: '100 → 200 mm/min', risk }];
+  const html = renderToString(h(ConfirmSettings, { changes, boardId: 'board', blocked: false, onCancel: () => {}, onConfirm: () => {} }));
+  const first = /<p data-c5[^>]*>(.*?)<\/p>/s.exec(html)![1]!;
+  expect(first).toContain('X velocity maximum 100 → 200 mm/min');
+  expect(first).not.toContain('xvm');
+  expect(html).toContain('aria-label="I understand: X velocity maximum"');
+  expect(html).toContain('aria-label="Type WRITE"');
+});
 it('keeps workspace restore advice unchanged while the open updater omits E-stop advice', () => {
   const props = { changes: [{ key: 'xvm', label: 'Velocity', from: 100, to: 200, words: '100 to 200', risk: { category: 'other' as const, highRisk: false, consequence: null, afterWrite: null } }], boardId: 'board', blocked: false, onCancel: () => {}, onConfirm: () => {} };
   expect(renderToString(h(ConfirmSettings, props))).toContain('Keep your hand near the E-stop.');
