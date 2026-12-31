@@ -6,7 +6,7 @@ import type { FlashView } from '../../machine-worker/flashService.ts';
 import { connected, type FirmwareDownload, type LiveView, type WorkspaceModel } from '../model.ts';
 import { boardTab, releaseRequest } from '../boardNavigation.ts';
 import { uiLevel } from '../jobWorkflow.ts';
-import { shownBoard } from './firmwareBoard.ts';
+import { identifyBlocked, knownBootloader, shownBoard } from './firmwareBoard.ts';
 import { shownFlash } from './flashCards.tsx';
 import { useReleasePick } from './releasePick.ts';
 
@@ -14,9 +14,7 @@ function updating(flash: FlashView | null | undefined): boolean {
   return flash !== null && flash !== undefined && flash.phase !== 'done' && flash.phase !== 'failed';
 }
 
-export function knownBootloader(flash: FlashView | null | undefined): boolean {
-  return flash?.bootloader !== undefined && flash.board?.hv !== null && flash.board?.hv !== undefined;
-}
+export { knownBootloader };
 
 /** Why flashing is not possible right now, or null. */
 export function flashBlocked(view: LiveView | null): string | null {
@@ -27,9 +25,7 @@ export function flashBlocked(view: LiveView | null): string | null {
   if (knownBootloader(m.flash)) return null;
   if (!connected(view)) return 'Connect the board first.';
   const s = m.snapshot;
-  if (s.classification === null) return 'Wait until the board is identified.';
-  if (s.classification.dialectId === null) return 'This board was not identified as a TinyG. Use recovery if it has no working firmware.';
-  return flashWorkRefusal(s, m.flasher);
+  return identifyBlocked(s.classification) ?? flashWorkRefusal(s, m.flasher);
 }
 
 /** Drop confirmations immediately, including downloads that finish after a move starts. */
