@@ -12,6 +12,7 @@ import { jobChecks, JobDetails } from '../run/fileDetails.tsx';
 import type { ToolColorView } from '../../../preview/useToolColors.ts';
 import { rgb } from '../../../preview/ToolLegend.tsx';
 import { MoreRow, moreOpen } from '../run/MoreRow.tsx';
+import { zeroTooHigh } from '../../run/zeroTooHigh.ts';
 import { SideView } from './SideView.tsx';
 import { checkTime, feedStatus, spare } from './checkFacts.ts';
 
@@ -37,12 +38,13 @@ function Summary({ result, onView, color, job, ranges }: Props & {color: ToolCol
   const missing = missingCutter(result);
   const number = missing?.number;
   const stock = stockWarning(plannedJob(activeJob.value));
+  const tooHigh = job?.hash === result.hash && zeroTooHigh(job.report);
   const active = ACTIVE_JOB_PHASES.has(job?.phase ?? '');
   const rows = jobChecks(result, result.facts, stock, { job: job ?? null, ranges: ranges ?? null, onChooseTool: active ? undefined : () => onView('analyze') });
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>
     {number != null && !active &&<button type="button" class="link" onClick={() => { openToolNumber(number); onView('tools'); }}>Add T{number} to your tool table</button>}
-    {stock && <button type="button" class="small" onClick={() => { jobStep.value = 'zero'; }}>Go to Zero</button>}
+    {(stock || tooHigh) && <button type="button" class="small" onClick={() => { jobStep.value = 'zero'; }}>Go to Zero</button>}
     <Geometry color={color} result={result}/>
     <div class="check-stat">Time <strong>{checkTime(result)}</strong></div>
     <ul class="job-checks">{rows.at(-1)}</ul>

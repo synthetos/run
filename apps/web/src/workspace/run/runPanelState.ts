@@ -19,6 +19,7 @@ import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
 import { travelHelp, type TravelHelp } from './travelHelp.ts';
+import { zeroTooHigh } from './zeroTooHigh.ts';
 import { missingCutter } from '../views/check/verdict.ts';
 import { runTools } from './reviewedRun.ts';
 import { mismatchSummary, toolMismatches } from '../toolMismatch.ts';
@@ -196,7 +197,7 @@ type Facts = ReturnType<typeof useFacts>;
 
 function blockedCheck(report: NonNullable<Facts['report']>): ReadyInput['check'] {
   const first = report.blocks[0];
-  return { state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1) };
+  return { state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1), lowerZero: zeroTooHigh(report) };
 }
 
 function canRecheck(session: Session) {

@@ -70,7 +70,8 @@ export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase
 
 function setupTravel(ui: JobUi): string | null {
   const travel = ui.job?.report?.travel;
-  if (!ui.connected || !switchHomed(ui.snapshot) || !travel) return null;
+  // A block is about an axis that is homed, whatever the others are.
+  if (!ui.connected || !travel || (travel.block === null && !switchHomed(ui.snapshot))) return null;
   return placeTravelText({ connected: true, homed: true, travel });
 }
 

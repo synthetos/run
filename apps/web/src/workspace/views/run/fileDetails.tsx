@@ -1,4 +1,5 @@
 import { speedList } from '../../run/boardSpeed.ts';
+import { zeroTooHigh, zeroTooHighText } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
 import { missingCutter, reviewed } from '../check/verdict.ts';
 import { h, type ComponentChild } from 'preact';
@@ -31,7 +32,7 @@ function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
   if (!job || job.hash !== hash) return null;
   if (job.phase === 'loading') return h(CheckRow, { tone: 'todo', label: 'Checking with this board…', attr: 'verdict' });
   if (job.phase !== 'blocked' && !job.report?.blocked) return null;
-  const label = job.report?.blocks[0]?.message ?? job.message ?? 'The check stopped this file.';
+  const label = zeroTooHigh(job.report) ? zeroTooHighText() : job.report?.blocks[0]?.message ?? job.message ?? 'The check stopped this file.';
   return h(CheckRow, { tone: 'danger', label, attr: 'verdict' });
 }
 
