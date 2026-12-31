@@ -366,7 +366,10 @@ it.each(['banner', 'timeout', 'saving', 'posted'] as const)('cancel in xboot wai
   expect(r.board.xboot.pageWrites).toEqual([]);
   expect(service.view).toMatchObject({ phase: 'failed', cancelled: true, wrote: false, marked: mode === 'timeout' });
   expect((await r.marks.find(PORT)) === null).toBe(mode !== 'timeout');
-  if (mode === 'timeout') expect(service.view?.recoveryOffered).toBe(true);
+  if (mode === 'timeout') {
+    expect(service.view?.recoveryOffered).toBe(true);
+    expect(service.view?.message).toContain('The board may still be in its bootloader.');
+  } else expect(service.view).toMatchObject({ message: null, recoveryOffered: false });
 }, 30_000);
 
 it('a failed backup save without Cancel is a failure, never a cancellation', async () => {

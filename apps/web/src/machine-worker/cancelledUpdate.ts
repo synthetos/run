@@ -13,5 +13,5 @@ export async function cancelledUpdate(state: FlashLifecycle, link: BootloaderLin
   const started = await link.waitForFirmwareBanner(CANCEL_START_MS) && bannerClears(mark, link.firmwareBanner);
   if (!(await link.close())) return { restarting: false, marked: true, message: PORT_STUCK_ADVICE, recoveryOffered: true };
   if (started) await state.deps.marks.clear(mark);
-  return { restarting: false, marked: !started, message: BOOTLOADER_ADVICE, recoveryOffered: true };
+  return { restarting: false, marked: !started, message: started ? null : BOOTLOADER_ADVICE, recoveryOffered: !started };
 }

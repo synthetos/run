@@ -42,7 +42,7 @@ function connectStep({ connected, flash, state, controller, bootloader, busy }: 
       h('p', { role: 'status' }, `Run is listening for the board to start: ${flash.bannerWait.seconds} s.`),
       h('button', { onClick: () => void controller?.hub?.actions.cancel() }, 'Cancel'));
   }
-  return supported && !connected && !busy && !bootloader
+  return supported && !connected && !busy && !bootloader && !flash?.restarting
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'connect' },
