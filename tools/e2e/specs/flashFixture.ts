@@ -118,3 +118,26 @@ export async function waitDone(page: Page): Promise<void> {
   await expect(page.locator('[data-region="flash-done"]')).toBeVisible({ timeout: 120_000 });
   await expect(page.locator('[data-version-check="ok"]')).toBeVisible({ timeout: 30_000 });
 }
+
+export async function expectUpdateFits(page: Page): Promise<void> {
+  const original = page.viewportSize();
+  for (const height of [700, 800]) {
+    await page.setViewportSize({ width: 1280, height });
+    await page.evaluate(() => document.fonts.ready);
+    const fit = await page.locator('.fw-column').evaluate(col => {
+      const bottom = Math.max(...Array.from(col.children, child => child.getBoundingClientRect().bottom));
+      return {
+        spare: Math.min(innerHeight, col.getBoundingClientRect().bottom) - bottom - col.scrollTop,
+        overflow: Math.max(document.documentElement.scrollHeight - innerHeight, col.scrollHeight - col.clientHeight),
+      };
+    });
+    expect(fit.overflow).toBeLessThanOrEqual(0);
+    expect(fit.spare).toBeGreaterThanOrEqual(height === 800 ? 20 : 8);
+    const options = page.locator('.release-list .fw-options[open]');
+    if (await options.count()) {
+      await expect(options.locator('.file-pick')).toBeInViewport({ ratio: 1 });
+      expect(await options.locator('.fw-options-body').evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(48);
+    }
+  }
+  if (original) await page.setViewportSize(original);
+}

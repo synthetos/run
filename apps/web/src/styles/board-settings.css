@@ -313,3 +313,24 @@
 .fw-images .hub-list li:nth-child(odd) { background: var(--blue-wash); }
 .fw-images .hub-row-main { row-gap: 4px; }
 .fw-images .hub-row-main small { padding-left: 26px; overflow-wrap: anywhere; }
+
+@media (min-width: 1000px) {
+  /* Keep the summary and file picker outside the scrolling release list. */
+  .fw-column:has(.release-list > .fw-options[open]), .release-list:has(> .fw-options[open]) { display: flex; flex-direction: column; min-height: 0; }
+  .release-list > .fw-options[open] { display: flex; flex-direction: column; min-height: 146px; }
+  .release-list > .fw-options[open]::details-content { display: flex; flex-direction: column; min-height: 0; align-items: start; }
+  .release-list > .fw-options .fw-options-body { width: 100%; max-height: none; }
+  .fw-column:has([data-region="trust-offer"]) { width: min(900px, 100%); }
+  .fw-stack:has([data-region="trust-offer"]) .fw-body { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 28px; }
+  .fw-stack:has([data-region="trust-offer"]) .fw-done-version { margin: 0; }
+  [data-region="trust-offer"] .flash-confirm { margin-bottom: 0; }
+}
+@media (min-width: 1000px) and (max-height: 760px) {
+  .fw-column { margin-top: 8px; padding-bottom: 12px; }
+  .fw-body, .fw-foot { padding-block: 9px; }
+  .fw-options { padding-block: 6px; margin-top: 6px; }
+  .fw-pair, .fw-progress, .fw-done-version { margin-block: 6px; }
+  .fw-progress li { padding-block: 5px; }
+  .post-flash .diff-table :is(th, td) { padding-block: 3px; }
+  .post-flash .fw-diffs { margin-block: 5px; }
+}

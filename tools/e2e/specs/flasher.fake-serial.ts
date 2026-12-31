@@ -22,7 +22,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
 
-import { shot, serveSim, flashableBoard, boardDo, pageWrites, eraseCount, status, connect, openFirmware, firmwarePart, confirmFlash, waitDone } from './flashFixture.ts';
+import { expectUpdateFits, shot, serveSim, flashableBoard, boardDo, pageWrites, eraseCount, status, connect, openFirmware, firmwarePart, confirmFlash, waitDone } from './flashFixture.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
 
@@ -37,17 +37,22 @@ async function checkProgress(page: Page) {
     await page.emulateMedia({ colorScheme: theme });
     for (const level of ['advanced', 'simple'] as const) {
       await page.locator(`[data-action=ui-level-${level}]`).click();
-      const fit = await card.evaluate(el => {
-        const col = el.closest('.fw-column')!;
-        return { spare: Math.min(innerHeight, col.getBoundingClientRect().bottom) - el.getBoundingClientRect().bottom,
-          overflow: Math.max(document.documentElement.scrollHeight - innerHeight, col.scrollHeight - col.clientHeight) };
-      });
-      expect(fit.spare).toBeGreaterThanOrEqual(20);
-      expect(fit.overflow).toBeLessThanOrEqual(0);
+      await expectUpdateFits(page);
       await shot(page, 'update-progress-' + level + '-' + theme);
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+async function selectLayoutUpdate(page: Page) {
+  await page.locator('.fw-options > summary').click();
+  const release = page.locator('[data-release="sim-edge-next-451.00.hex"]');
+  await expect(release).toBeVisible({ timeout: 20_000 });
+  await expect(release.locator('[data-release-title]')).toHaveAttribute('title', /new EEPROM layout/);
+  await expect(release.locator('[data-action="update-release"]')).toBeEnabled({ timeout: 20_000 });
+  await expectUpdateFits(page);
+  await shot(page, 'update-panel-changelog');
+  await release.locator('[data-action="update-release"]').click();
 }
 
 test('a full update across an EEPROM layout change: backups, progress, version check, required restore, switch check, unlocked', async ({ page }) => {
@@ -60,13 +65,7 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   expect((await status(worker)).session.identity?.fb).toBe(450.01);
   await openFirmware(page);
   await page.locator('[data-action="ui-level-advanced"]').click();
-  await page.locator('.fw-options > summary').click();
-  const release = page.locator('[data-release="sim-edge-next-451.00.hex"]');
-  await expect(release).toBeVisible({ timeout: 20_000 });
-  await expect(release.locator('[data-release-title]')).toHaveAttribute('title', /new EEPROM layout/);
-  await expect(release.locator('[data-action="update-release"]')).toBeEnabled({ timeout: 20_000 });
-  await shot(page, 'update-panel-changelog');
-  await release.locator('[data-action="update-release"]').click();
+  await selectLayoutUpdate(page);
   await expect(page.locator('[data-region="flash-confirm"] [data-safety="W11"]')).toBeVisible();
   await confirmFlash(page);
   await expect(page.locator('[data-region="firmware-update"]')).toBeVisible({ timeout: 60_000 });
@@ -80,6 +79,7 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   await expect(page.locator('[data-safety="W45"]')).toBeVisible();
   const jog = (await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } })) as { ok: boolean };
   expect(jog.ok).toBe(false);
+  await expectUpdateFits(page);
   await shot(page, 'update-restore-required');
   const verify = page.locator('[data-action="post-flash-verify"]');
   if ((await verify.count()) > 0) await verify.click();
@@ -283,6 +283,7 @@ test('custom firmware: labelled unsigned, read-only after the update; trusted on
   await page.locator('[data-action="trust-open"]').click();
   await expect(page.locator('[data-safety="C38"]')).toBeVisible();
   await expect(page.locator('[data-safety="C38"]')).toContainText('you can revoke it in Board → Firmware.');
+  await expectUpdateFits(page);
   await shot(page, 'custom-firmware-trust');
   await page.locator('[data-action="trust-confirm"]').click();
   // C38 names where it is revoked: the Firmware tab lists the trusted build with Revoke (its Custom firmware sub-tab).
