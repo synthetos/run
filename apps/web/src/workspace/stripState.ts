@@ -183,7 +183,13 @@ export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripS
     ?? updateStatus(view, base)
     ?? idleStatus(view, s, base);
   // Job Pause has no separate notice code. Match its registered constant exactly.
-  return status.text === STOP_TEXT.pauseNoAnswer ? { ...status, stopPriority: true } : status;
+  return status.text === STOP_TEXT.pauseNoAnswer || showsOutputsPending(s, status) ? { ...status, stopPriority: true } : status;
+}
+
+/** A stop that ended with its M5 or M9 unconfirmed, while the strip shows those words. */
+function showsOutputsPending(s: Snapshot, status: StripStatus): boolean {
+  const motion = s.notices.motion;
+  return motion?.outputsPending === true && status.text === motion.text;
 }
 
 function faultText(s: Snapshot): string {
