@@ -63,7 +63,7 @@ class Host {
         await room.start(hash);
       },
       handshake:<T>(accept:()=>Promise<T>,waitForSpacing=false)=>current()
-        ? attempts.run(accept,waitForSpacing):Promise.reject(new Error('Removed')),
+        ? attempts.run(accept,waitForSpacing,!!events.candidate):Promise.reject(new Error('Removed')),
       dispatchRelay<T extends {id:number}>(record:T,session:(r:T)=>void,control:(r:T)=>void){
         if(!current()) return false;
         if([35,36,37].includes(record.id)) session(record);

@@ -52,3 +52,11 @@ the 40-byte payload. On Android this is Build.MODEL, 1–48 UTF-8 bytes.
 An omitted or invalid name is ignored. A phone name cannot identify a
 pairing or approve a connection. The computer uses the model as text
 only, and keeps the expected six digits inside the worker.
+
+A provisional viewer shares the five starts per minute and one-second
+spacing with the paired phone. Bad first messages do not trigger the
+five-minute login penalty here. A copied proof cannot complete the sealed
+handshake or evict a watching phone, but repeated use can occupy the vacant
+place or exhaust the start budget. A successful handshake advances the
+counter and changes the proof. Burning it on an unconfirmed attempt would
+also strand the paired phone after an interrupted connection.
