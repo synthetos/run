@@ -288,7 +288,7 @@ describe('where nothing proves it', () => {
     h.rewrite('"vel":0.00', '"vel":1.00');
     await start(h, zigzag(4));
     expect(await runUntil(h, () => h.session.state.job?.phase === 'failed', 20_000)).toBe(true);
-    expect(h.session.state.job?.message).toBe('The job did not start: the controller did not answer an earlier line in time.');
+    expect(h.session.state.job?.message).toBe('The job did not start: the board did not answer in time.');
     expect(gcode(h)).toEqual(['M5', 'M9']);
   });
 
