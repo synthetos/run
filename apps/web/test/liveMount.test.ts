@@ -305,6 +305,21 @@ it.each([true, false])('Reconnect waits for LOST acknowledgement and preserves u
   else expect(h.view().disconnectRefused).toContain('busy');
 });
 
+it.each(['still in the other tab', 'taken over by this tab'])('a loss seen in another tab is not this page\'s loss: %s', async where => {
+  const h = harness();
+  await h.mount();
+  const elsewhere = (epoch: number, base: string, overlay: string) => {
+    const m = snapshot(epoch, base);
+    m.snapshot.overlays.push(overlay);
+    return { ...m, observer: true };
+  };
+  h.emit(elsewhere(1, 'IDLE_HOMED', 'LOST'));
+  expect(h.view().lostHere).toBeUndefined();
+  const { observer, ...unknown } = elsewhere(2, 'CONNECTED_UNKNOWN', 'UNKNOWN');
+  h.emit(where.startsWith('still') ? { ...unknown, observer } : unknown);
+  expect(h.view().lostHere).toBeUndefined();
+});
+
 it('retains a same-page loss only until the question clears', async () => {
   const h = harness();
   await h.mount();

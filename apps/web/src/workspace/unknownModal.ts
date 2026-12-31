@@ -23,13 +23,14 @@ const laterFor = signal<number | null>(null);
 const requested = signal<number | null>(null);
 
 // A completed update restarted the controller. Offer the existing UNKNOWN
-// exits directly, without implying that a previous session was lost.
+// exits directly, without implying that a previous session was lost. Only on
+// the connection the update itself made: a later one asks as usual.
 function afterUpdate(view: LiveView | null): boolean {
   const m = view?.message;
   const s = m?.snapshot;
   return !!s?.notices.positionCheckRequired && !s.notices.previousLiveSession && !s.live.interruptedHome &&
     s.overlays.length === 1 && m?.flash?.phase === 'done' && m.flash.versionCheck?.ok === true &&
-    m.postFlash?.phase === 'clear';
+    m.flash.checkedEpoch === s.epoch && m.postFlash?.phase === 'clear';
 }
 
 /** Opens the question again (the Position panel's button, the Run step's list). */

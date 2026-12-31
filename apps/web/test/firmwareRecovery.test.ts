@@ -274,6 +274,14 @@ it('a flash reset still requires the machine check without blaming an earlier se
   expect(r.host.flash.view?.phase).toBe('done');
   expect(r.host.session.snapshot.overlays).toContain('UNKNOWN');
   expect(r.host.session.snapshot.notices.previousLiveSession).toBeUndefined();
+  const updated = r.host.session.snapshot.epoch;
+  expect(r.host.flash.view?.checkedEpoch).toBe(updated);
+  // The finished view stays for the worker's life; the next connection is not the update's.
+  expect(await r.call({ v: 3, kind: 'close' })).toMatchObject({ ok: true });
+  await r.until(() => false, 1000);
+  await r.connect();
+  expect(r.host.session.snapshot.epoch).toBeGreaterThan(updated);
+  expect(r.host.flash.view).toMatchObject({ phase: 'done', checkedEpoch: updated });
 });
 
 it('commits the restore obligation alongside the first-write mark before sending a page', async () => {
