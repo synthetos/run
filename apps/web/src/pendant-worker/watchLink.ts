@@ -1,3 +1,4 @@
+import type {Limits} from '../cloud/pendantV2/peerGrants.ts';
 import type {Route} from './relayStops.ts';
 import {JobDelivery,JobProjection} from '../../../../packages/pendant-wire/src/jobInfo.ts';
 import {InvalidFrame,traffic} from './watchTraffic.ts';
@@ -78,6 +79,18 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
   const {send}=wire;
   const delivery=new JobDelivery();
   let observed=0;
+  let route:Endpoint|undefined;
+  function output(row:Row,repeat:boolean){
+    if(row.id===68){
+      // The room can narrow the machine's grant. It cannot mint a generation
+      // for this session: Arm names the exact one the machine published.
+      const grant=row as unknown as Limits;
+      room.setGrants(grant);
+      if(room.caps!==grant.caps && (grant.caps&16)) return;
+    }
+    const record=row.id===70?{...row,seq:++seq}:row;
+    void (repeat?wire.repeat(record):send(record)).catch(fail);
+  }
   async function report({info,job,ended,...status}:Report){
     const batch=[];
     if(info){
@@ -89,7 +102,7 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
     const ending=ended && ended.jobRun===observed;
     const next=ending || !info?0:status.jobRun || observed;
     if(ending) batch.push({id:70,seq:++seq,code:6,arg:ended.arg});
-    batch.push({...status,seq:++seq});
+    batch.push({...status,...(info && route?.status()),seq:++seq});
     try{await send(...batch);observed=next;}
     catch(error){
       // Packing rejected the report before sealing. Never retry a seal failure.
@@ -109,7 +122,12 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
   return {
     hello,send,
     receive:wire.receive,relayLost:wire.relayLost,
-    start(probe:number,endpoint?:Endpoint){control.start(report,probe,endpoint);wire.start(endpoint);},
+    start(probe:number,endpoint?:Endpoint){
+      route=endpoint;
+      if(route) route.direct.output=output;
+      control.start(report,probe,endpoint);
+      wire.start(endpoint);
+    },
     close(){
       wire.close();
       wake({id:0});

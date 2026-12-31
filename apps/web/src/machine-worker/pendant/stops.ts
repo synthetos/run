@@ -1,3 +1,4 @@
+import {controlClients} from './controlClients.ts';
 import type {MachineSession} from '@synthetos/machine';
 import {controlBoard,type ControlOptions} from './controlBoard.ts';
 import {tickPort} from './tickPort.ts';
@@ -16,22 +17,23 @@ type Request=Parameters<PendantStops['stop']>[0];
 type Receipt=Parameters<Parameters<PendantStops['stop']>[1]>[0];
 const ctx={channel:'relay',from:'pc',features:0,axes:7} as const;
 
-function phone(board:Board,session:string,machine:()=>number,post:Reply){
+function phone(board:Board,session:string,machine:()=>number,{post,clients}:{post:Reply;clients:ReturnType<typeof controlClients>|undefined}){
   const {session:device}=board;
-  const pending=new Map<number,{pause:boolean;epoch:number;start:number|null}>();
+  const pending=new Map<number,{pause:boolean;epoch:number;start:number|null;scoped:boolean}>();
   const gate=new PendantStops(board.history,{
     nonce:session.slice(0,16),
     get machine(){return machine();},
     get lockName(){return board.lock()??'';},
     jobRun:()=>workerJobRun(device),
     write:intent=>board.writes.write(session.slice(0,16),intent),
+    release:target=>clients?.release(session,target),
     close:()=>post({kind:'close',session,reason:1}),
   });
   function check(){
     const {epoch,job,live,overlays}=device.snapshot;
     for(const [id,entry] of pending){
       if(entry.epoch!==epoch || overlays.includes('LOST')){pending.delete(id);continue;}
-      if(entry.pause ? job?.phase!=='paused' && !live.hold :
+      if(entry.scoped ? !!device.snapshot.motion : entry.pause ? job?.phase!=='paused' && !live.hold :
         !job || job.startedAt!==entry.start || !['done','stopped','failed'].includes(job.phase)) continue;
       pending.delete(id);
       void gate.done(id,send);
@@ -47,7 +49,7 @@ function phone(board:Board,session:string,machine:()=>number,post:Reply){
       await send(receipt);
       if(receipt.phase!==2) return;
       if(pending.size>=1024) pending.delete(pending.keys().next().value!);
-      pending.set(receipt.opId,{epoch,start:job?.startedAt??null,pause:row.action===1 || receipt.applied===2});
+      pending.set(receipt.opId,{epoch,scoped:row.action===2 || row.action===3,start:job?.startedAt??null,pause:row.action===1 || receipt.applied===2});
       check();
     });
   }
@@ -57,22 +59,28 @@ function phone(board:Board,session:string,machine:()=>number,post:Reply){
 export function stopPort(port:MessagePort,board:Board,install?:Install){
   let lock:string|null=null,machine=-1;
   const sessions=new Map<string,ReturnType<typeof phone>>();
-  const control=install && controlBoard(install.device,{...install.options,machine:()=>machine});
+  const clients:ReturnType<typeof controlClients>|undefined=install && controlClients(m=>endpoint.post(m),()=>control?.host);
+  const control=install && controlBoard(install.device,{...install.options,machine:()=>machine,
+    indicator(session){endpoint.post({kind:'owner',session});install.options.indicator(session);},
+    result(session,row){clients?.result(session,row);install.options.result(session,row);},
+  });
   const ticks=tickPort(board.session,control?.sync,()=>control?.lapse('pageMotion'));
   const endpoint=bindControlPort(port,m=>{
     if(m.kind==='open'){
-      sessions.set(m.session,phone(board,m.session,()=>machine,endpoint.post));
+      sessions.set(m.session,phone(board,m.session,()=>machine,{post:endpoint.post,clients}));
     }else if(m.kind==='close') sessions.delete(m.session);
     else if(m.kind==='records' && m.channel==='relay'){
       const row=m.records[0];
-      if(row?.id===4 && (row['action']===1 || row['action']===4)) sessions.get(m.session)?.request(row);
+      if(row?.id===4 && (clients?[1,2,3,4]:[1,4]).includes(Number(row['action']))) sessions.get(m.session)?.request(row);
     }
     // Clock bookkeeping must never prevent a stop from reaching the session.
     if(m.kind==='page') control?.lapse(m.event);
-    ticks.receive(m,endpoint.post);
+    ticks.receive(m,endpoint.post,(book,valid)=>clients?.receive(m,book,valid));
+    if(m.kind==='records' && m.channel==='cmd') control?.sync();
   });
   function sync(){
     ticks.check();
+    clients?.sync();
     const name=board.lock();
     if(lock!==name){
       lock=name;

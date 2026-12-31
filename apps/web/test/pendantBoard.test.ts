@@ -1,3 +1,7 @@
+import {stopPort} from '../src/machine-worker/pendant/stops.ts';
+import {PhoneWrites} from '../src/machine-worker/pendant/phoneWrites.ts';
+import {StopHistory} from '../src/machine-worker/stopHistory.ts';
+import {pack,unpack,type Context} from '../../../packages/pendant-wire/src/packing.ts';
 import {expect,it,vi} from 'vitest';
 import {harness} from '../../../packages/machine/test/sessionHarness.ts';
 import {JOBS_RELEASE_NO_FI} from '../../../packages/machine/test/jobHarness.ts';
@@ -130,4 +134,122 @@ it('ends A’s actual jog before asking for the later rest witness for B',async(
   expect(read).toHaveBeenCalledWith(['vel','qr']);
   expect(indicator).toHaveBeenLastCalledWith('B');
   board.dispose();
+});
+
+async function wired(){
+  const h=await device(),now=()=>h.clock.now();
+  const name=machineLockName('SIM-A','test');
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(name));
+  const machine=new DataView(hash).getUint32(0,true)||1;
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+  vi.spyOn(performance,'now').mockImplementation(now);
+  vi.spyOn(Date,'now').mockImplementation(now);
+  const output=vi.fn();
+  const port={postMessage:output,close(){}} as unknown as MessagePort;
+  const indicator=vi.fn();
+  const gate=stopPort(port,{session:h.session,history:new StopHistory(),lock:()=>name,writes:new PhoneWrites(h.session)},
+    {device:h.session,options:{now,wall:now,indicator,result:vi.fn(),locks:exclusive(),lock:()=>({kind:'held',name})}});
+  await gate.sync();
+  await h.run(250);
+  function open(key:string){
+    const session=key.repeat(32);
+    const send=(data:object)=>port.onmessage!({data:{session,...data}} as MessageEvent);
+    send({kind:'open',features:5,clientKind:2,n:1,choices:0,pendantId:key.repeat(16)});
+    send({kind:'path',pathGen:1,direct:true,relay:true});
+    const context={features:5,axes:7};
+    function frame(channel:Context['channel'],row:object){
+      const bytes=pack({...context,from:'phone',channel},[row]);
+      expect(bytes).toBeTruthy();
+      send({kind:'records',channel,pathGen:1,bytes});
+    }
+    function last(id:number){
+      return output.mock.calls.flatMap(([data])=>data.session===session && data.bytes?
+        unpack({...context,from:'pc',channel:data.channel},data.bytes)??[]:[]).reverse().find(r=>r.id===id);
+    }
+    function echo(){
+      const tick=last(64);
+      return {challenge:tick?.['challenge']??[0,0],tickSeq:tick?.['tickSeq']??0};
+    }
+    let probe=0;
+    const keep=()=>frame('rt',{id:1,probe:++probe,...echo()});
+    const arm=(cmdId=1)=>frame('cmd',{id:16,cmdId,machine,grantGen:last(68)?.['gen'],...echo()});
+    const hold=()=>frame('rt',{id:2,machine,gesture:1,dir:1,feed:432000,probe:++probe,...echo()});
+    return {session,send,frame,last,keep,arm,hold,freeze:()=>port.onmessage!({data:{kind:'page',event:'freeze'}} as MessageEvent)};
+  }
+  return {open,h,machine,indicator,dispose(){gate.dispose();vi.restoreAllMocks();vi.useRealTimers();}};
+}
+
+it('requires admission, uses the published grant, answers Arm and releases only the named gesture',async()=>{
+  const {open,h,machine,indicator,dispose}=await wired();
+  try{
+    const a=open('a');
+    for(let i=0;i<23;i++){a.keep();await h.run(50);}
+    expect(a.last(68)).toMatchObject({caps:7});
+    a.send({kind:'admission',pathGen:1,allowed:true});
+    a.keep();
+    expect(a.last(68)).toMatchObject({caps:23});
+    a.arm();
+    expect(a.last(67)).toMatchObject({cmdId:1,result:1});
+    expect(indicator).toHaveBeenLastCalledWith(a.session);
+    await h.run(50);
+    a.keep();
+    a.hold();
+    await h.run(75);
+    expect(h.session.state.motion?.jog?.sent).toBeGreaterThan(0);
+    a.frame('relay',{id:4,opId:1,machine,action:3,target:1});
+    await h.run(50);
+    expect(a.last(66)).toMatchObject({opId:1,phase:expect.toBeOneOf([2,3])});
+    expect(h.session.state.motion?.phase).not.toBe('feed');
+    a.send({kind:'admission',pathGen:1,allowed:false});
+    expect(indicator).toHaveBeenLastCalledWith(null);
+    expect(a.last(68)).toMatchObject({caps:7});
+  }finally{dispose();}
+});
+
+it('hands over through Pending, reports the terminal receipt, and rejects relay Arm',async()=>{
+  const {open,h,machine,indicator,dispose}=await wired();
+  try{
+    const a=open('a'),b=open('b');
+    for(const c of [a,b]) c.send({kind:'admission',pathGen:1,allowed:true});
+    for(let i=0;i<23;i++){a.keep();b.keep();await h.run(50);}
+    b.frame('relay',{id:16,machine,grantGen:b.last(68)?.['gen'],cmdId:1,
+      tickSeq:b.last(64)?.['tickSeq'],challenge:b.last(64)?.['challenge']});
+    expect(indicator).not.toHaveBeenCalled();
+    a.keep();b.keep();
+    a.arm();
+    expect([a.last(68),a.last(67)]).toMatchObject([{caps:23},{result:1,reason:0}]);
+    b.arm();
+    expect(indicator.mock.calls).toEqual([[a.session],[null]]);
+    expect(b.last(67)).toMatchObject({cmdId:1,result:5});
+    await h.run(75);
+    expect(b.last(67)).toMatchObject({cmdId:1,result:1});
+    expect(indicator).toHaveBeenLastCalledWith(b.session);
+    b.frame('relay',{id:17,armId:1,reason:1});
+    expect(indicator).toHaveBeenLastCalledWith(null);
+    b.frame('cmd',{id:6,cmdId:1});
+    expect(b.last(67)).toMatchObject({cmdId:1,result:1});
+    expect(indicator).toHaveBeenLastCalledWith(null);
+  }finally{dispose();}
+});
+
+it.each(['path','freeze','revoke'] as const)('ends a moving gesture on %s even if frames continue',async cause=>{
+  const {open,h,indicator,dispose}=await wired();
+  try{
+    const a=open('a');
+    a.send({kind:'admission',pathGen:1,allowed:true});
+    for(let i=0;i<23;i++){a.keep();await h.run(50);}
+    a.arm();
+    expect(a.last(67)).toMatchObject({result:1});
+    a.keep();
+    a.hold();
+    await h.run(75);
+    expect(h.session.state.motion?.jog?.sent).toBeGreaterThan(0);
+    if(cause==='path') a.send({kind:'path',pathGen:2,direct:false,relay:true});
+    else if(cause==='freeze') a.freeze();
+    else a.send({kind:'admission',pathGen:1,allowed:false});
+    expect(indicator).toHaveBeenLastCalledWith(null);
+    a.send({kind:'received'});
+    a.hold();
+    expect(h.session.state.motion?.phase).not.toBe('feed');
+  }finally{dispose();}
 });

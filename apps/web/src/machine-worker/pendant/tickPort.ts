@@ -8,16 +8,16 @@ import {TickBook} from './ticks.ts';
 type Post=ReturnType<typeof bindControlPort>['post'];
 type Frame=Extract<Input,{kind:'records'}>;
 
-// No direct commands or motion are installed. The only outbound rt state
-// here is a Tick, never a grant. The port parser already checked the batch.
-function realtime(m:Frame,book:TickBook,post:Post){
-  const {pathGen,session,records}=m;
+// Tick only after applying all records in this authenticated batch.
+function echoes({pathGen,records}:Frame,book:TickBook){
   const now=performance.now();
   for(const row of records){
     if(row['tickSeq'] && Array.isArray(row['challenge'])){
       book.echo(pathGen,{tickSeq:Number(row['tickSeq']),challenge:row['challenge']},now);
     }
   }
+}
+function realtime({pathGen,session,records}:Frame,book:TickBook,post:Post){
   const source=records.find(row=>[1,2,3].includes(row.id));
   if(!source) return;
   const tick=book.tick(pathGen,Number(source['probe']),performance.now());
@@ -60,14 +60,14 @@ export function tickPort(device:StopSession,deadline?:(due:number)=>void,pageMot
       schedule();
     },20);
   }
-  function receive(m:Input,post:Post){
+  function receive(m:Input,post:Post,dispatch?:(book:TickBook,valid:boolean)=>void){
     const valid=check();
     if(m.kind==='page') clear();
     if(!('session' in m)) return;
     const {session}=m;
     if(m.kind==='open' && (m.features&4)){
       books.set(session,new TickBook({
-        // Nothing can arm or own motion in this slice.
+        // The hold gate subscribes through onRelease.
         release:()=>{},
         end:reason=>post({kind:'close',session,reason}),
       }));
@@ -76,6 +76,8 @@ export function tickPort(device:StopSession,deadline?:(due:number)=>void,pageMot
     if(!book) return;
     if(m.kind==='path') book.path(m.pathGen,m.direct);
     if(m.kind==='close') books.delete(session);
+    if(valid && m.kind==='records' && m.channel==='rt') echoes(m,book);
+    dispatch?.(book,valid);
     if(valid && m.kind==='records' && m.channel==='rt') realtime(m,book,post);
     schedule();
   }

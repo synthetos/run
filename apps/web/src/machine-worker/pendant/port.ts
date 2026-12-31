@@ -8,6 +8,8 @@ type Open = Readonly<{
 type Close = { kind: 'close'; session: string; reason: number };
 export type Input =
   | Open | Close
+  | { kind:'received'; session:string }
+  | { kind:'admission'; session:string; pathGen:number; allowed:boolean }
   | { kind: 'page'; event: 'freeze' | 'resume' | 'discarded' }
   | { kind: 'mark'; n: number }
   | { kind: 'path'; session: string; direct: boolean; relay: boolean; pathGen: number }
@@ -54,7 +56,7 @@ function parse(value: unknown, peers: Map<string, Open>): Input | null {
 }
 
 function sessionInput(m: Fields, keys: string, peers: Map<string, Open>): Input | null {
-  const { session, kind, reason, pathGen, direct, relay } = m;
+  const { session, kind, reason } = m;
   if (typeof session !== 'string' || !/^[0-9a-f]{32}$/.test(session)) return null;
   const peer = peers.get(session);
   if (kind === 'open') {
@@ -65,9 +67,23 @@ function sessionInput(m: Fields, keys: string, peers: Map<string, Open>): Input 
   if (kind === 'close' && keys === 'kind,reason,session' && uint(reason) && reason >= 1 && reason <= 8) {
     return { kind, session, reason };
   }
-  if (!uint(pathGen)) return null;
+  return message(peer,m,keys);
+}
+
+function message(peer:Open,m:Fields,keys:string):Input|null {
+  const {kind,pathGen,direct,relay}=m;
+  if(kind==='admission' || kind==='received') return peer.features===5?authority(m,keys,peer.session):null;
+  if(!uint(pathGen)) return null;
   if (kind === 'records') return batch(m, keys, peer, pathGen);
   return pathInput(keys, { kind, direct, relay }, peer, pathGen);
+}
+
+function authority(m:Fields,keys:string,session:string):Input|null {
+  const {kind,pathGen}=m;
+  if(kind==='received' && keys==='kind,session') return {kind,session};
+  if(kind==='admission' && keys==='allowed,kind,pathGen,session' &&
+    uint(pathGen) && pathGen>0 && typeof m['allowed']==='boolean') return {kind,session,pathGen,allowed:m['allowed']};
+  return null;
 }
 
 function pathInput(keys: string, m: Fields, peer: Open, pathGen: number): Input | null {
@@ -96,6 +112,9 @@ export function controlPort(receive: (input: Input) => void) {
 }
 
 type Output =
+  | {kind:'owner';session:string|null}
+  | {kind:'gesture';session:string;gesture:number}
+  | {kind:'event';session:string;code:number;arg:number}
   | Close
   | { kind: 'send'; session: string; class: 'state'; channel: 'rt'; pathGen: number; bytes: Uint8Array }
   | { kind: 'send'; session: string; class: 'command' | 'stop'; channel: Channel; bytes: Uint8Array }

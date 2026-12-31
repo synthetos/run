@@ -15,7 +15,7 @@ type Board=Pick<Hooks,'indicator'|'result'> & {
 };
 type Client=Pick<Source,'session'|'ticks'|'send'|'repeat'> & {
   pendantId:string;n:number;kind:number;features:number;admitted():boolean;
-  event(row:{id:70;code:10|11;arg:number}):void;
+  event(row:{id:70;code:1|2|10|11;arg:number}):void;
 };
 type Host={
   board:Board;gate:ArmGate;device:MachineSession;reads:ReturnType<typeof pendantReads>;
@@ -37,7 +37,7 @@ function connect(host:Host,c:Client){
   const peer=controlPhone(gate,{...c,read:()=>read(host,c),now:board.now});
   const hold=phoneHolds(peer,{
     pendantId:c.pendantId,n:c.n,now:board.now,machine:()=>board.read().machine,
-    request:row=>device.request(row),
+    request:row=>device.request(row),written:async row=>await device.stopWritten(row)===true,
     notify(gesture,reason){
       if(reason==='ended') c.event({id:70,code:11,arg:gesture});
       else c.event({id:70,code:10,arg:reason==='late'?23:reason==='refused'?8:reason});
@@ -53,7 +53,7 @@ function connect(host:Host,c:Client){
     hold.check();
   }
   return {
-    update,end:hold.end,clear:()=>c.ticks.clear(),close:peer.close,release:hold.release,
+    update,event:c.event,end:hold.end,get gesture(){return hold.gesture;},clear:()=>c.ticks.clear(),close:peer.close,release:hold.release,
     disarm:peer.disarm,query:peer.query,
     path(gen:number,up:boolean){check();peer.path(gen,up,board.now());},
     received(){if(check()) peer.frame(board.now());},
@@ -73,9 +73,10 @@ function connect(host:Host,c:Client){
 export function holdHost(device:MachineSession,board:Board,sharedReads?:Host['reads']){
   const clients=new Map<string,ReturnType<typeof connect>>();
   const reads=sharedReads??pendantReads(device);
-  function release(id:string){
+  function release(id:string,reason:number){
     const jog=device.state.motion?.jog;
     const slow=jog?.phone && board.now()>jog.phone.due+50;
+    clients.get(id)?.event({id:70,code:reason===13?2:1,arg:reason});
     clients.get(id)?.end(slow?(jog.sent?10:19):'ended');
   }
   const gate=new ArmGate({
@@ -107,7 +108,7 @@ export function holdHost(device:MachineSession,board:Board,sharedReads?:Host['re
     if(clients.has(c.session)) throw new Error('Duplicate session');
     const client=connect({board,gate,device,reads,check},c);
     clients.set(c.session,client);
-    return {...client,close(){
+    return {...client,get gesture(){return client.gesture;},close(){
       if(clients.get(c.session)!==client) return;
       client.close();
       clients.delete(c.session);

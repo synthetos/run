@@ -18,20 +18,52 @@ async function notifyRemoval(link:Link){
   try{await link.send({id:83,reason:2});}catch{ /* No pairing for a later join. */ }
 }
 
+async function openLink({ctx,local,peer,room}:{ctx:Context;local:Local;peer:Pair;room:NonNullable<ReturnType<Owner['add']>>},bytes:Bytes,
+  hooks:{fail():void;attach(active:Link):boolean}){
+  const accepted=await (await watchRoom(local,peer)).accept(bytes,ctx.route?.direct,ctx.route?.control);
+  const active=await watchLink({...accepted.keys,features:accepted.features},room,ctx.hub,hooks.fail);
+  if(!hooks.attach(active)){active.close();throw new Error('Ended');}
+  if(!room.send(accepted.response)) throw new Error('Closed');
+  return {active,features:accepted.features,session:accepted.session,hello:await active.hello};
+}
+
+function admissions(){
+  let admitted=false,revoked=false;
+  let route:ReturnType<Route['open']>|undefined;
+  return {
+    revoke(){revoked=true;route?.admit(false);},
+    reset(){admitted=false;route=undefined;},
+    start(link:Link,probe:number,endpoint:typeof route){
+      route=endpoint;
+      link.start(probe,route);
+      route?.admit(admitted && !revoked);
+    },
+    join(notice:string,grant:()=>void){
+      if(notice!=='peer-joined' || admitted || revoked) return;
+      admitted=true;
+      grant();
+      route?.admit(true);
+    },
+  };
+}
+
 function watchPeer(ctx:Context,local:Local,peer:Pair){
   let closed=false,busy=false,confirmed=false;
   let epoch=0,number=peer.n;
   let link:Link|undefined;
   let grants:unknown;
+  const admission=admissions();
+  let controlled=false;
   // An attached relay gate handles Pause and Stop job. Outputs remain unavailable.
   const available=ctx.route?{...limits,caps:7}:limits;
   const room=ctx.owner.add(peer.id,{
     retainDirect:()=>!!confirmed && !!link?.relayLost(),
-    frame,ended:()=>reset(false),signedOut:close,disarm(){},
-    notice(value){if(value==='peer-joined') room?.setGrants(available);},
+    frame,ended:()=>reset(false),signedOut:close,
+    disarm:admission.revoke,
+    notice(value){admission.join(value,()=>room?.setGrants(available));},
     grants(row){
       grants=row;
-      if(confirmed && link) publish(link);
+      if(confirmed && link && !controlled) publish(link);
     },
   });
   function publish(target:Link){
@@ -52,7 +84,8 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     grants=undefined;
     link?.close();
     link=undefined;
-    busy=confirmed=false;
+    busy=confirmed=controlled=false;
+    admission.reset();
     if(!closed && (force || number!==peer.n)) void dial().catch(close);
   }
   function close(){
@@ -60,18 +93,11 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     closed=true;
     reset(false);
   }
-  async function open(bytes:Bytes,token:number){
-    const accepted=await (await watchRoom(local,peer)).accept(bytes,ctx.route?.direct);
-    const active=await watchLink({...accepted.keys,features:accepted.features},room!,ctx.hub,()=>{
-      if(epoch===token) reset(true);
-    });
-    if(token!==epoch){active.close();throw new Error('Ended');}
-    link=active;
-    if(!room!.send(accepted.response)) throw new Error('Closed');
-    return {active,features:accepted.features,session:accepted.session,hello:await active.hello};
-  }
   async function run(bytes:Bytes,token:number){
-    const {active,features,session,hello}=await room!.handshake(()=>open(bytes,token),true);
+    const {active,features,session,hello}=await room!.handshake(()=>openLink({ctx,local,peer,room:room!},bytes,{
+      fail:()=>{if(epoch===token) reset(true);},
+      attach:active=>{if(token!==epoch) return false;link=active;return true;},
+    }),true);
     if(token!==epoch) return;
     const probe=await confirmWatch(number,hello,async n=>{
       peer=await ctx.advance(peer.id,n);
@@ -79,9 +105,11 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     },active.send);
     if(token!==epoch) return;
     confirmed=true;
-    if(grants) publish(active);
-    active.start(probe,ctx.route?.open({session,features,pendantId:peer.id,n:number,clientKind:peer.kind},
-      active.send,()=>{if(token===epoch) reset(true);}));
+    controlled=features===5;
+    if(grants && !controlled) publish(active);
+    const route=ctx.route?.open({session,features,pendantId:peer.id,n:number,clientKind:peer.kind},
+      active.send,()=>{if(token===epoch) reset(true);});
+    admission.start(active,probe,route);
   }
   function frame(bytes:Bytes){
     if(closed) return;

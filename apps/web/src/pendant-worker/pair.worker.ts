@@ -1,3 +1,4 @@
+import {PHONE_CONTROL} from '../machine-worker/pendant/controlSwitch.ts';
 import {pauseChannel,relayStops,type Route} from './relayStops.ts';
 let route:Route|undefined;
 import {browserPairs} from '../cloud/pendantV2/browserPairs.ts';
@@ -216,7 +217,7 @@ function bootstrap(data:{kind?:unknown}|null,ports:readonly MessagePort[]){
       const {port1,port2}=new MessageChannel();
       broker.postMessage('connect',[port2]);
       return port1;
-    });
+    },PHONE_CONTROL);
     return true;
   }
   return false;
