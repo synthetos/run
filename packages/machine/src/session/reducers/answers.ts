@@ -21,14 +21,16 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
   if (t.s.footerRev === undefined) {
     t.set({ footerRev: r.footer.rev });
   } else if (r.footer.rev !== t.s.footerRev) {
-    // H77: the answer to the line-mode write carries the new footer (revision 3 in line mode, 2 in character mode).
-    const expect = t.s.rxm.footerExpect;
-    if (expect === null || r.footer.rev !== expect || t.s.rxm.step?.kind !== 'write') {
+    // H77: the answer to the line-mode write carries the new footer (revision 3 in line mode, 2 in character mode); so
+    // does the first one after it, when its own was lost.
+    if (r.footer.rev !== t.s.rxm.footerExpect) {
       enterFault(t, 'footerRevisionChanged', 'integrity', `the footer revision changed from ${t.s.footerRev} to ${r.footer.rev}: the board was reset or reconfigured`, at);
       return;
     }
     t.set({ footerRev: r.footer.rev, rxm: { ...t.s.rxm, footerExpect: null } });
     t.emit({ kind: 'log', text: `line mode: the footer is now revision ${r.footer.rev}` });
+  } else if (t.s.rxm.step === null && t.s.rxm.footerExpect !== null) {
+    t.set({ rxm: { ...t.s.rxm, footerExpect: null } }); // the write never took: a change from here on is a reset
   }
   // Line mode (H76): f[2] is the free line slots, in every answer.
   updateFreeSlots(t, r, deps);
