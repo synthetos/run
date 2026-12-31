@@ -58,10 +58,13 @@ function List({state,owner}:{owner:string|null|undefined;state:Extract<PageState
   return <><ul class="pendant-list">
     {state.rows.map(({phone,name,createdAt,lastUsedAt},index)=>{
       const held=!!owner && owner===phone;
-      const when=(createdAt?w.date(createdAt)+' / ':'')+lastUsed(lastUsedAt);
-      return <li key={index}><Phone/><div>{device(name)}<small class={held?'phone-owner':undefined}>{held?w.inControl:when}</small></div>
+      const date=createdAt?w.date(createdAt):'';
+      const used=lastUsed(lastUsedAt);
+      return <li key={index}><Phone/><div>{device(name)}
+        {date && <small>{date}</small>}
+        <small class={held?'phone-owner':undefined}>{held?w.inControl:used}</small></div>
         {owner!==undefined && !held && <Watch/>}
-        <button type="button" aria-label={[w.remove,device(name),when].join(' ')} onClick={()=>state.select(index)}>{w.remove}</button>
+        <button type="button" aria-label={[w.remove,device(name),date,used].filter(Boolean).join(' ')} onClick={()=>state.select(index)}>{w.remove}</button>
       </li>;
     })}
     {!state.full && Array.from({length:4-state.rows.length},(_,i)=><li class="pair-space" aria-hidden="true" key={i+4}><Phone/></li>)}

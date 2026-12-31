@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import {useLayoutEffect,useRef,useState} from 'preact/hooks';
 import type {PageState} from './pairPage.ts';
-import {Phone} from './PairMarks.tsx';
+import {NumberPhone} from './PairMarks.tsx';
 import {words as w} from './pairWords.ts';
 
 type Props={state:Extract<PageState,{phase:'digits'}>;cancel:()=>void};
@@ -14,10 +14,10 @@ export function NumberPanel({state,cancel}:Props){
   const send=()=>{if(value.length===6) state.answer(value);};
   return <>
     <div class="pair-body pair-entry">
-      <div class="pair-who"><Phone/>{state.name??w.android}</div>
+      <div class="pair-who"><NumberPhone/><b>{state.name??w.android}</b></div>
       <label for="pair-input" aria-live="polite">{wrong?w.check:w.question}</label>
       <div class="pair-field" data-error={wrong}>
-        {Array.from({length:6},(_,i)=><span aria-hidden="true" key={i}>{value[i]}</span>)}
+        {Array.from({length:6},(_,i)=><span aria-hidden="true" class={value.length===i?'at':undefined} key={i}>{value[i]}</span>)}
         <input id="pair-input" type="text" inputmode="numeric" autoComplete="off" ref={input}
           aria-invalid={wrong} value={value}
           onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();send();}}}

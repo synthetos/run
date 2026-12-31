@@ -52,5 +52,6 @@ it('shows four places, dates for duplicate names, and no spare when a pairing is
   expect(view(0).match(/pair-space/g)).toHaveLength(4);
   expect(view(0)).toContain('>Pair a phone<');
   expect(view(2).match(/<small>Paired /g)).toHaveLength(2);
+  expect(view(2).match(/<\/small><small>Last used /g)).toHaveLength(2);
   expect(view(3,true)).not.toContain('pair-space');
 });

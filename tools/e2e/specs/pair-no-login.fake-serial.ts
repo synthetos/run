@@ -38,8 +38,11 @@ for (const width of [1280, 390]) {
     }
     await fits();
     await expect(panel).not.toContainText('012345');
+    await expect(panel.locator('.pair-who svg rect[fill="var(--blue)"]')).toHaveCount(6);
+    await expect(panel.locator('.pair-who b')).toHaveCSS('font-size','26px');
     await field.fill('01234');
     await expect(submit).toBeDisabled();
+    await expect(submit).toHaveCSS('opacity','0.45');
     for (const left of ['2 tries left','1 try left']) {
       await field.fill('333333');
       await submit.click();
@@ -49,6 +52,7 @@ for (const width of [1280, 390]) {
       await fits();
     }
     await field.fill('012345');
+    await expect(submit).toHaveCSS('opacity','1');
     await submit.click();
     await expect(panel.getByText('Paired with Pixel 5')).toBeVisible();
     await fits();
