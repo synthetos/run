@@ -78,6 +78,11 @@ describe('which paths need the safety review', () => {
     expect([...touchedSafetyPaths(files)].sort()).toEqual([...files].sort());
   });
 
+  it('requires review for direct path selection and verification', () => {
+    const files = ['apps/web/src/cloud/pendantV2/directPage.ts', 'apps/web/src/cloud/pendantV2/ice.ts', 'apps/web/src/cloud/pendantV2/pairCheck.ts'];
+    expect(touchedSafetyPaths(files).sort()).toEqual(files.sort());
+  });
+
   it('requires review for the pendant worker and its helpers', () => {
     const files = ['apps/web/src/pendant-worker/pair.worker.ts', 'apps/web/src/pendant-worker/pairAndroid.ts'];
     expect(touchedSafetyPaths(files).sort()).toEqual(files.sort());

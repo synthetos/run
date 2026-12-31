@@ -11,11 +11,12 @@ interface Props {
   readonly pick: (release: FirmwareRelease) => void;
 }
 export function ReleaseChoices({ list, failure, blocked, busy, pick }: Props) {
+  const rows = list?.releases.filter(r => r.fb >= (list.minimumFb ?? 0)) ?? [];
   return h('section', { class: 'update-card', 'data-step': 'release' },
     h('h2', null, 'Choose a GitHub release'),
     blocked ? h('p', { role: 'status' }, blocked) : null,
     failure ? h('p', { role: 'status' }, `The GitHub release list is unavailable: ${failure}. Reload to try again.`) : null,
-    !list?.releases.length ? h('p', null, 'No release is listed for this hardware yet.') : h('ul', { class: 'update-list' }, list.releases.map(r => h('li', { key: r.file, 'data-release': r.file },
+    !rows.length ? h('p', null, 'No release is listed for this hardware yet.') : h('ul', { class: 'update-list' }, rows.map(r => h('li', { key: r.file, 'data-release': r.file },
       h('div', null, h('strong', null, `Firmware ${r.fb.toFixed(2)}`), h('p', null, `${r.date}${r.prerelease ? ' · Pre-release' : ''}`), h('details', null, h('summary', null, 'Release notes'), h('p', { style: 'white-space: pre-wrap' }, releaseText(r.changelog))),
         !supportsFirmware(r.dialect, r.fb) ? h('p', null, 'Run will connect read-only to this version until Run is updated.') : null,
         r.unavailable ? h('p', { role: 'status' }, r.unavailable) : null),

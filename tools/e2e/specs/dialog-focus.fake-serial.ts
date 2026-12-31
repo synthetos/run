@@ -2,7 +2,7 @@ import { connect } from './boardSetup.ts';
 import { expect, test } from './fixtures.ts';
 
 test('motion confirmation owns Tab in both directions and restores the opener', async ({ page }) => {
-  await connect(page, { build: { fb: 450.06, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { __layout: 10003 } });
+  await connect(page, { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { __layout: 10003 } });
   await page.locator('[data-region=rail] [data-view=job]').click();
   await page.locator('[data-action=ui-level-advanced]').click();
   const opener = page.getByRole('button', { name: 'Go to X zero', exact: true });

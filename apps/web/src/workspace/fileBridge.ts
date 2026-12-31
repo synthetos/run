@@ -65,7 +65,7 @@ export const currentPreview = signal<CurrentPreview | null>(null);
 export const executionLock = signal<string | null>(null);
 
 export function setExecutionLock(phase: string | null, starting: boolean): void {
-  executionLock.value = phase !== null || starting ? `${phase ?? 'Checking again with this board'}: the job owns the preview.` : null;
+  executionLock.value = phase !== null || starting ? `${phase ?? 'Checking again with this board'}.` : null;
 }
 
 export interface PendingOpen {
@@ -85,7 +85,7 @@ const BROWSER_DEPS: OpenDeps = { projects: projectStore, hash: sha256Hex, machin
 let openRequest = 0;
 
 function openRefusal(request: number, file?: File): Extract<OpenResult, { ok: false }> | null {
-  if (executionLock.value !== null) return { ok: false, reason: `${executionLock.value} Stop the current job before opening another file.` };
+  if (executionLock.value !== null) return { ok: false, reason: `${executionLock.value} Stop the job to open another file.` };
   if (file?.size === 0) return { ok: false, reason: `${file.name} is empty. Choose a file with G-code.` };
   const error = file && sizeError(file.size);
   if (error) return { ok: false, reason: error };

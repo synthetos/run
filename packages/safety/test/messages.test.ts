@@ -16,6 +16,10 @@ import { MOTION, START, run } from './sanitizeHelpers.ts';
 
 const reconnectMessages = {
   w6: S.w6(),
+  w6ReloadQuestion: S.w6ReloadQuestion(),
+  w6ReloadBody: S.w6ReloadBody(),
+  w6ReloadVerify: S.w6ReloadVerify(),
+  w6ReloadLater: S.w6ReloadLater(),
   w6LostBody: S.w6LostBody(),
   w6LostStrip: S.w6LostStrip(),
   w6Question: S.w6Question(),

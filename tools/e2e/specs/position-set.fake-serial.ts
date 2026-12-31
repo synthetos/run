@@ -11,7 +11,7 @@ import { machineWorker, request } from './machineWorker.ts';
 import { PORT, session } from './jobFlow.ts';
 
 /** Homing switches at the maximum end of X, Y and Z, with short travels so homing takes about a second. */
-const HOMING_EEPROM = { aam: 0, __layout: 10002, xsx: 1, xsv: 1500, xtm: 20, ysx: 1, ysv: 1500, ytm: 20, zsx: 1, zsv: 1500, ztm: 10 };
+const HOMING_EEPROM = { aam: 0, __layout: 10003, xsx: 1, xsv: 1500, xtm: 20, ysx: 1, ysv: 1500, ytm: 20, zsx: 1, zsv: 1500, ztm: 10 };
 
 /** Connects the simulated board, staying in Simple (the Position panel's quick Home and Set machine zero here). */
 async function connectSimple(page: Page, board?: Record<string, unknown>): Promise<Worker> {

@@ -143,7 +143,7 @@ const LIVE_ONLY = new Set(['stop']);
  */
 const READ_ONLY = new Set(['read']);
 /** The Connect flow (live/ConnectPanel.ts): Connect, the C1 confirm and cancel, dismiss, Disconnect. Disconnect also sits in the machine strip, enabled while a port is open or opening (absent otherwise). */
-const CONNECT = new Set(['connect', 'disconnect', 'confirm', 'cancel', 'dismiss', 'ready-connect', 'ready-disconnect']);
+const CONNECT = new Set(['connect', 'firmware-connect', 'disconnect', 'confirm', 'cancel', 'dismiss', 'ready-connect', 'ready-disconnect']);
 /** Controls that never reach the machine: views, tabs, the preview, and the local libraries. */
 const UI: readonly RegExp[] = [
   /^action:(job-remove-fixture|job-edit-bed)$/,

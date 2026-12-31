@@ -46,6 +46,7 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await page.locator('[data-action="job-save-to-project"]').click();
   await expect(page.locator('[data-job="project"]')).toHaveText('Project 1');
   await rail.locator('[data-view="projects"]').click();
+  await page.locator('[data-project-tab=files]').click();
   await expect(page.locator('[data-project-file="test-square.nc"]')).toBeVisible();
   await page.locator('[data-action="project-new"]').click();
   await expect(page.locator('[data-project-row="Project 2"]')).toHaveAttribute('aria-current', 'true');

@@ -10,7 +10,8 @@ import { fileMetaText } from './fileMeta.ts';
 import { reportProjectError, withProjects as act, projectStore, projectScope } from './browserStore.ts';
 import { formatBytes, isGcodeFile, LIMITS, ROLE_LABEL, type FileRole } from './limits.ts';
 import { type Project, type ProjectFile } from './store.ts';
-import { JOB_ROLE_LABEL, rolesFor, type JobRole } from './useInJob.ts';
+import { UseInJob } from './projectRoleMenu.tsx';
+import { projectLockReason, type JobRole } from './useInJob.ts';
 
 export function fileLabel(project: Project, file: ProjectFile): string {
   const matches = project.files.filter(f => f.name === file.name);
@@ -56,11 +57,10 @@ export function UsageMeter({ used }: { readonly used: number }): ComponentChild 
 
 // ---------------------------------------------------------------- files and images
 
-export function Dropzone({ project, onResult }: { readonly project: Project; readonly onResult: (added: readonly string[], refused: readonly string[]) => void }): ComponentChild {
-  const [over, setOver] = useState(false);
+export function useProjectUpload(project: Project, onResult: (added: readonly string[], refused: readonly string[]) => void) {
   const [busy, setBusy] = useState(false);
-  const add = (files: readonly File[], picker?: HTMLInputElement): void => {
-    if (files.length === 0) return;
+  const add = (files: readonly File[], picker?: HTMLElement): void => {
+    if (busy || files.length === 0) return;
     setBusy(true);
     void act((s) => s.add(project.id, files, project))
       .then((r) => onResult(r.added, r.refused), (e: unknown) => onResult([], [e instanceof Error ? e.message : String(e)]))
@@ -72,11 +72,25 @@ export function Dropzone({ project, onResult }: { readonly project: Project; rea
         });
       });
   };
+  const input = h('input', {
+    type: 'file', hidden: true, multiple: true, disabled: busy, 'data-project': 'file-input',
+    onChange: (event: Event) => {
+      const target = event.currentTarget as HTMLInputElement;
+      const source = target.ownerDocument?.activeElement;
+      add([...(target.files ?? [])], source?.matches('[data-project=choose-files], [data-project=first-files]') ? source as HTMLElement : undefined);
+      target.value = '';
+    },
+  });
+  return { input, busy, add };
+}
+
+export function Dropzone({ busy, add, overview }: Pick<ReturnType<typeof useProjectUpload>, 'busy' | 'add'> & { overview?: boolean }): ComponentChild {
+  const [over, setOver] = useState(false);
   return h(
     'div',
     {
-      class: `dropzone${over ? ' is-over' : ''}`,
-      'data-project': 'dropzone',
+      class: `dropzone${overview ? ' first-drop' : ''}${over ? ' is-over' : ''}`,
+      'data-project': overview ? 'overview-drop' : 'dropzone',
       onDragOver: (e: DragEvent) => {
         e.preventDefault();
         setOver(true);
@@ -88,25 +102,13 @@ export function Dropzone({ project, onResult }: { readonly project: Project; rea
         add([...(e.dataTransfer?.files ?? [])]);
       },
     },
-    Icon('upload', 22),
-    h('div', { class: 'grow' }, h('strong', null, busy ? 'Adding…' : 'Drop files here'), h('span', null, `G-code up to ${formatBytes(LIMITS.gcode)}, other files up to ${formatBytes(LIMITS.other)}, photos up to ${formatBytes(LIMITS.imageBeforeEncode)} (scaled to 2000 px WebP, location data removed).`)),
-    h(
-      'label',
-      { class: 'file-button' },
-      h('input', {
-        type: 'file',
-        multiple: true,
-        disabled: busy,
-        'data-project': 'file-input',
-        onChange: (e: Event) => {
-          const input = e.currentTarget as HTMLInputElement;
-          add([...(input.files ?? [])], input === input.ownerDocument?.activeElement ? input : undefined);
-          input.value = '';
-        },
-      }),
-      Icon('plus', 14),
-      'Choose files',
-    ),
+    Icon('upload', overview ? 44 : 22),
+    h('div', { class: 'grow' }, h('strong', null, busy ? 'Adding…' : 'Drop files here'), h('span', null, `G-code up to ${formatBytes(LIMITS.gcode)}, other files up to ${formatBytes(LIMITS.other)}, photos up to ${formatBytes(LIMITS.imageBeforeEncode)}. Run removes location data from photos.`)),
+    h('button', {
+      type: 'button', class: 'file-button primary', disabled: busy, 'data-project': overview ? 'first-files' : 'choose-files',
+      onClick: (event: Event) => (event.currentTarget as HTMLElement).closest('.project-detail')
+        ?.querySelector<HTMLInputElement>('[data-project=file-input]')?.click(),
+    }, Icon('plus', 14), 'Choose files'),
   );
 }
 
@@ -119,7 +121,7 @@ export interface ImportRequest {
 /** File actions share the central opener with the project header and Files drawer. */
 export function FileRow({ project, file, onView, onImport, openLabel = 'Open in Job' }: { readonly project: Project; readonly file: Project['files'][number]; readonly onView: (v: string) => void; readonly onImport: (r: ImportRequest) => void; readonly openLabel?: string }): ComponentChild {
   const [error, setError] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
+  const advanced = uiLevel.value.value === 'advanced';
   const open = (): void => {
     setError(null);
     const opener = document.activeElement;
@@ -133,8 +135,8 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
     }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'The file could not be opened.'));
   };
   const use = (role: JobRole): void => {
-    setMenu(false);
-    if (executionLock.value !== null) { setError(executionLock.value); return; }
+    const locked = projectLockReason();
+    if (locked !== null) { setError(locked); return; }
     if (role === 'gcode') open();
     else if (role === 'reference') {
       setError(null);
@@ -150,28 +152,18 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
       'div',
       { class: 'file-name' },
       h('strong', { title: file.name }, fileLabel(project, file)),
-      h('small', null, fileMetaText(formatBytes(file.size), dateText(file.addedAt), file.hash, uiLevel.value.value === 'advanced')),
+      h('small', null, fileMetaText(formatBytes(file.size), dateText(file.addedAt), file.hash, advanced)),
+      !advanced && file.note && h('small', { class: 'saved-file-note' }, file.note),
       error === null ? null : h('small', { class: 'tone-warn', role: 'alert' }, error),
     ),
     h(
       'div',
       { class: 'row-actions' },
-      isGcodeFile(file) ? h('button', { type: 'button', class: 'small', 'data-action': 'project-open-in-run', disabled: executionLock.value !== null, title: executionLock.value ?? undefined, onClick: open }, Icon('run', 14), openLabel) : null,
-      h(
-        'span',
-        { class: 'use-menu' },
-        h('button', { type: 'button', class: 'small', 'data-action': 'project-use-in-job', 'aria-haspopup': 'menu', 'aria-expanded': menu ? 'true' : 'false', onClick: () => setMenu(!menu) }, 'Add to this job', Icon('chevron', 12)),
-        menu
-          ? h(
-              'div',
-              { class: 'account-menu use-menu-list', role: 'menu', 'aria-label': `Use ${file.name} in the job as` },
-              rolesFor(file).map((role) => h('button', { type: 'button', key: role, class: 'menu-item', role: 'menuitem', 'data-use-as': role, onClick: () => use(role) }, JOB_ROLE_LABEL[role])),
-            )
-          : null,
-      ),
+      isGcodeFile(file) ? h('button', { type: 'button', class: 'small', 'data-action': 'project-open-in-run', disabled: executionLock.value !== null, title: projectLockReason() ?? undefined, onClick: open }, Icon('run', 14), openLabel) : null,
+      h(UseInJob, { file, use }),
       h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': `Remove ${file.name}`, 'data-action': 'project-remove-file', onClick: () => void act((s) => s.removeFile(project.id, file.id, project)).catch(reportProjectError) }, Icon('trash', 15)),
     ),
-    h(
+    (advanced || file.role === 'other') && h(
       'div',
       { class: 'file-edit' },
       h(
@@ -187,7 +179,7 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
         },
         (Object.keys(ROLE_LABEL) as FileRole[]).map((r) => h('option', { key: r, value: r }, ROLE_LABEL[r])),
       ),
-      h(FileNote, { project, file }),
+      advanced && h(FileNote, { project, file }),
     ),
   );
 }
