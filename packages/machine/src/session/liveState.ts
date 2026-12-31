@@ -11,6 +11,8 @@ export interface LiveState {
   /** Exists only for an alarm witnessed during a search on this connection. */
   readonly homeAlarm?: 'clearable' | 'clearing' | 'answered' | 'failed';
   readonly interruptedHome?: readonly ('x' | 'y' | 'z' | 'a')[];
+  /** This board's last job was cut off (Run's own record, cutJob.ts). Until the position is established again. */
+  readonly interruptedJob?: true;
   /** Positive evidence for the warning display only. Re-established only by a complete idle push. */
   readonly outputsOff?: boolean;
   readonly outputsRevokedAt?: number;
@@ -82,6 +84,12 @@ export interface Identity {
   readonly hv?: number | string;
   readonly id?: string;
   readonly fbs?: string;
+}
+
+/** What this browser kept per board id, handed to Connect: a search or a job it never saw end. */
+export interface InterruptedRecords {
+  readonly interruptedHomes?: ReadonlyMap<string, readonly ('x' | 'y' | 'z' | 'a')[]> | undefined;
+  readonly interruptedJobs?: ReadonlySet<string> | undefined;
 }
 
 export interface ConnectionNotices {

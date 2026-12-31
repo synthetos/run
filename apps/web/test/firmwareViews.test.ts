@@ -1,3 +1,5 @@
+import { FlashDoneCard } from '../src/workspace/views/flashCards.tsx';
+import type { FlashView } from '../src/machine-worker/flashService.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
@@ -37,4 +39,16 @@ it('keeps the known issue on older live boards only', () => {
 it.each(['RUNNING','JOGGING','HOMING','HELD','SETTINGS_WRITE'])('refuses to offer an update while %s', base => {
   const view = board({ snapshot: { base, overlays: [], identity: { fb: 450.01, hv: 8 }, classification: { dialectId: 'tinyg-en' }, values: {} } });
   expect(flashBlocked(view)).toContain('only while the machine is idle');
+});
+
+it('only says Updated for a matching read-back', () => {
+  function card(versionCheck: FlashView['versionCheck']) {
+    const flash = { versionCheck, result: null, message: versionCheck ? null : 'Run lost the board while reconnecting.' } as FlashView;
+    return renderToString(h(FlashDoneCard, { flash, actions: null, onMessage: () => {} }));
+  }
+  expect(card(null)).toContain('Reconnect to finish');
+  expect(card(null)).toContain('data-action="flash-reconnect"');
+  expect(card(null)).not.toContain('Updated');
+  expect(card({ expected: 450.08, reported: 450.07, ok: false })).toContain('Not updated');
+  expect(card({ expected: 450.08, reported: 450.08, ok: true })).toContain('Updated');
 });

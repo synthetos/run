@@ -1,3 +1,4 @@
+import { settleCutJob } from '../cutJob.ts';
 import { retireAlarmNotices } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
 import { OVERLAYS, type Decision } from '@synthetos/safety';
@@ -62,7 +63,7 @@ function unverified(): Decision {
 }
 
 export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
-  if (s.live.interruptedHome) return unverified();
+  if (s.live.interruptedHome || s.live.interruptedJob) return unverified();
   // positionVerify (the reducer passes nothing else here). The user has checked the machine: UNKNOWN clears.
   // Without motion (a read-only release or board) the base stays CONNECTED_UNKNOWN; nothing moves either way.
   const overlays = s.overlays.filter((o) => o !== 'UNKNOWN');
@@ -100,6 +101,7 @@ export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, a
   if (then === 'homed' && s.motion?.axes) noteHomed(t, s.motion.axes);
   const homed = verifiedHome(t, then, at);
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
+  if (homed) settleCutJob(t);
   // Distinguish a manual origin from a switch homing even if both report home 1.
   if (homed) t.set({ notices: { ...t.s.notices, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
   if (then === 'homed') finishSearch(t, at);

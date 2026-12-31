@@ -110,8 +110,8 @@ c({
   render: S.w5Hb,
   subs: (e) => [['T', String(e.seconds)]],
 });
-// Ordered exactly as the quoted spans in W6, including the same-page variant.
-const reconnect = ['w6', 'w6Question', 'w6QuestionBody', 'w6Verify', 'w6Strip', 'w6LostBody', 'w6LostStrip'] as const;
+// Ordered exactly as the quoted spans in W6, including the same-page variant, then a job that was cut off and the spindle.
+const reconnect = ['w6', 'w6Question', 'w6QuestionBody', 'w6Verify', 'w6Strip', 'w6LostBody', 'w6LostStrip', 'w6CutJobQuestion', 'w6CutJobBodySpindleOn', 'w6CutJobBody', 'w6CutJobStrip', 'w6SpindleOn'] as const;
 reconnect.forEach((name, segment) => fixed('W6', name, S[name], segment));
 fixed('W7', 'w7', S.w7);
 c({

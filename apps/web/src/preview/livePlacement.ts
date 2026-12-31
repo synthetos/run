@@ -20,7 +20,7 @@
  *
  * Pure: the same scene, reports and frame give the same placement.
  */
-import type { Pt2, Vec3 } from '@synthetos/gcode-view';
+import type { Vec3 } from '@synthetos/gcode-view';
 import { PLANNED_FRAME, type LivePathFrame } from './pathFrame.ts';
 import { liveFrame, type JobScene, type LiveFrame } from './sceneModel.ts';
 
@@ -109,32 +109,15 @@ export function placeJobAt(scene: JobScene, zero: Vec3): JobScene {
 
 const fmt1 = (n: number): string => n.toFixed(1);
 
-/** Where the stock lies, short (owner, 2026-11-09). The work zero never moves it. */
-export const STOCK_OFF_BED = 'The stock runs off the bed.';
-export const STOCK_OFF_FIXTURE = 'The stock is off the fixture.';
-export const STOCK_OVERHANGS = 'The stock overhangs the fixture.';
 /** How the Z note starts: the Notes tab folds it into the work zero note (run/zeroNote.ts), which says the same. */
 export const Z_NOTE_START = 'Work zero Z is ';
 
-/** X and Y differences up to this many mm are the planned zero (jobUi ZERO_TOLERANCE_MM). */
-const XY_NOTE_MM = 0.05;
-
-/** The notes of an established placement: the Z zero against the plan, then the stock's footprint once X or Y left it. */
+/** The notes of an established placement: the Z zero against the plan. */
 export function placementNotes(planned: JobScene, placed: JobScene): string[] {
   const notes: string[] = [];
   const dz = placed.zero[2] - planned.zero[2];
   if (Math.abs(dz) > Z_NOTE_MM) {
     notes.push(`${Z_NOTE_START}${fmt1(Math.abs(dz))} mm ${dz < 0 ? 'below' : 'above'} the planned zero${zeroRef(planned)}. The toolpath is drawn where it will cut.`);
-  }
-  // At the planned zero the stock is where the person put it: nothing to say.
-  if (![0, 1].some((i) => Math.abs((placed.zero[i] as number) - (planned.zero[i] as number)) > XY_NOTE_MM)) return notes;
-  const stock = footprint(placed, 'stock');
-  const bed = footprint(placed, 'bed');
-  if (stock !== null && bed !== null && !stock.every((p) => inside(p, bed))) notes.push(STOCK_OFF_BED);
-  const fixture = footprint(placed, 'fixture');
-  if (stock !== null && fixture !== null) {
-    const now = supported(stock, fixture);
-    if (now < 0.99) notes.push(now === 0 ? STOCK_OFF_FIXTURE : STOCK_OVERHANGS);
   }
   return notes;
 }
@@ -145,47 +128,4 @@ function zeroRef(scene: JobScene): string {
   if (Math.abs(z - scene.heights.stockTop) < 1e-6) return ' (the stock top)';
   if (Math.abs(z - scene.heights.fixtureTop) < 1e-6) return ' (the stock bottom)';
   return '';
-}
-
-/** A solid's footprint as an outline (a box's four corners), or null when the scene has none. */
-function footprint(scene: JobScene, tag: string): Pt2[] | null {
-  const s = scene.layers.solids.find((x) => x.tag === tag);
-  if (s === undefined) return null;
-  if (s.kind === 'prism') return [...s.outline];
-  return [[s.min[0], s.min[1]], [s.max[0], s.min[1]], [s.max[0], s.max[1]], [s.min[0], s.max[1]]];
-}
-
-/** The share of the stock's footprint over the fixture, 0..1, from its outline points and an 11 × 11 grid inside it. */
-function supported(stock: readonly Pt2[], fixture: readonly Pt2[]): number {
-  const xs = stock.map((p) => p[0]);
-  const ys = stock.map((p) => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const pts: Pt2[] = [...stock];
-  for (let i = 0; i <= 10; i++) {
-    for (let j = 0; j <= 10; j++) {
-      const p: Pt2 = [x0 + ((x1 - x0) * i) / 10, y0 + ((y1 - y0) * j) / 10];
-      if (inside(p, stock)) pts.push(p);
-    }
-  }
-  return pts.filter((p) => inside(p, fixture)).length / pts.length;
-}
-
-/** Point in polygon (even-odd), with points on an edge (within 1 µm) counted inside. */
-function inside(p: Pt2, poly: readonly Pt2[]): boolean {
-  let hit = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i] as Pt2;
-    const b = poly[j] as Pt2;
-    if (onSegment(p, a, b)) return true;
-    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
-  }
-  return hit;
-}
-
-function onSegment(p: Pt2, a: Pt2, b: Pt2): boolean {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (len === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]) < 1e-3;
-  const cross = ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / len;
-  const along = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len;
-  return Math.abs(cross) < 1e-3 && along >= -1e-3 && along <= len + 1e-3;
 }

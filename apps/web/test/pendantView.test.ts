@@ -41,6 +41,15 @@ it('marks unknown reports without inventing a position or progress', () => {
   expect(pendantView({ ...input, message: { ...message, dro } } as LiveView, null).position).toBeNull();
 });
 
+it('shows a cut-off job as unknown, like any position that is not verified', () => {
+  const input = view(['UNKNOWN']);
+  const message = input.message;
+  if (!message) throw new Error();
+  const cut = { ...message, snapshot: { ...message.snapshot, live: { ...message.snapshot.live, interruptedJob: true, spe: 1 } } };
+  expect(pendantView({ ...input, message: cut } as LiveView, null)).toEqual(pendantView(input, null));
+  expect(pendantView(input, null).state).toBe('unknown');
+});
+
 it.each(['STALE', 'LOST', 'FAULT'])('clears stale readings on %s', overlay => {
   expect(pendantView(view([overlay]), null)).toEqual({
     kind: 'status', state: 'stale', position: null, progress: null,

@@ -1,7 +1,7 @@
 import { stalledHomeReport, strandedSearch } from './interruptedSearch.ts';
 import { pendingRestore, pendingUpdate } from './pendingUpdate.ts';
 import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } from '../live/linkHistory.ts';
-import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6LostStrip, w6Strip } from '@synthetos/safety';
+import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6CutJobStrip, w6LostStrip, w6SpindleOn, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
@@ -90,7 +90,9 @@ function interruptedText(s: Snapshot, detail: string): string {
 }
 
 
-function unknownText(s: Snapshot, lostHere: boolean) {
+/** A job that was cut off says more than how the link ended, so it comes first. */
+function unknownText(s: Snapshot, lostHere: boolean): string {
+  if (s.live.interruptedJob) return w6CutJobStrip();
   if (!s.notices.previousLiveSession) return 'The machine is not homed: home again before relying on positions.';
   return lostHere ? w6LostStrip() : w6Strip();
 }
@@ -109,8 +111,14 @@ function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus |
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: unknownText(s, lostHere) };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: [unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
   return null;
+}
+
+/** At rest with no job running here, the board's own report that the spindle is on (W6 as amended 2026-12-30). */
+function spindleNote(s: Snapshot, base: Base): string | null {
+  const running = s.job?.startedAt != null && s.job.endedAt == null;
+  return base.spindleOn && !running && s.motion == null ? w6SpindleOn() : null;
 }
 
 function updateStatus(view: LiveView, base: Base): StripStatus | null {
@@ -125,10 +133,11 @@ function updateStatus(view: LiveView, base: Base): StripStatus | null {
   return null;
 }
 
+/** "Resumed" is for the moment the hold is let go. At rest, or at the next stop, it is over (bench 201, P1-4). */
 function idleNotice(s: Snapshot): string | null {
   const motion = s.notices.motion;
-  const end = s.job?.endedAt;
-  if (motion?.kind === 'resumed' && end != null && motion.at <= end) return null;
+  const resuming = s.live.machineClass === 'held' && (s.job?.phase === 'running' || s.motion?.held === false);
+  if (motion?.kind === 'resumed' && !resuming) return null;
   return motion?.text ?? null;
 }
 
@@ -145,7 +154,7 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   // The board can report idle between the clearance, traverse and final Z moves.
   const action = s.motion?.op === 'goToZero' && !s.motion.stopping;
   const status = action ? { title: 'Go to zero', tone: 'run' as const, text: null }
-    : { title, tone: 'live' as const, text: idleNotice(s) };
+    : { title, tone: 'live' as const, text: idleNotice(s) ?? spindleNote(s, base) };
   // A custom build the user trusted on this board (SAFETY H87): a persistent banner while it is in use (W48).
   if (trusted) return { ...base, ...status, pill: { text: w48(), tone: 'warn' }, text: status.text ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
   // Phase 2: the last motion result in plain words ("Stopped: queue cleared, spindle and coolant off"), from polled state.

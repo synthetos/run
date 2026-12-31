@@ -199,6 +199,19 @@ it('lists the tools and optional feed check before the tick items, without chang
   expect(model.tick).toEqual(['workZero','unhomed','spindle']);
 });
 
+it('says an override the board still holds in its own row, never at 100 % or when it was not read', () => {
+  const rows = (overrides?: ReadyInput['overrides']) => {
+    const { items, blocked, tick } = readyModel({ ...READY, spindle: { starts: true, speeds: '12 000 rpm' }, overrides });
+    return { spindle: items.find(i => i.id === 'spindle')?.summary, feeds: items.find(i => i.id === 'feeds')?.summary, blocked, tick };
+  };
+  const plain = { spindle: 'Run turns it on. 12 000 rpm.', feeds: 'Within range', blocked: false, tick: ['spindle'] };
+  expect(rows({ feed: 100, spindle: 110 })).toEqual({ ...plain, spindle: 'Run turns it on. 12 000 rpm. 110 % override still set.' });
+  expect(rows({ feed: 90, spindle: 100 })).toEqual({ ...plain, feeds: 'Within range. 90 % override still set.' });
+  for (const none of [undefined, { feed: null, spindle: null }, { feed: 100, spindle: 100 }]) expect(rows(none)).toEqual(plain);
+  const unchecked = readyModel({ ...READY, feeds: 'Feeds: needs review in Analyze', overrides: { feed: 120, spindle: 100 } });
+  expect(unchecked.items.find(i => i.id === 'feeds')?.summary).toBe('Not checked. Optional. 120 % override still set.');
+});
+
 import { zeroComparison, spindleSpeeds } from '../src/workspace/run/readyFacts.ts';
 it('shows only differing axes in Simple, and both triples in Advanced', () => {
   const check = { state: 'differs' as const, board:{x:52,y:47,z:-58.65}, plan:{x:57,y:47,z:-58.65}, text:'' };
@@ -210,6 +223,16 @@ it('never guesses a dial position for a programmed speed', () => {
   const dial = [{setting:'1',rpm:10000},{setting:'3',rpm:18000}];
   expect(spindleSpeeds([10000,18000], runs, dial)).toBe('Dial 1 for T5, 3 for T1');
   expect(spindleSpeeds([10000,18000], runs, dial.slice(1))).toBe('10 000, then 18 000 rpm');
+});
+it('names the board speed beside the one the file asks for, only where the board changes it (bench 201, P1-6)', () => {
+  const range = (low: number, high: number) => ({ low, high });
+  const both = { cw: range(1000, 2000), ccw: range(1000, 2000) };
+  // A narrow row breaks it before the bracket, never inside a number.
+  expect(spindleSpeeds([16000], [], [], both)).toBe('2\u00a0000\u00a0rpm (file\u00a0asks\u00a016\u00a0000)');
+  expect(spindleSpeeds([1500, 16000, 500], [], [], both).replaceAll('\u00a0', ' ')).toBe('1 500 rpm, then 2 000 rpm (file asks 16 000), then 1 000 rpm (file asks 500)');
+  expect(spindleSpeeds([1500, 1800], [], [], both)).toBe('1 500, then 1 800 rpm');
+  // The file's direction is not known here: no guess when the two ranges give different speeds.
+  expect(spindleSpeeds([16000], [], [], { cw: range(1000, 2000), ccw: range(900, 3500) })).toBe('16 000 rpm');
 });
 
 it('offers the Library for a missing cutter on the Run list', () => {
