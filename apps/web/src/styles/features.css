@@ -221,8 +221,6 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .project-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .project-row strong { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-row small { display: block; font-size: 11.5px; color: var(--muted); }
-.project-empty { padding: 18px 14px; font-size: 12.5px; color: var(--muted); }
-.project-empty strong { display: block; color: var(--ink); margin-bottom: 4px; font-size: 13px; }
 .usage { padding: 10px 12px 12px; border-top: 1px solid var(--rule); font-size: 11.5px; color: var(--muted); }
 .usage-bar { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; margin-top: 6px; }
 .usage-bar span { display: block; height: 100%; background: var(--blue); border-radius: 3px; }
@@ -230,11 +228,6 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 
 .project-detail { min-height: 0; overflow: auto; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet); }
 .pj-hero { padding: 16px 18px 0; }
-.project-cover { position: relative; width: 220px; aspect-ratio: 4 / 3; border-radius: var(--r-sm); background: var(--tan-wash); color: var(--tan); overflow: hidden; display: grid; place-items: center; border-bottom: 3px solid var(--tan); }
-.project-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.project-cover .cover-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11.5px; text-align: center; padding: 10px; }
-.project-cover .cover-empty svg { width: 28px; height: 28px; }
-.project-cover .cover-change { position: absolute; right: 6px; bottom: 6px; }
 .project-title { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .project-title-row { display: flex; align-items: center; gap: 8px; }
 .project-title h1 { font-size: 24px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -360,7 +353,6 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
   .project-sections > section + section { border-left: 0; border-top: 1px solid var(--rule); }
 }
 @media (max-width: 720px) {
-  .project-cover { width: 100%; }
 }
 
 /* Firmware update, the Firmware and Backups tabs (SAFETY §4.8 as amended 2026-11-03 and 2026-11-09) */
