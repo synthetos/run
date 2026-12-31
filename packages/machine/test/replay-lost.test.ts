@@ -143,7 +143,14 @@ it.each([null,1])('lost travel reply, distance %s',distanceMm=>{
   d.intent({intent:'stopJob'});
   expect(realtimeNames(d)).toEqual(['feedhold']);
   timeout(d);
-  barrier(d);
+  d.answer(held, () => realtimeNames(d).includes('flush'));
+  d.answer(answers(), () => d.state.motion?.confirmed === 1);
+  expect(d.state.expected.some(e => e.late && e.stopBarrier)).toBe(true);
+  expect(motionLines(d)).not.toContain('M5');
+  d.answer(answers(), token => token === 'gc');
+  expect(d.state.expected.some(e => e.late)).toBe(false);
+  expect(d.state.unflushedLossEpoch).toBeUndefined();
+  expect(motionLines(d).at(-1)).toBe('M5');
   d.answer(answers());
   expect(motionLines(d).slice(-3)).toEqual(['M5','M9','G90']);
   expect(d.state.notices.motion?.kind).toBe('failed');

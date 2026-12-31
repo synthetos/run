@@ -61,7 +61,9 @@ export function pollFlush(t: MotionTx, at: number, { ctx, s, p, confirm }: PollC
   // % discards buffered input. Two complete rest polls on ordered serial
   // put every possible pre-flush answer behind us. A fabricated empty
   // reply after this barrier cannot be distinguished from M5 at jv 3.
-  t.set({ unflushedLossEpoch: undefined, expected: s.expected.filter(e => !(ctx.lostAnswer && e.stopBarrier) && (!e.late || e.phonePieceAt === undefined)) });
+  // onPollAnswered already retired the late G-code lines, including both
+  // phone pieces. Only this post-flush confirmation clears the fault barrier.
+  t.set({ unflushedLossEpoch: undefined });
   t.set({ dwellWait: null }); // two polls confirm the requested flush; its timer is cancelled
   finish(t, at);
   return;

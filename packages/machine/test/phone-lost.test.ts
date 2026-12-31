@@ -43,3 +43,29 @@ it.each([[true,0,false],[true,1,false],[false,0,false],[false,1,false],[true,0,t
   expect(d.intent({...press,owner:{...owner,gesture:8},until:2252}).allowed).toBe(false);
   expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(2);
 });
+
+it('two rest polls settle both lost pieces but only two more after % settle the stop', () => {
+  const d = phoneBoard();
+  d.intent(press);
+  d.answer(reply, () => motionLines(d).some(line => line.includes('G91 G1')));
+  d.written();
+  d.written();
+  d.at = 1;
+  d.intent({ intent: 'stopJob' });
+  d.at = 2000;
+  d.fire('answer');
+  d.at = 2001;
+  d.fire('motion');
+  expect(d.state.expected.filter(e => e.late && e.phonePieceAt !== undefined)).toHaveLength(2);
+  d.answer(answers(), () => realtimeNames(d).includes('flush'));
+  expect(d.state.motion?.phase).toBe('flush');
+  expect(d.state.expected.some(e => e.token === 'gc')).toBe(false);
+  expect(d.state.unflushedLossEpoch).toBe(d.state.epoch);
+  d.answer(answers(), () => d.state.motion?.confirmed === 1);
+  expect(d.state.unflushedLossEpoch).toBe(d.state.epoch);
+  expect(motionLines(d)).not.toContain('M5');
+  d.answer(answers(), token => token === 'gc');
+  expect(d.state.unflushedLossEpoch).toBeUndefined();
+  expect(motionLines(d).at(-1)).toBe('M5');
+  expect(d.state.fault?.cause).toBe('stopNotConfirmed');
+});

@@ -1,4 +1,3 @@
-import { lostTravel } from './lostTravel.ts';
 import { failReadback } from '../changeReceipt.ts';
 import { onAnswerMissed } from '../owedLines.ts';
 import {
@@ -88,7 +87,7 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
     clearQueue(t, deps);
     return;
   }
-  if (lostTravel(t, index, at, deps)) {
+  if (missed.purpose === 'motion' && deps.features.onMotionTimeout?.(t, index, at, deps)) {
     onAnswerMissed(t, missed, deps.features.POLL_TOKENS);
     return;
   }
@@ -112,9 +111,6 @@ function missedWork(t: Tx, message: { missed: Expected; at: number; }, deps: Red
   const { features } = deps;
   if (missed.purpose === 'jobPrep') features.abandonLoad?.(t, at, `the controller did not answer the ${missed.token} read in time`);
   if (missed.purpose === 'lineMode') features.onLineModeAnswer?.(t, null, at);
-  // A tool change's M5/M9 or a resume step unanswered: the job layer fails closed (independent review 2026-11-03, R6).
-  // The stop's own M5 and M9 are the stop's (motion/dropped.ts), at a tool change too.
-  if (missed.purpose === 'motion' && missed.intent !== 'stopJob') features.onJobMotionTimeout?.(t, missed.line, at);
   if (missed.purpose === 'probeZ') features.onProbeMissed?.(t, missed);
   if (missed.afterJob) t.set({ offsetsMissed: (t.s.offsetsMissed as number) + 1, offsetsMissedAt: at });
 }

@@ -9,7 +9,7 @@
 import type { Intent } from '@synthetos/safety';
 import { ABSOLUTE_MM_LINE, UNITS_LINE } from '../motionLines.ts';
 import { TYPED_TEXT, typedNotice } from '../typedNotice.ts';
-import { NOT_VERIFIED, hasMore } from '../remainingMove.ts';
+import { NOT_VERIFIED } from '../remainingMove.ts';
 import { afterHold } from '../typedPieces.ts';
 import { PLAIN_UNSENT, unsentText, type UnsentWords } from '../unanswered.ts';
 import type { MotionCtx, PendingRead, TypedMoveCtx } from '../types.ts';
@@ -46,11 +46,9 @@ export function onMotionDropped(t: MotionTx, dropped: readonly PendingRead[], mi
   if (ctx === null) return;
   if (ctx.reason === 'stopJob') return stopLineMissed(t, ctx, missed, at);
   if (ctx.phase === 'readback') return homeUnread(t, at);
-  if (ctx.phase === 'finish') {
-    if (dropped.some(owns)) return closingDropped(t);
-    // Written and not answered: it is not written twice. Whoever needs the board's modes next reads them first.
-    return complete(t, at);
-  }
+  // Written closing lines go through lostTravel. Home and changes finish
+  // synchronously without a line. Only a queued restore can be dropped here.
+  if (ctx.phase === 'finish') return closingDropped(t);
   const lost = dropped.filter(owns);
   if (ctx.phase === 'hold' || ctx.phase === 'held') return heldBack(t, ctx, lost);
   if (lost.length > 0 && unsent(ctx, lost)) return endUnsent(t, ctx, at, unsentText(t.s, dropped, missed, wordsFor(ctx)));
@@ -70,10 +68,10 @@ function wordsFor(ctx: MotionCtx): UnsentWords {
 /** Nothing of the press was dropped. False when the unanswered line was one of its own and more of it would follow. */
 function goesOn(t: MotionTx, ctx: MotionCtx, missed: PendingRead): boolean {
   if (!owns(missed)) return true;
-  if (ctx.op === 'change') setMotion(t, { changeUnanswered: true }); // its read-back decides
-  else if (hasMore(ctx)) return false;
-  // Its last line: the move may have run or not. It ends at rest as usual, and is not called done.
-  else setMotion(t, { refusal: NOT_VERIFIED });
+  // lostTravel owns even the final travel line. A missed setup must
+  // stop before travel. Only a change can be settled by its read-back.
+  if (ctx.op !== 'change') return false;
+  setMotion(t, { changeUnanswered: true });
   return true;
 }
 
