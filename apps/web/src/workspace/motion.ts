@@ -13,7 +13,7 @@
  * Pure apart from the timers `JogController` is given. The page sees the session only through the worker
  * RPC (T-S39).
  */
-import { RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
+import { RESET_AFTER_INTERRUPTED_HOME, w6CutJobStrip } from '@synthetos/safety';
 import { switchHomed } from './switchEvidence.ts';
 import { probeBusy } from './operationState.ts';
 import { homingAxes, type HomingAxisConfig, type SettingValue } from '@synthetos/schema';
@@ -91,7 +91,7 @@ function connectionRefusal(s: Snapshot): string | null {
 function statusRefusal(s: Snapshot): string | null {
   const o = s.overlays;
   if (o.includes('STALE')) return 'No status from the machine. Wait for it to answer.';
-  if (o.includes('UNKNOWN')) return 'The previous session ended while connected. Check the machine, then confirm below.';
+  if (o.includes('UNKNOWN')) return s.live.interruptedJob ? w6CutJobStrip() : 'The previous session ended while connected. Check the machine, then confirm below.';
   if (o.includes('NEEDS_REVIEW')) return 'The board’s settings differ from the reference. Review them first.';
   if (s.base === 'BLOCKED') return 'This is not the selected board.';
   return null;

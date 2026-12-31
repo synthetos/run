@@ -141,6 +141,11 @@ describe('motion refusal precedence', () => {
     expect(motionUi(view(snap({ base: 'RUNNING', overlays }))).reason).toBe(reason);
   });
 
+  it('after a job that was cut off, says so and asks for no confirmation', () => {
+    const s = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'] });
+    expect(motionUi(view({ ...s, live: { ...s.live, interruptedJob: true } })).reason).toBe('Position not verified: the last job was cut off.');
+  });
+
   it.each([
     [{ classification: { dialectId: null, mode: 'full', reason: 'conflict' } }, 'Read only: firmware not identified.'],
     [{ classification: { dialectId: 'tinyg-en', mode: 'readOnly' } }, 'Read only: firmware 450.01 is not approved.'],

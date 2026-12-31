@@ -23,13 +23,13 @@ interface SessionCardProps {
 }
 
 /** A new block can replace the touch test or Ready. Keep showing motion and results once the probe starts. */
-export function sessionCard({ probe, block }: ProbeView, props: SessionCardProps): ComponentChild {
+export function sessionCard({ probe, block, cutJob }: ProbeView, props: SessionCardProps): ComponentChild {
   if (probe === null || probe.step === 'closed') return props.setup();
   const { step, plan, input, touch, outcome } = probe;
   const { ui, advanced, system, continued, run, plateOff, onContinue, onClear } = props;
   const cancel = (): void => run({ op: 'probeCancel' });
   if (step === 'touch' || step === 'ready') {
-    if (block !== null) return h(ProbeBlocked, { block, label: 'Cancel', onClose: cancel });
+    if (block !== null) return h(ProbeBlocked, { block, cutJob, label: 'Cancel', onClose: cancel });
     if (step === 'touch' && !(continued && touchPassed(touch))) {
       return h(ProbeTouch, {
         input, touch, advanced, onContinue,

@@ -16,6 +16,8 @@ export const LIFT_MM = 5;
 interface ProbeViewBase {
   /** The board's id, for the last plate thickness used on it. */
   readonly boardId: string | null;
+  /** The last job on this board was cut off, and its position is still open. */
+  readonly cutJob?: boolean;
 }
 
 /** Nothing blocks Probe Z: the session's probe view is there. Or why it can't run, with the view when there is one. */
@@ -33,5 +35,5 @@ export function probeView(view: LiveView | null): ProbeView {
   if (probe === null || message.motion !== true) return Object.freeze({ block: 'motionOff', probe, boardId });
   if (atToolChange(s)) return { block: 'toolChange', probe, boardId };
   if (probe.block === null && positionReason(view)) return { block: 'stale', probe, boardId };
-  return Object.freeze({ block: probe.block, probe, boardId });
+  return Object.freeze({ block: probe.block, probe, boardId, cutJob: s.live.interruptedJob === true });
 }
