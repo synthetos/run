@@ -20,6 +20,7 @@ export function checkFirmwareGraph(chunks: Readonly<Record<string, FirmwareChunk
     for (const [id, module] of Object.entries(chunk.modules)) {
       if (module.renderedLength === 0) continue;
       const path = id.replaceAll('\\', '/');
+      if (/\/machine-worker\/(?:motion|job)Rpc\.ts$/.test(path)) failures.push(`control module in update graph: ${path}`);
       if (/\/session\/(?:motion[^/]*|job[^/]*|typed[^/]*|probe\/.*)\.ts$/.test(path) || /\/(?:console|jog|probe|job)\//.test(path) || /\/(?:Jog|Job|Probe|Console)[^/]*\.ts$/.test(path)) failures.push(`control module in update graph: ${path}`);
     }
     // This literal is the write gate's command kind, not the word in explanatory prose.
