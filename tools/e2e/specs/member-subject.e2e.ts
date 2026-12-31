@@ -37,6 +37,7 @@ for (const operation of ['create', 'upload', 'delete', 'retry']) {
       await route.fulfill({ status: 409, json: { error: 'subject_mismatch' } });
     });
     if (operation === 'delete') {
+      await page.getByRole('button', { name: 'Project menu' }).click();
       await act('project-delete');
       await act('project-confirm-delete');
     } else if (operation === 'upload') {

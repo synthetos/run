@@ -208,7 +208,7 @@ function bootstrap(data:{kind?:unknown}|null,ports:readonly MessagePort[]){
     route=relayStops(ports[0],pauseChannel());
     return true;
   }
-  if(!subject && route && data?.kind==='direct-page' && ports[0] && location.origin==='https://staging.run.synthetos.com'){
+  if(!subject && route && data?.kind==='direct-page' && ports[0] && location.protocol==='https:' && location.host==='staging.run.synthetos.com'){
     const broker=ports[0];
     const active=route;
     broker.onmessage=e=>active.event(e.data);

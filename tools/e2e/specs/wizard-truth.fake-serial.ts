@@ -153,6 +153,7 @@ test('account controls, Stock link and the settings review fit below the strip',
   await nav('settings');
   await fits('.settings-view > .scroll-region');
   await nav('projects');
+  await page.locator('[data-project-tab=setup]').click();
   await page.locator('[data-action=project-go-stock]').click();
   await expect(page.locator('[data-job-step=stock]')).toHaveAttribute('aria-current', 'step');
   await page.goBack();

@@ -1,18 +1,15 @@
-import { jobStep } from '../workspace/jobWorkflow.ts';
-import { toolDisplayName } from '../workspace/tools/displayName.ts';
-/** Project descriptions, links and setup references. */
+/** Project descriptions and links. */
 import { usePendingEdit } from './pendingEdit.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from '../workspace/icons.ts';
-import { activeJob, stockFootprint } from '../workspace/jobModel.ts';
-import { allMaterials, hostOf, machineRevision, machineStore, safeExternalLink, toolStore } from '../workspace/library.ts';
+import { hostOf, safeExternalLink } from '../workspace/library.ts';
 import { Dismissable } from '../workspace/notes/Dismissable.tsx';
 import { reportProjectError, withProjects as act } from './browserStore.ts';
 import { descriptionDrafts, rememberDescription } from './descriptionDrafts.ts';
 import { Description } from './description.tsx';
 import { DescriptionError } from './descriptionError.ts';
-import { type Project, type ProjectSetup, type RecordRef } from './store.ts';
+import { type Project } from './store.ts';
 
 export function DescriptionSection({ project }: { readonly project: Project }): ComponentChild {
   const draft = descriptionDrafts.peek().get(project.id);
@@ -39,22 +36,23 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
       setError(e instanceof DescriptionError ? e.message : 'Could not save your description. Keep this tab open and try again.');
     } finally { setSaving(false); }
   };
-  if (!editing) {
+  if (!editing && project.description.trim()) {
     return h(
       'div',
       null,
-      project.description.trim() === '' ? h('p', { class: 'fine' }, 'Add notes about this project.') : h(Description, { text: project.description }),
-      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-edit-description', onClick: begin }, Icon('edit', 13), project.description.trim() === '' ? 'Write a description' : 'Edit'),
+      h(Description, { text: project.description }),
+      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-edit-description', onClick: begin }, Icon('edit', 13), 'Edit'),
     );
   }
   return h(
     'div',
     { class: 'description-edit' },
     h('label', { class: 'sr-only', for: 'project-description' }, 'Description'),
-    h('textarea', { id: 'project-description', value: text, disabled: saving, rows: 7, 'data-project': 'description-input', onInput: (e: Event) => {
+    h('textarea', { id: 'project-description', placeholder: 'Add notes about this project.', value: editing ? text : project.description, disabled: saving, rows: 7, 'data-project': 'description-input', onInput: (e: Event) => {
       const value = (e.currentTarget as HTMLTextAreaElement).value;
+      if (!editing) { setOriginal(project); setEditing(true); }
       setText(value);
-      rememberDescription(original, value);
+      rememberDescription(editing ? original : project, value);
     } }),
     error === null ? null : h('p', { class: 'fine tone-warn', role: 'alert' }, error),
     h(Dismissable, { id: 'projects/description-format', label: 'the formatting help', inNotes: false }, h('p', { class: 'fine' }, 'Leave a blank line between paragraphs. Start lists with - or 1. Use **bold** or [title](web address).')),
@@ -67,12 +65,12 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
           type: 'button',
           class: 'small primary',
           'data-action': 'project-save-description',
-          disabled: saving,
+          disabled: saving || !editing || text === original.description,
           onClick: () => void save(),
         },
         'Save description',
       ),
-      h(
+      editing && (original.description || text) ? h(
         'button',
         {
           type: 'button',
@@ -81,11 +79,12 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
           onClick: () => {
             rememberDescription(original, original.description);
             setText(project.description);
+            setError(null);
             setEditing(false);
           },
         },
         'Cancel',
-      ),
+      ) : null,
     ),
   );
 }
@@ -137,73 +136,6 @@ export function LinksSection({ project }: { readonly project: Project }): Compon
       h('button', { type: 'submit', class: 'small', disabled: url.trim() === '', 'data-action': 'project-add-link' }, 'Add link'),
     ),
     error === null ? null : h('p', { class: 'fine tone-warn', role: 'alert' }, error),
-  );
-}
-
-export function stockText(): string {
-  const job = activeJob.value;
-  if (job === null) return 'Not recorded';
-  const s = job.setup.stock;
-  const { w, d } = stockFootprint(s);
-  const shape = s.shape === 'round' ? `Round ⌀${s.diameter ?? w}` : `${s.shape === 'sheet' ? 'Sheet' : 'Block'} ${w} × ${d}`;
-  return `${shape} × ${s.thickness} mm`;
-}
-
-function recordedChoice(label: string, saved: RecordRef | null, choices: readonly RecordRef[], choose: (item: RecordRef | null) => void): ComponentChild {
-  const missing = saved && !choices.some(c => c.id === saved.id && (saved.version === undefined || saved.version === c.version));
-  const select = h('select', {
-    value: missing ? ':recorded' : saved?.id ?? '', 'aria-label': label,
-    onChange: (e: Event) => {
-      const id = (e.currentTarget as HTMLSelectElement).value;
-      if (id !== ':recorded') choose(choices.find(c => c.id === id) ?? null);
-    },
-  },
-  h('option', { value: '' }, !saved && !choices.length && label === 'Machine' ? 'Add a machine in Library → Machines' : 'Not recorded'),
-  missing ? h('option', { value: ':recorded' }, saved.name) : null,
-  choices.map(c => h('option', { key: c.id, value: c.id }, c.name)));
-  return missing ? h('div', null, select, h('div', { class: 'ref-version' }, saved.name + ' (recorded version unavailable)')) : select;
-}
-
-export function SetupSection({ project, onView }: { readonly project: Project; readonly onView: (view: string) => void }): ComponentChild {
-  const setup = project.setup;
-  const save = (next: ProjectSetup): void => void act((s) => s.setSetup(project.id, next, project)).catch(reportProjectError);
-  const machines = machineStore.value.value;
-  const materials = allMaterials.value;
-  const tools = toolStore.value.value;
-  const recorded = new Map(setup.tools.map(t => [t.id, t]));
-  const available = tools.map(t => ({ id: t.tool.id, name: toolDisplayName(t.tool), version: t.tool.version, number: t.number }));
-  const missing = setup.tools.filter(t => !available.some(a => a.id === t.id &&
-    (t.version === undefined || a.version === t.version) && (t.number === undefined || a.number === t.number)));
-  return h(
-    'div',
-    { class: 'setup-refs', 'data-project': 'setup' },
-    h('span', null, 'Machine'),
-    recordedChoice('Machine', setup.machine, machines.map(m => ({ id: m.id, name: m.name, version: machineRevision(m) })),
-      machine => save({ ...setup, machine })),
-    h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-go-stock', onClick: () => { jobStep.value = 'stock'; onView('job'); } }, 'Stock'),
-    h(
-      'div',
-      null,
-      setup.stock === null ? h('span', { class: 'fine' }, 'Not recorded. ') : h('span', null, setup.stock.name, ' '),
-      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-use-stock', onClick: () => save({ ...setup, stock: { id: 'setup.stock', name: stockText() }, ...(activeJob.value === null ? {} : { stockSnapshot: structuredClone(activeJob.value.setup.stock) }) }) }, setup.stock === null ? 'Use stock from Job' : 'Update from Stock'),
-    ),
-    h('span', null, 'Material'),
-    recordedChoice('Material', setup.material, materials.map(({ material: m }) => ({ id: m.id, name: m.name, version: m.version })),
-      material => save({ ...setup, material })),
-    h('span', null, 'Tools'),
-    h(
-      'div',
-      { class: 'tool-picks', role: 'group', 'aria-label': 'Tools used' },
-      [...missing, ...available.filter(a => !missing.some(t => t.id === a.id))].map(t => {
-        const picked = recorded.has(t.id);
-        const label = (t.number === undefined ? '' : 'T' + t.number + ' ') + t.name +
-          (missing.includes(t) ? ' (recorded version unavailable)' : '');
-        return h('button', {
-          type: 'button', key: t.id, class: 'tool-chip', 'aria-pressed': picked ? 'true' : 'false', title: label,
-          onClick: () => save({ ...setup, tools: picked ? setup.tools.filter(x => x.id !== t.id) : [...setup.tools, t] }),
-        }, label);
-      }),
-    ),
   );
 }
 

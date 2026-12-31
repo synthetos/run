@@ -7,6 +7,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { pressResume } from './resumeJob.ts';
 
 const BUDGET_MS = 100;
 
@@ -88,7 +89,7 @@ test('during a job with the 3D view drawing, Pause and Stop job reach the board 
     await page.waitForTimeout(700);
     pauses.push(await press(page, worker, '[data-region="stop-controls"] .stop-button.pause', phaseMs));
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
-    await page.locator('[data-job="status"] [data-machine-control="resume"]').click();
+    await pressResume(worker, page.locator('[data-job="status"]'));
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
   }
   // The light chip in the drawing, both themes (RUN_SCREENSHOTS_DIR).

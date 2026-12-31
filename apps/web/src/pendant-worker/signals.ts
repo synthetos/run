@@ -1,4 +1,4 @@
-import {hostCandidate} from '../pendant/ice.ts';
+import {hostCandidate} from '../cloud/pendantV2/ice.ts';
 export type Signal={negotiation:number;kind:number;part:number;parts:number;text:string};
 
 function measure(side:'offer'|'answer',length:number,candidates:number){

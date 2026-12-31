@@ -241,7 +241,7 @@ async function prepare(page: Page, scenario: string): Promise<void> {
   }
   const worker = state === 'running' ? await connect(page) : await connectBoard(page, locked
     ? readOnly
-    : { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
+    : { eeprom: { __layout: 10003, xjm: 0, xsx: 2 } });
   if (state === 'running') {
     await open(page, zigzag(300, [], ['M3 S16000', 'M8']));
     await start(page);

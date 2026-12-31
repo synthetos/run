@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {offerParts,answerStream,localStream} from '../src/pendant-worker/signals.ts';
-import {directPage,pagePeer,supported} from '../src/pendant/directPage.ts';
+import {directPage,pagePeer,supported} from '../src/cloud/pendantV2/directPage.ts';
 import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
 
 const sdp='v=0\r\n'+'a'.repeat(1794)+'\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
@@ -46,10 +46,13 @@ function page(){
   return {peer,channels,close};
 }
 it('limits the broker to staging Chrome 130 or newer',()=>{
-  const site='https://staging.run.synthetos.com';
+  const site=new URL('https://staging.run.synthetos.com');
   expect(supported(site,'Chrome/130.0')).toBe(true);
   expect(supported(site,'Chrome/129.0')).toBe(false);
-  expect(supported('https://run.synthetos.com','Chrome/150.0')).toBe(false);
+  for(const url of ['http://staging.run.synthetos.com','https://staging.run.synthetos.com:8443']){
+    expect(supported(new URL(url),'Chrome/130.0')).toBe(false);
+  }
+  expect(supported(new URL('https://run.synthetos.com'),'Chrome/150.0')).toBe(false);
 });
 it.each([true,false])('hands off all three channels in the creation task, transfer fails=%s',async fail=>{
   const {channels,peer,close}=page();
@@ -76,7 +79,7 @@ it('hands lifecycle changes and network changes to the staging worker and detach
   const win=new EventTarget(),postMessage=vi.fn();
   vi.stubGlobal('document',doc);
   vi.stubGlobal('window',win);
-  vi.stubGlobal('location',{origin:'https://staging.run.synthetos.com'});
+  vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
   vi.stubGlobal('navigator',{userAgent:'Chrome/130.0'});
   vi.stubGlobal('RTCPeerConnection',vi.fn());
   vi.stubGlobal('MessageChannel',class {port1={postMessage,close(){}};port2={};});
