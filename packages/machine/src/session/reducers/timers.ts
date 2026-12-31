@@ -93,7 +93,8 @@ function missedWork(t: Tx, message: { missed: Expected; at: number; }, deps: Red
   if (missed.purpose === 'jobPrep') features.abandonLoad?.(t, at, `the controller did not answer the ${missed.token} read in time`);
   if (missed.purpose === 'lineMode') features.onLineModeAnswer?.(t, null, at);
   // A tool change's M5/M9 or a resume step unanswered: the job layer fails closed (independent review 2026-11-03, R6).
-  if (missed.purpose === 'motion') features.onJobMotionTimeout?.(t, missed.line, at);
+  // The stop's own M5 and M9 are the stop's (motion/dropped.ts), at a tool change too.
+  if (missed.purpose === 'motion' && missed.intent !== 'stopJob') features.onJobMotionTimeout?.(t, missed.line, at);
   if (missed.purpose === 'probeZ') features.onProbeMissed?.(t, missed);
 
 }

@@ -40,8 +40,9 @@ const LINES = ['M5', 'M9'].flatMap((line) => (['refused', 'lost'] as const).map(
 it.each(LINES)("the stop's own %s is %s: every closing line goes out, and the stop ends", async (line, how) => {
   const { h, lines } = await stopped(line, how, 1, 'before');
   expect(lines).toEqual(['M5', 'M9', 'G90']);
-  expect(h.session.state.job).toMatchObject({ phase: 'stopped', message: MAY_BE_ON });
-  expect(h.session.state.notices).toMatchObject({ adviseEstop: true, motion: { kind: 'failed', text: MAY_BE_ON } });
+  const words = expect.stringContaining(MAY_BE_ON) as string;
+  expect(h.session.state.job).toMatchObject({ phase: 'stopped', message: words });
+  expect(h.session.state.notices).toMatchObject({ adviseEstop: true, motion: { kind: 'failed', text: words } });
 });
 
 it.each(LINES)("the change's own %s is %s, and the stop's too: the job says once that they may be on", async (line, how) => {

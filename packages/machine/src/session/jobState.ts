@@ -7,7 +7,8 @@
  */
 import { STOP_TEXT, w42 } from '@synthetos/safety';
 import type { SentLine } from '@synthetos/safety';
-import type { JobEvent, JobPhase, JobState, SessionEffect, SessionState, TimerId } from './types.ts';
+import { OUTPUTS_MAY_BE_ON } from './outputsDropped.ts';
+import type { JobEvent,JobPhase, JobState, SessionEffect, SessionState, TimerId } from './types.ts';
 
 /** The transition, as the job layer uses it (the reducer's `Tx`). */
 export interface JobTx {
@@ -66,7 +67,9 @@ export function jobStopped(t: JobTx, at: number, unconfirmed?: string): void {
   const text = unconfirmed ?? (line === undefined ? STOP_TEXT.stopped : w42({ line }));
   t.cancel('job');
   if (job.phase === 'failed') {
-    patchJob(t, { stopping: false, message: `${job.message ?? 'The job ended.'} ${text.replace(/\.$/, '')}.`, endedAt: job.endedAt ?? at, faultStopAt: null, stoppedAt: taken });
+    // Whether the outputs may be on is the stop's to say now: what the tool change said of it before goes.
+    const ended = (job.message ?? 'The job ended.').replace(` ${OUTPUTS_MAY_BE_ON}`, '');
+    patchJob(t, { stopping: false, message: `${ended} ${text.replace(/\.$/, '')}.`, endedAt: job.endedAt ?? at, faultStopAt: null, stoppedAt: taken });
   } else {
     patchJob(t, { phase: 'stopped', stopping: false, message: text, endedAt: at, faultStopAt: null, stoppedAt: taken });
   }
