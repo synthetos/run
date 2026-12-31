@@ -1,9 +1,10 @@
 import {refreshPosition} from './refreshPosition.ts';
+import {w12} from '@synthetos/safety';
 import {expect,it,vi} from 'vitest';
 import {jobHarness,runUntil,start,writes,zigzag} from './jobHarness.ts';
 
 const closing=['M5','M9','G90'];
-async function stopped(lost:string[]){
+async function stopped(lost:string[],wait=9500){
   const h=await jobHarness({rxm:0});
   await start(h,zigzag(30));
   await runUntil(h,()=>(h.session.state.job?.reportedLine??0)>0);
@@ -18,7 +19,7 @@ async function stopped(lost:string[]){
   });
   const from=writes(h).length;
   expect(h.session.stopJob().allowed).toBe(true);
-  await h.run(9500);
+  await h.run(wait);
   const tail=()=>writes(h).slice(from).filter(line=>['!','%',...closing].includes(line));
   return {h,tail,at};
 }
@@ -27,7 +28,8 @@ it.each(['M5','M9','G90','M5 M9','M5 G90','M9 G90','M5 M9 G90'])('continues afte
   expect(tail()).toEqual(['!','%',...closing]);
   expect(h.session.snapshot.job?.phase).toBe('stopped');
   expect(h.session.snapshot.overlays).toContain('FAULT');
-  expect(h.session.snapshot.job?.message).toBe('The machine did not answer a command. Press Stop job, then acknowledge the fault.');
+  expect(h.session.snapshot.fault?.detail).toBe('The machine did not answer a command. Press Stop job, then acknowledge the fault.');
+  expect(h.session.snapshot.job?.message).toBe(h.session.snapshot.fault?.detail);
   expect(h.session.state.motion).toBeNull();
   expect(h.session.request({intent:'ackFault'})).toMatchObject({
     allowed:false, reason:'Stop not confirmed.',remedy:'Press Stop job, then acknowledge the fault.',
@@ -37,9 +39,12 @@ it.each(['M5','M9','G90','M5 M9','M5 G90','M9 G90','M5 M9 G90'])('continues afte
   await h.run(3000);
   expect(tail().slice(-5)).toEqual(['!','%',...closing]);
   expect(h.session.state.expected.some(e=>e.stopBarrier)).toBe(false);
+  expect(h.session.snapshot.fault?.detail).toBe('The machine did not answer a command. Acknowledge the fault.');
+  expect(h.session.snapshot.job?.message).toBe(h.session.snapshot.fault?.detail);
   expect(h.session.request({intent:'ackFault'}).allowed).toBe(true);
   await h.run(2000);
   expect(h.session.snapshot.overlays).not.toContain('FAULT');
+  expect(h.session.snapshot.job?.message).toBe('The job ended. The machine did not answer a command.');
 });
 it('permits disconnect after all closing answers are lost',async()=>{
   const {h}=await stopped(closing);
@@ -73,4 +78,46 @@ it.each(['G91 G1','G90'])('a tool-change jog missing %s is not a job stop',async
   await h.run(5000);
   expect(dropped).toBe(true);
   expect(h.session.snapshot.job?.phase).not.toBe('stopped');
+});
+
+it('does not offer acknowledgment on the job card when link loss brings W12 back',async()=>{
+  const {h}=await stopped(['M5']);
+  h.endpoint.disconnect();
+  await h.run(50);
+  expect(h.session.snapshot.fault?.detail).toBe(w12());
+  expect(h.session.snapshot.job?.message).toBe(w12());
+});
+
+it('offers only an actionable remedy every 50 ms through a lost M5 and a second Stop job',async()=>{
+  const {h}=await stopped(['M5'],0);
+  const sentence='The machine did not answer a command.';
+  const stop=sentence+' Press Stop job, then acknowledge the fault.';
+  const ack=sentence+' Acknowledge the fault.';
+  async function timeline(ms:number){
+    const changes:string[]=[];
+    for(let at=0;at<ms;at+=50){
+      await h.run(50);
+      const {fault,notices,job}=h.session.snapshot;
+      if(!fault) continue;
+      const text=fault.detail;
+      expect(notices.motion?.text).toBe(text);
+      expect(job?.message).toBe(text);
+      if(text===w12()) continue;
+      if(text!==changes.at(-1)) changes.push(text);
+      const {motion,job:active}=h.session.state;
+      if(motion || active?.stopping){
+        expect(text).toBe(sentence);
+        expect(h.session.ackFault().allowed).toBe(false);
+      }
+    }
+    return changes;
+  }
+  expect(await timeline(9500)).toEqual([sentence,stop]);
+  expect(h.session.ackFault().allowed).toBe(false);
+  expect(h.session.stopJob().allowed).toBe(true);
+  expect(await timeline(2000)).toEqual([sentence,ack]);
+  expect(h.session.ackFault().allowed).toBe(true);
+  expect(h.session.snapshot.fault?.detail).toBe(sentence);
+  await h.run(2000);
+  expect(h.session.snapshot.fault).toBeNull();
 });
