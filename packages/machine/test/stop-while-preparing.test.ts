@@ -199,15 +199,28 @@ describe('lines of other presses that wait as Stop job is pressed', () => {
     expect(writes(h).slice(from).filter((w) => w.includes('boot') || /^M\d/.test(w))).toEqual(['M5', 'M9']);
   });
 
-  /** The state at `place` of a start, without the write that is on its way. */
-  async function during(place: string): Promise<SessionState> {
+  it('reads that wait go out after the stop', async () => {
     const h = await turning();
-    await start(h, FILE);
-    expect(await runUntil(h, () => (PLACES[place] as (h: Harness) => boolean)(h), 5000, 0.2)).toBe(true);
-    return state(h);
-  }
-  const CONFIG = { release: JOBS_RELEASE, manifest: EN_APPROVED, timings: DEFAULT_TIMINGS };
+    expect(h.session.read(['sys', 'x', 'y', 'z'])).toEqual({ allowed: true });
+    const from = writes(h).length;
+    expect(h.session.stopJob()).toEqual({ allowed: true });
+    await h.run(3000);
+    const sent = writes(h).slice(from);
+    expect(sent.indexOf('{"z":null}')).toBeGreaterThan(sent.indexOf('M9'));
+    expect(state(h)).toMatchObject({ queue: [], fault: null });
+  });
+});
 
+/** The state at `place` of a start. */
+async function during(place: string): Promise<SessionState> {
+  const h = await turning();
+  await start(h, FILE);
+  expect(await runUntil(h, () => (PLACES[place] as (h: Harness) => boolean)(h), 5000, 0.2)).toBe(true);
+  return state(h);
+}
+const CONFIG = { release: JOBS_RELEASE, manifest: EN_APPROVED, timings: DEFAULT_TIMINGS };
+
+describe('lines of the start itself that wait as Stop job is pressed', () => {
   it('a line-mode write that waits is dropped, and the step ends', async () => {
     const s = await during('at the line-mode write');
     const waiting = { ...s, writing: null, expected: [], queue: [{ token: 'rxm', purpose: 'lineMode' as const, value: 1 }] };
@@ -242,16 +255,5 @@ describe('lines of other presses that wait as Stop job is pressed', () => {
     const report = { token: 'si', purpose: 'report' as const };
     const next = reduce(CONFIG, { ...s, writing: null, expected: [], reports: setup, queue: [report] }, { type: 'intent', at: 0, request: { intent: 'stopJob' } }).state;
     expect([next.writing, ...next.queue].filter((q) => q?.purpose === 'report')).toEqual([]);
-  });
-
-  it('reads that wait go out after the stop', async () => {
-    const h = await turning();
-    expect(h.session.read(['sys', 'x', 'y', 'z'])).toEqual({ allowed: true });
-    const from = writes(h).length;
-    expect(h.session.stopJob()).toEqual({ allowed: true });
-    await h.run(3000);
-    const sent = writes(h).slice(from);
-    expect(sent.indexOf('{"z":null}')).toBeGreaterThan(sent.indexOf('M9'));
-    expect(state(h)).toMatchObject({ queue: [], fault: null });
   });
 });

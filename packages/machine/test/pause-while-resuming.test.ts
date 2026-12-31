@@ -51,7 +51,7 @@ async function pressedAfter(place: string, ms: number, intent: 'feedhold' | 'sto
   await h.run(ms);
   if (ms > 200 && phase(h) !== 'resuming') return null;
   const from = writes(h).length;
-  expect(h.session.request({ intent })).toEqual({ allowed: true });
+  expect(intent === 'feedhold' ? h.session.feedhold() : h.session.stopJob()).toEqual({ allowed: true });
   await h.run(0);
   expect(writes(h)[from]).toBe('!');
   return { h, from };
@@ -93,12 +93,15 @@ function answerAs(h: Harness, match: RegExp, answer: string | null): void {
   };
 }
 
+/** The answer to a line of the way back is owed. */
+const owed = (h: Harness, line: RegExp) => h.session.state.expected.some((e) => line.test(e.line ?? ''));
+
 describe('a line of the way back that goes wrong after a Pause', () => {
   it.each([/^G53 G0 Z/, /^M3/])('%s is lost: paused all the same, and Resume sends it again', async (line) => {
     const h = await change(true);
     answerAs(h, line, null);
     expect(h.session.request(RESUME)).toEqual({ allowed: true });
-    expect(await runUntil(h, () => writes(h).some((w) => line.test(w)) && phase(h) === 'resuming' && h.session.state.expected.some((e) => line.test(e.line ?? '')), 3000, 0.1)).toBe(true);
+    expect(await runUntil(h, () => owed(h, line), 3000, 0.1)).toBe(true);
     h.session.feedhold();
     expect(await runUntil(h, () => phase(h) === 'paused', 6000)).toBe(true);
     const from = writes(h).length;
@@ -111,7 +114,7 @@ describe('a line of the way back that goes wrong after a Pause', () => {
     const h = await change(true);
     answerAs(h, /^M3/, 'M99');
     h.session.request(RESUME);
-    expect(await runUntil(h, () => h.session.state.expected.some((e) => e.line?.startsWith('M3') === true), 3000, 0.1)).toBe(true);
+    expect(await runUntil(h, () => owed(h, /^M3/), 3000, 0.1)).toBe(true);
     h.session.feedhold();
     expect(await runUntil(h, () => phase(h) === 'toolChange', 6000)).toBe(true);
     expect(h.session.state).toMatchObject({ base: 'PROGRAM_PAUSED', job: { resumeSteps: [] } });
@@ -138,11 +141,10 @@ it('the first line of the way back still waits behind a read: it is not sent aft
 it('Pause while a move of the way back is not answered yet: `!` again as soon as it is', async () => {
   const h = await change(true);
   h.session.request(RESUME);
-  const owed = () => h.session.state.expected.some((e) => e.line?.startsWith('G53 G0 Z') === true);
-  expect(await runUntil(h, owed, 3000, 0.1)).toBe(true);
+  expect(await runUntil(h, () => owed(h, /^G53 G0 Z/), 3000, 0.1)).toBe(true);
   const from = writes(h).length;
   h.session.feedhold();
-  expect(await runUntil(h, () => !owed(), 1000, 0.1)).toBe(true);
+  expect(await runUntil(h, () => !owed(h, /^G53 G0 Z/), 1000, 0.1)).toBe(true);
   await h.run(0);
   expect(writes(h).slice(from, from + 2)).toEqual(['!', '!']);
   expect(await runUntil(h, () => phase(h) === 'paused', 3000)).toBe(true);
