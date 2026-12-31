@@ -20,6 +20,7 @@ export interface Job {
 
 export interface Session {
   readonly base: string;
+  readonly identity?: { readonly id?: string } | null;
   readonly overlays: readonly string[];
   readonly footerRev: number | null;
   readonly fault: { readonly cause: string } | null;

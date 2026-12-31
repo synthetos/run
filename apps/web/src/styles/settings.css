@@ -13,7 +13,8 @@ button.danger:disabled { background: color-mix(in srgb, var(--danger) 18%, var(-
 .pending-table th, .pending-table td { padding: 8px 12px 8px 0; }
 .pending-table .new-value { font-weight: 600; color: var(--blue-dk); }
 .pending-table tr.high-risk th { box-shadow: inset 3px 0 0 var(--danger); padding-left: 10px; }
-.pending-table .change-words small { color: var(--muted); max-width: 70ch; margin-top: 4px; line-height: 1.45; }
+/* The row's own size, not smaller: it says what the change does (walkthrough of PR 223). */
+.pending-table .change-words small { font-size: inherit; color: var(--muted); max-width: 70ch; margin-top: 4px; line-height: 1.45; }
 .block { display: block; }
 .tray-refused { margin: 8px 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--danger-soft); color: var(--danger); font-size: 13px; }
 .tray-refused ul { margin: 6px 0 0; padding-left: 18px; }

@@ -11,7 +11,7 @@ import {start} from '../src/cloud/pendantV2/noise.ts';
 import {PairBook} from '../src/cloud/pendantV2/pairBook.ts';
 import type {Snapshot} from '../src/cloud/pendantV2/pairStore.ts';
 import {watchHost} from '../src/pendant-worker/watchHost.ts';
-import {Sender} from '../../../packages/pendant-wire/src/frames.ts';
+import {counterOf,Sender} from '../../../packages/pendant-wire/src/frames.ts';
 import {Receiver} from '../../../packages/pendant-wire/src/receiver.ts';
 import {firstReport} from './qr/firstReport.ts';
 
@@ -48,31 +48,32 @@ class Socket {
 }
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();sockets.length=0;});
 
-async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes){
+async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes,features=0){
   socket.onopen!();
   const noise=await start({pc:false,mode:'session',room:socket.room,local,remote,kind:2});
-  const first=await noise.write(new Uint8Array([2,2,2,0,0,0,0,0]));
+  const first=await noise.write(new Uint8Array([2,2,2,0,features,0,0,0]));
   socket.onmessage!({data:first.buffer});
-  await noise.read(await socket.read());
+  const selection=await noise.read(await socket.read());
+  expect(selection[4]).toBe(features);
   const keys=await noise.finish();
   const tx=new Sender((await aes(keys.sendKey)).seal);
   let rows:unknown[]=[];
   const rx=new Receiver((await aes(keys.receiveKey)).open,{
     deliver:batch=>{rows=[...batch];},end:()=>{throw new Error('unexpected end');},
   });
-  const ctx={axes:7,features:0,channel:'relay' as const};
+  const ctx={axes:7,features,channel:'relay' as const};
   async function write(row:unknown){
     const bytes=await tx.send({...ctx,from:'phone'},[row]);
     if(typeof bytes==='string') throw new Error(bytes);
     socket.onmessage!({data:bytes.buffer});
   }
-  async function read(){
+  async function read(bytes?:Bytes){
     rows=[];
-    await rx.receive({...ctx,from:'pc'},1,await socket.read());
+    await rx.receive({...ctx,from:'pc'},1,bytes??await socket.read());
     return rows;
   }
   await write({id:35,probe:42});
-  return {read,write,first};
+  return {read,write,first,tx,rx,rows:()=>rows};
 }
 
 async function reconnect(socket:Socket,backoff:boolean){
@@ -83,7 +84,7 @@ async function reconnect(socket:Socket,backoff:boolean){
 }
 
 function fixture(){
-  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','performance']});
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','performance','Date']});
   vi.stubGlobal('location',{origin:'https://run.example'});
   vi.stubGlobal('WebSocket',Socket);
   vi.stubGlobal('fetch',async()=>Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
@@ -239,10 +240,15 @@ it('delivers a confirmed relay Stop to the same session as the page',async()=>{
     }
     const row={id:4,action:4,machine,target:workerJobRun(h.session),opId:1};
     await client.write(row);
-    expect(await client.read()).toMatchObject([{id:66,phase:1}]);
+    // Concurrent seals can finish out of order. Verify the sender's allocation order.
+    const socket=sockets[0]!;
+    const receipts=[await socket.read()];
     await h.run(2000);
-    expect(await client.read()).toMatchObject([{id:66,phase:2}]);
-    expect(await client.read()).toMatchObject([{id:66,phase:3}]);
+    receipts.push(await socket.read(),await socket.read());
+    receipts.sort((a,b)=>counterOf(a)!-counterOf(b)!);
+    for(const [index,bytes] of receipts.entries()){
+      expect(await client.read(bytes)).toMatchObject([{id:66,opId:1,phase:index+1}]);
+    }
     expect(h.session.snapshot.job?.phase).toBe('stopped');
     await client.write(row);
     expect(await client.read()).toMatchObject([{id:66,phase:3}]);
@@ -281,4 +287,64 @@ it.each([1,2,3])('sends end %i once and only to a session that saw the job',asyn
     expect(await report(second,end)).toMatchObject([{id:71},{id:65}]);
     expect(await report(second,sample)).toMatchObject([{id:71},{id:72},{id:65,jobRun:1}]);
   }finally{host.close();controller.abort();await held;}
+});
+it('negotiates Direct only and keeps the confirmed session after losing its relay',async()=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const h=await runningBoard();
+  const service=new MachineStopService({session:h.session,instance:'local',channel:null,locks:null});
+  const {port1,port2}=new MessageChannel();
+  await service.attachPhone(port1);
+  const route=relayStops(port2);
+  const page={postMessage:vi.fn(),close(){}} as unknown as MessagePort;
+  route.enable(()=>page);
+  const host=watchHost(owner,()=>{},()=>{},route);
+  try{
+    await host.restore(await book.load(Date.now()));
+    const socket=sockets[0]!;
+    const phoneSide=await phone(socket,mobile,pc.pub,4);
+    expect(await phoneSide.read()).toMatchObject([{id:82}]);
+    const rt=new Socket('https://run.example/rt');
+    sockets.pop();
+    const channels=['rt','cmd','bulk'].map(label=>Object.assign(label==='rt'?rt:{close(){},send(){}},{
+      label,readyState:'open',ordered:label!=='rt',maxRetransmits:label==='rt'?0:null,maxPacketLifeTime:null,
+    }));
+    page.onmessage!({data:{channels}} as MessageEvent);
+    page.onmessage!({data:{offer:'v=0\r\n'}} as MessageEvent);
+    expect(await phoneSide.read()).toMatchObject([{id:84,kind:1,negotiation:1}]);
+    await phoneSide.write({id:37,negotiation:1,kind:2,part:0,parts:1,text:'v=0\r\n',length:5});
+    page.onmessage!({data:{pairOk:true}} as MessageEvent);
+    const ctx={axes:7,features:4,channel:'rt' as const};
+    async function keep(probe:number){
+      const bytes=await phoneSide.tx.send({...ctx,from:'phone'},[{id:1,probe,tickSeq:0,challenge:[0,0]}]);
+      if(typeof bytes==='string') throw Error(bytes);
+      rt.onmessage!({data:bytes.buffer});
+      await phoneSide.rx.receive({...ctx,from:'pc'},1,await rt.read());
+      expect(phoneSide.rows()).toMatchObject([{id:64,probe}]);
+    }
+    await keep(11);
+    socket.onclose!();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(sockets).toHaveLength(1);
+    await keep(12);
+    const sample=await firstReport(0,h);
+    expect(h.session.snapshot.job?.phase).toBe('running');
+    host.publish(sample,0);
+    await vi.advanceTimersByTimeAsync(100);
+    await phoneSide.rx.receive({...ctx,from:'pc'},1,await rt.read());
+    expect(phoneSide.rows()).toMatchObject([{id:71},{id:72},{id:65,state:3}]);
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(service.machine!));
+    const machine=new DataView(hash).getUint32(0,true)||1;
+    const pause=await phoneSide.tx.send({...ctx,from:'phone'},[{id:4,action:1,machine,opId:1,target:0}]);
+    if(typeof pause==='string') throw Error(pause);
+    rt.onmessage!({data:pause.buffer});
+    await phoneSide.rx.receive({...ctx,from:'pc'},1,await rt.read());
+    expect(phoneSide.rows()).toMatchObject([{id:66,opId:1,phase:expect.toBeOneOf([1,2])}]);
+    await h.run(1500);
+    expect(h.session.snapshot.job?.phase).toBe('paused');
+    expect((await book.load(Date.now()))?.peers[0]?.n).toBe(2);
+  }finally{host.close();controller.abort();await held;port1.close();port2.close();}
 });

@@ -161,7 +161,7 @@ export function w6(): string {
   return 'WARNING — The previous session ended while connected to a live machine. The machine may have kept moving after this page stopped. Check the machine before doing anything. Machine state is UNKNOWN until you reconnect and re-home.';
 }
 
-/** After a reconnect (UNKNOWN), the one question asked on connect (OD-32, owner 2026-11-09). */
+/** After a reconnect (UNKNOWN), the one question asked on connect (OD-32, owner 2026-11-09). After a reload: stopText.ts. */
 export const w6Question = (): string => 'Has the machine moved since last time?';
 
 /** The question's sentence. */
@@ -330,7 +330,7 @@ export function w29(): string {
   return 'NO TAB CONTROLS THIS MACHINE — the controlling tab closed or crashed. The machine may still be moving and the spindle may still be running. Use your E-stop.';
 }
 
-export { STOP_TEXT, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6CutJobStrip, w6SpindleOn } from './stopText.ts';
+export { STOP_TEXT, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6CutJobStrip, w6ReloadBody, w6ReloadLater, w6ReloadQuestion, w6ReloadVerify, w6SpindleOn } from './stopText.ts';
 
 /** W30: state band during a hold, every TinyG dialect. */
 export function w30(): string {

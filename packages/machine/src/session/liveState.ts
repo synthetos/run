@@ -86,14 +86,18 @@ export interface Identity {
   readonly fbs?: string;
 }
 
-/** What this browser kept per board id, handed to Connect: a search or a job it never saw end. */
+/** What this browser kept per board id, handed to Connect: a search, a job or a session it never saw end. */
 export interface InterruptedRecords {
   readonly interruptedHomes?: ReadonlyMap<string, readonly ('x' | 'y' | 'z' | 'a')[]> | undefined;
   readonly interruptedJobs?: ReadonlySet<string> | undefined;
+  /** After a reload, when every unfinished session names its board (reloadCheck.ts). */
+  readonly previousBoards?: readonly string[] | undefined;
 }
 
 /** What the session keeps for one connection. */
 export interface ConnectionMemory extends InterruptedRecords {
+  /** The homing reads of the first READING pass, until the reload check is decided. */
+  readonly reloadFlags?: { readonly home?: unknown; readonly hom?: unknown } | undefined;
   /** Stop job or Spindle off came while the board was identified or read: the rest of the stop follows, once (stopWish.ts). */
   readonly stopWanted?: boolean;
   /** This connection has sent a job line: from now on an answer that holds only `n` is one of its own (answers.ts). */
@@ -102,6 +106,9 @@ export interface ConnectionMemory extends InterruptedRecords {
 
 export interface ConnectionNotices {
   readonly previousLiveSession?: true;
+  readonly reloadBoard?: 'same' | 'different';
+  /** Home, Set position or the answer about an earlier session settled the position: this board's earlier markers go. */
+  readonly positionSettled?: true;
   /** Independent of the interrupted search record, e.g. after a reset. */
   readonly positionCheckRequired?: true;
   readonly recoveredSearch?: { readonly at: number };

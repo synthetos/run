@@ -7,6 +7,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { pressResume } from './resumeJob.ts';
 
 const BUDGET_MS = 100;
 
@@ -70,24 +71,6 @@ async function press(page: Page, worker: Worker, selector: string, phaseMs: numb
   return bang - down;
 }
 
-async function resumeBetweenSamples(page: Page, worker: Worker) {
-  const card = page.locator('[data-job="status"]');
-  const resume = card.locator('[data-machine-control="resume"]');
-  const answering = card.getByText('The controller is still answering.', { exact: true });
-  await resume.click();
-  await expect.poll(async () => await phase(worker) === 'running' || await answering.isVisible(), { timeout: 10_000 }).toBe(true);
-  if (!await answering.isVisible()) return;
-  // resume.ts:41 refuses Resume during a routine read. Re-press once after the last override reply (sse).
-  const replies = async () => (await session(worker) as { values?: Record<string, { at: number }> }).values;
-  const last = (await replies())?.['sse']?.at ?? -1;
-  await expect.poll(async () => {
-    const values = await replies();
-    return (values?.['sse']?.at ?? -1) > Math.max(last, values?.['mfo']?.at ?? -1);
-  }, { intervals: [50] }).toBe(true);
-  await expect(answering).toBeVisible();
-  await resume.click();
-}
-
 test('during a job with the 3D view drawing, Pause and Stop job reach the board within 100 ms', async ({ page }) => {
   test.setTimeout(180_000);
   const worker = await connect(page);
@@ -106,7 +89,7 @@ test('during a job with the 3D view drawing, Pause and Stop job reach the board 
     await page.waitForTimeout(700);
     pauses.push(await press(page, worker, '[data-region="stop-controls"] .stop-button.pause', phaseMs));
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
-    await resumeBetweenSamples(page, worker);
+    await pressResume(worker, page.locator('[data-job="status"]'));
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
   }
   // The light chip in the drawing, both themes (RUN_SCREENSHOTS_DIR).
