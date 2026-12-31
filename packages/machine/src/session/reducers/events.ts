@@ -7,6 +7,7 @@ import {
   type Transition
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { lineHeldBack } from './dropQueue.ts';
 import { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -128,6 +129,7 @@ function reduceLineDropped(t: Tx, message: Omit<EventMessage, 'event'> & { event
     // Probe Z: a line the write gate held back (after Pause or Stop job) is the probe's to account for.
     if (dropped.purpose === 'setting' && t.s.settingWrite?.switchGate) deps.finishSettingWrite(t, 'refused', 'Check your limit switches. The update changed the switch settings.');
     if (dropped.purpose === 'probeZ' && dropped.line !== undefined) features.onProbeLineDropped?.(t, dropped.line, t.s.live.lastRxAt as number);
+    lineHeldBack(t, dropped, event.at ?? t.s.live.lastRxAt ?? 0, deps);
   }
 }
 

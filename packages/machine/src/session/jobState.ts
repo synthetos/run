@@ -54,16 +54,19 @@ export function stopLocation(job: JobState) {
   return n == null ? null : { n, line: (job.lines[n - 1] as SentLine).sourceLine };
 }
 
-/** A stop sequence (Stop job, Spindle off, a fault) finished for this job: queue cleared, spindle and coolant off. */
-export function jobStopped(t: JobTx, at: number): void {
+/**
+ * A stop sequence (Stop job, Spindle off, a fault) finished for this job: queue cleared, spindle and coolant off.
+ * `unconfirmed`: what to say instead when they could not be confirmed off.
+ */
+export function jobStopped(t: JobTx, at: number, unconfirmed?: string): void {
   const job = t.s.job;
   if (job === null || !(ACTIVE_PHASES.has(job.phase) || job.stopping)) return;
   const taken = job.stoppedAt ?? stopLocation(job);
   const line = taken?.line;
-  const text = line === undefined ? STOP_TEXT.stopped : w42({ line });
+  const text = unconfirmed ?? (line === undefined ? STOP_TEXT.stopped : w42({ line }));
   t.cancel('job');
   if (job.phase === 'failed') {
-    patchJob(t, { stopping: false, message: `${job.message ?? 'The job ended.'} ${text}.`, endedAt: job.endedAt ?? at, faultStopAt: null, stoppedAt: taken });
+    patchJob(t, { stopping: false, message: `${job.message ?? 'The job ended.'} ${text.replace(/\.$/, '')}.`, endedAt: job.endedAt ?? at, faultStopAt: null, stoppedAt: taken });
   } else {
     patchJob(t, { phase: 'stopped', stopping: false, message: text, endedAt: at, faultStopAt: null, stoppedAt: taken });
   }

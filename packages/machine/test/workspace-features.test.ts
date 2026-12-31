@@ -6,7 +6,7 @@ import type { ReducerFeatures } from '../src/session/reducerCore.ts';
 
 const EXPECTED = [
   'onAlarmRestoreAnswered',
-  'onAlarmRestoreMissed',
+  'onPressDropped',
   'onTypedReadsIn',
   'startTypedMove',
   'POLL_TOKENS',

@@ -17,6 +17,7 @@ import {
   type ProbeProgress
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { clearQueue } from './dropQueue.ts';
 import type { Tx } from './transaction.ts';
 
 export interface AnswerMessage { e: PendingRead; r: Response; at: number; value: JsonValue | undefined; }
@@ -42,7 +43,7 @@ export function onAnswerSplice(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     // safely, so the board may be moving: only stop-class bytes from now on (SAFETY §3).
     t.emit({ kind: 'log', text: `probe: the first line was answered as G-code (no "sr" key, status ${r.footer.status}): a leftover partial line in the board's buffer joined it and may have run → ORPHANED_MOTION` });
     t.addOverlay('ORPHANED_MOTION');
-    t.set({ queue: [] });
+    clearQueue(t, deps);
     return;
   }
   if (r.footer.status === 0) {

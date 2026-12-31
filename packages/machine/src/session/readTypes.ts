@@ -1,5 +1,6 @@
 import type { Banner, JsonValue, ProbeKey, Response } from '@synthetos/protocol';
 import type { Intent } from '@synthetos/safety';
+import type { LiveState } from './liveState.ts';
 
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
@@ -63,7 +64,16 @@ export type ModesOwner = 'motion' | 'probe' | 'toolChange';
 /** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). */
 export type FollowUp = 'homed' | 'positionSet' | 'typedCheck';
 
+/** What the read-back must hold: `value` in `token`, for a group on each of `axes` (absent: on all it has). */
+export interface ChangeExpectation {
+  readonly token: string;
+  readonly axes?: readonly string[];
+  readonly value: number;
+}
+
 export interface ChangeReceipt {
+  /** Only when the change itself got no answer: it is done only if the read-back shows this. Null: no read can. */
+  readonly expected?: ChangeExpectation | null;
   readonly settingWorkZero?: boolean;
   readonly settingTemporary?: boolean;
   readonly temporaryBefore?: ReadValue | undefined;
@@ -81,6 +91,8 @@ export interface PendingRead {
   readonly jogTravel?: boolean;
   /** Local identity retained when a queued output-off line becomes the active write. */
   readonly offWrite?: object;
+  /** A spindle start: the direction reserved before it (null: none), put back if the line is never written. */
+  readonly directionBefore?: LiveState['manualDirection'] | null;
   readonly receipt?: ChangeReceipt;
   readonly token: string;
   readonly purpose: ReadPurpose;

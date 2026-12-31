@@ -6,6 +6,7 @@ import { assertWorkspaceFeatures } from './workspaceFeatureContract.ts';
 import { workspaceReducerFeatures } from './workspaceReducerFeatures.ts';
 import type { OverrideRequest } from './overrides/model.ts';
 import type { LoadTicket } from './job/loadTicket.ts';
+import { OffWrites } from './offWrites.ts';
 import { PageWatch } from './pageWatch.ts';
 import { jobActive } from './jobState.ts';
 import { LoadRunner } from './job/loadRunner.ts';
@@ -52,11 +53,9 @@ export class MachineSession extends SessionExecutor {
 
   protected override dispatch(event: SessionEvent): void {
     this.#page.check();
-    const writing = this.state.writing;
-    if (writing?.offWrite && event.type === 'lineWritten' && event.seq === writing.seq && event.epoch === this.state.epoch) {
-      this.#offWrites.get(writing.offWrite)?.(true);
-    }
+    this.#offWrites.observe(event);
     super.dispatch(event);
+    this.#offWrites.settleDropped();
     if (this.#watching) this.#page.sync(this.state.epoch, this.state.fault === null && jobActive(this.state));
     this.#checks.observe();
     if (this.#reply && this.#reply.ticket !== this.state.job?.check) {
@@ -87,12 +86,8 @@ export class MachineSession extends SessionExecutor {
     return this.request({ intent: 'stopJob' });
   }
 
-  readonly #offWrites = new WeakMap<object, (done: boolean) => void>();
-
   /** Idle Spindle off queues M5 and M9 instead of a realtime byte. Wait for both transport completions. */
-  #pendingOff(): object[] {
-    return [this.state.writing, ...this.state.queue].flatMap(line => line?.offWrite ? [line.offWrite] : []);
-  }
+  readonly #offWrites = new OffWrites(() => this.state);
 
   #sameLink(epoch: number): boolean {
     return this.state.epoch === epoch && !this.state.overlays.includes('LOST');
@@ -102,16 +97,13 @@ export class MachineSession extends SessionExecutor {
   async stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow' = 'stopJob'): Promise<boolean | 'not-needed'> {
     const before = this.realtimeWrite;
     const { epoch, overlays, job } = this.state;
-    const prior = new Set(this.#pendingOff());
+    const prior = new Set(this.#offWrites.pending());
     const decision = this[intent]();
     const issued = this.realtimeWrite;
     const checking = job?.phase === 'checking' || job?.phase === 'preparing';
     if (!decision.allowed || overlays.includes('LOST')) return false;
-    const off = this.#pendingOff().filter(key => !prior.has(key));
-    if (off.length === 2) {
-      await Promise.all(off.map(key => new Promise<boolean>(resolve => this.#offWrites.set(key, resolve))));
-      return this.#sameLink(epoch);
-    }
+    const off = this.#offWrites.pending().filter(key => !prior.has(key));
+    if (off.length === 2) return this.#offWrites.written(off, () => this.#sameLink(epoch));
     if (checking && this.state.job?.phase === 'stopped' && issued === before) return 'not-needed';
     return issued !== before && issued !== null &&
       await issued && this.#sameLink(epoch);
