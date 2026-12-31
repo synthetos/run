@@ -94,9 +94,14 @@ export interface InterruptedRecords {
   readonly previousBoards?: readonly string[] | undefined;
 }
 
-/** The records with the homing reads of the first READING pass, until the reload check is decided. */
-export interface ConnectRecords extends InterruptedRecords {
+/** What the session keeps for one connection. */
+export interface ConnectionMemory extends InterruptedRecords {
+  /** The homing reads of the first READING pass, until the reload check is decided. */
   readonly reloadFlags?: { readonly home?: unknown; readonly hom?: unknown } | undefined;
+  /** Stop job or Spindle off came while the board was identified or read: the rest of the stop follows, once (stopWish.ts). */
+  readonly stopWanted?: boolean;
+  /** This connection has sent a job line: from now on an answer that holds only `n` is one of its own (answers.ts). */
+  readonly jobLineSent?: boolean;
 }
 
 export interface ConnectionNotices {

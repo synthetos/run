@@ -107,7 +107,7 @@ export function onAnswerReading(t: Tx, message: AnswerMessage, deps: ReducerDeps
   if (r.footer.status === 0 && typeof value === 'number' && Number.isFinite(value)) {
     t.set({ live: withNumber(t, t.s.live, e.token, value) });
   }
-  if (!t.s.queue.some((q) => q.purpose === 'reading')) finishReading(t);
+  if (!t.s.queue.some((q) => q.purpose === 'reading')) finishReading(t, message.at);
   return;
 }
 

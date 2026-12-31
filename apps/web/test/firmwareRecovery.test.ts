@@ -1,3 +1,4 @@
+import { versionCheckDue } from '../src/machine-worker/markedConnect.ts';
 import { confirmFirmwareRestore } from '../src/update/restoreConfirmation.ts';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
 import { previousSessionEnded } from '../src/live/liveMarker.ts';
@@ -320,4 +321,30 @@ it('a cut after the application page zero write but before its verification keep
   r.endpoint.disconnect('USB pulled');
   expect(await r.until(() => r.host.flash.view?.phase === 'failed')).toBe(true);
   expect(await r.marks.unfinished?.(boardId)).toBe(true);
+}, 60_000);
+
+it('verified write interrupted during identification checks the same board on the next Connect', async () => {
+  const r = rig();
+  await r.connect();
+  await beginUpdate(r);
+  expect(await r.until(() => r.backupsPost() !== undefined)).toBe(true);
+  const { sha256 } = r.backupsPost()!.backups;
+  await r.call({ v: 3, kind: 'flash', command: { op: 'backupsSaved', sha256 } });
+  expect(await r.until(() => r.host.flash.view?.phase === 'reconnecting' &&
+    r.host.session.snapshot.base === 'IDENTIFYING')).toBe(true);
+  r.endpoint.disconnect('USB pulled');
+  expect(await r.until(() => r.host.flash.view?.phase === 'done')).toBe(true);
+  expect(r.host.flash.view?.versionCheck).toBeNull();
+  const pending = r.host.flash.view;
+  expect(r.host.flash.view?.message).toBe('Run lost the board while reconnecting.');
+  expect(await r.call({ v: 3, kind: 'intent', intent: 'acknowledgeLost' })).toMatchObject({ ok: true });
+  await r.until(() => r.host.session.snapshot.base === 'NOT_CONNECTED');
+  r.endpoint.reconnect();
+  await r.connect();
+  expect(r.host.flash.view?.versionCheck).toEqual({ expected: 450.02, reported: 450.02, ok: true });
+  expect(r.host.flash.view?.message).toBeNull();
+  expect(r.host.flash.view?.checkedEpoch).toBe(r.host.session.snapshot.epoch);
+  const s = r.host.session.snapshot;
+  if (!s.identity) throw new Error("Expected a board");
+  expect(versionCheckDue(pending, { ...s, identity: { ...s.identity, id: "other" } })).toBeNull();
 }, 60_000);

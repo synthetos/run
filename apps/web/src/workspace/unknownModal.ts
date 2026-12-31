@@ -15,6 +15,7 @@ import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from 
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import { POSITION_AXES, positionLabel } from './homeControls.ts';
+import { displayReadouts } from './spindleReadout.ts';
 import { POSITION_NOT_VERIFIED, cutShort, positionQuestion } from './unknownQuestion.ts';
 
 /** The connection (snapshot epoch) the question was put off for, or null. */
@@ -90,9 +91,15 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
       { class: 'notice-actions' },
       question.verify === null ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, question.verify),
       available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
+      spindleOff(s, () => run({ op: 'spindleOff' })),
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, question.later),
     ),
   );
+}
+
+/** The question covers the Spindle section, so its Off is here while the spindle is on. It answers nothing. */
+function spindleOff(s: NonNullable<ReturnType<typeof unknownSnapshot>>, onClick: () => void): ComponentChild {
+  return displayReadouts(s)?.spe === 1 ? h('button', { type: 'button', class: 'small', 'data-output-off': '', onClick }, 'Spindle off') : null;
 }
 
 /** The Position panel's small way back to the question, while UNKNOWN holds. */

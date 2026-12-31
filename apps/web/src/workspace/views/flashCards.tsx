@@ -66,7 +66,7 @@ export function FlashDoneCard({ flash, actions, onMessage }: { readonly flash: F
   const check = flash.versionCheck;
   const r = flash.result;
   return h('section', { class: 'insp', 'data-region': 'flash-done' },
-    h('header', null, h('h2', null, check?.ok === false ? 'Not updated' : 'Updated'), h('span', { class: `tag ${check?.ok === true ? 'ok' : 'warn'}` }, check === null ? 'Reconnecting' : check.ok ? 'Version checked' : 'Version differs')),
+    h('header', null, h('h2', null, check === null ? 'Reconnect to finish' : check.ok ? 'Updated' : 'Not updated'), h('span', { class: `tag ${check?.ok === true ? 'ok' : 'warn'}` }, check === null ? 'Reconnecting' : check.ok ? 'Version checked' : 'Version differs')),
     h('p', { 'data-version-check': check === null ? 'pending' : check.ok ? 'ok' : 'differs' }, versionLine(check)),
     r === null ? null : h('p', { class: 'fine' }, `${r.written} pages written, ${r.unchanged} already right, checksum 0x${r.crc.toString(16).padStart(4, '0')}${r.resyncs > 0 ? `, ${r.resyncs} retries` : ''}.`),
     flash.message === null ? null : h('p', { class: 'fine' }, flash.message, ' ', h('button', { type: 'button', class: 'small', 'data-action': 'flash-reconnect', onClick: () => void actions?.firmware?.reconnect().then(onMessage) }, 'Reconnect')));

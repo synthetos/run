@@ -29,6 +29,8 @@ export const STOP_TEXT = Object.freeze({
 
 /** Shared by interrupted homing and failed fault acknowledgement. */
 export const BOARD_NOT_STOPPED = 'The board has not stopped.';
+/** The same after a refused fault acknowledgement, when the board is in a completed hold with a queue. */
+export const BOARD_PAUSED_WITH_MOVES = 'The board is paused with moves still waiting.';
 export const RESET_AFTER_INTERRUPTED_HOME = 'Reset or power-cycle the controller, then reload this page and connect again.';
 export const FAILED_HOME_ADVICE = 'Homing failed. ' + RESET_AFTER_INTERRUPTED_HOME;
 

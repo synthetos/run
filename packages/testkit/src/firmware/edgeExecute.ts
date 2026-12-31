@@ -15,7 +15,9 @@ export function executeBlock(board: EdgeState, g: GcodeInput): number {
   if (invalidMotion !== null) return invalidMotion;
   const override = board.overrideWire.queue(g);
   if (override !== 0) return override;
-  if (g.linenum !== undefined) gm.linenum = g.linenum;
+  // A line without N sets 0, which is never echoed (@cite EN gcode_parser.c:368, :640; json_parser.c:1004; bench 201,
+  // 2026-12-31: M5 after a numbered job answered an empty `r` at jv 4).
+  gm.linenum = g.linenum ?? 0;
   // @behaviour EN-FEED-UNITS-ORDER: cm_set_feed_rate() runs before cm_set_units_mode(), and _to_millimeters()
   // reads the model's units, so F in a block that also changes G20/G21 is in the PREVIOUS units
   // (@cite EN gcode_parser.c:634-636, :656; canonical_machine.c:1438-1448; canonical_machine.h:42)

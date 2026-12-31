@@ -161,6 +161,8 @@ it.each([1, 0])('says that the last job was cut off, and that the spindle is on 
   expect(html).toContain(`>${spe ? 'The spindle is on. Stop job turns it off. ' : ''}The tool may still be in the work. Home the machine or set its position before the next job.<`);
   expect(html).not.toContain('last session ended');
   expect(html).not.toContain('Has the machine moved');
+  // The question lies over the Spindle section, so its Off is in it while there is something to turn off.
+  expect(html.includes('>Spindle off</button>')).toBe(spe === 1);
 });
 
 it('keeps a soft limit in the machine check without claiming a switch hit', async () => {

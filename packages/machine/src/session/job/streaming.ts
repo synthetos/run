@@ -63,7 +63,7 @@ export function pumpJob(t: JobLayerTx, allowedNow: boolean): void {
       break;
     }
   }
-  if (written.length > 0) t.set({ expected: [...t.s.expected, ...written], sent: { ...t.s.sent, lines: sentLines } });
+  if (written.length > 0) t.set({ jobLineSent: true, expected: [...t.s.expected, ...written], sent: { ...t.s.sent, lines: sentLines } });
   if (next !== j.next) patchJob(t, { next });
   if (stop === null && next >= j.lines.length) stop = { kind: 'end', index: j.lines.length - 1 };
   if (stop !== null) beginDrain(t, stop);

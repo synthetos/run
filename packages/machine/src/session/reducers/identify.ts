@@ -20,6 +20,7 @@ import {
   type ProbeProgress
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { followStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -110,7 +111,7 @@ export function checkUnclassifiedResting(t: Tx, deps: ReducerDeps): void {
 }
 
 /** READING is complete: a board that is not resting is ORPHANED_MOTION (SAFETY H14, PN §2.3 step 0). */
-export function finishReading(t: Tx, deps: ReducerDeps): void {
+export function finishReading(t: Tx, at: number, deps: ReducerDeps): void {
   const { dialectOf, ALARM_CLASSES, features, startSeed } = deps;
   const dialect = dialectOf(t.s);
   const live = t.s.live;
@@ -132,6 +133,7 @@ export function finishReading(t: Tx, deps: ReducerDeps): void {
   // for "I've checked the machine" (positionVerify); any other overlay keeps CONNECTED_UNKNOWN.
   if (capable && t.s.overlays.length === 0) t.set({ base: alarmed ? 'ALARM' : features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });
   startSeed(t);
+  followStopWish(t, at, deps);
 }
 
 export function bindIdentify(deps: ReducerDeps): Pick<ReducerDeps, 'advanceProbe' | 'finishProbe' | 'probeRecord' | 'checkUnclassifiedResting' | 'finishReading'> {
@@ -140,7 +142,7 @@ export function bindIdentify(deps: ReducerDeps): Pick<ReducerDeps, 'advanceProbe
     finishProbe: (t) => finishProbe(t, deps),
     probeRecord: (result, c) => probeRecord(result, c, deps),
     checkUnclassifiedResting: (t) => checkUnclassifiedResting(t, deps),
-    finishReading: (t) => finishReading(t, deps),
+    finishReading: (t, at) => finishReading(t, at, deps),
   };
 }
 

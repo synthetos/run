@@ -50,6 +50,8 @@ describe('shownBoard', () => {
 
   it('done but not read back: what the board reported, or that it is being read, or how to read it', () => {
     expect(shownBoard(false, null, flashView({ phase: 'done', versionCheck: { expected: 450.02, reported: 450.02, ok: true } }), same)).toMatchObject({ kind: 'updated', detail: 'The board reports 450.02.', fb: 450.02 });
+    expect(shownBoard(false, null, flashView({ phase: 'done' }), same).heading).not.toContain('Updated');
+    expect(shownBoard(false, null, flashView({ phase: 'done', versionCheck: { expected: 450.02, reported: 450.01, ok: false } }), same).heading).toBe('Firmware 450.01 (last read)');
     expect(shownBoard(false, null, flashView({ phase: 'done' }), same).detail).toBe('Reading the board again…');
     expect(shownBoard(false, null, flashView({ phase: 'done', message: 'The port is not available' }), same).detail).toBe('Not read back yet: Reconnect to read the board.');
   });

@@ -41,6 +41,7 @@ export function verbosity(): void {
   sim.host.sendLine('G4 P0');
   sim.host.sendLine('{"jv":4}');
   sim.host.sendLine('N12 G4 P0');
+  sim.host.sendLine('M5');
   sim.host.sendLine('{"js":0}');
   sim.host.sendLine('{"fb":null}');
   sim.host.sendLine('{"jv":0}');
@@ -48,7 +49,8 @@ export function verbosity(): void {
   sim.clock.advance(100);
   const lines = sim.host.lines();
   expect(lines).toContain('{"r":{"gc":"G4 P0"},"f":[3,0,10]}');
-  expect(lines).toContain('{"r":{"n":12},"f":[3,0,10]}');
+  // The number belongs to its own line: M5 after it answers without one.
+  expect(lines.slice(3, 5)).toEqual(['{"r":{"n":12},"f":[3,0,10]}', '{"r":{},"f":[3,0,10]}']);
   expect(lines).toContain('{r:{fb:450.01},f:[3,0,10]}');
   expect(lines.filter((l) => l.includes('fb'))).toHaveLength(1);
 }
