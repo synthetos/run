@@ -301,7 +301,7 @@ describe('T-S106: offsets, each read back once', () => {
       expect(req(h, { intent: 'tempOffset', axes: ['y'] })).toEqual({ allowed: true });
       await h.run(1000);
     };
-    for (const y of [1, -1]) {
+    for (const y of [1, -1] as const) {
       expect(req(h, { intent: 'jog', axes: { y }, distanceMm: 3, feed: 3000 })).toEqual({ allowed: true });
       await h.run(2000);
       if (y === 1) await zero();
