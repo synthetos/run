@@ -8,10 +8,8 @@
  * planned and the tool at the planned zero plus the reported work position, the one frame that means
  * something before the machine knows where it is (mapped into the toolpath's frame, below).
  *
- * Once established, the stock and clamps move in X and Y only (they rest on the fixture or bed, never in
- * it) and the toolpath moves by the full offset, Z included, because that is where the cut will go. The
- * notes say in words what the drawing cannot: a Z zero away from the plan, a stock moved off the bed or
- * over the fixture's edge.
+ * The bed, fixture, stock and clamps keep their job coordinates. Only the path and zero
+ * marker follow the established work zero. The tool uses machine coordinates.
  *
  * The reported work position is in the program's frame, the toolpath in its own (gcode frames.ts): they
  * differ by the file's offsets at the line the board is on, a G92 above all (pathFrame.ts). So the tool in
@@ -22,8 +20,7 @@
  *
  * Pure: the same scene, reports and frame give the same placement.
  */
-import type { Pt2, SceneLayers, SceneSolid, Vec3 } from '@synthetos/gcode-view';
-import { sceneBounds } from '@synthetos/gcode-view';
+import type { Pt2, Vec3 } from '@synthetos/gcode-view';
 import { PLANNED_FRAME, type LivePathFrame } from './pathFrame.ts';
 import { liveFrame, type JobScene, type LiveFrame } from './sceneModel.ts';
 
@@ -104,26 +101,10 @@ function workTool(planned: JobScene, frame: LiveFrame, toPath: Vec3): Vec3 {
   return [z[0] + t[0], z[1] + t[1], z[2] + t[2]];
 }
 
-/** The job's solids that follow the work zero (in X and Y): the stock and what clamps it. The bed and fixture stay put. */
-const MOVES_WITH_ZERO = new Set(['stock', 'clamp']);
-
-/**
- * The scene with the job placed at a live work zero: the stock and its clamps move by the XY part of
- * (live zero minus planned zero) and stay at their planned heights; the toolpath and the zero triad move by
- * all of it. Unchanged when the zeros already agree.
- */
+/* A board report cannot relocate material or workholding. */
 export function placeJobAt(scene: JobScene, zero: Vec3): JobScene {
-  const dx = zero[0] - scene.zero[0];
-  const dy = zero[1] - scene.zero[1];
-  if (dx === 0 && dy === 0 && zero[2] === scene.zero[2]) return scene;
-  const solids = scene.layers.solids.map((s): SceneSolid => {
-    if (s.tag === undefined || !MOVES_WITH_ZERO.has(s.tag) || (dx === 0 && dy === 0)) return s;
-    return s.kind === 'box'
-      ? { ...s, min: [s.min[0] + dx, s.min[1] + dy, s.min[2]], max: [s.max[0] + dx, s.max[1] + dy, s.max[2]] }
-      : { ...s, outline: s.outline.map(([x, y]) => [x + dx, y + dy] as const) };
-  });
-  const layers: SceneLayers = { solids, rings: scene.layers.rings };
-  return { ...scene, layers, pathOffset: zero, zero, bounds: sceneBounds(layers) };
+  if (scene.zero.every((v, i) => v === zero[i])) return scene;
+  return { ...scene, pathOffset: zero, zero };
 }
 
 const fmt1 = (n: number): string => n.toFixed(1);
@@ -135,22 +116,25 @@ export const STOCK_OVERHANGS = 'The stock overhangs the fixture at this work zer
 /** How the Z note starts: the Notes tab folds it into the work zero note (run/zeroNote.ts), which says the same. */
 export const Z_NOTE_START = 'Work zero Z is ';
 
-/** The notes of an established placement: the Z zero against the plan, then the stock's footprint. */
+/** X and Y differences up to this many mm are the planned zero (jobUi ZERO_TOLERANCE_MM). */
+const XY_NOTE_MM = 0.05;
+
+/** The notes of an established placement: the Z zero against the plan, then the stock's footprint once X or Y left it. */
 export function placementNotes(planned: JobScene, placed: JobScene): string[] {
   const notes: string[] = [];
   const dz = placed.zero[2] - planned.zero[2];
   if (Math.abs(dz) > Z_NOTE_MM) {
     notes.push(`${Z_NOTE_START}${fmt1(Math.abs(dz))} mm ${dz < 0 ? 'below' : 'above'} the planned zero${zeroRef(planned)}. The toolpath is drawn where it will cut.`);
   }
+  // At the planned zero the stock is where the person put it: nothing about this work zero to say.
+  if (![0, 1].some((i) => Math.abs((placed.zero[i] as number) - (planned.zero[i] as number)) > XY_NOTE_MM)) return notes;
   const stock = footprint(placed, 'stock');
   const bed = footprint(placed, 'bed');
   if (stock !== null && bed !== null && !stock.every((p) => inside(p, bed))) notes.push(STOCK_OFF_BED);
   const fixture = footprint(placed, 'fixture');
-  const before = footprint(planned, 'stock');
-  if (stock !== null && fixture !== null && before !== null) {
-    // Only a change from the plan: a stock planned wider than its fixture is the Setup view's to show.
+  if (stock !== null && fixture !== null) {
     const now = supported(stock, fixture);
-    if (now < supported(before, fixture) - 0.01) notes.push(now === 0 ? STOCK_OFF_FIXTURE : STOCK_OVERHANGS);
+    if (now < 0.99) notes.push(now === 0 ? STOCK_OFF_FIXTURE : STOCK_OVERHANGS);
   }
   return notes;
 }

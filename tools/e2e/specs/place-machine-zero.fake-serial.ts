@@ -65,6 +65,64 @@ async function placeJob(page: Page, program: string, switches = false) {
   return { worker, from, source, place };
 }
 
+/** The stock in the drawing: its outline in bed millimetres, and its place on the screen. */
+async function drawnStock(page: Page) {
+  const stock = page.locator('[data-screen="job"] [data-preview="scene-stock"]');
+  return { outline: await stock.getAttribute('d'), box: await stock.boundingBox() };
+}
+
+test('machine zero never moves the workpiece, and a typed corner does', async ({ page }) => {
+  // The SVG drawing keeps the stock in the DOM, where its place can be read.
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = new Proxy(get, {
+      apply: (target, canvas, args) => String(args[0]).startsWith('webgl') ? null : Reflect.apply(target, canvas, args),
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const worker = await machineWorker(page);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
+  await page.locator('[data-job-step="run"]').click();
+  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'job.nc', mimeType: 'text/plain', buffer: Buffer.from(zigzag(24)) });
+  await expect(page.locator('[data-ready-item="file"]')).toHaveAttribute('data-mark', 'done', { timeout: 15_000 });
+  await expect(page.locator('[data-screen="job"] [data-preview="scene-stock"]')).toBeVisible();
+  const machineX = async () => (await session(worker) as unknown as { live: { mpo: { x: number } } }).live.mpo.x;
+  const jogAway = async () => {
+    const from = await machineX();
+    expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 20, feed: 1000 } })).toMatchObject({ ok: true });
+    await expect.poll(machineX).toBe(from + 20);
+    await expect.poll(async () => (await session(worker) as unknown as { motion: unknown }).motion).toBeNull();
+  };
+
+  const before = await drawnStock(page);
+  await jogAway();
+  await page.getByRole('button', { name: /Set (the )?machine zero here, without homing/ }).first().click();
+  await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
+  await expect(page.locator('[data-homed-by="hand"]').first()).toContainText('Position set by hand');
+  await expect.poll(machineX).toBe(0);
+  expect(await drawnStock(page)).toEqual(before);
+  // Again, now with the button that no longer asks.
+  await jogAway();
+  await page.getByRole('button', { name: 'Set X, Y and Z to zero here' }).first().click();
+  await expect.poll(machineX).toBe(0);
+  expect(await drawnStock(page)).toEqual(before);
+
+  await page.locator('[data-job-step="stock"]').click();
+  await page.locator('[aria-controls="job-more-stock"]').click();
+  const corner = page.locator('.corner-pair input');
+  for (const field of [corner.first(), corner.last()]) {
+    await field.fill('100');
+    await field.press('Enter');
+  }
+  // The new job's bed starts at machine 0, 0, so the corner is drawn at the typed numbers (SVG Y points down).
+  await expect.poll(async () => (await drawnStock(page)).outline).toMatch(/^M100 -100L/);
+  await jogAway();
+  await page.getByRole('button', { name: 'Set X, Y and Z to zero here' }).first().click();
+  await expect.poll(machineX).toBe(0);
+  expect((await drawnStock(page)).outline).toMatch(/^M100 -100L/);
+});
+
 for (const key of ['Enter', 'Space']) {
   test(`a matching plan with no warnings starts directly from ${key}`, async ({ page }) => {
     const { worker } = await placeJob(page, zigzag(24), true);
