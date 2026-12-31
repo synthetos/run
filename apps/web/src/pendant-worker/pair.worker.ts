@@ -192,10 +192,13 @@ function begin(ticket:number){
   else opening=setTimeout(()=>dismiss(waiting?'elsewhere':'notSaved'),10000);
 }
 
-function request(data:Choice & {ticket:number; start?:boolean; cancel?:boolean; digits?:string}){
+function request(data:Choice & {ticket:number; start?:boolean; machineName?:string; cancel?:boolean; digits?:string}){
   const ticket=data?.ticket;
   if(!subject || live.signal.aborted || !Number.isSafeInteger(ticket)) return;
   if(data.start===true && ticket>last && !dialog){
+    // No watch sample exists before the first phone. Record 81 requires a
+    // non-empty value. Local phones omit the 'Run' fallback on screen.
+    machineName=data.machineName??'';
     begin(ticket);
   }else if(dialog && dialog.ticket===ticket){
     if(data.cancel===true){

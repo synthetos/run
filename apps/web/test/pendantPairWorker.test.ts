@@ -256,3 +256,11 @@ it('never sends the expected digits and burns this offer on the third mismatch',
   await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith({phase:'wrong'},1));
   expect(JSON.stringify(post.mock.calls)).not.toContain('000041');
 });
+
+it.each([['Mill','Mill'],[undefined,'Run']])('names the machine before the first watch report (%s)',async(machineName,expected)=>{
+  const {send}=await setup();
+  send({subject:'a',watch:true});
+  send({ticket:1,start:true,machineName});
+  await vi.waitFor(()=>expect(pair).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({pcName:expected})));
+  send({ticket:1,cancel:true});
+});

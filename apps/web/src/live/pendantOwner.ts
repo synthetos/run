@@ -1,5 +1,6 @@
 import {directPage} from '../cloud/pendantV2/directPage.ts';
 import {machineLockName} from '../machine-worker/stopChannel.ts';
+import {machineLabel} from '../pendant/report.ts';
 import {watchFeed,type Feed} from '../pendant/watchFeed.ts';
 import {effect,signal,type ReadonlySignal} from '@preact/signals';
 import {accountIdentity} from './account.ts';
@@ -64,7 +65,7 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
       }
       change(state);
     }
-    if(host && subject===id) return host.pair(show);
+    if(host && subject===id) return host.pair(show,feed && hasBoard(feed)?machineLabel(feed.machine.peek().name):undefined);
     if(visible.peek() && !retired.peek() && id===pairAccount(location.hostname,accountIdentity.peek())){
       return pairOnce(id,spawn,show);
     }

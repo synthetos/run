@@ -57,12 +57,12 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
   start();
   return {
     get ready(){return ready && !ended;},
-    pair(change:(state:PageState)=>void){
+    pair(change:(state:PageState)=>void,machineName?:string){
       cancel?.();
 
       if(!worker){change({phase:'notSaved'});return ()=>{};}
       const current=worker;
-      const request=requestPair(++ticket,current,change,data=>system(current,data));
+      const request=requestPair(++ticket,current,change,data=>system(current,data),machineName);
       failed=request.fail;
       cancel=request.stop;
       return cancel;
@@ -81,7 +81,7 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
   };
 }
 
-function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,system:(data:object)=>void){
+function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,system:(data:object)=>void,machineName?:string){
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;
@@ -146,7 +146,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
     else finish({phase:'notSaved'});
   };
   change({phase:'opening'});
-  worker.postMessage({ticket,start:true});
+  worker.postMessage({ticket,start:true,...(machineName?{machineName}:{})});
   return {stop,fail:()=>finish({phase:'notSaved'})};
 }
 

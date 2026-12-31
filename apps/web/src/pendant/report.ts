@@ -19,7 +19,7 @@ function limits({lag,snapshot}:Message){
   return {lagMs:Math.floor(silence*0.8),staleMs:silence};
 }
 
-function information(message:Message,axes:number,machine:number,title:string|null){
+export function machineLabel(title:string|null){
   const encoder=new TextEncoder();
   let name='';
   for(const c of title?.trim() || 'TinyG'){
@@ -27,7 +27,12 @@ function information(message:Message,axes:number,machine:number,title:string|nul
     if(encoder.encode(name+c).length>48) break;
     name+=c;
   }
-  name||='TinyG';
+  return name||'TinyG';
+}
+
+function information(message:Message,axes:number,machine:number,title:string|null){
+  const encoder=new TextEncoder();
+  const name=machineLabel(title);
   return {id:71,seq:1,machine,axes,units:message.dro.marker?.units==='in'?2:1,
     ...limits(message),
     limitsKnown:0,minX:0,minY:0,minZ:0,maxX:0,maxY:0,maxZ:0,spindle:0,spindleControl:0,
