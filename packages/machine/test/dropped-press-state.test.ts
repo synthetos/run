@@ -158,7 +158,29 @@ it('Start with its line mode, modes line or feed-limit line dropped is not left 
 
 const CLEAR = { ...answers(), stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) };
 
-it('Clear alarm dropped after a Home that alarmed: said, and Clear alarm can be pressed again', () => {
+// Which of the two was lost is not told apart (interrupted-alarm.test.ts): the way out is the reset the page names.
+it('Clear alarm dropped after a Home that alarmed: said, and it counts as failed', () => {
+  const d = homeAlarmed();
+  behindLost(d, () => expect(d.intent({ intent: 'clearAlarm' })).toEqual({ allowed: true }));
+  expect(motionLines(d)).not.toContain('{"clear":null}');
+  expect(d.state.live.homeAlarm).toBe('failed');
+  expect(d.state.notices.motion).toMatchObject({ kind: 'refused', text: NOT_SENT });
+  d.line('{"sr":{"stat":2,"vel":0}}');
+  expect(d.intent({ intent: 'clearAlarm' }).allowed).toBe(false);
+});
+
+it('Clear alarm held back as it was to be written: it was not sent, and can be pressed again', () => {
+  const d = homeAlarmed();
+  expect(d.intent({ intent: 'clearAlarm' })).toEqual({ allowed: true });
+  d.answer(CLEAR, (token) => token === 'clear');
+  d.feed({ type: 'lineDropped', epoch: d.state.epoch, seq: d.state.writing!.seq, at: d.at });
+  expect(d.state.live.homeAlarm).toBe('clearable');
+  d.line('{"sr":{"stat":2,"vel":0}}');
+  expect(d.intent({ intent: 'clearAlarm' })).toEqual({ allowed: true });
+});
+
+/** A Home that ended in an alarm which Clear alarm may clear. */
+function homeAlarmed(): Driver {
   const d = connected();
   d.intent({ intent: 'read', tokens: ['x'] });
   d.answer(answers({ x: '{"r":{"x":{"am":1,"sn":0,"sx":1,"sv":500,"tn":0,"tm":100,"lb":2}},"f":[3,0,10]}' }));
@@ -167,13 +189,8 @@ it('Clear alarm dropped after a Home that alarmed: said, and Clear alarm can be 
   d.line(OK);
   d.answer(CLEAR);
   d.line('{"sr":{"stat":2,"vel":0,"mpox":100}}');
-  behindLost(d, () => expect(d.intent({ intent: 'clearAlarm' })).toEqual({ allowed: true }));
-  expect(motionLines(d)).not.toContain('{"clear":null}');
-  expect(d.state.live.homeAlarm).toBe('clearable');
-  expect(d.state.notices.motion).toMatchObject({ kind: 'refused', text: NOT_SENT });
-  d.line('{"sr":{"stat":2,"vel":0}}');
-  expect(d.intent({ intent: 'clearAlarm' })).toEqual({ allowed: true });
-});
+  return d;
+}
 
 it('Home whose last read-back gets no answer: not verified and not homed, never left homing', () => {
   const d = connected();
