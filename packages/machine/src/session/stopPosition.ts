@@ -19,8 +19,8 @@ export function stopUnread(j: JobState): boolean {
 export function takeStopPosition(t: { s: SessionState; set(patch: Partial<SessionState>): void }, value: JsonValue | undefined): boolean {
   const job = t.s.job;
   const at = positionOf(value);
-  if (job === null || job.toolChange === null || !stopUnread(job) || at === null) return false;
-  t.set({ job: { ...job, toolChange: { ...job.toolChange, at } } });
+  if (job === null || !stopUnread(job) || at === null) return false;
+  t.set({ job: { ...job, toolChange: { ...(job.toolChange as NonNullable<JobState['toolChange']>), at } } });
   return true;
 }
 

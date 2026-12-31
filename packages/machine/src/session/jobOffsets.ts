@@ -15,7 +15,6 @@ import { prepReads } from './job/shared.ts';
 import { isReadAllowed } from '@synthetos/schema';
 import type { Dialect } from '@synthetos/protocol';
 import { jobActive, patchJob, type JobTx } from './jobState.ts';
-import { readAgain } from './readAgain.ts';
 import type { PendingRead } from './types.ts';
 
 export const JOB_END_OFFSET_TOKENS: readonly string[] = Object.freeze(['unit', 'dist', 'plan', 'admo', 'coor', 'ofs', 'g92', 'g54', 'g55', 'g56', 'g57', 'g58', 'g59']);
@@ -60,7 +59,7 @@ function requestEndpoint(t: JobTx): boolean {
   // Resume at a tool change goes back from where the jog ended.
   if (!readyForPosition(t.s) && !(atChange && !t.s.overlays.length)) return false;
   const missingAxes = pending === 'read' ? ['x', 'y', 'z'] : pending;
-  t.set({ live: { ...live, missingAxes, awaitingAxes: 'requested' }, queue: readAgain(t.s, [{ token: 'mpo', purpose: 'request' }]) });
+  t.set({ live: { ...live, missingAxes, awaitingAxes: 'requested' }, queue: [{ token: 'mpo', purpose: 'request' }] });
   // Its answer can be refused or lost, and Resume waits for it: look again (job/readStop.ts).
   if (atChange) t.arm('job', JOB_LIMITS.drainPollMs);
   return true;
