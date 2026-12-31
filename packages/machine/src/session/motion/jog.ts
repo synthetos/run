@@ -133,12 +133,12 @@ function sendPiece(t: MotionTx): void {
     const sign = jog.axes[axis];
     if (sign !== undefined) move[LETTER[axis]] = sign * d;
   }
-  const first = jog.sent === 0 && jog.remainingMm === null && ctx.jogOwner === 'page' && t.s.dialect?.id === 'tinyg-en' ? {} : undefined;
+  const first = jog.sent === 0 && ctx.jogOwner === 'page' && t.s.dialect?.id === 'tinyg-en' ? {} : undefined;
   queueLine(t, jogLine(move, jog.feed), 'jog', first);
   // EN commits a lone first block with zero exit speed after 50 ms. Check capacity before
   // its successor, then resume complete polls. Never change the step or phone queues.
-  if (first) {
-    setMotion(t, { firstJogPiece: first });
+  if (first) setMotion(t, { firstJogPiece: first });
+  if (first && jog.remainingMm === null) {
     t.set({ queue: [...t.s.queue, { purpose: 'poll', token: 'qr', jogStart: true }] });
   }
   setMotion(t, { jog: { ...jog, sent: jog.sent + 1, remainingMm: jog.remainingMm === null ? null : Math.max(0, jog.remainingMm - d) }, queued: ctx.queued + 1 });

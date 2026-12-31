@@ -9,7 +9,7 @@ export interface PendantOwner {
 export interface JogContext {
   readonly jogOwner?: PendantOwner | 'page';
   readonly jog: JogFeed | null;
-  /** Shared only by a hold jog and its first piece, including while a stop awaits the answer. */
+  /** Shared only by a jog and its first piece, including while a stop awaits the answer. */
   readonly firstJogPiece?: object;
 }
 
