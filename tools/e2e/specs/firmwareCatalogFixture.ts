@@ -13,6 +13,11 @@ export const FIRMWARE_CATALOG = {
     sha256: 'a'.repeat(64), size: 1000, unavailable: null,
   })),
 };
+/**
+ * The newest build in that list, so no update offer appears. For a spec that opens a menu or a dialog on a board at
+ * rest: the shared handler (fixtures.ts) would press Not now at any moment and close what the spec just opened.
+ */
+export const NEWEST_BUILD = { fb: 450.08, fv: 0.97, hv: 8, layout: 10003 } as const;
 export async function stubFirmwareCatalog(page: Page, catalog: unknown = FIRMWARE_CATALOG): Promise<void> {
   await page.route('**/api/firmware/releases', route => route.fulfill({ status: 200, headers: { ...SECURITY_HEADERS }, contentType: 'application/json', body: JSON.stringify(catalog) }));
 }

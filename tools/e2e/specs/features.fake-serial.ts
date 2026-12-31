@@ -21,8 +21,9 @@ import type { Locator, Page, Worker } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
+import { NEWEST_BUILD } from './firmwareCatalogFixture.ts';
+import { connect } from './wizardPage.ts';
 
-const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
 const BOARD = 'SIM-EN-0001';
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
 
@@ -32,7 +33,7 @@ interface Status {
 
 async function connectedTab(page: Page): Promise<Worker> {
   const worker = await machineWorker(page);
-  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await connect(worker, NEWEST_BUILD);
   // This spec drives the Advanced pane (tabs, the DRO sources); Simple is the default (OD-13).
   await page.locator('[data-action="ui-level-advanced"]').click();
   await expect.poll(async () => ((await request(worker, { v: 3, kind: 'status' })) as Status).status.session.base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
