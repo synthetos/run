@@ -8,7 +8,7 @@ import { historyLine } from '../live/linkHistory.ts';
  */
 import { stalledHomeReport } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
-import { RESET_AFTER_INTERRUPTED_HOME, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6LostBody, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
+import { RESET_AND_RECONNECT, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6LostBody, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
@@ -125,8 +125,8 @@ function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alar
 }
 
 function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, lostHere: boolean): string {
-  if (stalledHomeReport(s)) return RESET_AFTER_INTERRUPTED_HOME;
-  if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
+  if (stalledHomeReport(s)) return RESET_AND_RECONNECT;
+  if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AND_RECONNECT].filter(Boolean).join(' ');
   return s.notices.limitHit ?? questionBody(s, lostHere);
 }
 

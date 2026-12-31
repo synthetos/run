@@ -31,8 +31,8 @@ export const STOP_TEXT = Object.freeze({
 export const BOARD_NOT_STOPPED = 'The board has not stopped.';
 /** The same after a refused fault acknowledgement, when the board is in a completed hold with a queue. */
 export const BOARD_PAUSED_WITH_MOVES = 'The board is paused with moves still waiting.';
-export const RESET_AFTER_INTERRUPTED_HOME = 'Reset or power-cycle the controller, then reload this page and connect again.';
-export const FAILED_HOME_ADVICE = 'Homing failed. ' + RESET_AFTER_INTERRUPTED_HOME;
+export const RESET_AND_RECONNECT = 'Reset or power-cycle the controller, then reload this page and connect again.';
+export const FAILED_HOME_ADVICE = 'Homing failed. ' + RESET_AND_RECONNECT;
 
 /** W6 after a job that was cut off (amendment 2026-12-30): the title in place of the question. */
 export function w6CutJobQuestion(): string {
