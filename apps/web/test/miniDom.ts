@@ -18,6 +18,7 @@ export class MiniNode extends EventTarget {
     this.nodeType = localName === '#text' ? 3 : 1;
   }
 
+  get ownerDocument(): Document { return document; }
   get firstChild(): MiniNode | null { return this.childNodes[0] ?? null; }
   get nextSibling(): MiniNode | null { return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null; }
   get textContent(): string { return this.nodeType === 3 ? this.data : this.childNodes.map(c => c.textContent).join(''); }

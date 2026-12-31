@@ -19,8 +19,8 @@ const shown = (value: number | undefined): string => (value === undefined ? '' :
 
 interface NumberInput {
   readonly value: number | undefined;
-  /** May answer with the number that stands instead, which the field then shows. */
-  readonly save: (value: number) => number | void;
+  /** False refuses the edit. A number replaces the proposed value. */
+  readonly save: (value: number) => number | boolean | void;
   /** The field was cleared. Answers with what stands then. Without it an empty field is refused. */
   readonly empty?: () => number | undefined;
   /** Told what was refused: the number out of range, or null when the text is not a number. */
@@ -62,10 +62,9 @@ export function numberInput({ value, save, empty, refused, unchanged, typed, ste
       refused?.(n);
       return;
     }
-    input.value = String(n);
     // After an arrow key and Enter the browser reports the same number once more.
     const stands = n === value ? n : save(n);
-    if (typeof stands === 'number') input.value = String(stands);
+    input.value = shown(stands === false ? value : typeof stands === 'number' ? stands : n);
   };
   const saveSteps = (input: HTMLInputElement): void => {
     if (stepped.has(input)) take(input);
@@ -101,7 +100,7 @@ export function numberInput({ value, save, empty, refused, unchanged, typed, ste
   };
 }
 
-export function field(label: string, value: number, onChange: (n: number) => void, {
+export function field(label: string, value: number, onChange: (n: number) => boolean | void, {
   unit = 'mm', step = 0.5, min = 0, max,
 }: { readonly unit?: string; readonly step?: number; readonly min?: number; readonly max?: number } = {}): ComponentChild {
   return h(
