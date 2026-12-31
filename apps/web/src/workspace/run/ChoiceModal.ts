@@ -12,24 +12,42 @@ export interface Choice {
   readonly primary?: boolean;
   /** A machine control's class (data-machine-control), for a choice that acts on the machine. */
   readonly machine?: string;
+  readonly disabled?: boolean;
   readonly onClick: () => void;
 }
 
-export function ChoiceModal({ title, body, choices, safety, details, region, onDismiss }: { readonly onDismiss?: () => void; readonly title: string; readonly body: string; readonly choices: readonly Choice[]; readonly safety?: string; readonly details?: ComponentChild; readonly region?: string }): ComponentChild {
+interface ChoiceModalProps {
+  readonly onDismiss?: () => void;
+  readonly title: string;
+  readonly body: string;
+  readonly choices: readonly Choice[];
+  readonly safety?: string;
+  readonly details?: ComponentChild;
+  /** Stands between the details and the buttons. */
+  readonly more?: ComponentChild;
+  readonly region?: string;
+}
+
+const leaves = (c: Choice): boolean => c.label === 'Cancel' || c.label === 'Not now';
+
+function choiceButton(c: Choice, focused: boolean): ComponentChild {
+  return h('button', { type: 'button', key: c.id, class: c.primary === true ? 'small primary' : 'small', 'data-action': c.id, ...(c.machine === undefined ? {} : { 'data-machine-control': c.machine }), ...(focused ? { ref: focusOnMount } : {}), ...(c.disabled === true ? { disabled: true } : {}), onClick: c.onClick }, c.label);
+}
+
+export function ChoiceModal({ title, body, choices, safety, details, more, region, onDismiss }: ChoiceModalProps): ComponentChild {
+  // The way out has the focus wherever it stands, so Enter never starts anything; without one, the last choice.
+  const focused = choices.find(leaves) ?? choices.at(-1);
   const dialog = h(
       'div',
       { class: 'dialog motion-confirm choice-modal', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title, ...(safety === undefined ? {} : { 'data-safety': safety }), ...(region === undefined ? {} : { 'data-region': region }) },
       h('h2', { class: 'choice-title' }, title),
       h('p', null, body),
       details ?? null,
-      h(
-        'div',
-        { class: 'motion-confirm-actions' },
-        choices.map((c, i) => h('button', { type: 'button', key: c.id, class: c.primary === true ? 'small primary' : 'small', 'data-action': c.id, ...(c.machine === undefined ? {} : { 'data-machine-control': c.machine }), ...(i === choices.length - 1 ? { ref: focusOnMount } : {}), onClick: c.onClick }, c.label)),
-      ),
+      more ?? null,
+      h('div', { class: 'motion-confirm-actions' }, choices.map(c => choiceButton(c, c === focused))),
   );
   // Blockers without an explicit Cancel/Not now must retain their original mandatory choices.
-  const cancellable = choices.some(c => c.label === 'Cancel' || c.label === 'Not now');
+  const cancellable = choices.some(leaves);
   return onDismiss === undefined || !cancellable
     ? h(DialogWrap, { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip }, dialog)
     : h(DialogWrap, { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip, onDismiss }, dialog);

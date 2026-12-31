@@ -3,7 +3,7 @@
  * for its answer, for a short time. Everything Start needs is judged again just before sending, and anything that
  * stops the machine, changes the plan or leaves the step ends the wait without a start.
  */
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { canStartAwake, screenLock, WAKE_REFUSAL } from '../../machine-worker/wakeLock.ts';
 import { loadBreakpoints } from '../../preview/gcodeList.ts';
 import { jobStep, jobViewShown } from '../jobWorkflow.ts';
@@ -17,6 +17,8 @@ export const LOCK_WAIT_MS = 2000;
 interface Wait {
   /** What was reviewed when Start was pressed. */
   readonly plan: string;
+  /** The travel finding that was answered, or null. */
+  readonly travel: string | null;
   /** The worker's count of stops at the press. The worker refuses the start when it has gone up since. */
   readonly stops: number | undefined;
   /** The request was answered, or the time is up. */
@@ -33,15 +35,15 @@ function refuse({ setStarting, setModal }: PanelState): void {
   setModal({ refused: WAKE_REFUSAL });
 }
 
-function send(panel: PanelState, stops?: number): void {
-  const { send: post, setModal, key, ready, travelOk, setStarting, s, ticked, zeroDone, startsSpindle } = panel;
+function send(panel: PanelState, travel: string | null, stops?: number): void {
+  const { send: post, setModal, key, ready, setSent, setStarting, s, ticked, zeroDone, startsSpindle } = panel;
   if (post === undefined) return;
   screenLock.running(true);
   setModal(null);
   const breakpoints = key === null ? [] : [...loadBreakpoints(key)];
-  const travel = ready.travelAsk === null ? null : travelOk;
   const pastUnhomed = ready.travelAsk?.kind === 'past' && travel !== null;
   if (panel.model) captureRun(panel.model, panel.tools, panel.machine);
+  setSent({ travel });
   setStarting(true);
   // A refusal now (the session's decision) or later (the start failed before the first line) is a modal, not text
   // in a card: a plain title, the reason in a sentence, and OK.
@@ -49,11 +51,13 @@ function send(panel: PanelState, stops?: number): void {
     ...(stops === undefined ? {} : { stops }) }).then((refusal) => {
     if (refusal !== null) {
       screenLock.refused();
+      setSent(null);
       setStarting(false);
       setModal({ refused: refusal });
     }
   }).catch(() => {
     screenLock.running(false);
+    setSent(null);
     setStarting(false);
     setModal({ refused: 'The worker could not complete the request.' });
   });
@@ -61,21 +65,35 @@ function send(panel: PanelState, stops?: number): void {
 
 /** Ends the wait: at once when anything that Start needs has changed, else with the answer of the request. */
 function settle(panel: PanelState, wait: Wait, here: boolean, setWait: (wait: null) => void): void {
-  const { ready, travelOk, travelText } = panel;
-  const answered = ready.travelAsk === null || travelOk === travelText;
+  const answered = (panel.ready.travelAsk?.text ?? null) === wait.travel;
   const holds = here && !document.hidden && panel.eligible && answered && planOf(panel) === wait.plan;
   if (holds && !wait.over) return;
   setWait(null);
   if (!holds) panel.setStarting(false);
-  else if (canStartAwake()) send(panel, wait.stops);
+  else if (canStartAwake()) send(panel, wait.travel, wait.stops);
   else refuse(panel);
 }
 
-/** The Run step's Start: one press sends at most one job. */
-export function useStartJob(panel: PanelState): () => void {
+/**
+ * The check at Start can find a travel the page had not asked about: a jog since the file was checked moves where the
+ * job starts. The start has then ended with nothing sent, and the question is asked with the new finding. Only a new
+ * press starts the job.
+ */
+function useAskAgain({ sent, setSent, starting, job, ready, setModal }: PanelState, here: boolean): void {
+  useEffect(() => {
+    if (!sent || starting || job?.phase === 'checking') return;
+    setSent(null);
+    const found = ready.travelAsk;
+    if (job?.phase === 'failed' && found !== null && found.text !== sent.travel && here) setModal('again');
+  }, [sent, starting, job?.phase]);
+}
+
+/** The Run step's Start: one press sends at most one job. `travel`: the travel finding that was answered, or null. */
+export function useStartJob(panel: PanelState): (travel: string | null) => void {
   const [wait, setWait] = useState<Wait | null>(null);
   // The panel stays mounted, hidden, on the other steps and views.
   const here = jobStep.value === 'run' && jobViewShown.value;
+  useAskAgain(panel, here);
   useLayoutEffect(() => { if (wait) settle(panel, wait, here, setWait); });
   useLayoutEffect(() => {
     if (!wait) return;
@@ -87,12 +105,12 @@ export function useStartJob(panel: PanelState): () => void {
     document.addEventListener('visibilitychange', hidden);
     return () => document.removeEventListener('visibilitychange', hidden);
   }, [wait === null]);
-  return () => {
+  return (travel) => {
     if (panel.send === undefined || panel.job === null || panel.startLock.current) return;
-    if (canStartAwake()) return send(panel);
+    if (canStartAwake()) return send(panel, travel);
     const request = screenLock.requesting;
     if (request === null) return refuse(panel);
-    const pressed: Wait = { plan: planOf(panel), stops: panel.view?.message?.stops, over: false };
+    const pressed: Wait = { plan: planOf(panel), travel, stops: panel.view?.message?.stops, over: false };
     panel.setModal(null);
     panel.setStarting(true);
     setWait(pressed);

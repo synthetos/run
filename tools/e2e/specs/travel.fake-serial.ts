@@ -7,11 +7,12 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, open } from './jobFlow.ts';
+import { connect, open, phase, session } from './jobFlow.ts';
+import { motion } from './machineWorker.ts';
 
 const SHOTS = process.env['TRAVEL_SHOTS'];
 
-async function shots(page: Page): Promise<void> {
+async function shots(page: Page, name = 'travel'): Promise<void> {
   if (SHOTS === undefined) return;
   for (const level of ['simple', 'advanced'] as const) {
     await page.locator(`[data-action="ui-level-${level}"]`).click();
@@ -19,7 +20,7 @@ async function shots(page: Page): Promise<void> {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForTimeout(300);
       await page.locator('[data-safety~="C40"], [data-safety~="C41"]').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
-      await page.screenshot({ path: `${SHOTS}/travel-${level}-${w}x${h}.png` });
+      await page.screenshot({ path: `${SHOTS}/${name}-${level}-${w}x${h}.png` });
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -27,7 +28,7 @@ async function shots(page: Page): Promise<void> {
 }
 
 test('a file past the X travel on a board not homed: Start asks it as one question (C41, which also answers C36), with Start anyway and Cancel', async ({ page }) => {
-  await connect(page);
+  const worker = await connect(page);
   await open(page, 'G21 G90\nG1 X200 F600\nM30\n', 'past-x.nc');
   await expect(page.locator('[data-ready-item="travel"]')).toHaveAttribute('data-mark', 'needs');
   await expect(page.locator('[data-ready-summary="travel"]')).toHaveText('Line 2 goes past X.');
@@ -40,8 +41,44 @@ test('a file past the X travel on a board not homed: Start asks it as one questi
   await expect(modal).toContainText("Line 2 moves X to 200 mm. X stops at 150 mm. X isn't homed, so its position may be off.");
   // The registered C41 stays one click away, under Details.
   await expect(modal.locator('[data-full="C41"]')).toHaveText("X isn't homed, so Run can't check its travel and soft limits may not protect it. Line 2: X would reach 200 mm, past its 150 mm limit. I've checked where every axis is and that every move fits.");
+  // One dialog: C30's words stand under C41's, and there is one Start (owner, 2026-12-31).
+  await expect(modal.locator('[data-safety="C30"]')).toHaveText(/^Start past-x\.nc\? Work zero: .+ \(G54\)\. Spindle: not used\. Keep a hand on the E-stop\.$/);
+  await expect(modal.locator('[data-details]')).toHaveCount(1);
+  await expect(modal.locator('.motion-confirm-actions button')).toHaveText(['Cancel', 'Start anyway', 'Set work zero first']);
+  await expect(modal.locator('[data-action="travel-cancel"]')).toBeFocused();
   await shots(page);
+  await modal.locator('[data-action="travel-cancel"]').click();
+  await expect(modal).toHaveCount(0);
+  expect(await phase(worker)).toBe('ready');
+  await page.locator('[data-action="start-job"]').click();
   await modal.locator('[data-action="travel-start"]').click();
-  await expect(page.locator('[data-safety="C30"]')).toBeVisible();
-  await page.locator('[data-safety="C30"] [data-action="motion-cancel"]').click();
+  // No second question: the job runs.
+  await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
+  await expect(page.locator('[role="alertdialog"]').filter({ visible: true })).toHaveCount(0);
+});
+
+test('a jog after the file was opened: Start asks with the travel as it is now, and Start anyway starts the job (SR-1)', async ({ page }) => {
+  const worker = await connect(page);
+  await open(page, 'G21 G90\nG1 Y5 F600\nG1 X5\nM30\n', 'after-jog.nc');
+  await expect(page.locator('[data-ready-item="travel"]')).toHaveAttribute('data-mark', 'done');
+  expect(await motion(worker, { op: 'jog', axes: { x: -1 }, distanceMm: 2, feed: 600 })).toMatchObject({ ok: true });
+  await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+  const button = page.locator('[data-action="start-job"]');
+  await page.locator('[data-job="confirm-start-box"]').check();
+  await expect(button).toBeEnabled();
+  await button.click();
+  // Before the check, C30 alone. The check at Start then finds the move past X.
+  await page.locator('[data-safety="C30"] [data-action="motion-confirm"]').click();
+  const modal = page.locator('[data-safety="C41"]');
+  await expect(modal).toContainText("Line 2 moves X to -2 mm. X stops at 0 mm. X isn't homed, so its position may be off.");
+  await expect(modal.locator('[data-safety="C30"]')).toContainText('Start after-jog.nc?');
+  expect(await phase(worker)).toBe('failed');
+  // The new finding took the first answers back: the tick is asked again, here, before Start anyway.
+  const anyway = modal.locator('[data-action="travel-start"]');
+  await expect(anyway).toBeDisabled();
+  await shots(page, 'after-jog');
+  await modal.locator('[data-job="confirm-start-box"]').check();
+  await anyway.click();
+  await expect(modal).toHaveCount(0);
+  await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe('done');
 });

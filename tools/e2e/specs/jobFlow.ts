@@ -71,8 +71,22 @@ export async function open(page: Page, text: string, name = 'job.nc'): Promise<v
 }
 
 /**
+ * The one question Start asks: C30 alone (Start job), or under the travel's words, C40 or C41 (Start anyway).
+ * `words` is C30's own text.
+ */
+export function startQuestion(page: Page) {
+  const dialog = page.locator('[role="alertdialog"]').filter({ hasText: 'Keep a hand on the E-stop.' });
+  return {
+    dialog,
+    words: dialog.locator('p').filter({ hasText: 'Keep a hand on the E-stop.' }),
+    go: dialog.locator('[data-action="travel-start"], [data-action="motion-confirm"]'),
+    cancel: dialog.locator('[data-action="travel-cancel"], [data-action="motion-cancel"]'),
+  };
+}
+
+/**
  * The Run step's one tick (owner, 2026-11-09: it confirms what applies, C31, C36 and C32), then
- * Start; the travel question (C40 or C41) answered with Start anyway when it is asked; then C30 if needed.
+ * Start, and the one question when it is asked.
  */
 export async function start(page: Page): Promise<void> {
   const tick = page.locator('[data-job="confirm-start-box"]');
@@ -81,11 +95,8 @@ export async function start(page: Page): Promise<void> {
   const button = page.locator('[data-action="start-job"]');
   await expect(button).toBeEnabled();
   await button.click();
-  const travel = page.locator('[data-action="travel-start"]');
-  const dialog = page.locator('[data-safety="C30"]');
-  await expect(travel.or(dialog).or(page.locator('[data-job="status"]')).first()).toBeVisible();
-  if (await page.locator('[data-job="status"]').isVisible() && !(await dialog.or(travel).isVisible())) return;
-  if ((await travel.count()) > 0) await travel.click();
-  await expect(page.locator('[data-safety="C30"]')).toBeVisible();
-  await page.locator('[data-safety="C30"] [data-action="motion-confirm"]').click();
+  const { dialog, go } = startQuestion(page);
+  await expect(dialog.or(page.locator('[data-job="status"]')).first()).toBeVisible();
+  if (await page.locator('[data-job="status"]').isVisible() && !(await dialog.isVisible())) return;
+  await go.click();
 }

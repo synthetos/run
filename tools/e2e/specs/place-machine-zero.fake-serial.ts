@@ -2,7 +2,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
-import { PORT, session, zigzag } from './jobFlow.ts';
+import { PORT, session, startQuestion, zigzag } from './jobFlow.ts';
 
 /** Every write to the simulated board, as text (as motion.fake-serial.ts reads them). */
 function writes(worker: Worker): Promise<string[]> {
@@ -159,16 +159,14 @@ test('a matching work zero is named without C31 when the spindle requires confir
   // C30 names the zero in plain words; the board's numbers are under Details, and there is no C31 there.
   await page.locator('[data-job="confirm-start-box"]').check();
   await page.locator('[data-action="start-job"]').click();
-  const travel = page.locator('[data-action="travel-start"]');
-  const c30 = page.locator('[data-safety="C30"]');
-  await expect(travel.or(c30).first()).toBeVisible();
-  if ((await travel.count()) > 0) await travel.click();
-  await expect(c30.locator('[data-safety="W5"], [data-full="attestation"]')).toHaveCount(0);
-  await expect(c30.locator('[data-full="C32"]')).toHaveCount(1);
-  await expect(c30).toContainText('Work zero: the machine’s work zero (G54).');
-  await expect(c30.locator('[data-details]')).toContainText('Work zero on the board: X ');
-  await expect(c30.locator('[data-full="C31"]')).toHaveCount(0);
-  await c30.locator('[data-action="motion-cancel"]').click();
+  const { dialog, words, cancel } = startQuestion(page);
+  await expect(words).toContainText('Work zero: the machine’s work zero (G54).');
+  await expect(dialog.locator('[data-safety="W5"], [data-full="attestation"]')).toHaveCount(0);
+  await expect(dialog.locator('[data-full="C32"]')).toHaveCount(1);
+  await expect(dialog.locator('[data-details]')).toContainText('Work zero on the board: X ');
+  await expect(dialog.locator('[data-full="C31"]')).toHaveCount(0);
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
   // Nothing that sets a zero was written.
   expect((await writes(worker)).slice(from).filter((w) => /G10|G92|G28\.3/.test(w))).toEqual([]);
   await page.locator('[data-job-step="zero"]').click();

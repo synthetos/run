@@ -6,7 +6,7 @@
  */
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
-import { PORT, session, zigzag } from './jobFlow.ts';
+import { PORT, session, startQuestion, zigzag } from './jobFlow.ts';
 
 test('Run names Place job’s planned zero and the difference from the board’s work zero', async ({ page }) => {
   test.setTimeout(90_000);
@@ -42,12 +42,11 @@ test('Run names Place job’s planned zero and the difference from the board’s
   // The registered C31, in full, is under Details in the start confirmation.
   await page.locator('[data-job="confirm-start-box"]').check();
   await page.locator('[data-action="start-job"]').click();
-  const travel = page.locator('[data-action="travel-start"]');
-  await expect(travel.or(page.locator('[data-safety="C30"]')).first()).toBeVisible();
-  if ((await travel.count()) > 0) await travel.click();
-  await expect(page.locator('[data-safety="C30"] [data-full="C31"]')).toContainText('at the front-left corner of the top of the stock');
-  await expect(page.locator('[data-safety="C30"] [data-full="C31"]')).not.toContainText('none recorded');
+  const { dialog, words, cancel } = startQuestion(page);
+  await expect(dialog.locator('[data-full="C31"]')).toContainText('at the front-left corner of the top of the stock');
+  await expect(dialog.locator('[data-full="C31"]')).not.toContainText('none recorded');
   // C30's work zero in plain words: the job cuts from the board's zero, which is not the plan's.
-  await expect(page.locator('[data-safety="C30"]')).toContainText('Work zero: the board’s work zero, not your plan’s (G54).');
-  await page.locator('[data-safety="C30"] [data-action="motion-cancel"]').click();
+  await expect(words).toContainText('Work zero: the board’s work zero, not your plan’s (G54).');
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
 });

@@ -1,38 +1,21 @@
-import { fileSpeedRanges, speedList } from './boardSpeed.ts';
 import { h, type ComponentChild } from 'preact';
 import { blockAction } from '../ControlBlockCard.tsx';
 import { confirmFor, requestHome } from '../homing.ts';
 import { POSITION_AXES } from '../homeControls.ts';
-import { savePlan, zeroText, type JobSnapshot } from '../jobUi.ts';
+import { savePlan } from '../jobUi.ts';
 import { noteAction } from '../notes/noteActions.ts';
 import type { ReadyActionId } from './readyModel.ts';
 import type { BlockActionId } from '../controlBlock.ts';
-import type { PanelState as RunState } from './runPanelState.ts';
-import { c30, c31, c32, c36 } from '@synthetos/safety';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
 import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
-import { ConfirmCard } from '../ui.ts';
 import { panelFooter } from '../views/run/PanelShell.tsx';
 import { missingCutter, openMissingTool } from '../views/check/verdict.ts';
-import { offsetsView } from '../motion.ts';
 import { jobStep } from '../jobWorkflow.ts';
-import { c30ZeroNumbers, c30ZeroWords } from './c30Zero.ts';
 import { ReadyList } from './ReadyList.tsx';
-import { refusedBody, tickText } from './runCopy.ts';
-import { TravelModal } from './TravelModal.tsx';
+import { refusedBody } from './runCopy.ts';
 import { askUnknownAgain } from '../unknownModal.ts';
-import { setWorkZeroFirst } from './zeroFirst.ts';
-import { ChoiceModal, Details } from './ChoiceModal.ts';
-
-/** `start`: Start itself (startJob.ts), after the questions here are answered. */
-type PanelState = RunState & { readonly start: () => void };
-
-function speedsText(job: JobSnapshot | null, view: PanelState['view']): string {
-  const speeds = job?.report?.speeds ?? [];
-  // In plain words (C12): "16 000 rpm", not the G-code word "S16000".
-  const ranges = fileSpeedRanges(view);
-  return speeds.length === 0 ? 'speed set by the machine' : speeds.map(s => speedList([s], ranges, '')).join(', ');
-}
+import { ChoiceModal } from './ChoiceModal.ts';
+import { confirmTick, startQuestion, type PanelState } from './StartQuestion.tsx';
 
 function homeFromRun(panel: PanelState, axes: readonly MotionAxis[], kind: 'home' | 'position' = 'home'): void {
   requestHome({ kind, axes }, home => panel.setModal({ home }), command => {
@@ -79,7 +62,7 @@ function checkAgain({ state, text, send, setNote }: PanelState) {
 }
 
 function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void) {
-  const { model, setModal, ready, travelOk, travelText } = panel;
+  const { model, setModal, ready } = panel;
   const act = (id: ReadyActionId): void => {
     switch (id) {
       case 'connect':
@@ -107,22 +90,20 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
     }
   };
   const begin = (): void => {
-    if (ready.travelAsk !== null && travelOk !== travelText) setModal('travel');
-    else if (ready.tick.length > 0 || ready.travelAsk !== null) setModal('start');
-    else panel.start();
+    if (ready.tick.length > 0 || ready.travelAsk !== null) setModal('start');
+    else panel.start(null);
   };
   return { act, begin };
 }
 
 type Actions = ReturnType<typeof actions>;
 
-function footer({ ready, ticked, setTicked, note, canStart, pressWaits, starting }: PanelState, begin: Actions['begin']): ComponentChild {
+function footer(panel: PanelState, begin: Actions['begin']): ComponentChild {
+  const { ready, note, canStart, pressWaits, starting } = panel;
   return h(
     'div',
     { class: 'ready-footer' },
-    ready.tick.length === 0
-      ? null
-      : h('label', { class: 'job-tick ready-tick', 'data-job': 'confirm-start' }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick)),
+    ready.tick.length === 0 ? null : confirmTick(panel),
     note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
     panelFooter('run',
       h(
@@ -141,76 +122,27 @@ function footer({ ready, ticked, setTicked, note, canStart, pressWaits, starting
   );
 }
 
-function travelDialog({ modal, ready, setModal, setTravelOk, travelText }: PanelState, act: Actions['act']): ComponentChild {
-  return modal === 'travel' && ready.travelAsk !== null
-    ? h(TravelModal, {
-        ask: ready.travelAsk,
-        ...(ready.travelAsk.kind === 'past' && ready.travelAsk.homeable ? { onHome: () => act('home') } : {}),
-        onZero: () => {
-          setModal(null);
-          // Wait for the dialog to release inert and restore its opener.
-          requestAnimationFrame(() => setWorkZeroFirst());
-        },
-        onStart: () => {
-          setTravelOk(travelText);
-          setModal('start');
-        },
-        onCancel: () => setModal(null),
-      })
-    : null;
-}
-
-function startDialog(panel: PanelState): ComponentChild {
-  const { startsSpindle, job, board, zero, sp, established, modal, state, setModal, ready } = panel;
-  const spindleWords = startsSpindle ? `starts with ${speedsText(job, panel.view)}` : 'not used';
-  // Plain words in C30 (where the job cuts from); the board's numbers under Details.
-  const { system, temporaryInForce } = offsetsView(panel.view);
-  const active = [system, temporaryInForce ? 'G92' : null].filter(Boolean).join(' with ');
-  const where = c30ZeroWords(board, zero, sp, established);
-  const workZeroWords = active ? where + ' (' + active + ')' : where;
-  const zeroNumbers = c30ZeroNumbers(board);
-  return modal === 'start' && job !== null && state.fileName !== null
-    ? h(
-        ConfirmCard,
-        {
-          text: c30({ file: state.fileName, workZero: workZeroWords, spindle: spindleWords }),
-          confirm: 'Start job',
-          safety: 'C30',
-          onCancel: () => setModal(null),
-          onConfirm: panel.start,
-        },
-        h(Details, {
-          texts: [
-            ...(zeroNumbers === null ? [] : [{ text: zeroNumbers }]),
-            ...(ready.tick.includes('workZero') && board !== null ? [{ safety: 'C31', text: c31({ board: zeroText(board), plan: zero.planText }) }] : []),
-            ...(ready.tick.includes('unhomed') ? [{ safety: 'C36', text: c36() }] : []),
-            ...(startsSpindle ? [{ safety: 'C32', text: c32({ speeds: speedsText(job, panel.view) }) }] : []),
-          ],
-        }),
-      )
-    : null;
+/** The question that is open, if any. A job that did not start shows its receipt, and its question over it. */
+export function runDialogs(panel: PanelState): ComponentChild {
+  const { modal, setModal, hv, motion, setNote, ui } = panel;
+  if (ui.active || modal === null) return null;
+  if (typeof modal === 'string') return startQuestion(panel, () => home(panel));
+  if ('refused' in modal) return h(ChoiceModal, { title: 'The job didn’t start.', body: refusedBody(modal.refused), choices: [{ id: 'refused-ok', label: 'OK', primary: true, onClick: () => setModal(null) }] });
+  return confirmFor(modal.home, hv, (c) => {
+    setModal(null);
+    void motion?.(c).then(setNote);
+  }, () => setModal(null));
 }
 
 export function runActions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void): ComponentChild {
-  const { ready, modal, setModal, hv, motion, setNote, ui } = panel;
   const { act, begin } = actions(panel, onView);
-  if (ui.active) return null;
+  if (panel.ui.active) return null;
   return h(
     'div',
     { class: 'job-steps run-panel', 'data-job': 'steps' },
-    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: ready.items, onAction: act, wait: panel.pressWaits })),
+    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: panel.ready.items, onAction: act, wait: panel.pressWaits })),
     // The tick and Start, right under the list (the list folds what passed, so they fit without scrolling).
     footer(panel, begin),
-    travelDialog(panel, act),
-    startDialog(panel),
-    modal !== null && typeof modal === 'object' && 'refused' in modal
-      ? h(ChoiceModal, { title: 'The job didn’t start.', body: refusedBody(modal.refused), choices: [{ id: 'refused-ok', label: 'OK', primary: true, onClick: () => setModal(null) }] })
-      : null,
-    modal !== null && typeof modal === 'object' && 'home' in modal
-      ? confirmFor(modal.home, hv, (c) => {
-          setModal(null);
-          void motion?.(c).then(setNote);
-        }, () => setModal(null))
-      : null,
+    runDialogs(panel),
   );
 }
