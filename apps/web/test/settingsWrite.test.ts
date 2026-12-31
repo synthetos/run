@@ -238,7 +238,8 @@ describe('Apply sequencer: failure and interruption', () => {
     rig.applier.onSnapshot(snap({ values: { x: { status: 0, at: 2, value: { fr: 1800 } } },
       settingWrite: { id: 1 } as SettingWrite, ...patch as Partial<Snapshot> }));
     rig.applier.onSnapshot(snap({ values: { x: { status: 0, at: 4, value: { fr: 1800 } } } }));
-    expect(rig.applier.state).toMatchObject({ revert: null, revertReason: expect.any(String) });
+    if ('epoch' in patch) expect(rig.applier.state).toEqual({ kind: 'idle' });
+    else expect(rig.applier.state).toMatchObject({ revert: null, revertReason: expect.any(String) });
     await rig.applier.revert(end.revert);
     expect(rig.calls.filter(c => c.startsWith('write'))).toHaveLength(1);
   });
