@@ -11,7 +11,12 @@ export function placementHome(s: State): number {
   return switchHomed(s) || s.notices.position?.by === 'hand' ? 1 : 0;
 }
 
+/** A homing cycle this connection saw homed this axis, and nothing since says otherwise. */
+export function homedHere(s: State | null | undefined, axis: 'x' | 'y' | 'z' | 'a'): boolean {
+  return s?.notices.homedAxes?.includes(axis) === true && s.live.home === 1 && !s.overlays.includes('UNKNOWN');
+}
+
 export function zReference(s: State | undefined, homed: boolean | null) {
-  const zHomedHere = s?.notices.homedAxes?.includes('z') === true && s.live.home === 1 && !s.overlays.includes('UNKNOWN');
+  const zHomedHere = homedHere(s, 'z');
   return { homed: zHomedHere || s?.notices.position?.by === 'hand' || homed, zHomedHere };
 }
