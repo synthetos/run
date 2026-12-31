@@ -206,7 +206,7 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
   const tone = held ? 'hold' : status.tone;
   const strip = h(
     'section',
-    { class: 'statebar', 'data-setup-stops': props.stopsOnly, 'data-region': 'machine-strip', 'data-tone': tone, 'aria-label': 'Machine state and stop controls' },
+    { class: 'statebar', 'data-setup-stops': props.stopsOnly, 'data-region': 'machine-strip', 'data-tone': tone, 'data-alarm-band': status.tone === 'alarm' && !status.stopPriority ? 'replaceable' : undefined, 'aria-label': 'Machine state and stop controls' },
     h(
       'div',
       { class: 'state-title' },
