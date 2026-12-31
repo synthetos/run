@@ -7,6 +7,7 @@ type Listener = { copies: number; post: (ack: StopAck) => void };
 /** One history per worker. After eviction or worker restart an old ID/action pair can stop again.
  * Pending writes have their own deadline and never displace a completed receipt. */
 export class StopHistory {
+  onNewStop?:()=>void;
   readonly #pending = new Map<string, Map<Route, Listener>>();
   readonly #completed = new Map<string, StopAck>();
 
@@ -28,6 +29,7 @@ export class StopHistory {
       else pending.set(route, { copies: 1, post });
       return null;
     }
+    this.onNewStop?.();
     const entry = new Map<Route, Listener>([[route, { copies: 1, post }]]);
     this.#pending.set(key, entry);
     return accepted => {

@@ -73,6 +73,7 @@ export class MachineStopService {
       options.onLock?.(lock);
       this.#rest.update(lock);
     } });
+    this.#history.onNewStop = () => this.#phone?.raise();
     this.#session.beforeActuation = () => this.#rest.retire();
     this.#session.subscribe(() => { this.#rest.update(this.lock); void this.#phone?.sync(); });
     this.#channel?.addEventListener('message', event => this.#onMessage(event.data));

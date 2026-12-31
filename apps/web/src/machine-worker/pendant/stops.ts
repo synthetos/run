@@ -1,3 +1,4 @@
+import {tickPort} from './tickPort.ts';
 import type {PhoneWrites} from './phoneWrites.ts';
 import {pack} from '../../../../../packages/pendant-wire/src/packing.ts';
 import {PendantStops} from '../pendantStops.ts';
@@ -53,7 +54,9 @@ function phone(board:Board,session:string,machine:()=>number,post:Reply){
 export function stopPort(port:MessagePort,board:Board){
   let lock:string|null=null,machine=-1;
   const sessions=new Map<string,ReturnType<typeof phone>>();
+  const ticks=tickPort(board.session);
   const endpoint=bindControlPort(port,m=>{
+    ticks.receive(m,endpoint.post);
     if(m.kind==='open'){
       sessions.set(m.session,phone(board,m.session,()=>machine,endpoint.post));
     }else if(m.kind==='close') sessions.delete(m.session);
@@ -63,6 +66,7 @@ export function stopPort(port:MessagePort,board:Board){
     }
   });
   function sync(){
+    ticks.check();
     const name=board.lock();
     if(lock!==name){
       lock=name;
@@ -74,5 +78,5 @@ export function stopPort(port:MessagePort,board:Board){
     for(const entry of sessions.values()) entry.check();
     return undefined;
   }
-  return {sync,dispose(){sessions.clear();endpoint.dispose();}};
+  return {sync,raise:ticks.raise,dispose(){ticks.dispose();sessions.clear();endpoint.dispose();}};
 }
