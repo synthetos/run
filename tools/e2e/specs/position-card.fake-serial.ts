@@ -2,7 +2,7 @@ import type { Page, TestInfo } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { selectRotaryProfile } from './rotaryProfile.ts';
 import { expect, test } from './fixtures.ts';
-import { machineWorker, request } from './machineWorker.ts';
+import { machineWorker, motion, request } from './machineWorker.ts';
 import { connect, open, PORT, session, start } from './jobFlow.ts';
 
 function fullyVisible(options: Element[]) {
@@ -159,7 +159,7 @@ test('Space chooses once and leaving idle closes the list without choosing', asy
   await picker.click();
   await page.keyboard.press('End');
   await expect(choices().last()).toHaveClass('highlight');
-  const jog = await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 60 } });
+  const jog = await motion(worker, { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 60 });
   expect(jog, JSON.stringify(jog)).toMatchObject({ ok: true });
   await expect(choices()).toHaveCount(0);
   await expect(picker).toBeFocused();

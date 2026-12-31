@@ -147,7 +147,7 @@ function start(panel: PanelState): void {
 
 type Actions = ReturnType<typeof actions>;
 
-function footer({ ready, ticked, setTicked, note, canStart, starting }: PanelState, begin: Actions['begin']): ComponentChild {
+function footer({ ready, ticked, setTicked, note, canStart, pressWaits, starting }: PanelState, begin: Actions['begin']): ComponentChild {
   return h(
     'div',
     { class: 'ready-footer' },
@@ -164,7 +164,7 @@ function footer({ ready, ticked, setTicked, note, canStart, starting }: PanelSta
           'data-action': 'start-job',
           'data-machine-control': 'start',
           ...(canStart ? { onClick: begin } : { disabled: true }),
-          title: canStart || starting ? 'Start the job' : ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.',
+          title: canStart || starting ? 'Start the job' : pressWaits ?? (ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.'),
         },
         'Start job',
       ),
@@ -229,7 +229,7 @@ export function runActions(panel: PanelState, onView?: (view: 'analyze' | 'tools
   return h(
     'div',
     { class: 'job-steps run-panel', 'data-job': 'steps' },
-    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: ready.items, onAction: act })),
+    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: ready.items, onAction: act, wait: panel.pressWaits })),
     // The tick and Start, right under the list (the list folds what passed, so they fit without scrolling).
     footer(panel, begin),
     travelDialog(panel, act),

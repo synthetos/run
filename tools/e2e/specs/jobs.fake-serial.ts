@@ -16,7 +16,7 @@
  */
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { request } from './machineWorker.ts';
+import { motion, request } from './machineWorker.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
 import { pressResume } from './resumeJob.ts';
 
@@ -148,7 +148,11 @@ test('Pause holds the job and Resume streams on; Stop job clears the queue, spin
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe('stopped');
   const tail = (await writes(worker)).slice(from).filter((x) => !x.startsWith('{') && x !== '\x05');
-  expect(tail.slice(0, 5)).toEqual(['!', '%', 'M5\n', 'M9\n', 'G90\n']);
+  // One `!`, and one more when the board answers the line it still owed (job/earlyHold.ts); never after the `%`.
+  const holds = tail.findIndex((x) => x !== '!');
+  expect([1, 2]).toContain(holds);
+  expect(tail.slice(holds, holds + 4)).toEqual(['%', 'M5\n', 'M9\n', 'G90\n']);
+  expect(tail.slice(holds)).not.toContain('!');
   expect(tail.some((x) => x.startsWith('N'))).toBe(false);
   await expect(page.locator('[data-job="message"]')).toHaveText(/^Stopped at line \d+: queue cleared, spindle and coolant off$/);
   expect((await board(worker)).hold).toBe(0);
@@ -373,7 +377,7 @@ test('Close during a jog unloads the checked file before the jog ends', async ({
   const worker = await connect(page);
   await open(page, zigzag(4));
   await expect.poll(() => phase(worker)).toBe('ready');
-  const start = await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 60 } });
+  const start = await motion(worker, { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 60 });
   expect(start).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base).toBe('JOGGING');
   await page.locator('[data-job-step="file"]').click();
