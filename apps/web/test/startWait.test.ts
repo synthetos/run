@@ -123,6 +123,8 @@ it.each<[string, (p: Page) => Promise<void>, ((p: Page) => Promise<void>)?]>([
   ['an alarm', report({ base: 'ALARM' }), report({})],
   ['another work zero on the board', report({ values: { ofs: { value: { x: 11, y: 20, z: -5 }, status: 0, at: 1 } } })],
   ['a hidden page', async () => { page.hidden = true; page.dispatchEvent(new Event('visibilitychange')); }, async () => { page.hidden = false; }],
+  ['a hidden page whose event has not come yet', async () => { page.hidden = true; }],
+  ['a new travel finding', report({ job: job({ hash: result.hash, report: { ...job().report!, travel: { confirm: { kind: 'outside', text: 'X exceeds travel', line: 2 } } } as never }) })],
   ['another step', async p => { jobStep.value = 'zero'; await p.draw(); }, async p => { jobStep.value = 'run'; await p.draw(); }],
   ['another view', async p => { jobViewShown.value = false; await p.draw(); }, async p => { jobViewShown.value = true; await p.draw(); }],
 ])('%s during the wait cancels the start', async (_name, change, back) => {
