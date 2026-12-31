@@ -20,5 +20,5 @@ export function ProjectsSkeleton(): ComponentChild {
       h('div', { class: 'project-list-panel' },
         h('div', { class: 'project-list-head', role: 'status' }, 'Loading projects…'),
         [1, 2, 3, 4].map(key => h('div', { key, class: 'project-shape', 'aria-hidden': true }))),
-      h('div', { class: 'panel project-placeholder', 'aria-hidden': true }, h('div'), h('div'), h('div'), h('div'))));
+      h('div', { class: 'panel project-placeholder', 'aria-hidden': true }, h('div', null), h('div', null), h('div', null), h('div', null))));
 }
