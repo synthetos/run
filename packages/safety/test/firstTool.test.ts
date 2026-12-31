@@ -68,3 +68,10 @@ it('a line that cannot be read ends the search', () => {
   const [line] = run('T1 M6\nM30', TINYG_EN).lines as readonly SentLine[];
   expect(complete(firstToolSteps([{ ...line!, body: 'T1 M6 ?' }]))).toBeNull();
 });
+
+it('the search pauses once per 64 lines, and not at all in a short file', () => {
+  const pauses = (before: number): number =>
+    [...firstToolSteps(run([...Array<string>(before).fill('G21'), 'T1 M6', 'M30'].join('\n'), TINYG_EN).lines)].length;
+  expect([pauses(0), pauses(62), pauses(63), pauses(127)]).toEqual([0, 0, 1, 2]);
+  expect(firstTool(...Array<string>(127).fill('G21'), 'T1 M6')).toEqual({ index: 127, tool: 1 });
+});
