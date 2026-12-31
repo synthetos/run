@@ -3,7 +3,7 @@ import { flashWorkRefusal } from '../../firmware/flashWork.ts';
 import { boardText } from '@synthetos/safety';
 import type { Target } from '../../firmware/FlashViews.tsx';
 import type { FlashView } from '../../machine-worker/flashService.ts';
-import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
+import { connected, type FirmwareDownload, type LiveView, type WorkspaceModel } from '../model.ts';
 import { boardTab, releaseRequest } from '../boardNavigation.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { shownBoard } from './firmwareBoard.ts';
@@ -14,7 +14,7 @@ function updating(flash: FlashView | null | undefined): boolean {
   return flash !== null && flash !== undefined && flash.phase !== 'done' && flash.phase !== 'failed';
 }
 
-function knownBootloader(flash: FlashView | null | undefined): boolean {
+export function knownBootloader(flash: FlashView | null | undefined): boolean {
   return flash?.bootloader !== undefined && flash.board?.hv !== null && flash.board?.hv !== undefined;
 }
 
@@ -73,6 +73,16 @@ function useCatalogRetry(actions: WorkspaceModel['actions']['value']) {
   useEffect(() => { if (visible) void retry?.(); }, [visible, retry]);
 }
 
+function progressFile(hub: LiveView['firmware'] | null, flash: FlashView | null) {
+  if (flash?.source !== 'release' || !hub?.releases.ok) return undefined;
+  const board = hub.releases.list.boards.find(b => b.hv === flash.board?.hv);
+  return board?.releases.find(r => r.sha256 === flash.target.sha256 && r.fb === flash.target.fb)?.file;
+}
+
+function fetchingRelease(download: FirmwareDownload | null): boolean {
+  return download !== null && (download.phase === 'fetching' || download.phase === 'checking');
+}
+
 export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
   const hub = view?.firmware ?? null;
   useCatalogRetry(actions);
@@ -95,22 +105,25 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
     void run.then(setMsg);
   };
   const download = hub?.download ?? null;
-  const fetching = download !== null && (download.phase === 'fetching' || download.phase === 'checking');
+  const fetching = fetchingRelease(download);
   const { pick, pickLocal, retry } = useReleasePick({ hv: shown.hv, actions, hub, setMsg, setTarget, blocked, running, fetching });
   return {
     confirmation: { target, setTarget, start },
-    board: { shown, trusted, on, id, old },
-    releases: { hub, shown, advanced, focusRelease, blocked, running, fetching, enabled: actions?.firmware !== undefined, pick, pickLocal },
+    board: { shown, trusted, on, id, old, install: knownBootloader(flash) },
+    releases: { hub, shown, advanced, focusRelease, blocked, running, fetching, enabled: actions?.firmware !== undefined, pick, pickLocal, rejectLocal: (message?: string) => setMsg(message ?? "Run can't match this to a release, so it can't be put back.") },
     inspector: {
       download, retry, hub, mark: m?.flash ?? null,
-      progress: { flash, running, cancel: () => void actions?.firmware?.cancel().then(setMsg) },
+      progress: { flash, running, advanced, file: progressFile(hub, flash), cancel: () => void actions?.firmware?.cancel().then(setMsg) },
       bootloader: {
         flash, flasher, setChooseHardware,
         startFirmware: () => void actions?.firmware?.startFirmware().then(setMsg),
       },
       hardware: {
         chooseHardware, hardwareChoice, setHardwareChoice, hub,
-        confirm: () => void actions?.firmware?.bootloaderHardware(Number(hardwareChoice)).then(setMsg),
+        confirm: () => void actions?.firmware?.bootloaderHardware(Number(hardwareChoice)).then(message => {
+          setMsg(message);
+          if (message === null) setChooseHardware(false);
+        }),
       },
       plan: { target, running, flash, flasher, blocked },
       feedback: { msg, setMsg },
@@ -121,7 +134,6 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
 type Update = ReturnType<typeof useFirmwareUpdate>;
 export type BoardSummary = Update['board'];
 export type InspectorPanels = Update['inspector'];
-export type FlashProgress = InspectorPanels['progress'];
 export type BootloaderControls = InspectorPanels['bootloader'];
 export type HardwarePicker = InspectorPanels['hardware'];
 export type UpdatePlan = InspectorPanels['plan'];

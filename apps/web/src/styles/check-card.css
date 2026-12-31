@@ -15,6 +15,8 @@
 .tool-chip { display:grid; place-items:center; min-width:32px; height:22px; border:1px solid var(--muted); border-radius:4px; font:600 11.5px var(--mono); }
 .check-card .check-feeds { min-height:52px; font-weight:600; }
 .check-feeds small { display:block; font:12px var(--sans); color:var(--muted); }
+.check-card .check-row:has(> button) { display:flex; }
+.check-card .check-row > button { margin-left:auto; }
 .check-card .job-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 10px; }
 .check-card .job-facts dd { margin:0; text-align:right; }
 .check-card .job-details { grid-template-columns:minmax(0,1fr); }

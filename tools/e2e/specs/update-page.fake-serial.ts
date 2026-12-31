@@ -248,7 +248,7 @@ test('disconnecting at the saved-backup confirmation cancels before boot entry',
 });
 
 
-test('the update page lists five GitHub releases with dates and prerelease labels', async ({ page }) => {
+test('the update page lists only GitHub releases at or above the hardware minimum', async ({ page }) => {
   const capture = process.env['RUN_GITHUB_CATALOG_CAPTURE'];
   if (capture) await stubFirmwareCatalog(page, JSON.parse(readFileSync(capture, 'utf8')) as unknown);
   const worker = await open(page);
@@ -256,8 +256,8 @@ test('the update page lists five GitHub releases with dates and prerelease label
     (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], next: { build: { fb: 450.06, fv: 0.97, hv: 8, layout: 10002 } } };
   });
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
-  await expect(page.locator('[data-step=release] [data-release]')).toHaveCount(5);
-  for (const fb of ['450.06', '450.05', '450.04', '450.03', '450.02']) {
+  await expect(page.locator('[data-step=release] [data-release]')).toHaveCount(2);
+  for (const fb of ['450.08', '450.07']) {
     const row = page.locator(`[data-release="tinyg-${fb}.hex"]`);
     await expect(row).toContainText('Pre-release');
     await expect(row.locator('summary')).toHaveText('Release notes');

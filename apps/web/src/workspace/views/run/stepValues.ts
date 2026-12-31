@@ -8,6 +8,9 @@ import { activeJob, type Job } from '../../jobModel.ts';
 import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
 import { JOB_STEPS, type JobStep } from '../../jobWorkflow.ts';
 import type { WorkspaceModel } from '../../model.ts';
+import { currentFile } from '../../fileBridge.ts';
+import { fileZeroOf } from '../../fileZeroOf.ts';
+import { stepPassed } from '../../passedSteps.ts';
 
 export type StepState = 'todo' | 'current' | 'done' | 'needs' | 'blocked';
 
@@ -53,11 +56,32 @@ function execution(ui: JobUi, current: JobStep, finished: boolean): Indicator {
   return { value: 'Connect machine', state: current === 'run' ? 'blocked' : 'todo' };
 }
 
-function preparation(job: Job | null, open: boolean, name: string | null): Record<'file' | 'stock' | 'zero', Indicator> {
+/** The file states this stock and the job uses it. */
+function statedStock({ setup: { stock } }: Job, result: PreviewResult | null): boolean {
+  const stated = result?.facts?.stock;
+  return stated !== undefined && stock.shape !== 'round' &&
+    stated.width === stock.width && stated.depth === stock.depth && stated.thickness === stock.thickness;
+}
+
+/** The file states this zero, point and height, and the job uses it. A point read from the cuts is only a guess. */
+function statedZero({ placement: { zeroFrom, datum } }: Job, result: PreviewResult | null): boolean {
+  const file = currentFile.value;
+  const stated = file?.preview === result ? fileZeroOf(file)?.stated : undefined;
+  return zeroFrom !== 'machine' && stated?.corner === datum.corner && stated.height === datum.height;
+}
+
+function zeroState(job: Job | null, result: PreviewResult | null): Indicator['state'] {
+  if (!result || !job) return 'todo';
+  if (stockWarning(job)) return 'needs';
+  return stepPassed(job, 'zero') || statedZero(job, result) ? 'done' : 'todo';
+}
+
+function preparation(job: Job | null, result: PreviewResult | null, name: string | null): Record<'file' | 'stock' | 'zero', Indicator> {
+  const stock = job !== null && (stepPassed(job, 'stock') || statedStock(job, result));
   return {
-    file: { value: name ?? 'None open', state: open ? 'done' : 'todo' },
-    stock: { value: job ? stockSize(job) : 'Define stock', state: job ? 'done' : 'todo' },
-    zero: { value: job ? placement(job) : 'Choose datum', state: open && job ? (stockWarning(job) ? 'needs' : 'done') : 'todo' },
+    file: { value: name ?? 'None open', state: result ? 'done' : 'todo' },
+    stock: { value: job ? stockSize(job) : 'Define stock', state: stock ? 'done' : 'todo' },
+    zero: { value: job ? placement(job) : 'Choose datum', state: zeroState(job, result) },
   };
 }
 
@@ -68,7 +92,7 @@ export function stepValues(parts: PreviewParts, model: WorkspaceModel | null, cu
   const ui = jobUi(model?.live.value ?? null);
   const finished = ui.job?.phase === 'done' && result !== null && result.hash === ui.job.hash;
   const values = {
-    ...preparation(job, result !== null, parts.state.fileName),
+    ...preparation(job, result, parts.state.fileName),
     check: checkStep(ui, result, job, current),
     run: execution(ui, current, finished),
   };

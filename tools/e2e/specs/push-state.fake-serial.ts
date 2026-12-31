@@ -17,7 +17,7 @@ import { machineWorker, request } from './machineWorker.ts';
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
 
 /** Homing switches at the maximum end of X and Z, with a short travel so homing takes about a second. */
-const HOMING_EEPROM = { __layout: 10002, xsx: 1, xsv: 1500, xtm: 20, zsx: 1, zsv: 1500, ztm: 10 };
+const HOMING_EEPROM = { __layout: 10003, xsx: 1, xsv: 1500, xtm: 20, zsx: 1, zsv: 1500, ztm: 10 };
 
 interface Session {
   readonly base: string;

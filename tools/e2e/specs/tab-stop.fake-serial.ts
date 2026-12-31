@@ -311,7 +311,7 @@ test('a contended live link stops even when the lock holder is LOST and takes ov
   await other.locator('[data-action=stop-job-request]').click();
   await expect.poll(async () => bangs(await writes(second))).toBeGreaterThan(0);
   await expect(other.locator('[data-stop-outcome=not-delivered]')).toContainText(BOARD);
-  await expect(other.locator('[data-stop-outcome=not-delivered]')).toContainText('unidentified-');
+  await expect(other.locator('[data-stop-outcome=not-delivered]')).toContainText('the board');
   await page.close();
   await expect.poll(() => heldLocks(other, 'synthetos-machine:')).toEqual(['synthetos-machine:' + BOARD]);
   await expect(other.locator('[data-observer=controlled]')).toHaveCount(0);

@@ -71,9 +71,9 @@ it('Check keeps each mounting plate speed with its tool in file order', () => {
 
 it.each([
   ['T5 M6 S10000\nT1\nS9000\nM6\nS18000', 'T5 · 10 000, 9 000 rpm\nT1 · 18 000 rpm'],
-  ['S8000\nT2 M6\nT4 M6 S6000\nT2 M6 S5000', 'none named · 8 000 rpm\nT2\nT4 · 6 000 rpm\nT2 · 5 000 rpm'],
+  ['S8000\nT2 M6\nT4 M6 S6000\nT2 M6 S5000', 'Spindle · 8 000 rpm\nT2\nT4 · 6 000 rpm\nT2 · 5 000 rpm'],
   ['T2 S4500\n(S8000)\nT4 S6200', 'T2 · 4 500 rpm\nT4 · 6 200 rpm'],
-  ['M3 S16000', 'none named · 16 000 rpm'],
+  ['M3 S16000', 'Spindle · 16 000 rpm'],
 ])('Check separates programmed speeds by tool for %s', (code, expected) => {
   const facts = fileFacts(new TextEncoder().encode(code));
   const rows = root(h('ul', null, jobChecks(preview, facts)));

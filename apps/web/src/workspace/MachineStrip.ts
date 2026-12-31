@@ -128,8 +128,8 @@ export function outcomeText(view: StopBarView | null, motion = false): { readonl
 function delivery(outcome: NonNullable<StopBarView['outcome']>, machines: string, motion: boolean): { kind: 'delivered'; text: string } {
   if (outcome.action === 'pause') return { kind: 'delivered', text: outcome.idle === true && outcome.machines.length === 1 ? STOP_TEXT.pausedIdle : `${w2Label()} went out to ${machines}` };
   // Phase 2: the session runs the flush sequence and reports "Stopped: …" in the strip from polled state.
-  if (motion) return { kind: 'delivered', text: `${outcome.action === 'stopJob' ? STOP_TEXT.stopJob : 'Spindle off'} delivered to ${machines}.` };
-  // Phase 1: every session answers Stop job and Spindle off with `!` only (machine reducer, SAFETY §4.4), so
+  if (motion && outcome.holdOnly !== true) return { kind: 'delivered', text: `${outcome.action === 'stopJob' ? STOP_TEXT.stopJob : 'Spindle off'} delivered to ${machines}.` };
+  // Phase 1, and any board in a state without the full stop: only `!` went out (machine reducer, SAFETY §4.4), so
   // "delivered" alone would read as "the job is stopped, spindle off". Say what the machine actually got.
   return { kind: 'delivered', text: `${outcome.action === 'stopJob' ? STOP_TEXT.stopJob : 'Spindle off'} went out as ${w2Label()} (feedhold) to ${machines}. Use your E-stop to remove power.` };
 }

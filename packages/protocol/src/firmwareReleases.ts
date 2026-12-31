@@ -88,7 +88,7 @@ export async function verifyFirmwareReleases(file: unknown, options: ReleasesVer
     if (release === null || releases.some(r => r.tag === release.tag || r.file === release.file)) return { ok: false, rejection: 'malformed' };
     releases.push(release);
   }
-  return { ok: true, releases: { env: options.environment, issuedMs: now, expiresMs: now + 600000, boards: [{ hv: 8, minimumFb: 450.01, releases }, ...(options.environment === 'staging' ? [SIMULATOR_RELEASES] : [])] } };
+  return { ok: true, releases: { env: options.environment, issuedMs: now, expiresMs: now + 600000, boards: [{ hv: 8, minimumFb: 450.07, releases }, ...(options.environment === 'staging' ? [SIMULATOR_RELEASES] : [])] } };
 }
 /** The releases for a board's hardware version, or null when the list names none. */
 export function releasesForHardware(releases: FirmwareReleases | null, hv: number | null | undefined): HardwareReleases | null {
