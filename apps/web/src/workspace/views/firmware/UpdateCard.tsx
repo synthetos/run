@@ -62,7 +62,7 @@ function content(props: Props) {
   const { hub, advanced } = releases;
   const label = 'Firmware ' + fbText(shown.fb) + ' · TinyG v' + shown.hv;
   if (!on && !board.install) return frame('No board connected', h('p', null, 'Connect your board to check its firmware.'),
-    h('button', { class: 'primary', type: 'button', disabled: !connect, onClick: connect }, 'Connect'));
+    h('button', { class: 'primary', type: 'button', 'data-action': 'connect', disabled: !connect, onClick: connect }, 'Connect'));
   if (!board.install && shown.fb === null) return frame('Firmware not read', notices(board));
   if (!hub) return frame('Checking for updates…', [label, notices(board)]);
   if (!hub.releases.ok) return frame("Can't check for updates", [
