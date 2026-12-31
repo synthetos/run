@@ -38,7 +38,7 @@ export async function watchRoom(local:Local,stored:Pair) {
     let features=0;
     try {
       const data=await handshake.read(first);
-      if(direct && peer.kind!==1) features=data[4]! & 4;
+      if(peer.kind!==1) features=data[4]! & (direct?36:32);
     }
     catch {throw new InvalidOffer();}
     const sid=crypto.getRandomValues(new Uint8Array(16));

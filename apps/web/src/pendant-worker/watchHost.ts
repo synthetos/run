@@ -78,7 +78,8 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     if(token!==epoch) return;
     confirmed=true;
     publish(active);
-    active.start(probe,ctx.route?.open({session,features,pendantId:peer.id,n:number,clientKind:peer.kind},
+    // Stop detail belongs to the viewer only. Keep the machine port unchanged.
+    active.start(probe,ctx.route?.open({session,features:features & ~32,pendantId:peer.id,n:number,clientKind:peer.kind},
       active.send,()=>{if(token===epoch) reset(true);}),()=>{
       // Older phones discarded Grants before MachineInfo. Repeat the current generation once.
       if(ctx.route) publish(active);

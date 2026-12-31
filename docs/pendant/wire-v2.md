@@ -14,6 +14,10 @@ Record validation is separate from session authorization, sequencing and motion 
 
 ## Field rules
 
+- StopKind requires negotiated feature bit 5 (32). Send it immediately before Status in the same report.
+  Only use it for an active paused job when statusSeq matches that Status. Kind 1 with tool 0 means a confirmed
+  program stop. Kind 2 carries the tool number for a confirmed tool change. Missing, unknown or mismatched
+  detail leaves the display at Paused. Never reuse it for another report or infer permission to resume.
 - Stop target is zero for Pause and StopMotion, a positive gesture for JogRelease, otherwise jobRun or zero.
 - StopAck phase codes are identifiers. Late completion can change NotWritten (4) to Written (2).
 - Disarm names the Arm command. CmdQuery refers to an existing command ID space.
@@ -321,6 +325,14 @@ Record validation is separate from session authorization, sequencing and motion 
 | 14 | flags | u8 | bits | 0…255 | — | 0xfe |
 | 15 | length | u16 | bytes | 0…64 | — | — |
 | 17 | name | tail | utf8 | 0…64 | — | — |
+
+### 74 · StopKind · state / status · 11 bytes
+
+| Offset | Field | Type | Unit | Inclusive range | Enum | Reserved mask |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 2 | statusSeq | u32 | seq | 1…4294967295 | — | — |
+| 6 | kind | u8 | code | 0…255 | — | — |
+| 7 | tool | u32 | tool | 0…4294967295 | — | — |
 
 ### 80 · PcPairConfirm · session / session · 3 bytes
 

@@ -107,6 +107,16 @@ function runs(){
   return {clear,update};
 }
 
+function confirmedStop(job:Message['snapshot']['job'],row:ReturnType<typeof status>){
+  if(row.state!==4 || !row.jobRun) return;
+  if(job?.phase==='programStop') return {kind:1,tool:0};
+  const tool=job?.toolChange?.tool;
+  if(job?.phase==='toolChange' && typeof tool==='number' && Number.isInteger(tool) && tool>=0 && tool<=0xffffffff){
+    return {kind:2,tool};
+  }
+  return undefined;
+}
+
 export function reportSource(lockFor:(board:string)=>string){
   const jobs=runs();
   let board:string|undefined;
@@ -125,7 +135,8 @@ export function reportSource(lockFor:(board:string)=>string){
     const machine=new DataView(await digest!).getUint32(0,true) || 1;
     const info=information(message,axes,machine,name);
     const row=status(view,info,jobRun,now);
-    return {info,ended,status:row,jobName:message.snapshot.job?.name??''};
+    const stopKind=confirmedStop(message.snapshot.job,row);
+    return {info,ended,status:row,...(stopKind?{stopKind}:{}),jobName:message.snapshot.job?.name??''};
   };
 }
 export type WatchSample=NonNullable<Awaited<ReturnType<ReturnType<typeof reportSource>>>>;

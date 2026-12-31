@@ -12,6 +12,7 @@ const bucket = (size: number) => buckets.find(b => b >= size);
 
 function enabled(c: Context, record: RecordV2) {
   const { id, action } = record;
+  if (id === 74) return (c.features & 32) !== 0;
   if (id === 37 || id === 84) return (c.features & 4) !== 0;
   if (id >= 32 || (c.features & 1) !== 0) return true;
   return id === 1 || (id === 4 && (action === 1 || action === 4));
@@ -19,7 +20,8 @@ function enabled(c: Context, record: RecordV2) {
 
 function realtime(phone: boolean, ids: number[]) {
   if (!phone) return new Set(ids).size === ids.length &&
-    ids.every(id => [64,65,68,69,70,71,72].includes(id));
+    (!ids.includes(74) || ids[ids.indexOf(74)+1] === 65) &&
+    ids.every(id => [64,65,68,69,70,71,72,74].includes(id));
   return ids.filter(id => [1,2,3].includes(id)).length === 1 &&
     ids.filter(id => id !== 5).length === 1 && ids.length <= 2;
 }
