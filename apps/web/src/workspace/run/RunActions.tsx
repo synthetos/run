@@ -229,7 +229,7 @@ export function runActions(panel: PanelState, onView?: (view: 'analyze' | 'tools
   return h(
     'div',
     { class: 'job-steps run-panel', 'data-job': 'steps' },
-    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: ready.items, onAction: act })),
+    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: ready.items, onAction: act, wait: panel.pressWaits })),
     // The tick and Start, right under the list (the list folds what passed, so they fit without scrolling).
     footer(panel, begin),
     travelDialog(panel, act),

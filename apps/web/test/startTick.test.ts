@@ -6,7 +6,9 @@ import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { activeJobStore, reviseJob, SEED_JOB } from '../src/workspace/jobModel.ts';
-import type { LiveActions } from '../src/workspace/model.ts';
+import { setupView } from '../src/workspace/cloud/setupSync.ts';
+import { selectedMachineStore } from '../src/workspace/library.ts';
+import type { LiveActions, LiveView } from '../src/workspace/model.ts';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
 import { boardAxes, plannedJob, sendWithPlan } from '../src/workspace/zeroAdoption.ts';
 import { job, liveModel, snap, view } from './jobFixtures.ts';
@@ -18,6 +20,8 @@ const { result } = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' });
 const board = (extra: Record<string, unknown> = {}) => snap({ missingSwitchAxes: [], boardModes: { text: 'Absolute, mm' },
   job: job({ hash: result.hash, report: { ...job().report!, startsSpindle: true, speeds: [12000] } }), ...extra });
 const adopted = { notices: { change: { kind: 'done', text: '', at: 9, workZero: { x: 10, y: 20, z: -5 } } } };
+
+const SWITCHES = { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'x' }, settings: { xam: 1, xsn: 1, xsx: 0, xsv: 500, xtn: 0, xtm: 100 } };
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget());
@@ -52,7 +56,8 @@ async function panel() {
     words: () => text(tree),
     ticked: () => box()['checked'],
     tick: () => act(() => { (box()['onChange'] as (e: unknown) => void)({ currentTarget: { checked: true } }); }),
-    report: async (extra: Record<string, unknown>) => { model.live.value = view(board(extra)); await draw(); },
+    row: (action: string) => { const { disabled, title } = one(tree, byAttr('data-action', action)).props; return { disabled, title }; },
+    report: async (extra: Record<string, unknown>) => { model.live.value = { ...view(board(extra)), readout: SWITCHES } as LiveView; await draw(); },
     setZero: () => sendWithPlan(model, send, { op: 'setZero', axes: ['x', 'y', 'z'] }),
   };
 }
@@ -83,6 +88,28 @@ it('Start is off with a title only while the connection is read, and the tick st
   await page.report(adopted);
   expect(page.start()).toEqual({ disabled: undefined, title: 'Start the job' });
   expect(page.ticked()).toBe(true);
+});
+
+it.each([['ready-home', 'xmin'], ['ready-machine-zero', 'none']])('%s in the list is off with a title only while the connection is read', async (action, homing) => {
+  selectedMachineStore.value.value = 'm1';
+  const { record } = setupView.value;
+  setupView.value = { ...setupView.value, record: { homing, machineId: 'm1' } as unknown as typeof record };
+  onTestFinished(() => {
+    selectedMachineStore.value.value = null;
+    setupView.value = { ...setupView.value, record };
+  });
+  const page = await panel();
+  const unhomed = { base: 'IDLE_UNHOMED', missingSwitchAxes: ['x', 'y', 'z'], live: { ...snap().live, home: 0 } };
+  await page.report(unhomed);
+  const usual = page.words();
+  expect(page.row(action)).toEqual({ disabled: undefined, title: undefined });
+  for (const [connectionReads, title] of [['setup', 'Setting up the connection…'], ['read', 'Wait a moment.']]) {
+    await page.report({ ...unhomed, connectionReads });
+    expect(page.row(action)).toEqual({ disabled: true, title });
+    expect(page.words()).toBe(usual);
+  }
+  await page.report(unhomed);
+  expect(page.row(action)).toEqual({ disabled: undefined, title: undefined });
 });
 
 it('G55 takes the tick off', async () => {
