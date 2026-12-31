@@ -42,7 +42,7 @@ export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, statu
   if (status !== 0) {
     patchJob(t, { phase: 'toolChange', resumeSteps: [], passed: null });
     jobEvent(t, at, 'error', `The controller refused ${String(line)} (status ${status}); the job is still at the tool change.`);
-  }
+  } else if (j.resumeSteps[0]?.queued && j.resumeSteps[0].line === line) patchJob(t, { resumeSteps: j.resumeSteps.slice(1) });
   return true;
 }
 
@@ -111,8 +111,9 @@ export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobStat
     // The job's units and distance mode, read at rest after every line of the job was answered and before M5, so
     // they are known when the card comes (modes.ts): the last pushed report may predate the job's last mode change.
     queueModeReads(t, 'toolChange');
-    queue(t, { token: 'gc', purpose: 'motion', line: 'M5', intent: 'spindleOffNow' });
-    queue(t, { token: 'gc', purpose: 'motion', line: 'M9', intent: 'spindleOffNow' });
+    // `offWrite`: when one of these reads gets no answer, both still go out (reducers/timers.ts, finishTimeout).
+    queue(t, { token: 'gc', purpose: 'motion', line: 'M5', intent: 'spindleOffNow', offWrite: {} });
+    queue(t, { token: 'gc', purpose: 'motion', line: 'M9', intent: 'spindleOffNow', offWrite: {} });
     patchJob(t, {
       phase: 'outputsOff',
       message: `Tool change at line ${line}: turning the spindle and coolant off (M5, M9). Wait for the card.`,

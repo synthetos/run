@@ -1,4 +1,5 @@
 /** Asks where the job stopped at a tool change (stopPosition.ts). Until the board says it, only Stop job is offered. */
+import { queueModeReads } from '../modes.ts';
 import { stopUnread } from '../stopPosition.ts';
 import type { JobState, SessionState } from '../types.ts';
 import type { JobLayerTx } from './contract.ts';
@@ -7,7 +8,12 @@ import { queue } from './shared.ts';
 
 /** Call it only once `M5` and `M9` are answered. */
 export function readStopPosition(t: JobLayerTx): void {
-  if (!pending(t.s) && t.s.overlays.length === 0) queue(t, { token: 'mpo', purpose: 'request', stopPosition: true });
+  if (!pending(t.s) && t.s.overlays.length === 0) {
+    const tc = t.s.job?.toolChange;
+    // The reads before M5 can be lost too, and a return needs what they said.
+    if (tc?.units === undefined || tc.dist === undefined) queueModeReads(t, 'toolChange');
+    queue(t, { token: 'mpo', purpose: 'request', stopPosition: true });
+  }
   // An answer can be lost, and with it the whole queue: look again.
   t.arm('job', JOB_LIMITS.drainPollMs);
 }
