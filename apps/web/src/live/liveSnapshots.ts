@@ -7,6 +7,7 @@ import type { FlashBackupsPost, SnapshotMessage } from '../machine-worker/rpc.ts
 import { RPC_VERSION } from '../machine-worker/rpc.ts';
 import { startPagePulse } from '../machine-worker/pagePulse.ts';
 import { linkHistory } from './linkHistory.ts';
+import { trackLive } from './liveMarker.ts';
 import { markerFrom } from './liveSamples.ts';
 import type { LiveContext } from './liveState.ts';
 
@@ -34,12 +35,19 @@ function mayDisconnect({ base, overlays }: SnapshotMessage['snapshot']): boolean
   return allowed({ base, overlays, classified: true, enqCapable: false }, 'disconnect').allowed;
 }
 
+/** The markers of unfinished sessions follow only the session this tab drives. */
+function markBoard(ctx: LiveContext, message: SnapshotMessage): void {
+  if (!message.observer && ctx.entry.state.step === 'live') trackLive(ctx.store, message.snapshot);
+}
+
 /** One snapshot, handed to every part in the same order as before the split, then published. */
 export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   const { state, readout } = ctx;
   state.lostHere = lostOnPage(message, state.lostHere);
+  state.leftOpen = stillOpen(message, state.leftOpen);
   state.lostJob = linkHistory(state.message, message, state.lostJob);
   state.message = message;
+  markBoard(ctx, message);
   state.receivedAt = performance.now();
   const snapshot = message.snapshot;
   readout.onSnapshot(snapshot);
@@ -88,9 +96,18 @@ export function subscribeSnapshots(ctx: LiveContext): void {
 
 // A reload carries only the persisted W6 marker. Keep the cause across the
 // closed port and identification until the position question clears.
-function lostOnPage({ snapshot, observer }: SnapshotMessage, prior = false): boolean {
-  if (observer) return false;
-  if (snapshot.overlays.includes('LOST')) return true;
-  if (snapshot.base.startsWith('IDLE_') && !snapshot.overlays.includes('UNKNOWN')) return false;
-  return prior;
+function lostOnPage(message: SnapshotMessage, prior = false): boolean {
+  if (message.observer) return false;
+  if (message.snapshot.overlays.includes('LOST')) return true;
+  return positionKnown(message) ? false : prior;
+}
+
+/** Another tab's machine says nothing about the session this page left. */
+function stillOpen(message: SnapshotMessage, prior = false): boolean {
+  return prior && (message.observer === true || !positionKnown(message));
+}
+
+/** Idle with no question left. */
+function positionKnown({ snapshot }: SnapshotMessage): boolean {
+  return snapshot.base.startsWith('IDLE_') && !snapshot.overlays.includes('UNKNOWN');
 }

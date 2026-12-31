@@ -1,14 +1,12 @@
 import type {Route} from './relayStops.ts';
 import {JobDelivery,JobProjection} from '../../../../packages/pendant-wire/src/jobInfo.ts';
-import {Receiver} from '../../../../packages/pendant-wire/src/receiver.ts';
-import {Sender} from '../../../../packages/pendant-wire/src/frames.ts';
+import {InvalidFrame,traffic} from './watchTraffic.ts';
 import {aes,type Bytes} from '../cloud/pendantV2/crypto.ts';
 import type {hostRooms} from '../cloud/pendantV2/host.ts';
 import {statusHub} from '../cloud/pendantV2/statusRate.ts';
 import type {WatchSample} from '../pendant/report.ts';
 
 export type Owner=Parameters<Parameters<typeof hostRooms>[3]>[0];
-class InvalidFrame extends Error {}
 type Room=NonNullable<ReturnType<Owner['add']>>;
 type Report=WatchSample['status'] & Pick<WatchSample,'ended'> & {
   job:ReturnType<JobProjection['update']>;info:WatchSample['info']|null};
@@ -34,7 +32,7 @@ export function reports(post:(mark:number)=>void,rejected:()=>void){
 
 type Row={id:number;probe?:unknown;opId?:unknown};
 type Hub=ReturnType<typeof reports>;
-type Keys={sendKey:Bytes;receiveKey:Bytes};
+type Keys={features:number;sendKey:Bytes;receiveKey:Bytes};
 
 async function importKeys(keys:Keys){
   try{return await Promise.all([aes(keys.sendKey),aes(keys.receiveKey)]);}
@@ -68,34 +66,22 @@ function controls(send:(row:unknown)=>Promise<void>,hub:Hub,fail:()=>void){
 
 export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
   const [outgoing,incoming]=await importKeys(keys);
-  const sender=new Sender(outgoing.seal);
-  const ctx={axes:0,features:0,channel:'relay' as const};
-  let stopped=false,seq=0;
+  let seq=0;
   let wake!:(row:Row)=>void;
   const hello=new Promise<Row>(resolve=>{wake=resolve;});
-  async function send(...rows:unknown[]){
-    if(stopped) throw new Error('Closed');
-    const bytes=await sender.send({...ctx,from:'pc'},rows);
-    if(bytes==='InvalidFrame') throw new InvalidFrame();
-    if(stopped || typeof bytes==='string' || !room.send(bytes)) throw new Error('Closed');
-  }
-  const control=controls(send,hub,fail);
+  const control=controls(row=>wire.send(row),hub,fail);
   function session(row:Row){
     if(row.id===35) wake(row);
     if(row.id===36) fail();
   }
-  function dispatch(row:Row){
-    if(!stopped) room.dispatchRelay(row,session,control.receive);
-  }
-  const receiver=new Receiver(incoming.open,{
-    deliver:rows=>rows.forEach(dispatch),reply:dispatch,end:()=>{if(!stopped) fail();},
-  });
+  const wire=traffic(room,{seal:outgoing.seal,open:incoming.open,features:keys.features,fail,session,control:control.receive});
+  const {send}=wire;
   const delivery=new JobDelivery();
   let observed=0;
   async function report({info,job,ended,...status}:Report){
     const batch=[];
     if(info){
-      ctx.axes=info.axes;
+      wire.setAxes(info.axes);
       batch.push({...info,seq:++seq});
     }
     const file=delivery.take(job,performance.now());
@@ -122,13 +108,12 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
   }
   return {
     hello,send,
-    receive(bytes:Bytes){void receiver.receive({...ctx,from:'phone'},1,bytes).catch(fail);},
-    start(probe:number,endpoint?:Endpoint){control.start(report,probe,endpoint);},
+    receive:wire.receive,relayLost:wire.relayLost,
+    start(probe:number,endpoint?:Endpoint){control.start(report,probe,endpoint);wire.start(endpoint);},
     close(){
-      stopped=true;
+      wire.close();
       wake({id:0});
       control.close();
-      receiver.close();
     },
   };
 }
