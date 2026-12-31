@@ -12,13 +12,18 @@ import { deny, motionCapable } from './model.ts';
 export function motionStopApplies(s: SessionState, config: SessionConfig, intent: SessionIntent['intent']): boolean {
   if (!motionCapable(s, config) || !STOPPABLE.has(s.base) || s.overlays.includes('LOST')) return false;
   if (!s.overlays.includes('ORPHANED_MOTION')) return true;
-  // Never upgrade Pause, Off or an unclassified session to a queue flush.
+  // Never upgrade Pause or an unclassified session to a queue flush.
   // motionCapable already requires full control. The polled stop sequence
   // also needs a dialect with the completed hold code it verifies.
   const classifiedForFullStop = s.dialect?.hold[6] === 'HOLD';
   // Under a FAULT it is the way out (SAFETY §3 Exits), except after the faults that rule a flush out (faultStop.ts).
   const faultAllows = !s.overlays.includes('FAULT') || orphanStopAfter(s.fault?.cause);
-  return intent === 'stopJob' && faultAllows && classifiedForFullStop;
+  return intent !== 'feedhold' && faultAllows && classifiedForFullStop;
+}
+
+/** Something is moving or held, or may be: M5 would queue behind it, so Spindle off ends it like Stop job (§4.4). */
+function offEndsMoves(s: SessionState): boolean {
+  return s.motion !== null || s.overlays.includes('ORPHANED_MOTION') || (s.overlays.includes('FAULT') && orphanStopAfter(s.fault?.cause));
 }
 
 /** Starts the hold step of a stop or release (SAFETY §4.4 Phase 2 steps 1–3). */
@@ -62,9 +67,8 @@ export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): b
     return true;
   }
   // spindleOffNow (the reducer passes only the stop class here).
-  if (ctx !== null) {
-    // Something of ours is moving or held: M5 would queue behind it, so end it like Stop job (§4.4).
-    if (ctx.reason !== 'stopJob') beginHold(t, 'stopJob', at);
+  if (offEndsMoves(t.s)) {
+    if (ctx?.reason !== 'stopJob') beginHold(t, 'stopJob', at);
     return true;
   }
   const outputs = 'outputs' in request ? request.outputs : undefined;

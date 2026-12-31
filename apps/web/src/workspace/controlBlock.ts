@@ -11,7 +11,7 @@ import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } fr
  * a block, and its controls stay in place, disabled, with the reason in their titles.
  */
 import type { LiveView } from './model.ts';
-import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
+import { BOARD_NOT_STOPPED, BOARD_PAUSED_WITH_MOVES, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
 import { type EventNotice, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { coolantText, displayReadouts, spindleText } from './status.ts';
@@ -139,8 +139,9 @@ function faultLines(s: Snapshot): string[] {
   const refusal = s.notices.ackFaultRefused;
   if (refusal) {
     const missing = refusal.startsWith('no answer') || refusal.endsWith('no value');
-    lines.push(missing ? 'No answer from the board.' : BOARD_NOT_STOPPED);
-    const failedRestCheck = missing || refusal.endsWith('the board has not stopped');
+    const paused = refusal.endsWith('the board is paused with moves waiting');
+    lines.push(missing ? 'No answer from the board.' : paused ? BOARD_PAUSED_WITH_MOVES : BOARD_NOT_STOPPED);
+    const failedRestCheck = missing || paused || refusal.endsWith('the board has not stopped');
     const stuckHome = failedRestCheck && s.fault?.cause === 'stopNotConfirmed' && s.live.interruptedHome;
     if (!stuckHome) lines.push('Use Stop job at the top first.');
     else if (!s.fault?.detail.includes(RESET_AFTER_INTERRUPTED_HOME)) lines.push(RESET_AFTER_INTERRUPTED_HOME);

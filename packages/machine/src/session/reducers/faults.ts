@@ -56,7 +56,8 @@ export function onVerifyAnswer(t: Tx, message: { token: string; value: number | 
   if (next.hold === undefined || next.qr === undefined) return;
   const dialect = dialectOf(t.s) as Dialect;
   if (next.hold !== 0 || next.qr !== dialect.limits.plannerBlocks) {
-    refuseAck(t, `hold is ${next.hold} and the planner has ${next.qr} of ${dialect.limits.plannerBlocks} buffers free: the board has not stopped`);
+    const held = dialect.hold[next.hold] === 'HOLD' && next.qr !== dialect.limits.plannerBlocks;
+    refuseAck(t, `hold is ${next.hold} and the planner has ${next.qr} of ${dialect.limits.plannerBlocks} buffers free: the board ${held ? 'is paused with moves waiting' : 'has not stopped'}`);
     return;
   }
   if (next.round === 0) {

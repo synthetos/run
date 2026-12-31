@@ -87,7 +87,7 @@ export interface ReducerDeps extends ReturnType<typeof createReducerValues> {
   finishProbe(t: Tx): void;
   probeRecord(result: ProbeResult, c: Classification): string;
   checkUnclassifiedResting(t: Tx): void;
-  finishReading(t: Tx): void;
+  finishReading(t: Tx, at: number): void;
   onVerifyAnswer(t: Tx, token: string, value: number | undefined): void;
   refuseAck(t: Tx, why: string): void;
   onStatusReport(t: Tx, report: StatusReport, at: number): void;

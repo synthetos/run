@@ -60,7 +60,7 @@ it('a link that returns before the board has read every line sent: a fault pause
   // Paused with moves left, a fault is not cleared, and nothing but the two reads is sent.
   expect(h.session.ackFault().allowed).toBe(true);
   await h.run(4000);
-  expect(h.session.snapshot).toMatchObject({ primaryOverlay: 'FAULT', live: { spe: 1 }, notices: { ackFaultRefused: expect.stringContaining('the board has not stopped') } });
+  expect(h.session.snapshot).toMatchObject({ primaryOverlay: 'FAULT', live: { spe: 1 }, notices: { ackFaultRefused: expect.stringContaining('the board is paused with moves waiting') } });
   expect(h.session.stopJob().allowed).toBe(true);
   await h.run(4000);
   expect(writes(h)).toEqual(expect.arrayContaining(['%', 'M5', 'M9']));

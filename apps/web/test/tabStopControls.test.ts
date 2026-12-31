@@ -59,6 +59,18 @@ it.each(['loss', 'lost before', 'restart', 'restart before'])('retires Stop deli
   expect(c.view.value.outcome).toBeNull();
 });
 
+// Bench 201, 2026-12-31: under a FAULT only `!` went out, the strip said "Stop job delivered", and the spindle was on.
+it.each([[false, `Stop job went out as ${w2Label()} (feedhold) to A. Use your E-stop to remove power.`], [true, 'Stop job delivered to A.']])('the receipt says what went out, as the board was at the press (full stop %s)', async (fullStop, words) => {
+  const { c, settle } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('held', { fullStop }));
+  c.stopJob();
+  c.setSnapshot(at('held', { fullStop: !fullStop }));
+  settle({ kind: 'delivered', action: 'stopJob', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
+  await flush();
+  expect(outcomeText(c.view.value, true)?.text).toBe(words);
+});
+
 // Bench 201, 2026-12-31 (P1-3): the cable was out, Stop job stayed bright, and pressing it showed nothing.
 it.each(['pause', 'stopJob'] as const)('says that a %s pressed on a lost link was not delivered, until the board is connected again', async action => {
   const machine = 'synthetos-machine:A';

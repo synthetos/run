@@ -134,9 +134,43 @@ it('keeps the orphan and never flushes when an alarm interrupts hold verificatio
   expect(motionLines(d)).toEqual([]);
 });
 
-it.each(['spindleOffNow', 'feedhold'] as const)('does not start a flush for %s', intent => {
+it('does not start a flush for Pause', () => {
   const d = connected(held);
-  d.intent(intent === 'feedhold' ? { intent: 'feedhold' } : { intent: 'spindleOffNow' });
+  d.intent({ intent: 'feedhold' });
   expect(realtimeNames(d)).toEqual(['feedhold']);
   expect(d.state.motion).toBeNull();
+});
+
+// M5 would wait behind the held moves, so Spindle off is the full stop here.
+it.each([['the leftover moves', []], ['a FAULT', ['FAULT']], ['both', ['FAULT', 'ORPHANED_MOTION']]] as const)('Spindle off under %s ends the moves and turns the outputs off', (name, overlays) => {
+  const d = name === 'the leftover moves' ? connected(held) : faulted('unexpectedResponse');
+  if (overlays.length) d.state = { ...d.state, overlays: [...overlays] };
+  expect(d.intent({ intent: 'spindleOffNow' }).allowed).toBe(true);
+  // A second press while the stop runs starts nothing new.
+  d.intent({ intent: 'spindleOffNow' });
+  d.answer(held, token => token === 'stat' && d.state.motion?.phase === 'flush');
+  d.answer(answers());
+  expect(realtimeNames(d)).toEqual(['feedhold', 'flush']);
+  expect(motionLines(d)).toEqual(['M5', 'M9', 'G90']);
+});
+
+it('Spindle off after an excluded fault: only the hold with leftover moves, M5 and M9 without', () => {
+  const orphan = faulted('bannerAfterReady');
+  orphan.intent({ intent: 'spindleOffNow' });
+  expect(realtimeNames(orphan)).toEqual(['feedhold']);
+  expect(motionLines(orphan)).toEqual([]);
+  const alone = connected();
+  alone.state = { ...alone.state, overlays: ['FAULT'], fault: { cause: 'stopNotConfirmed', kind: 'integrity', detail: 'test', at: 0 } };
+  alone.intent({ intent: 'spindleOffNow' });
+  alone.answer(answers());
+  expect(realtimeNames(alone)).toEqual([]);
+  expect(motionLines(alone)).toEqual(['M5', 'M9']);
+});
+
+it('the snapshot says whether Stop job is the full stop', () => {
+  expect(snapshotOf(connected().state, connected().config).fullStop).toBe(true);
+  for (const [cause, full] of [['unexpectedResponse', true], ['writeFailed', false]] as const) {
+    const d = faulted(cause);
+    expect(snapshotOf(d.state, d.config)).toMatchObject({ fullStop: full, canStopOrphan: full });
+  }
 });

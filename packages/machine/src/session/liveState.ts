@@ -92,6 +92,12 @@ export interface InterruptedRecords {
   readonly interruptedJobs?: ReadonlySet<string> | undefined;
 }
 
+/** What the session keeps for one connection. */
+export interface ConnectionMemory extends InterruptedRecords {
+  /** Stop job or Spindle off came while the board was identified or read: the rest of the stop follows, once (stopWish.ts). */
+  readonly stopWanted?: boolean;
+}
+
 export interface ConnectionNotices {
   readonly previousLiveSession?: true;
   /** Independent of the interrupted search record, e.g. after a reset. */

@@ -24,6 +24,8 @@ export interface StopBarView {
     readonly machines: readonly { readonly machine: string; readonly delivered: boolean }[];
     /** A delivered Pause pressed while this tab's machine was at rest (OD-6: "nothing changed"). */
     readonly idle?: boolean;
+    /** Only `!` went out to this tab's machine: no flush, and nothing was turned off. */
+    readonly holdOnly?: boolean;
   } | null;
 }
 

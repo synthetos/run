@@ -254,6 +254,14 @@ it('offers fault verification, its refusal and the cause through Clear alarm', (
   expect(controlBlock(view(snap({ base: 'ALARM', notices })), CTX)?.lines).toContain(notices.limitHit);
 });
 
+it.each([
+  ['hold is 6 and the planner has 11 of 32 buffers free: the board is paused with moves waiting', 'The board is paused with moves still waiting.'],
+  ['hold is 4 and the planner has 11 of 32 buffers free: the board has not stopped', 'The board has not stopped.'],
+])('after a refused acknowledgement the card says what the board is doing: %s', (ackFaultRefused, line) => {
+  const lines = controlBlock(view(snap({ overlays: ['FAULT'], notices: { ackFaultRefused } })), CTX)?.lines;
+  expect(lines?.slice(-2)).toEqual([line, 'Use Stop job at the top first.']);
+});
+
 describe('Stop not confirmed during a homing search', () => {
   function card(ackFaultRefused?: string, cause = 'stopNotConfirmed') {
     return controlBlock(view(snap({
