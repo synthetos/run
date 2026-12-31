@@ -13,7 +13,7 @@
  * pending changes tray, the high-risk confirmation and the settings table
  * are written there.
  */
-import type { Page, Worker } from '@playwright/test';
+import type { Locator, Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { afterRunningFirmwarePrecheck, isReportConfig } from './helpers.ts';
 import { machineWorker, request } from './machineWorker.ts';
@@ -65,6 +65,20 @@ async function openBoard(page: Page): Promise<void> {
   await expect(page.locator('[data-screen="board"]')).toBeVisible();
 }
 
+/** C5 starts at the strip's bottom edge, its write button is in view, and the strip's stop controls are not covered. */
+async function expectBelowStrip(page: Page, dialog: Locator): Promise<void> {
+  const strip = page.locator('[data-region="machine-strip"]');
+  const stripBox = await strip.boundingBox();
+  expect(Math.abs((await dialog.boundingBox())!.y - (stripBox!.y + stripBox!.height))).toBeLessThanOrEqual(1);
+  for (const stop of ['.stop-button.pause', '[data-action="stop-job"]']) {
+    expect(await strip.locator(stop).evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+    }), stop).toBe(true);
+  }
+  await expect(dialog.locator('[data-action="confirm-apply"]')).toBeInViewport({ ratio: 1 });
+}
+
 test('edit a setting, apply: backup downloaded first, written once and read back, persisted; then revert from the backup', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -103,6 +117,8 @@ test('edit a setting, apply: backup downloaded first, written once and read back
   const dialog = page.locator('[data-dialog="apply-confirm"]');
   await expect(dialog.locator('[data-risk-key="st"]')).toContainText('always pressed or never pressed');
   await expect(dialog.locator('[data-action="confirm-apply"]')).toBeDisabled();
+  await expectBelowStrip(page, dialog);
+  await expect(bar.locator('[data-action="review-apply"]')).toHaveCount(0);
   if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/settings-high-risk-confirm-1440.png` });
   await dialog.locator('[data-action="cancel-apply"]').click();
   await tray.locator('[data-pending-key="st"] [data-action="remove-pending"]').click();
@@ -153,6 +169,30 @@ test('edit a setting, apply: backup downloaded first, written once and read back
     await page.locator('[aria-label="Search settings"]').fill('x');
     await page.screenshot({ path: `${SHOTS}/settings-all-settings-1440.png` });
   }
+});
+
+test('C5 with four changes at 1280 × 800 keeps its write button and the stop controls in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const worker = await connectedTab(page);
+  await openBoard(page);
+  const { eeprom } = await board(worker);
+  await page.locator('[data-board-tab="axes"]').click();
+  for (const [axis, key] of [['x', 'xfr'], ['x', 'xvm'], ['y', 'yfr']] as const) {
+    await page.locator(`#board-pane-axes [data-subtab="${axis}"]`).click();
+    const field = page.locator(`#board-pane-axes [data-setting-control="${key}"] input`);
+    await expect(field).toBeEnabled({ timeout: 20_000 });
+    await field.fill(String((eeprom[key] as number) - 100));
+    await field.press('Tab');
+  }
+  await page.locator('[data-board-tab="inputs"]').click();
+  await page.locator(`#board-pane-inputs [data-setting-control="st"] [data-value="${eeprom['st'] === 1 ? '0' : '1'}"]`).first().click();
+  const bar = page.locator('[data-region="pending-bar"]');
+  await expect(bar.locator('[data-pending-count]')).toHaveText('4 changes pending');
+  await bar.locator('[data-action="review-apply"]').click();
+  await page.locator('[data-region="pending-changes"] [data-action="apply-settings"]').click();
+  const dialog = page.locator('[data-dialog="apply-confirm"]');
+  await expect(dialog.locator('[data-risk-key="st"]')).toBeVisible();
+  await expectBelowStrip(page, dialog);
 });
 
 for (const level of ['simple', 'advanced'] as const) {

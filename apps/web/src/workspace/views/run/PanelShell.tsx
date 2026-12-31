@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { CLAMPS_NOT_CHECKED } from '../../placeTravel.ts';
 import { JOB_STEPS, jobStep, uiLevel, type JobStep } from '../../jobWorkflow.ts';
+import { nextStep } from '../../passedSteps.ts';
 
 const HELP: Record<JobStep, string | (() => ComponentChild)> = {
   zero: () => h(Fragment, null, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. Set the same point on the machine: jog there and press Zero. Run then uses the board’s zero for this job. ',
@@ -56,9 +57,9 @@ export function PanelShell({ active, fileOpen, children, tool, runFooter }: { ru
         if (!next || waiting || event.target !== event.currentTarget || event.defaultPrevented || event.key !== 'Enter' ||
             event.repeat || event.isComposing || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
         event.preventDefault();
-        jobStep.value = next.id;
+        nextStep(step, next.id);
       },
     }, children),
     next ? panelFooter(step, h('button', { type: 'button', class: 'small primary', 'data-action': 'job-step-next', disabled: waiting,
-      onClick: () => { jobStep.value = next.id; } }, 'Next: ' + next.label)) : runFooter);
+      onClick: () => nextStep(step, next.id) }, 'Next: ' + next.label)) : runFooter);
 }

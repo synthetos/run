@@ -36,8 +36,9 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Centre 
   await openFile(page, 'housing_top.nc', CENTRE_FILE);
   await page.locator('[data-job-step="zero"]').click();
   const place = page.locator('[data-job-panel="zero"]');
-  await expect(place).toContainText('Jog to the blue point, then press Zero on the XYZ row in Position.');
-  await expect(place.locator('[data-place="file-zero"]')).toHaveText("Your file's zero: centre, top.");
+  await expect(place).toContainText('Jog the tool to the blue point on your real stock, then press Zero on the XYZ row in Position.');
+  await expect(place.locator('[data-place="file-zero"]')).toHaveText("Run's guess from the cuts: centre, top.");
+  await expect(page.locator('[data-job-step="stock"]')).toHaveAttribute('data-state', 'todo');
   await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
   await expect(place.locator('[data-place="mismatch"]')).toHaveCount(0);
   // No board: the machine's work zero is not offered.
@@ -81,7 +82,7 @@ test('a corner file on the same job is placed at its corner; an unclear file say
   const place = page.locator('[data-job-panel="zero"]');
   await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
   await openFile(page, 'plate.nc', CORNER_FILE);
-  await expect(place.locator('[data-place="file-zero"]')).toHaveText("Your file's zero: front-left corner, top.");
+  await expect(place.locator('[data-place="file-zero"]')).toHaveText("Run's guess from the cuts: front-left corner, top.");
   await expect(point(place, 'front left')).toHaveAttribute('aria-checked', 'true');
   // The user's own pick for this file is kept: an unclear file leaves it, and so does opening this file again.
   await point(place, 'back right').click();

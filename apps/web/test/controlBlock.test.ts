@@ -109,7 +109,8 @@ describe('controlBlock: the reason and the way out', () => {
     expect(controlBlock(view(snap({ base: 'ALARM' })), CTX)?.actions.map((a) => a.id)).toEqual(['clear-alarm']);
     expect(controlBlock(view(snap({ overlays: ['NEEDS_REVIEW'] })), CTX)?.actions.map((a) => a.id)).toEqual(['review']);
     expect(controlBlock(view(snap({ base: 'BLOCKED' })), CTX)?.actions.map((a) => a.id)).toEqual(['machines']);
-    expect(controlBlock(view(snap({ overlays: ['LOST'] })), CTX)?.actions.map((a) => a.id)).toEqual(['reconnect']);
+    expect(controlBlock(view(snap({ overlays: ['LOST'] })), CTX)).toMatchObject({
+      lines: ['Check the cable and the power, then press Reconnect.'], actions: [{ id: 'reconnect', label: 'Reconnect' }] });
     expect(controlBlock(view(snap({ overlays: ['FAULT'] })), CTX)?.kind).toBe('fault');
     expect(controlBlock(view(snap({ overlays: ['ORPHANED_MOTION'] })), CTX)?.kind).toBe('orphaned');
     expect(controlBlock(view(snap({ classification: { dialectId: null, mode: 'readOnly', reason: 'conflict', detail: '', upgradeOffer: false } })), CTX)?.kind).toBe('unidentified');

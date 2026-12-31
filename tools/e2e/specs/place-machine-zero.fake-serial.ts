@@ -128,6 +128,8 @@ for (const key of ['Enter', 'Space']) {
     const { worker } = await placeJob(page, zigzag(24), true);
     await expect(page.locator('[data-job="confirm-start"]')).toHaveCount(0);
     const start = page.locator('[data-action="start-job"]');
+    // A disabled button takes no focus, and the key would go elsewhere.
+    await expect(start).toBeEnabled();
     await start.focus();
     await page.keyboard.press(key);
     await expect.poll(async () => (await session(worker)).job?.phase).toBe('running');
@@ -218,15 +220,16 @@ test('an established zero set before opening a file still needs C31', async ({pa
   await page.locator('[data-job-step="zero"]').click();
   const place = page.locator('[data-job-panel="zero"]');
   await expect(place.locator('[data-place="set-axes"]')).toHaveText('Set on the board: Z.');
-  await expect(place).toContainText('Jog to the blue point');
+  await expect(place).toContainText('Jog the tool to the blue point');
   await page.locator('[data-job-step="run"]').click();
   // The earlier Zero placed the stock only until this file was opened. X and Y are the typed corner again.
   const summary = page.locator('[data-ready-summary="zero"]');
-  await expect(summary).toHaveText('Not your plan’s.');
+  // The corner is at X 60, Y 50 and the board's zero at X 0, Y 0: 78 mm. With X set here, Y alone is left: 50 mm.
+  await expect(summary).toHaveText('78 mm from your plan.');
   await expect(tick).toContainText("the board's work zero");
   await page.getByRole('button',{name:'Set X work zero here',exact:true}).click();
   await expect.poll(async()=> (await writes(worker)).filter(w=>w.startsWith('G10 L20')).length).toBe(3);
-  await expect(summary).toHaveText('Not your plan’s.');
+  await expect(summary).toHaveText('50 mm from your plan.');
   await expect(tick).toContainText("the board's work zero");
   await page.getByRole('button',{name:'Set Y work zero here',exact:true}).click();
   await expect(summary).toHaveText('Matches your plan.');
