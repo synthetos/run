@@ -143,9 +143,9 @@ function faultLines(s: Snapshot): string[] {
     lines.push(missing ? 'No answer from the board.' : paused ? BOARD_PAUSED_WITH_MOVES : BOARD_NOT_STOPPED);
     const failedRestCheck = missing || paused || refusal.endsWith('the board has not stopped');
     const stuckHome = failedRestCheck && s.fault?.cause === 'stopNotConfirmed' && s.live.interruptedHome;
-    // Where Stop job would send only `!`, it is not the way out.
-    if (!stuckHome && s.fullStop !== false) lines.push('Use Stop job at the top first.');
-    else if (!s.fault?.detail.includes(RESET_AFTER_INTERRUPTED_HOME)) lines.push(RESET_AFTER_INTERRUPTED_HOME);
+    if (stuckHome) {
+      if (!s.fault?.detail.includes(RESET_AFTER_INTERRUPTED_HOME)) lines.push(RESET_AFTER_INTERRUPTED_HOME);
+    } else if (s.fullStop !== false) lines.push('Use Stop job at the top first.'); // false: it would only pause
   }
   return lines;
 }
