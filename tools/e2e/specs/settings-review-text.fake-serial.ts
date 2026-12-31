@@ -58,11 +58,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.setViewportSize({ width: 1280, height: 800 });
     await fourChanges(page);
+    const sizes = [];
     for (const height of [800, 700]) {
       await page.setViewportSize({ width: 1280, height });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
       if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/${colorScheme}-review-${String(height)}.png` });
-      const found = await measure(page);
+      sizes.push({ height, found: await measure(page) });
+    }
+    test.info().annotations.push({ type: 'measured', description: JSON.stringify(sizes) });
+    for (const { height, found } of sizes) {
       const detail = `at 1280 x ${String(height)} ${JSON.stringify(found)}`;
       expect(found.explanation, detail).toBe(found.row);
       // A margin, not just a fit: text can set a few pixels taller on another system.

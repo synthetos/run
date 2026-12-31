@@ -32,13 +32,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(await request(worker, { v: 3, kind: 'intent', intent: 'feedhold' })).toMatchObject({ ok: true });
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
     await expect(page.locator('[data-job="status"] [data-job="resume-row"]')).toContainText('Paused · spindle still on');
+    const places = [];
     for (const height of [800, 700]) {
       await page.setViewportSize({ width: 1280, height });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
       if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/${colorScheme}-paused-${String(height)}.png` });
-      const place = await helpPlace(page);
-      expect(place, `at 1280 x ${String(height)}`).toEqual({ inRow: true, width: 24, height: 24 });
+      places.push({ at: height, ...(await helpPlace(page)) });
     }
+    expect(places).toEqual([800, 700].map(at => ({ at, inRow: true, width: 24, height: 24 })));
     expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('stopped');
   });
