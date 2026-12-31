@@ -68,7 +68,7 @@ describe.each([['sheets', 'thickness'], ['bars', 'diameter']] as const)('the lis
     expect(read(typed)).toBe(`“${quoted}” — Stock sizes are positive numbers in millimetres, separated by a comma and a space.`);
   });
 
-  it.each(['3, 6.35, 12', '3 6.35 12', '3\n6.35\r\n12\n', '3\t6.35\t12', '3,\n6.35,\t12,', '  3 , 6.35,  12  '])('%j gives three sizes', (typed) => {
+  it.each(['3, 6.35, 12', '3 6.35 12', '3\n6.35\r\n12\n', '3\t6.35\t12', '3,\n6.35,\t12,', '3,, 6.35 12', '  3 , 6.35,  12  '])('%j gives three sizes', (typed) => {
     expect(read(typed)).toEqual([3, 6.35, 12]);
   });
 

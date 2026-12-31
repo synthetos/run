@@ -88,6 +88,7 @@ export function MyMachine({ model, onView }: { readonly model: WorkspaceModel | 
     value: mine.travel[axis],
     min: Number.MIN_VALUE,
     refused: () => setTravelError(mine.id),
+    unchanged: () => setTravelError(null),
     save: (n) => {
       setTravelError(null);
       update({ travel: { ...mine.travel, [axis]: n } });

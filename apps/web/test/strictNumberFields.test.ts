@@ -19,6 +19,7 @@ import { machineStore, selectedMachineStore } from '../src/workspace/library.ts'
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { CATALOGUE } from '../src/workspace/machineDrawings.ts';
 import { SettingControl } from '../src/workspace/settings/SettingControl.tsx';
+import { saveToolDraft } from '../src/workspace/tools/saveTool.ts';
 import { parseLength } from '../src/workspace/tools/units.ts';
 import { BedGridForm } from '../src/workspace/views/BedGridForm.tsx';
 import { fieldsFromForm, materialFormOf } from '../src/workspace/views/materialFormState.ts';
@@ -115,11 +116,13 @@ describe('the machine profile beside the board', () => {
 });
 
 describe('a tool', () => {
-  it('the number: an error while typing, and the last number back on leaving', () => {
+  it('the number: text that is no number is never the last number again, so Save refuses it', () => {
     const onNumber = vi.fn();
     const field = drawn(() => h(ToolNumberInput, { number: 7, onNumber }));
     enter(field, '2,5');
-    expect(onNumber.mock.calls).toEqual([[NaN], [7]]);
+    expect(onNumber.mock.calls).toEqual([[NaN]]);
+    const entry = SEED_TOOLS[0]!;
+    expect(saveToolDraft(entry, entry.tool, NaN)).toBe('A T number is a whole number from 1 up.');
     onNumber.mockClear();
     enter(field, '12');
     expect(onNumber.mock.calls).toEqual([[12]]);

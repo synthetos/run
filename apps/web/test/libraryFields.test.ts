@@ -14,6 +14,7 @@ import { BedGridForm } from '../src/workspace/views/BedGridForm.tsx';
 import { BedSection } from '../src/workspace/views/BedSection.tsx';
 import { AddLink, PurchaseLine } from '../src/workspace/views/PurchaseLinks.tsx';
 import { ToolNumberField } from '../src/workspace/views/ToolNumberField.tsx';
+import { ToolNumberInput } from '../src/workspace/views/tools/ToolNumberInput.ts';
 import { machine, project } from './syncFixtures.ts';
 import { all, byAttr, one, root, rootUntil, text, type El } from './tree.ts';
 
@@ -43,6 +44,14 @@ function replay(render: () => El) {
 function fire(el: El, event: string, value = '') {
   const handler = el.props[event] as (e: object) => void;
   handler({ preventDefault: vi.fn(), currentTarget: { value } });
+}
+/** Types and leaves as a browser does: no change event when the text ends as it was on entering the field. */
+function type(el: () => El, value: string) {
+  const input = { value };
+  const send = (event: string) => (el().props[event] as (e: object) => void)({ currentTarget: input });
+  send('onInput');
+  if (value !== String(el().props['defaultValue'])) send('onChange');
+  send('onBlur');
 }
 
 it('shows purchase metadata, the destination and a named remove action', () => {
@@ -141,6 +150,27 @@ it.each(['simple', 'advanced'] as const)('saves valid bed measurements and repor
   expect(text(one(render(), byAttr('role', 'status')))).toBe(level === 'advanced' ? 'Saved · bed revision 4' : 'Saved');
   change('Bed top, machine Z', '50');
   expect(current().bed?.toMachine.z).toBe(50);
+  // The stored number again takes a refusal away, and leaves "Saved" where it is.
+  const width = () => one(render(), byAttr('aria-label', 'Width, bed'));
+  const saved = text(one(render(), byAttr('role', 'status')));
+  type(width, '350');
+  expect(text(one(render(), byAttr('role', 'status')))).toBe(saved);
+  type(width, '-5');
+  expect(text(render())).toContain('Enter a valid positive number.');
+  type(width, '350');
+  expect(all(render(), byAttr('role', 'status'))).toHaveLength(0);
+  expect(current().bed?.revision).toBe(5);
+});
+
+it('a tool number that is no number stays in the field until it is corrected', () => {
+  let number = 7;
+  const field = replay(() => root(ToolNumberInput({ number, onNumber: (n) => { number = n; } })));
+  const leave = (typed: string) => { fire(field(), 'onInput', typed); fire(field(), 'onChange', typed); };
+  leave('2,5');
+  expect(field().props['value']).toBe('2,5');
+  expect(number).toBeNaN();
+  leave('12');
+  expect([field().props['value'], number]).toEqual(['12', 12]);
 });
 
 it('requests an account project only on open, reports failure and retries', async () => {
@@ -170,8 +200,12 @@ it('keeps the last valid travel and explains a refused measurement', () => {
     const render = replay(() => rootUntil(MyMachine({ model: null, onView: vi.fn() }), [MachineArt, MachineAxesField, MachineCoolantField, BedSection, ContextHelp]));
     fire(one(render(), el => el.tag === 'button' && text(el) === 'Edit'), 'onClick');
     const travel = () => one(render(), el => el.tag === 'input' && el.props.defaultValue === 50);
-    fire(travel(), 'onChange', '-10');
+    type(travel, '-10');
     expect(machineStore.value.peek()[0]?.travel.z).toBe(50);
+    expect(text(render())).toContain('Enter a valid positive number.');
+    type(travel, '50');
+    expect(text(render())).not.toContain('Enter a valid positive number.');
+    type(travel, '-10');
     expect(text(render())).toContain('Enter a valid positive number.');
     fire(travel(), 'onChange', '80');
     expect(machineStore.value.peek()[0]?.travel.z).toBe(80);
