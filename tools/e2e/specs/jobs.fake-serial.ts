@@ -426,13 +426,26 @@ test('Run again pressed while the stopped file is still being checked: Start wai
   await open(page, zigzag(20_000), 'long.nc');
   await start(page);
   await expect.poll(() => phase(worker)).toBe('running');
+  // Pressed in the page as soon as the button is there: the check is over before a click from outside lands.
+  const seen = page.evaluate(() => new Promise<string[]>((resolve) => {
+    const states: string[] = [];
+    const look = (): void => {
+      document.querySelector<HTMLElement>('[data-action="run-again"]')?.click();
+      const start = document.querySelector<HTMLButtonElement>('[data-action="start-job"]');
+      const mark = document.querySelector('[data-ready-item="file"]')?.getAttribute('data-mark');
+      if (start === null || mark == null) return;
+      const now = `${mark} ${start.disabled ? 'off' : 'on'}`;
+      if (states.at(-1) !== now) states.push(now);
+      if (mark !== 'done' || !states.includes('waiting off')) return;
+      watch.disconnect();
+      resolve(states);
+    };
+    const watch = new MutationObserver(look);
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+  }));
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
-  await expect.poll(() => phase(worker), { timeout: 15_000, intervals: [20] }).toBe('loading');
-  await page.locator('[data-action="run-again"]').click();
-  await expect(page.locator('[data-ready-summary="file"]')).toHaveText('Checking with this board…');
-  await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
-  expect(await phase(worker)).toBe('loading');
-  await expect(page.locator('[data-ready-item="file"]')).toHaveAttribute('data-mark', 'done', { timeout: 30_000 });
+  // The offsets are read first, then the file is checked again. Start is never on meanwhile, nor without a new tick.
+  expect(await seen).toEqual(['done off', 'waiting off', 'done off']);
   await start(page);
   await expect.poll(() => phase(worker)).toBe('running');
 });
