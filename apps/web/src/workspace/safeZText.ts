@@ -26,5 +26,11 @@ interface AfterStop {
 export function liftResult({ lift, notices }: AfterStop): string | null {
   if (notices.motion?.kind !== 'stopped') return null;
   if (lift?.outcome === 'atHeight') return SAFE_Z_TEXT.atHeight;
-  return lift?.outcome === 'unavailable' ? `${SAFE_Z_TEXT.unavailable} ${SAFE_Z_TEXT.remedy}` : null;
+  return lift?.outcome === 'unavailable' ? SAFE_Z_TEXT.unavailable : null;
+}
+
+/** The same with what to do about it, for the job card: the strip has no room for that. */
+export function liftResultInFull(s: AfterStop): string | null {
+  const result = liftResult(s);
+  return result === SAFE_Z_TEXT.unavailable ? `${result} ${SAFE_Z_TEXT.remedy}` : result;
 }

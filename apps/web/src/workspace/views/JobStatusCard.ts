@@ -21,7 +21,7 @@ import { signalText } from '../../shell/signal.tsx';
 import type { WorkspaceModel } from '../model.ts';
 import { jobUi, PHASE_TEXT, type JobSnapshot, type JobUi } from '../jobUi.ts';
 import { jobLocation, jobProgress, showHoldHelp, type JobProgress } from './jobStatusProgress.ts';
-import { liftResult } from '../safeZText.ts';
+import { liftResultInFull } from '../safeZText.ts';
 import { feedUnits } from '../spindleReadout.ts';
 import { pressHandlers } from '../pressAction.ts';
 
@@ -77,9 +77,9 @@ function jobMessage(job: JobSnapshot, note: string | null, repeated: string | nu
     ...signalText(message), ...(lift === null ? [] : [h('br', null), lift]));
 }
 
-/** Where Z is after Stop job, whole: the strip may have no room for it. */
+/** Where Z is after Stop job, whole: the strip has no room for it. */
 function liftNote(job: JobSnapshot, s: JobUi['snapshot']): string | null {
-  return job.phase === 'stopped' && s !== null ? liftResult(s) : null;
+  return job.phase === 'stopped' && s !== null ? liftResultInFull(s) : null;
 }
 
 export function jobControls(onPause: StopHooks['onPause'], onStopJob: StopHooks['onStopJob']): ComponentChild {

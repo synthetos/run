@@ -14,7 +14,8 @@ import { job, liveModel, snap } from './jobFixtures.ts';
 const BOARD = 'SIM-EN-0001';
 const RANGE = { min: -20, max: 4 };
 const M: MachineProfile = { id: 'm-1', name: 'Bench', templateId: 'custom', drive: 'any', travel: { x: 300, y: 300, z: 80 }, spindle: '', createdAt: '2026-11-18T00:00:00.000Z', revision: 3 };
-const lift: LiftView = { range: RANGE };
+const lift: LiftView = { range: RANGE, homesAtTop: true };
+const NOT_AT_TOP: LiftView = { range: RANGE, homesAtTop: false };
 const board = (more: Record<string, unknown> = {}) => snap({ epoch: 7, lift, ...more });
 
 class Disk implements StorageLike {
@@ -118,6 +119,30 @@ describe('the field', () => {
     expect(show(board())).toContain('Safe Z is outside Z travel.');
   });
 
+  it('is unavailable on a machine that cannot home Z at its top: Off, one short line, nothing to choose', () => {
+    const html = show(board({ lift: NOT_AT_TOP }));
+    expect(html).toMatch(/<select[^>]*disabled/);
+    expect(html).toMatch(/<option[^>]*selected[^>]*>Off/);
+    expect(html).toContain('Safe Z lift unavailable.');
+    expect(html).not.toContain('1 mm below');
+    expect(html).not.toContain('Choose Off');
+  });
+
+  it('keeps a Custom height chosen there, and lets it be turned off', () => {
+    chooseSafeZ('m-1', BOARD, { z: 2 });
+    const html = show(board({ lift: NOT_AT_TOP }));
+    expect(html).not.toMatch(/<select[^>]*disabled/);
+    expect(html).toMatch(/<option[^>]*disabled[^>]*>Automatic/);
+    expect(html).toMatch(/<option[^>]*selected[^>]*>Custom/);
+    expect(html).toContain('Safe Z lift unavailable.');
+  });
+
+  it('claims nothing about a machine whose Z switches are not read', () => {
+    const html = show(board({ lift: { range: null, homesAtTop: null } }));
+    expect(html).not.toContain('unavailable');
+    expect(html).not.toMatch(/<select[^>]*disabled/);
+  });
+
   it('is not there on a board that may not lift, nor for a machine of another board', () => {
     expect(show(snap())).toBe('');
     expect(show(board(), { ...M, boardId: 'other' })).toBe('');
@@ -154,7 +179,7 @@ describe('the strip', () => {
     const at = { range: RANGE, outcome: 'atHeight' };
     const not = { range: RANGE, outcome: 'unavailable' };
     expect(strip({ notices: stopped, lift: at })).toBe('Z is at or above Safe Z.');
-    expect(strip({ notices: stopped, lift: not })).toBe('Safe Z lift unavailable. Check clearance before restarting.');
+    expect(strip({ notices: stopped, lift: not })).toBe('Safe Z lift unavailable.');
     expect(strip({ notices: stopped })).toBe('Stopped: queue cleared, spindle and coolant off');
     expect(strip({ notices: { motion: { kind: 'done', text: 'Jog done', at: 2 } }, lift: at })).toBe('Jog done');
     expect(strip({ notices: stopped, lift: not, overlays: ['UNKNOWN'] })).toMatch(/^Safe Z lift unavailable\. .+ not homed/);

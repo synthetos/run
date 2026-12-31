@@ -25,7 +25,7 @@ function writes(worker: Worker): Promise<string[]> {
 
 const strip = (page: Page) => page.locator('[data-region="machine-strip"]');
 
-async function connected(page: Page, fb: number): Promise<Worker> {
+async function connected(page: Page, fb: number, more: Partial<typeof EEPROM> = {}): Promise<Worker> {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.addInitScript((boardId) => {
     const profile = { id: 'mill', name: 'My mill', templateId: 'custom', drive: 'any', travel: { x: 300, y: 300, z: 25 }, spindle: '', createdAt: '2026-12-30T00:00:00.000Z', boardId };
@@ -37,7 +37,7 @@ async function connected(page: Page, fb: number): Promise<Worker> {
     const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
     scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
     scope.__RUN_FAKE_SERIAL__.next = next;
-  }, { build: { fb, fv: 0.97, hv: 8, layout: 10003 }, eeprom: EEPROM });
+  }, { build: { fb, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { ...EEPROM, ...more } });
   const trusted = fb === BUILD.fb ? { trusted: [BUILD] } : {};
   expect(await request(worker, { v: 3, kind: 'open', port: PORT, ...trusted })).toMatchObject({ ok: true });
   await page.locator('[data-action="ui-level-advanced"]').click();
@@ -88,7 +88,8 @@ test('Z not homed on this connection: the stop is as always, and the strip says 
   const worker = await connected(page, 450.09);
   const sent = await stopWhileCutting(page, worker);
   expect(sent.filter((w) => LIFT.test(w))).toEqual([]);
-  await expect(strip(page)).toContainText('Safe Z lift unavailable. Check clearance before restarting.');
+  await expect(strip(page)).toContainText('Safe Z lift unavailable.');
+  await expect(strip(page)).not.toContainText('Check clearance');
   await expect(page.locator('[data-job="message"]')).toContainText('Safe Z lift unavailable. Check clearance before restarting.');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/unavailable.png` });
 });
@@ -111,6 +112,22 @@ test('Off is chosen in the machine\'s Edit form, stays, and nothing lifts', asyn
   await expect(strip(page)).not.toContainText('Safe Z');
   await editMachine(page);
   await expect(choice).toHaveValue('off');
+});
+
+test('a machine that homes Z at the bottom has the choice unavailable, gets no lift, and the stop says nothing of it', async ({ page }) => {
+  const worker = await connected(page, 450.09, { zsn: 1, zsx: 0 });
+  expect(await request(worker, { v: 3, kind: 'read', tokens: ['z'] })).toMatchObject({ ok: true });
+  await editMachine(page);
+  await expect(field(page).locator('select')).toBeDisabled();
+  await expect(field(page).locator('select')).toHaveValue('off');
+  await expect(field(page)).toContainText('Safe Z lift unavailable.');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/field-unavailable.png` });
+  await page.locator('.my-machine').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('[data-region=rail] [data-view=job]').first().click();
+  const sent = await stopWhileCutting(page, worker);
+  expect(sent.filter((w) => LIFT.test(w))).toEqual([]);
+  await expect(strip(page)).not.toContainText('Safe Z');
+  await expect(page.locator('[data-job="message"]')).not.toContainText('Safe Z');
 });
 
 test('a board that may not lift shows no choice and gets no lift', async ({ page }) => {
