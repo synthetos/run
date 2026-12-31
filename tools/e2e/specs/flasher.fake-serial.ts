@@ -325,3 +325,42 @@ test('Cancel during the backup waits for the firmware banner and writes no pages
   await expect.poll(async () => (await status(worker)).session.identity?.fb, { timeout: 20_000 }).toBe(450.01);
   await expect(card).toHaveCount(0);
 });
+
+test('verified write, USB loss on the first identifying byte, then Done after a fresh Connect', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await serveSim(page);
+  const worker = await machineWorker(page);
+  await flashableBoard(worker, { __layout: 10002 });
+  await connect(page, worker);
+  await openFirmware(page);
+  await worker.evaluate(() => {
+    interface Sim {
+      device: { state: string; build?: { fb: number }; receive(byte: number, overrun: boolean): void };
+      endpoint: { disconnect(reason: string): void };
+    }
+    const { device, endpoint } = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: Sim } }).__RUN_FAKE_SERIAL__.board;
+    const receive = device.receive.bind(device);
+    device.receive = (byte, overrun) => {
+      if (device.state === 'app' && device.build?.fb === 450.02) {
+        device.receive = receive;
+        endpoint.disconnect('USB pulled during identification');
+        return;
+      }
+      receive(byte, overrun);
+    };
+  });
+  await page.locator('[data-release="sim-edge-next-450.02.hex"] [data-action="update-release"]').click();
+  await confirmFlash(page);
+  await expect(page.locator('[data-action="flash-reconnect"]')).toBeVisible({ timeout: 110_000 });
+  await expect(page.locator('[data-version-check="pending"]')).toContainText('The new firmware started');
+  await expect(page.locator('[data-version-check="differs"]')).toHaveCount(0);
+  await shot(page, 'update-lost');
+  await request(worker, { v: 3, kind: 'intent', intent: 'acknowledgeLost' });
+  await expect.poll(async () => (await status(worker)).session.base).toBe('NOT_CONNECTED');
+  await worker.evaluate(() => (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { endpoint: { reconnect(): void } } } }).__RUN_FAKE_SERIAL__.board.endpoint.reconnect());
+  await connect(page, worker);
+  await waitDone(page);
+  await expect(page.locator('[data-region="flash-done"]')).toContainText('450.02');
+  await shot(page, 'update-done');
+});

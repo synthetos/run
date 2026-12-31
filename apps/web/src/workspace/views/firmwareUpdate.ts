@@ -79,17 +79,22 @@ function progressFile(hub: LiveView['firmware'] | null, flash: FlashView | null)
   return board?.releases.find(r => r.sha256 === flash.target.sha256 && r.fb === flash.target.fb)?.file;
 }
 
-export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
-  const hub = view?.firmware ?? null;
-  useCatalogRetry(actions);
+function usePrintedVersion(flash: FlashView | null) {
   const [chooseHardware, setChooseHardware] = useState(false);
   const [hardwareChoice, setHardwareChoice] = useState('');
-  const [msg, setMsg] = useState<string | null>(null);
-  const { m, s, shown, on, id, blocked, running, flash } = boardState(view);
   useEffect(() => {
     setChooseHardware(false);
     setHardwareChoice('');
   }, [flash?.id]);
+  return { chooseHardware, setChooseHardware, hardwareChoice, setHardwareChoice };
+}
+
+export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
+  const hub = view?.firmware ?? null;
+  useCatalogRetry(actions);
+  const [msg, setMsg] = useState<string | null>(null);
+  const { m, s, shown, on, id, blocked, running, flash } = boardState(view);
+  const { chooseHardware, setChooseHardware, hardwareChoice, setHardwareChoice } = usePrintedVersion(flash);
   const { target, setTarget } = useFlashTarget(blocked);
   const flasher = m?.flasher === true;
   const advanced = uiLevel.value.value === 'advanced';

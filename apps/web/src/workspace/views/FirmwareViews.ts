@@ -90,7 +90,7 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
         )
       : null,
     post.phase === 'switchCheck' ? h(SwitchCheck, { view, hub }) : null,
-    comparisonDetails(post),
+    uiLevel.value.value === 'advanced' ? comparisonDetails(post) : post.restoreNotes?.map(note => h('p', { key: note }, note)),
   );
 }
 
