@@ -47,7 +47,8 @@ export function requestPoll(t: MotionTx): void {
   const s = t.s;
   const pending = s.queue.some((q) => q.purpose === 'poll') || s.writing?.purpose === 'poll' || s.expected.some((e) => e.purpose === 'poll' && !e.late && !e.passed);
   if (pending) return;
-  t.set({ queue: [...s.queue, ...POLL_TOKENS.map((token) => ({ token, purpose: 'poll' as const }))] });
+  const cycle = s.sent.lines; // a line goes out between any two cycles
+  t.set({ queue: [...s.queue, ...POLL_TOKENS.map((token) => ({ token, purpose: 'poll' as const, cycle }))] });
 }
 
 /** Drops the reads of a next cycle that a stop asked for past a slow one (stopReads.ts): what follows is newer. */

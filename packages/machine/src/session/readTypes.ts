@@ -83,7 +83,12 @@ export interface ChangeReceipt {
   readonly epoch: number;
 }
 
-export interface PendingRead {
+/** Which poll cycle a read or a record belongs to (none: not a read of a cycle). Answers of two cycles never make up one. */
+export interface OfCycle {
+  readonly cycle?: number | undefined;
+}
+
+export interface PendingRead extends OfCycle {
   /** Shared only by a jog and its first piece, including while a stop awaits the answer. */
   readonly firstJogPiece?: object;
   /** Capacity only, never evidence of rest. */

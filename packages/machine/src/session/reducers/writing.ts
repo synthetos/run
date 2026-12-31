@@ -6,7 +6,7 @@ import { getLineFor } from '@synthetos/schema';
 import { settleBefore } from '../owedLines.ts';
 import { JV_LINE, reportLineShape } from '../reports.ts';
 import { settingLine, settingRefusal } from '../settingWrite.ts';
-import { mayWrite } from '../stopReads.ts';
+import { mayWrite, unneeded } from '../stopReads.ts';
 import {
   type PendingRead,
   type ReadPurpose,
@@ -28,7 +28,7 @@ export function onLineWritten(t: Tx, at: number, deps: ReducerDeps): void {
   }
   // A line written while the board was resetting is lost with its RX ring: expect nothing for it.
   if (t.s.probe !== null && t.s.probe.settling !== 'none') return;
-  t.set({ expected: [...t.s.expected, { ...line, late: false, writtenAt: at }] });
+  t.set({ expected: [...t.s.expected, { ...line, late: unneeded(t.s, line), writtenAt: at }] });
   armAnswer(t, at, deps);
 }
 

@@ -172,8 +172,11 @@ function recordPoll(t: Tx, message: AnswerMessage, deps: ReducerDeps, ok: boolea
   // added only when answered with status 0; a rejected answer fails the whole cycle. The motion and job layers
   // confirm from this record, never from the live view, and it is dropped once the cycle has been judged.
   if ((features.POLL_TOKENS ?? []).includes(e.token)) {
-    const cycle = e.token === features.POLL_TOKENS?.[0] || t.s.polled === null ? { failed: false } : t.s.polled;
-    t.set({ polled: ok ? { ...cycle, [e.token]: value as number } : { ...cycle, failed: true } });
+    // Nor does it go on with the record of an earlier cycle whose last reads were lost, when its own first one is too.
+    const { polled } = t.s;
+    const began = polled !== null && e.token !== features.POLL_TOKENS?.[0] && polled.cycle === e.cycle;
+    const record = began ? polled : { failed: false, cycle: e.cycle };
+    t.set({ polled: ok ? { ...record, [e.token]: value as number } : { ...record, failed: true } });
   }
   noteHomingRead(t, e.token, r.footer.status, value); // S1: a home of 0 forgets the axes homed here
   if (e.token === 'home' && (t.s.base === 'IDLE_HOMED' || t.s.base === 'IDLE_UNHOMED')) t.set({ base: features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });

@@ -6,6 +6,7 @@ import {
   restoreLine
 } from '../motionLines.ts';
 import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
+import { giveUpPolls } from '../stopReads.ts';
 import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeExpectation } from '../readTypes.ts';
@@ -32,6 +33,7 @@ export function finish(t: MotionTx, at: number): void {
   if (stop) {
     t.set({ expected: t.s.expected.filter((e) => e.purpose !== 'job') });
     dropPolls(t);
+    giveUpPolls(t);
   }
   for (const line of lines) queueLine(t, line, stop ? 'stopJob' : ctx.op === 'goToZero' ? 'goToZero' : 'jog');
   t.cancel('motion');

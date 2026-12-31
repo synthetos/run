@@ -4,7 +4,7 @@ import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts'
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
-import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
+import type { ChangeNotice, Expected, FaultNotices, OfCycle, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -487,7 +487,7 @@ export interface RxmState {
  * missing or damaged answer marks the cycle `failed` and it proves nothing (independent review 2026-11-03, R5;
  * H56, H69). Null between cycles.
  */
-export interface PollCycle {
+export interface PollCycle extends OfCycle {
   readonly stat?: number;
   readonly hold?: number;
   readonly vel?: number;

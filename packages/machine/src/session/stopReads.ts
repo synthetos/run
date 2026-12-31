@@ -7,10 +7,11 @@
  * that is only slow still counts. One read is passed at a time, so no more than two are owed. A line that writes is
  * never passed and never goes past: M5 still waits for the proof of rest.
  */
-import { POLL_TOKENS } from './motion/limits.ts';
+import { MOTION_LIMITS, POLL_TOKENS } from './motion/limits.ts';
 import type { Expected, PendingRead, SessionState } from './types.ts';
 
 const STOP_READ_WAIT_MS = 100;
+const LAST_READ_WAIT_MS = 250;
 
 interface ReadsTx { readonly s: SessionState; set(patch: Partial<SessionState>): void }
 
@@ -28,11 +29,36 @@ function waitedFor(s: SessionState): readonly Expected[] {
   return s.expected.filter((e) => !e.late && (e.purpose !== 'job' || s.footerRev !== 3));
 }
 
+/**
+ * The last read of the cycle that may confirm the hold is waited for longer: `%` follows its answer, and a read asked
+ * for in advance would be thrown away by it on the board.
+ */
+function waitFor(s: SessionState, slow: Expected): number {
+  const last = s.motion?.phase === 'hold' && s.motion.confirmed === MOTION_LIMITS.confirmations - 1 && slow.token === POLL_TOKENS.at(-1);
+  return last ? LAST_READ_WAIT_MS : STOP_READ_WAIT_MS;
+}
+
 /** At the press and at each tick of the stop: the read that has been waited for long enough may be passed. */
 export function passSlowRead(t: ReadsTx, at: number): void {
   const [slow] = waitedFor(t.s);
-  if (!stopping(t.s) || slow === undefined || !passable(slow) || at - (slow.writtenAt as number) < STOP_READ_WAIT_MS) return;
+  if (!stopping(t.s) || slow === undefined || !passable(slow) || at - (slow.writtenAt as number) < waitFor(t.s, slow)) return;
   t.set({ expected: t.s.expected.map((e) => (e === slow ? { ...e, passed: true as const } : e)) });
+}
+
+/**
+ * The proof is complete and M5 is next: a read of a next cycle that is still owed is given up, so M5 does not wait for
+ * its answer. That answer is taken as a late one and counts for nothing.
+ */
+export function giveUpPolls(t: ReadsTx): void {
+  t.set({ expected: t.s.expected.map((e) => ({ ...e, late: e.late || unneeded(t.s, e) })) });
+}
+
+/**
+ * A read of a poll cycle of a stop that is past its proof: also one that was still being written then. The reads that
+ * settle a lost M5 (owedLines.ts) belong to no cycle: M9 and G90 need their answers.
+ */
+export function unneeded(s: SessionState, { cycle }: PendingRead): boolean {
+  return s.motion?.reason === 'stopJob' && s.motion.phase === 'finish' && cycle !== undefined;
 }
 
 /** `next` may be written now: no answer is waited for, or it is a read of the stop and the only one owed may be passed. */
