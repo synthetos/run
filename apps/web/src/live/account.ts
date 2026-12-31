@@ -78,7 +78,12 @@ export async function refreshAccount(read: () => Promise<AccountRead> = fetchAcc
 }
 
 /** Installed once by the document-lifetime live entry, only on builds with session routes. */
-export function watchAccount(boundary: typeof acceptSubject): Promise<void> {
+export function watchAccount(boundary: typeof acceptSubject, host: 'site' | 'bench' = 'site'): Promise<void> {
+  if (host === 'bench') {
+    boundary(null);
+    accountState.value = stateFrom({ signedIn: null, signIn: false, failed: false });
+    return Promise.resolve();
+  }
   // A focus refresh may supersede the first request. Wait for the binding, not that request.
   const ready = new Promise<void>(resolve => {
     acceptSubject = subject => {
