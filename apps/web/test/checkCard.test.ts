@@ -47,6 +47,15 @@ it('offers no choice while the job runs, or when the file could not be drawn', (
   expect(all(card({ result: { ...result, segments: null } }), choose)).toEqual([]);
 });
 
+it('passes the board’s speed ranges on to the tool rows', () => {
+  const source = new TextEncoder().encode('G21 G90\nT1 M6\nS16000 M3\nG1 X7 F150\nM5\nM30\n');
+  const fast = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const range = { low: 1000, high: 2000 };
+  const row = (ranges: NonNullable<Props['ranges']> | null) => text(one(card({ result: fast, ranges }), byAttr('class', 'check-tool'))).replaceAll('\u00a0', ' ');
+  expect(row({ cw: range, ccw: range })).toContain('2 000 rpm (file asks 16 000)');
+  expect(row(null)).toMatch(/16 000 rpm$/);
+});
+
 it('To spare says the number, and that it is measured to the tool’s centre', () => {
   const stat = all(card(), byAttr('class', 'check-stat')).map(text).find(t => t.startsWith('To spare'));
   expect(stat).toMatch(/^To spareto the tool’s centre-?\d+\.\d mm (at the (left|right|front|back)|each side)$/);
