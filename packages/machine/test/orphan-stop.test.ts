@@ -146,6 +146,21 @@ it.each(['CONNECTED_UNKNOWN', 'IDLE_UNHOMED'] as const)('keeps the warning on sh
   expect(d.state.base).toBe('CONNECTED_UNKNOWN');
 });
 
+it('keeps the warning when only the closing G90 is refused: M5 and M9 were answered, so nothing says they may be on', () => {
+  const d = connected(held);
+  d.intent({ intent: 'stopJob' });
+  d.answer(held, token => token === 'stat' && d.state.motion?.phase === 'flush');
+  d.answer(answers(), () => d.state.writing?.line === 'G90');
+  expect(motionLines(d)).toEqual(['M5', 'M9', 'G90']);
+  d.answer(answers({ gc: '{"r":{},"f":[3,204,10]}' }));
+  expect(d.state.motion).toBeNull();
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(snapshotOf(d.state, d.config).canStopOrphan).toBe(true);
+  expect(d.state.notices.motion).toMatchObject({ kind: 'failed', outputsPending: true });
+  expect(d.state.notices.motion?.text).toContain('G90');
+  expect(d.state.notices.adviseEstop).toBe(false);
+});
+
 it('keeps the orphan and never flushes when an alarm interrupts hold verification', () => {
   const d = connected(moving);
   d.intent({ intent: 'stopJob' });

@@ -7,7 +7,8 @@
  */
 import { STOP_TEXT, w42 } from '@synthetos/safety';
 import type { SentLine } from '@synthetos/safety';
-import type { JobEvent, JobPhase, JobState, SessionEffect, SessionState, TimerId } from './types.ts';
+import { OUTPUTS_MAY_BE_ON } from './outputsDropped.ts';
+import type { JobEvent,JobPhase, JobState, SessionEffect, SessionState, TimerId } from './types.ts';
 
 /** The transition, as the job layer uses it (the reducer's `Tx`). */
 export interface JobTx {
@@ -54,20 +55,30 @@ export function stopLocation(job: JobState) {
   return n == null ? null : { n, line: (job.lines[n - 1] as SentLine).sourceLine };
 }
 
-/** A stop sequence (Stop job, Spindle off, a fault) finished for this job: queue cleared, spindle and coolant off. */
-export function jobStopped(t: JobTx, at: number): void {
+/**
+ * A stop sequence (Stop job, Spindle off, a fault) finished for this job: queue cleared, spindle and coolant off.
+ * `unconfirmed`: what to say instead when they could not be confirmed off.
+ */
+export function jobStopped(t: JobTx, at: number, unconfirmed?: string): void {
   const job = t.s.job;
   if (job === null || !(ACTIVE_PHASES.has(job.phase) || job.stopping)) return;
   const taken = job.stoppedAt ?? stopLocation(job);
   const line = taken?.line;
-  const text = line === undefined ? STOP_TEXT.stopped : w42({ line });
+  const text = unconfirmed ?? (line === undefined ? STOP_TEXT.stopped : w42({ line }));
   t.cancel('job');
   if (job.phase === 'failed') {
-    patchJob(t, { stopping: false, message: `${job.message ?? 'The job ended.'} ${text}.`, endedAt: job.endedAt ?? at, faultStopAt: null, stoppedAt: taken });
+    // Whether the outputs may be on is the stop's to say now: what the tool change said of it before goes.
+    const ended = (job.message ?? 'The job ended.').replace(` ${OUTPUTS_MAY_BE_ON}`, '');
+    patchJob(t, { stopping: false, message: `${ended} ${text.replace(/\.$/, '')}.`, endedAt: job.endedAt ?? at, faultStopAt: null, stoppedAt: taken });
   } else {
     patchJob(t, { phase: 'stopped', stopping: false, message: text, endedAt: at, faultStopAt: null, stoppedAt: taken });
   }
   jobEvent(t, at, 'warn', text, line);
+}
+
+/** The stop of this job goes on, but its M5 or M9 failed. A job that failed before keeps why, until the stop has ended. */
+export function stopUnconfirmed(t: JobTx): void {
+  if (t.s.job?.stopping && t.s.job.phase !== 'failed') patchJob(t, { message: OUTPUTS_MAY_BE_ON });
 }
 
 /** The job ended without a stop sequence of its own (an alarm, a reset, a lost link). */

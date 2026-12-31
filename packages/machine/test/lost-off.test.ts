@@ -4,7 +4,7 @@
  */
 import { expect, it } from 'vitest';
 import { jobHarness, runUntil, writes } from './jobHarness.ts';
-import { connected, motionLines, req } from './motionHarness.ts';
+import { answers, connected,motionLines, req } from './motionHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 import { PORT } from './simTransport.ts';
 
@@ -54,6 +54,8 @@ it('the M5 itself gets no answer: the M9 still goes out', () => {
   d.written();
   expect(motionLines(d, from)).toEqual(['M5']);
   d.fire('answer');
+  // Two polls first: they show that the answer to M5 is lost, so that the next one is that of M9.
+  expect(d.answer(answers(), (token) => token === 'gc')).toEqual(['stat', 'hold', 'vel', 'qr', 'stat', 'hold', 'vel', 'qr']);
   expect(motionLines(d, from)).toEqual(['M5', 'M9']);
 });
 

@@ -478,6 +478,27 @@ describe('OD-31 on the reducer: Raise Z first', () => {
     expect(d.state.notices.typed).toMatchObject({ kind: 'stopped', text: TYPED_TEXT.stopped });
   });
 
+  it.each([
+    ['its first line dropped behind a lost read', 'posx', [], TYPED_TEXT.noAnswer],
+    ['G90 G21 not answered', 'G90 G21', ['G90 G21', 'G90'], TYPED_TEXT.stopped],
+    ['its last line not answered', 'G90', ['G90 G21', 'G53 G0 Z149', 'G90', 'G90'], TYPED_TEXT.stopped],
+  ])('%s: neither the rest of the raise nor the move goes out', (_, lost, sent, text) => {
+    const d = homedDriver();
+    const from = d.effects.length;
+    d.intent({ intent: 'typedMove', line: 'G0 X1', lowZ: 'raise' });
+    if (lost === 'posx') d.intent({ intent: 'read', tokens: ['posx'] });
+    runOut(d, HOMED, () => (d.state.writing?.line ?? d.writing) === lost);
+    d.written();
+    d.fire('answer');
+    runOut(d, HOMED, () => d.state.motion === null || d.state.motion.phase === 'finish');
+    d.answer(HOMED);
+    // The board answers G-code in order without naming it: the closing line's answer counts for the lost one.
+    if (d.state.motion !== null) d.fire('answer');
+    expect(written(d, from)).toEqual(sent);
+    expect(d.state.notices.typed).toMatchObject({ kind: 'refused', line: 'G0 X1', text });
+    expect(d.state.base).toBe('IDLE_HOMED');
+  });
+
   it('an alarm during the raise asks Clear alarm to put G90 back (OD-19)', () => {
     const d = homedDriver();
     d.intent({ intent: 'typedMove', line: 'G0 X1', lowZ: 'raise' });

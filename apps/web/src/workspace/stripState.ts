@@ -67,12 +67,14 @@ function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null
   const o = s.overlays;
   if (o.includes('LOST')) return { ...base, stopPriority: true, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
   if (o.includes('FAULT')) return { ...base, stopPriority: s.fault?.cause === 'stopNotConfirmed', title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
+  // The missing answer makes the link stale too: what may still be turning comes first.
+  if (s.motion?.outputsUnconfirmed) return { ...base, stopPriority: true, title: 'Stopping', tone: 'warn', pill: null, text: idleNotice(s) };
   if (o.includes('ORPHANED_MOTION')) return { ...orphanStatus(s, base, view), stopPriority: true };
   if (s.base === 'OPENING' || s.base === 'PORT_REQUEST' || s.base === 'IDENTIFYING') return { ...base, title: 'Identifying the board', tone: 'live', pill: null, text: s.probe === null ? 'Asking the board what it is…' : `Asking the board what it is: ${s.probe.answered} of ${s.probe.of} answers` };
   if (s.base === 'READING') return { ...base, title: 'Reading the board', tone: 'live', pill: null, text: 'Reading state and settings. Nothing is written.' };
   if (s.base === 'BLOCKED') return { ...base, title: 'Not the selected board', tone: 'alarm', pill: { text: 'Blocked', tone: 'danger' }, text: 'Nothing is sent to this board.' };
   // Push-driven (amendment 2026-11-02): neither a report nor a heartbeat for the silence window. The link is suspect.
-  if (o.includes('STALE')) return { ...base, title: 'No reports from the board', tone: 'warn', pill: { text: 'Stale', tone: 'warn' }, text: 'Nothing has arrived from the board for a while. Commands are blocked; what you see may be out of date.' };
+  if (o.includes('STALE')) return { ...base, title: 'No reports from the board', tone: 'warn', pill: { text: 'Stale', tone: 'warn' }, text: outputsPendingText(s) ?? 'Nothing has arrived from the board for a while. Commands are blocked; what you see may be out of date.' };
   return null;
 }
 
@@ -112,7 +114,7 @@ function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus |
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: [unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: outputsPendingText(s) ?? [unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
   return null;
 }
 
@@ -173,7 +175,19 @@ export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripS
     ?? updateStatus(view, base)
     ?? idleStatus(view, s, base);
   // Job Pause has no separate notice code. Match its registered constant exactly.
-  return status.text === STOP_TEXT.pauseNoAnswer ? { ...status, stopPriority: true } : status;
+  return status.text === STOP_TEXT.pauseNoAnswer || showsOutputsPending(s, status) ? { ...status, stopPriority: true } : status;
+}
+
+/** The words of a stop that ended with its M5 or M9 unconfirmed. */
+function outputsPendingText(s: Snapshot): string | null {
+  const motion = s.notices.motion;
+  return motion?.outputsPending === true ? motion.text : null;
+}
+
+/** The strip shows those words. */
+function showsOutputsPending(s: Snapshot, status: StripStatus): boolean {
+  const text = outputsPendingText(s);
+  return text !== null && status.text === text;
 }
 
 function faultText(s: Snapshot): string {

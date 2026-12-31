@@ -10,6 +10,7 @@ import { startModesStep } from '../jobModes.ts';
 import { jobActive, jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
 import { clearMotionNotice, idleBase } from '../motion.ts';
+import { lineGivenUp } from '../owedLines.ts';
 import type { LoadFinished, JobReportSummary, JobState, PendingRead, SessionIntent } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -155,6 +156,11 @@ export function finishStart(t: JobLayerTx, at: number, result: NonNullable<LoadF
   const travel = travelStartRefusal(report, t.s.job?.travelConfirmed);
   if (travel !== null) {
     startFailed(t, at, `The job did not start. ${travel}`);
+    return;
+  }
+  if (lineGivenUp(t.s) !== undefined) {
+    // The polls at Start did not settle it: the first job line would be taken for it.
+    startFailed(t, at, 'The job did not start: the board did not answer in time.');
     return;
   }
   jobEvent(t, at, 'info', `${checkedText(result, report)} Checking the line mode.`);

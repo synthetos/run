@@ -3,6 +3,7 @@ import { retireAlarmNotices } from '../limitHit.ts';
 import { noteAlarmEnded, onAlarmEntered } from '../alarmRestore.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import { failJob, jobActive } from '../jobState.ts';
+import { takeBackOutputs } from '../outputsDropped.ts';
 import { restingStat } from '../resting.ts';
 import { typedAlarmed } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
@@ -40,6 +41,7 @@ function alarmMotion(t: MotionTx, s: SessionState, at: number): boolean {
   if (s.motion !== null && (s.motion.op === 'jog' || s.motion.op === 'goToZero' || raiseRestore(s.motion).length > 0)) noteAlarmEnded(t, s.motion.units);
   else onAlarmEntered(t);
   if (s.motion !== null && s.motion.op === 'typed') typedAlarmed(t, s.motion, at);
+  takeBackOutputs(t, s.queue);
   t.set({ motion: null, base: 'ALARM', queue: s.queue.filter((q) => q.purpose !== 'motion') });
   t.cancel('motion');
   // A search can leave a false endpoint even if the axis was homed before

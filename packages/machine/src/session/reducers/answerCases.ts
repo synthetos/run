@@ -10,6 +10,7 @@ import { noteModeLine } from '../boardModes.ts';
 import { observeDwellPoll } from '../dwell.ts';
 import { allSwitchHomed, noteHomingRead } from '../homedAxes.ts';
 import { onModesAnswer } from '../modes.ts';
+import { onPollAnswered } from '../owedLines.ts';
 import { takeStopPosition } from '../stopPosition.ts';
 import { JV_LINE } from '../reports.ts';
 import {
@@ -17,6 +18,7 @@ import {
   type ProbeProgress
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { clearQueue } from './dropQueue.ts';
 import type { Tx } from './transaction.ts';
 
 export interface AnswerMessage { e: PendingRead; r: Response; at: number; value: JsonValue | undefined; }
@@ -42,7 +44,7 @@ export function onAnswerSplice(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     // safely, so the board may be moving: only stop-class bytes from now on (SAFETY §3).
     t.emit({ kind: 'log', text: `probe: the first line was answered as G-code (no "sr" key, status ${r.footer.status}): a leftover partial line in the board's buffer joined it and may have run → ORPHANED_MOTION` });
     t.addOverlay('ORPHANED_MOTION');
-    t.set({ queue: [] });
+    clearQueue(t, deps);
     return;
   }
   if (r.footer.status === 0) {
@@ -189,7 +191,8 @@ export function onAnswerMotion(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     features.onAlarmRestoreAnswered?.(t, e.line, r.footer.status, at);
     return;
   }
-  if (!features.onJobMotionAnswer?.(t, e.line, r.footer.status, at)) features.onMotionAnswer?.(t, e, r.footer.status, at);
+  // A line that belongs to the stop is answered by the stop, not by the tool change.
+  if (e.intent === 'stopJob' || !features.onJobMotionAnswer?.(t, e.line, r.footer.status, at)) features.onMotionAnswer?.(t, e, r.footer.status, at);
   return;
 }
 
@@ -292,7 +295,11 @@ export function onAnswerModes(t: Tx, message: AnswerMessage, _deps: ReducerDeps)
 function completePoll(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
   const { e, at } = message;
   const { features } = deps;
-  if (e.token === 'qr') observeDwellPoll(t, (features.completedPoll?.(t.s) ?? null), at);
+  if (e.token === 'qr') {
+    const polled = features.completedPoll?.(t.s) ?? null;
+    onPollAnswered(t, polled);
+    observeDwellPoll(t, polled, at);
+  }
   if (e.token === 'qr' && features.checkAlarm?.(t, at)) {
     features.onPollDone?.(t, at);
     features.onJobPoll?.(t, at);
