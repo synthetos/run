@@ -52,3 +52,14 @@ it('rejects an exact local release match outside this hardware picker’s eligib
   expect(releases.rejectLocal).toHaveBeenCalledOnce();
   expect(releases.pickLocal).not.toHaveBeenCalled();
 });
+
+it('omits releases below the catalog minimum from the public update and wizard picker', async () => {
+  const releases = ['450.06', '450.07'].map(tag => ({ ...row, tag, file: 'tinyg-' + tag + '.hex', notes: '', sha256: 'b'.repeat(64), unavailable: null }));
+  const result = await verifyFirmwareReleases({ format: 'synthetos-run/github-releases@1', releases }, { environment: 'production', now: new Date() });
+  if (!result.ok) throw Error('bad fixture');
+  const list = result.releases.boards[0]!;
+  expect(list.releases.some(r => r.fb === 450.06)).toBe(true);
+  const html = renderToString(h(ReleaseChoices, { list, failure: null, blocked: null, busy: false, pick: () => undefined }));
+  expect(html).not.toContain('450.06');
+  expect(html).toContain('Install 450.07');
+});
