@@ -5,6 +5,7 @@ import {
   type TimerId
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { dropQueue } from './dropQueue.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -93,7 +94,6 @@ function missedWork(t: Tx, message: { missed: Expected; at: number; }, deps: Red
   if (missed.purpose === 'lineMode') features.onLineModeAnswer?.(t, null, at);
   // A tool change's M5/M9 or a resume step unanswered: the job layer fails closed (independent review 2026-11-03, R6).
   if (missed.purpose === 'motion') features.onJobMotionTimeout?.(t, missed.line, at);
-  if (missed.intent === 'alarmRestore') features.onAlarmRestoreMissed?.(t);
   if (missed.purpose === 'probeZ') features.onProbeMissed?.(t, missed);
 
 }
@@ -106,8 +106,7 @@ function finishTimeout(t: Tx, message: { missed: Expected; at: number; }, deps: 
   }
   enterStale(t, at);
   const pendingReading = t.s.queue.some((q) => q.purpose === 'reading') || missed.purpose === 'reading';
-  // The M5 and M9 of a Spindle off press still go out: they are allowed on a stale link (SAFETY §4.1, normative rule).
-  t.set({ queue: t.s.queue.filter((q) => q.offWrite) });
+  dropQueue(t, missed, at, deps);
   if (missed.purpose === 'verify' || t.s.ackVerify !== null) {
     t.emit({ kind: 'log', text: `no answer to the ${missed.token} read` });
     t.set({ ackVerify: null, notices: { ...t.s.notices, ackFaultRefused: `no answer to the ${missed.token} read` } });
