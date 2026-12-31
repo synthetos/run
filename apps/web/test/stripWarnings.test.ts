@@ -57,7 +57,7 @@ it.each([
   const status = stripStatus(view(snap({ live: { hold: 6 }, ...extra })), null);
   expect(status.tone).toBe('alarm');
   const html = renderToString(h(MachineStrip, { status, previousSession: false,
-    stop: { band: 'held', prominent: true, available: true },
+    stop: { band: 'held', prominent: true, available: true, outcome: null },
   }));
   expect(html).toContain('data-safety="W30"');
   expect(html).toContain('data-safety="W10"');
