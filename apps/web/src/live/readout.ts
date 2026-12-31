@@ -23,6 +23,7 @@
  */
 import { boardSettingsFrom, deviceHash, settingsDrift, settingsReadGroups, type BoardSettings, type DriftResult, type GroupAnswer } from '@synthetos/schema';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
+import type { ApplyStep } from './settingsApply.ts';
 import type { DeviceSafetyStore } from './deviceSafety.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
@@ -43,7 +44,7 @@ export type ReadoutPhase =
   /** The worker refused the read, or some groups answered with an error. */
   | { readonly kind: 'incomplete'; readonly message: string }
   | { readonly kind: 'noBoardId'; readonly hash: string }
-  | { readonly kind: 'recorded'; readonly hash: string }
+  | { readonly kind: 'recorded'; readonly hash: string; readonly afterWrite?: true }
   | { readonly kind: 'match'; readonly hash: string; readonly reference: SettingsReference }
   | { readonly kind: 'drift'; readonly hash: string; readonly reference: SettingsReference; readonly result: DriftResult; readonly accepted: boolean };
 
@@ -84,8 +85,7 @@ export class LiveReadout {
   #settingsUnit: number | null = null;
   #settings: BoardSettings = {};
   #checking = false;
-  /** Set by `reread`: the group answers seen before it (a fresh read must differ), and that the result becomes the reference. */
-  #rereadFrom: Readonly<Record<string, number>> | null = null;
+  #reread: { before: Readonly<Record<string, number>>; afterWrite: boolean } | null = null;
   #lastSnapshot: SessionSnapshot | null = null;
 
   constructor(deps: ReadoutDeps) {
@@ -126,6 +126,7 @@ export class LiveReadout {
     }
     if (s.epoch !== this.#epoch) {
       this.#epoch = s.epoch;
+      this.#reread = null;
       this.#dialectId = dialectId;
       this.#boardId = typeof s.identity?.id === 'string' && s.identity.id.length > 0 ? s.identity.id : null;
       this.#settings = {};
@@ -149,8 +150,8 @@ export class LiveReadout {
     const groups = settingsReadGroups(dialectId);
     const values = s.values as Readonly<Record<string, GroupAnswer | undefined>>;
     if (!groups.every((g) => values[g.token] !== undefined)) return;
-    const from = this.#rereadFrom;
-    if (from !== null && !groups.every((g) => s.values[g.token]?.at !== from[g.token])) return;
+    const from = this.#reread?.before;
+    if (from !== undefined && !groups.every((g) => s.values[g.token]?.at !== from[g.token])) return;
     const read = boardSettingsFrom(dialectId, values);
     if (read.missing.length > 0) {
       this.#set({ kind: 'incomplete', message: `These groups did not answer: ${read.missing.join(', ')}. No drift check was made.` });
@@ -167,13 +168,14 @@ export class LiveReadout {
     if (epoch !== this.#epoch) return;
     this.#settings = settings;
     this.#settingsUnit = unit;
-    if (this.#rereadFrom !== null) {
+    const reread = this.#reread;
+    this.#reread = null;
+    if (reread?.afterWrite) {
       // A re-read after this browser's own settings writes: the board now holds what was written (each
       // value was read back), so the read becomes this computer's reference. Nothing is written here.
-      this.#rereadFrom = null;
       if (this.#boardId !== null) {
         await this.#deps.store.set(referenceKey(dialectId, this.#boardId), { deviceHash: hash, settings, at: this.#deps.now().toISOString() } satisfies SettingsReference).catch(() => undefined);
-        this.#set({ kind: 'recorded', hash });
+        if (epoch === this.#epoch) this.#set({ kind: 'recorded', hash, afterWrite: true });
       } else {
         this.#set({ kind: 'noBoardId', hash });
       }
@@ -206,17 +208,14 @@ export class LiveReadout {
     this.#set({ kind: 'drift', hash, reference: stored, result, accepted: true });
   }
 
-  /**
-   * Reads every settings group again after this browser wrote settings (SAFETY §4.6 step 8: writes
-   * invalidate what was read). The fresh read becomes the reference on this computer.
-   */
-  reread(): void {
+  /** Only verified writes replace the reference directly. Restore preparation and refusals still check drift. */
+  reread(steps: readonly Pick<ApplyStep, 'status'>[] = []): void {
     const s = this.#lastSnapshot;
     const dialectId = this.#dialectId;
     if (s === null || dialectId === null || s.epoch !== this.#epoch) return;
     const before: Record<string, number> = {};
     for (const g of settingsReadGroups(dialectId)) before[g.token] = s.values[g.token]?.at ?? -1;
-    this.#rereadFrom = before;
+    this.#reread = { before, afterWrite: steps.some(step => step.status === 'verified') };
     this.#set({ kind: 'reading' });
     void this.#requestAll(dialectId);
   }

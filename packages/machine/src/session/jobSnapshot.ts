@@ -22,6 +22,7 @@ export function jobView(state: SessionState, job: JobState): JobView {
     hash: job.hash,
     bytes: job.bytes,
     phase: job.phase,
+    previousEnd: job.previousEnd,
     total,
     sent: job.next,
     acked: job.acked,

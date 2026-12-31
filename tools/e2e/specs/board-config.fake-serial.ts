@@ -152,7 +152,10 @@ for (const id of ['SIM-EN-0001', 'SIM-EN-0002']) test(`a completed apply cannot 
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect(field).toHaveValue('950', { timeout: 15_000 });
   await expect(revert).toHaveCount(0);
-  await expect(page.locator('[data-apply=done]')).toContainText('The connection changed.');
+  await expect(page.locator('[data-apply=done]')).toHaveCount(0);
+  await expect(page.locator('[data-region=pending-changes]')).toHaveCount(0);
+  expect(await session(worker)).toMatchObject({ identity: { id }, settingWrite: null });
+  expect(await boardValue(worker, 'xfr', false)).toBe(950);
   expect(await boardValue(worker, 'xfr', true)).toBe(950);
 });
 

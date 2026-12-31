@@ -71,7 +71,10 @@ it('does not adopt earlier connection values or disabled limits', () => {
 });
 
 function offer(bed: MachineBed = measured, settings = limits, unit = 1) {
-  const machine = { ...defaults, templateId: 'xcarve', bed };
+  return offerFor({ ...defaults, templateId: 'xcarve', bed }, settings, unit);
+}
+
+function offerFor(machine: MachineProfile, settings: typeof limits, unit: number) {
   const { model, saved } = setup(machine, settings, unit);
   const panel = root(h('p', null, travelComparison(machine, model)));
   const apply = one(panel, el => el.tag === 'button' && text(el) === 'Use board travel').props['onClick'] as () => void;
@@ -118,4 +121,19 @@ it('rechecks the connection and job before copying', () => {
   model.live.value = { ...view(snap({ epoch: 2 })), readout: { ...readout, settingsEpoch: 2 } };
   apply();
   expect(saved().revision).toBe(1);
+});
+
+it.each([
+  { ztn: 0, ztm: 80, unit: 1, top: 0, scale: 1 },
+  { ztn: -60, ztm: 20, unit: 1, top: -60, scale: 1 },
+  { ztn: -3, ztm: 0.15, unit: 0, top: -76.2, scale: 25.4 },
+])('keeps a board-derived placeholder in sync on a second Use board travel %#', ({ ztn, ztm, unit, top, scale }) => {
+  const settings = { ...limits, ztn, ztm, xtm: 150 / scale, ytn: -150 / scale };
+  const first = offer(placeholder, settings, unit);
+  first.apply();
+  expect(first.saved().bed).toMatchObject({ width: 150, depth: 150, toMachine: { z: top } });
+  const second = offerFor(first.saved(), { ...settings, xtm: 200 / scale, ytn: -180 / scale }, unit);
+  second.apply();
+  expect(second.saved().travel).toMatchObject({ x: 200, y: 180 });
+  expect(second.saved().bed).toMatchObject({ width: 200, depth: 180, toMachine: { z: top } });
 });

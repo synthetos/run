@@ -42,3 +42,10 @@ describe('amendment 2026-11-02: homing, offsets and the ways out of UNKNOWN (T-S
     expect(machineButtons(renderToString(h(ZeroSection, { model: model(v) })), 'zero').length).toBeGreaterThan(0);
   });
 });
+it.each(['a', 'b', 'c'])('shows and offers to clear an offset on reported axis %s', axis => {
+  const value = { x: 0, y: 0, z: 0, [axis]: 3 };
+  const v = view(snap({ values: { g92: { status: 0, at: 1, value } } }));
+  const html = renderToString(h(ZeroSection, { model: model(v) }));
+  expect(machineButtons(html, 'offset')).toContainEqual({ text: 'Clear', disabled: false });
+  expect(html).toContain(axis.toUpperCase() + ' 3.000');
+});

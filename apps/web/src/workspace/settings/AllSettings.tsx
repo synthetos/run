@@ -107,7 +107,7 @@ export function AllSettings({ view, id = 'all-settings-title', pagePerSetting = 
     'section',
     { class: 'settings-table', 'data-region': 'all-settings', 'aria-labelledby': id },
     h(Tools, { text, setText, pendingOnly, setPendingOnly, total: Object.keys(settings).length, id }),
-    h(Chips, { groups, current: across ? null : current }),
+    across ? null : h(Chips, { groups, current }),
     across ? null : h(GroupHead, { g: shown[0], view }),
     h('div', { class: 'settings-page', ref: box },
       searching && shown.length === 0

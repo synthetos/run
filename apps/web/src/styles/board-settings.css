@@ -89,6 +89,14 @@
 .settings-group-head .status-fields { flex-basis: 100%; }
 /* The box the rows fill: its height comes from the window, not the rows, so measuring it is stable (pageSize.ts). */
 .settings-tab .settings-page { flex: 1; min-height: 0; overflow: hidden; }
+/* Search results include a heading for each group. Leave space for three
+   heading/setting pairs, even alongside an open review or a long drift list. */
+@media (min-width: 651px) {
+  .settings-tab .settings-page { min-height: 103px; }
+  .settings-tab .settings-table:not(:has(.settings-chips)) .settings-page { min-height: 205px; }
+  .settings-tab .settings-read { max-height: 100px; overflow: auto; flex: none; }
+  #board-pane-settings:not([hidden]) ~ .pending-dock .review-panel { max-height: clamp(112px, 100vh - 620px, 52vh); }
+}
 .settings-tab .all-settings { margin-top: 0; }
 .settings-tab .all-settings tbody tr { height: 34px; }
 .settings-tab .all-settings tbody :is(th, td) { height: 34px; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
