@@ -27,6 +27,7 @@ export interface FileZero {
   readonly corner: StockCorner | null;
   readonly height: 'top' | 'bottom' | null;
   readonly confidence: Confidence;
+  readonly stated?: ReturnType<typeof headerHints>;
   /** One short sentence for the panel. */
   readonly note: string;
 }
@@ -83,26 +84,38 @@ export function headerHints(header: string): { readonly corner: StockCorner | nu
 
 const n = (v: number): string => `${v < 0 ? '−' : v > 0 ? '+' : ''}${String(Math.round(Math.abs(v)))}`;
 
+function insetZero(hint: ReturnType<typeof headerHints>): FileZero | null {
+  if (!hint.corner || !hint.height) return null;
+  return { ...hint, stated: hint, confidence: 'clear',
+    note: `The file places work zero at ${WORDS[hint.corner]} of the stock ${hint.height}.` };
+}
+
+function cornerOf(x: Side, y: Side): StockCorner | null {
+  return x === null || y === null ? null : (CORNER_OF[`${x}/${y}`] ?? null);
+}
+
 /** The file's zero from its cutting bounds, and from its header comments when they name it. */
 export function guessFileZero(box: CutBox, header = ''): FileZero {
   if (isDemoProgram(header)) return { corner: 'front-left', height: 'top', confidence: 'clear', note: DEMO_ZERO };
   const x = sideOf(box.minX, box.maxX);
   const y = sideOf(box.minY, box.maxY);
-  const corner = x.side === null || y.side === null ? null : (CORNER_OF[`${x.side}/${y.side}`] ?? null);
+  const corner = cornerOf(x.side, y.side);
   const height = cutHeight(box);
   const hint = headerHints(header);
   const range = `(X ${n(box.minX)}…${n(box.maxX)}, Y ${n(box.minY)}…${n(box.maxY)})`;
   const conflict = disagrees(hint, corner, height);
   if (corner === null || conflict) {
+    const inset = conflict ? null : insetZero(hint);
+    if (inset) return inset;
     const why = conflict ? 'The file’s notes and its moves disagree.' : 'It is not at a corner or the centre.';
-    return { corner: null, height, confidence: 'unclear', note: `Zero in this file is not clear ${range}. ${why} Keep your pick.` };
+    return { corner: null, height, ...(!conflict && { stated: hint }), confidence: 'unclear', note: `Zero in this file is not clear ${range}. ${why} Keep your pick.` };
   }
   const loose = x.loose || y.loose || height === null;
   const agreed = hint.corner === corner || hint.height === height;
   const confidence: Confidence = loose && !agreed ? 'likely' : 'clear';
   const looks = confidence === 'clear' ? 'looks like' : 'may be';
   const z = heightNote(height);
-  return { corner, height, confidence, note: `Zero in this file ${looks} ${WORDS[corner]} of the part${z} ${range}.` };
+  return { corner, height, stated: hint, confidence, note: `Zero in this file ${looks} ${WORDS[corner]} of the part${z} ${range}.` };
 }
 
 function cutHeight(box: CutBox): FileZero['height'] {

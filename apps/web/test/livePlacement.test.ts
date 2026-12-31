@@ -10,7 +10,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import type { SceneSolid, Vec3 } from '@synthetos/gcode-view';
 import { sampleFixture, type MachineProfile } from '../src/workspace/library.ts';
-import { newDraftJob, withMachine, withSetup, type Job, type JobClock } from '../src/workspace/jobModel.ts';
+import { illustrativeClamps, newDraftJob, withMachine, withSetup, type Job, type JobClock } from '../src/workspace/jobModel.ts';
 import { jobScene, type JobScene } from '../src/preview/sceneModel.ts';
 import { g92Note, liveTool, placeJobAt, placeLive, positionEstablished, UNSET_NOTE, UNTRUSTED_NOTE, type LiveReport } from '../src/preview/livePlacement.ts';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
@@ -36,7 +36,7 @@ function scene(): JobScene {
   let job: Job = withMachine(newDraftJob(clock()), machine);
   job = withSetup(job, { bed: { ...job.setup.bed, toMachine: { x: -10, y: -20, z: -65 }, source: { kind: 'measured', note: 't', at: 'now' } } });
   job = withSetup(job, { stock: { ...job.setup.stock, width: 180, depth: 120, thickness: 6.35, position: { x: 120, y: 80 } }, fixture: { ...sampleFixture(), height: 12, position: { x: 150, y: 100 } } });
-  return jobScene(job, SCENE_COLORS, null);
+  return jobScene(withSetup(job, { clamps: illustrativeClamps(job.setup.stock) }), SCENE_COLORS, null);
 }
 
 const solid = (s: JobScene, tag: string): SceneSolid | undefined => s.layers.solids.find((x) => x.tag === tag);

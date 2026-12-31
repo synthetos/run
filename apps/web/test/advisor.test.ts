@@ -1,14 +1,13 @@
 /**
  * Cutting advice on the job analysis report (docs/design/ANALYZE.md slice 1): one card per CAM operation from the
- * interpreter's event tape (no second reading of the file's modes), the cutting regime compared, and one question at
- * a time.
+ * interpreter's event tape (no second reading of the file's modes), and the cutting regime compared.
  */
 import { describe, expect, it } from 'vitest';
 import { GuardedEngine, MockAiEngine, RulesEngine } from '@synthetos/advisor';
 import { builtinMaterial } from '@synthetos/library';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { advisorCheck, advisorFile, advisorMachine, advisorRow, cuttingRegime } from '../src/workspace/advisorModel.ts';
-import { machineQuestion, operationQuestion } from '../src/workspace/cuttingQuestions.ts';
+import { COOLANTS, feedsNeeded, FRAMES, OPERATION_KINDS, SPINDLES } from '../src/workspace/cuttingQuestions.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import type { MachineProfile } from '../src/workspace/library.ts';
 import { SAMPLES } from '../src/workspace/samples.ts';
@@ -84,6 +83,7 @@ describe('the advice rows', () => {
     const row = advisorRow(op, cutting, advisorMachine(profile, inputs).machine, stock, SEED_TOOLS, null, null);
     expect(row.plan?.ok).toBe(true);
     expect(advisorCheck([row])).toContain('placeholder data; not advice');
+    expect(advisorCheck([row, { ...row, plan: null }, { ...row, plan: null }])).toBe('Feeds: 1 of 3 operations answered');
     if (row.context === null) throw new Error(row.problem ?? 'no context');
     const rules = await new GuardedEngine(new RulesEngine()).plan(row.context);
     expect(rules.recommendations.map((r) => r.level)).toEqual(['conservative', 'balanced', 'aggressive']);
@@ -110,32 +110,31 @@ describe('the advice rows', () => {
   });
 });
 
-describe('one question at a time', () => {
-  it('asks the machine’s spindle facts in order, then nothing', () => {
-    const answers: Record<string, string> = {};
-    const asked: string[] = [];
-    const replies: Record<string, string> = { frame: 'medium', spindle: 'dial-router', minRpm: '10000', maxRpm: '30000', powerKw: '1', dial: '1=10000', xy: '3000', z: '600' };
-    for (let q = machineQuestion(profile, answers); q !== null; q = machineQuestion(profile, answers)) {
-      asked.push(q.key);
-      answers[q.key] = replies[q.key] ?? '';
-    }
-    expect(asked).toEqual(['frame', 'spindle', 'minRpm', 'maxRpm', 'powerKw', 'dial', 'xy', 'z']);
-    expect(machineQuestion(null, {})).toMatchObject({ scope: 'machines' });
-    expect(machineQuestion(profile, { ...answers, maxRpm: '5000' })?.key).toBe('maxRpm');
-    expect(machineQuestion({ ...profile, axes: { x: { maxFeed: 1 }, y: { maxFeed: 1 }, z: { maxFeed: 1 } } }, { ...answers, xy: '', z: '' })).toBeNull();
+describe('the answers the cards offer', () => {
+  it('every offered choice is one the check accepts', () => {
+    const op = advisorFile(preview(gcode)).operations[0];
+    if (op === undefined) throw new Error('operation missing');
+    const { machine } = advisorMachine(profile, inputs);
+    for (const [frame] of FRAMES) expect(advisorMachine(profile, { ...inputs, frame }).problem).toBeNull();
+    for (const [spindle] of SPINDLES) expect(advisorMachine(profile, { ...inputs, spindle, dial: '1=6000' }).problem).toBeNull();
+    for (const [kind] of OPERATION_KINDS) expect(advisorRow(op, { ...cutting, kind }, machine, stock, SEED_TOOLS, null, null).problem).not.toBe('Choose the operation type.');
+    for (const [coolant] of COOLANTS) expect(advisorRow(op, { ...cutting, coolant }, machine, stock, SEED_TOOLS, null, null).problem).not.toBe('Choose the coolant available for this operation.');
   });
 
-  it('asks an operation for its tool only when the file names none, then its cut', () => {
-    const answers: Record<string, string> = {};
-    const asked: string[] = [];
-    const replies: Record<string, string> = { tool: '1', kind: 'pocket', ap: '1', ae: '0.5', coolant: 'air' };
-    for (let q = operationQuestion(null, answers, SEED_TOOLS); q !== null; q = operationQuestion(null, answers, SEED_TOOLS)) {
-      asked.push(q.key);
-      answers[q.key] = replies[q.key] ?? '';
-    }
-    expect(asked).toEqual(['tool', 'kind', 'ap', 'ae', 'coolant']);
-    expect(operationQuestion(1, {}, SEED_TOOLS)?.key).toBe('kind');
-    expect(operationQuestion(99, {}, SEED_TOOLS)).toMatchObject({ scope: 'machines', key: 'tool-library', label: 'Add T99 to the tool library.' });
+  it('asks only for the axis feeds the machine profile does not have', () => {
+    const x = { maxFeed: 10 };
+    expect(feedsNeeded(profile)).toEqual({ xy: true, z: true });
+    expect(feedsNeeded({ ...profile, axes: { x, z: x } })).toEqual({ xy: true, z: false });
+    expect(feedsNeeded({ ...profile, axes: { x, y: x } })).toEqual({ xy: false, z: true });
+  });
+
+  it('gives a drill the same result whatever its stepover, and never asks for it', () => {
+    const op = advisorFile(preview(gcode)).operations[0];
+    if (op === undefined) throw new Error('operation missing');
+    const { machine } = advisorMachine(profile, inputs);
+    const plan = (ae: string) => advisorRow(op, { ...cutting, kind: 'drill', ae }, machine, stock, SEED_TOOLS, null, null).plan;
+    expect(plan('')?.ok).toBe(true);
+    expect(plan('')).toEqual(plan('0.7'));
   });
 });
 
@@ -154,7 +153,7 @@ describe('machine limits and optional advice inputs', () => {
 
   it.each(['', '=7000', 'a', 'a=Infinity', 'a=5999', 'a=6000, a =8000'])('rejects dial "%s"', (dial) => {
     expect(advisorMachine(profile, { ...inputs, spindle: 'dial-router', dial }).problem)
-      .toBe('Keep each dial speed within the spindle speed range.');
+      .toBe('Keep each speed between Lowest and Highest.');
   });
 
   it('accepts inclusive endpoints and ignores empty dial entries', () => {
@@ -196,24 +195,8 @@ it.each([
   expect(advisorRow(op, { ...cutting, [field]: value }, machine, stock, SEED_TOOLS, null, null).problem).toBe(problem);
 });
 
-it.each([
-  ['frame', 'HOBBY'], ['spindle', 'Vfd'], ['minRpm', '-1'], ['maxRpm', 'NaN'], ['powerKw', '0'],
-])('asks again for invalid %s', (key, value) => {
-  expect(machineQuestion(profile, { ...inputs, [key]: value })?.key).toBe(key);
-});
-
 it.each(['hobby', 'rigid'])('allows equal RPM limits and zero minimum on a %s machine', frame => {
   const fields = { ...inputs, frame, spindle: 'pwm' };
-  expect(machineQuestion(profile, { ...fields, minRpm: '0' })).toBeNull();
-  expect(machineQuestion(profile, { ...fields, maxRpm: inputs.minRpm })).toBeNull();
-});
-
-it('asks about an empty dial before incomplete axis feeds', () => {
-  const fields = { ...inputs, spindle: 'dial-router', dial: ' ', xy: '', z: '' };
-  const x = { maxFeed: 10 };
-  const partial = { ...profile, axes: { x } };
-  expect(machineQuestion(partial, fields)?.key).toBe('dial');
-  const answered = { ...fields, dial: 'A=10000' };
-  expect(machineQuestion(partial, answered)?.key).toBe('xy');
-  expect(machineQuestion({ ...profile, axes: { x, y: x } }, answered)?.key).toBe('z');
+  expect(advisorMachine(profile, { ...fields, minRpm: '0' }).problem).toBeNull();
+  expect(advisorMachine(profile, { ...fields, maxRpm: inputs.minRpm }).problem).toBeNull();
 });

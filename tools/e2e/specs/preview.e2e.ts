@@ -47,7 +47,7 @@ test('a file loads into the preview: W13 pinned, drawing, scrubber, list, and no
   await expect.poll(() => page.workers().map((w) => new URL(w.url()).pathname.split('/').pop()?.split('-')[0]).sort()).toEqual(['carve.worker', 'gcode.worker', 'machine.worker']);
 
   const axe = await new AxeBuilder({ page }).include('[data-region="preview"]').analyze();
-  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  expect(axe.violations.map(v => [v.id, v.nodes.map(n => n.html)])).toEqual([]);
 });
 
 test('Detail changes reuse the parsed file and keep drawing', async ({ page }) => {

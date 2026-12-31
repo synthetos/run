@@ -1,0 +1,84 @@
+.job-grid { grid-template-columns: 352px minmax(300px, 1fr); gap: 10px; padding-right: 0; }
+.job-panel-heading {
+  display: flex; flex: none; align-items: center; gap: 10px; padding: 12px 16px 6px;
+}
+.job-panel-heading h2 { margin: 0 auto 0 0; font: 600 22px/1.15 var(--cond); letter-spacing: -.1px; }
+.job-advanced {
+  display: inline-flex; align-items: center; color: var(--tan); background: var(--tan-wash);
+  border: 1px solid color-mix(in srgb, var(--tan) 45%, var(--rule)); border-radius: 10px;
+  height: 20px; font-size: 11px; font-weight: 500; padding: 0 7px;
+}
+.job-work-panel .job-panel-heading .help-trigger {
+  width: 24px; height: 24px; min-height: 0; padding: 0; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--muted); color: var(--muted); border-radius: 50%;
+}
+.job-panel-scroll { padding: 6px 15px 12px; }
+:is(.job-step-actions, .ready-buttons) {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  min-height: 62px; padding: 0 14px; border-top: 1px solid var(--rule);
+}
+.job-work-panel :is(.job-step-actions, .ready-buttons) button { min-height: 36px; text-align: center; }
+.job-work-panel :is(.job-step-actions, .ready-buttons) button.primary {
+  margin-left: auto; min-height: 40px; min-width: min(164px, 65%);
+  font: 600 14px/1.25 var(--sans);
+}
+.job-panel-scroll.run-mode { padding: 6px 15px 0; }
+.job-panel-scroll.run-mode .ready-footer { border: 0; padding-bottom: 0; }
+.ready-footer .ready-buttons { margin-inline: -15px; }
+/* Keep the former Start target empty. Narrow cards wrap the two controls on the left. */
+.job-step-actions > .job-controls { width: calc(100% - min(164px, 65%) - 6px); gap: 5px; }
+.job-step-actions > .job-controls button.small { padding-inline: 8px; min-height: 40px; white-space: nowrap; }
+.job-more { border-top: 1px solid var(--line-soft); padding-top: 9px; }
+.job-work-panel .job-more > button {
+  display: flex; width: 100%; justify-content: flex-start; align-items: center; gap: 6px; border: 0; padding: 0;
+  background: transparent; color: var(--blue); font-size: 12.5px; font-weight: 500;
+}
+.job-more > button span { margin-left: auto; color: var(--tan); font-size: 11.5px; }
+.job-more > button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.job-work-panel .job-steps.run-panel { align-items: stretch; }
+
+/* The job's pinned bed is independent of the saved machine revision. */
+[data-job-bed] {
+  margin-block: 12px;
+  padding-inline: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--sheet);
+}
+[data-job-bed] > summary { padding-block: 12px; font-weight: 600; cursor: pointer; }
+[data-job-bed] .view-actions { max-width: 340px; margin-bottom: 0; }
+[data-job-bed] .job-edit-fields .field-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+[data-job-bed] .field-grid .field { flex: 0 1 144px; min-width: 0; }
+
+[data-job-stage="file"] .job-file-block { padding: 0; border: 0; }
+[data-job-stage="file"] .job-file-line { font-size: 13.5px; margin: 0 0 12px; }
+.job-file-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; height: 250px; border: 1.5px dashed var(--muted); border-radius: var(--r);
+  color: var(--muted); font-size: 13px;
+}
+.job-file-drop svg { color: var(--blue); }
+.job-file-drop .file-button {
+  min-height: 40px; padding: 0 18px; font-size: 14px; font-weight: 600;
+  color: var(--on-blue); background: var(--blue);
+}
+.job-samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.job-samples > span, .job-save > span { width: 100%; font-size: 13px; color: var(--muted); }
+.job-source-card {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 10px;
+  padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--raise);
+}
+.job-source-card svg { color: var(--tan); }
+.job-source-card strong { display: block; font: 500 15px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.job-source-card small { color: var(--muted); font-size: 12.5px; }
+.job-source-readout p { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 16px 0 4px; color: var(--muted); }
+.job-source-readout dl { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0 0 12px; font-size: 14px; }
+.job-source-readout :is(dt, dd) { margin: 0; padding: 7px 0; border-bottom: 1px solid var(--rule); }
+.job-source-readout dt { color: var(--muted); }
+.job-source-readout dd { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.job-source-readout .job-source-details { font-size: 12px; }
+.job-source-details :is(dt, dd) { padding: 4px 0; }

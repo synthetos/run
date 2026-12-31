@@ -1,11 +1,7 @@
-/**
- * The job's file, at step 3 "Open & place job" (spec 2026-11-16 §7). The top "No file open" bar that used to carry
- * these controls is gone; this block keeps what worked: the file's name and lines, the picker (which the viewer's
- * "Open a file" prompt clicks by its `data-preview="file"`), Close job, and Save to project for a draft. It stays in
- * the tree on every step, hidden while no file is open, so the picker is always there to click. Once a file is open
- * the file's name, its project line and Close job stay in view on every step (a job finished at step 5 is closed
- * there, as it was from the old bar); the heading and the picker wait for step 3.
- */
+/** Keep the picker mounted across steps. Only File shows the card and its controls. */
+import { FileCard, FileReadout } from './fileReadout.tsx';
+import { MoreRow } from './MoreRow.tsx';
+import { sampleFile, SAMPLES } from '../../samples.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState, type Dispatch, type StateUpdater } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
@@ -16,7 +12,7 @@ import { closeJob, closingPreviews, pendingUnloads, executionLock, pendingOpen, 
 import { Icon } from '../../icons.ts';
 import { activeJob } from '../../jobModel.ts';
 import { jobUi } from '../../jobUi.ts';
-import { jobStep, type JobStep } from '../../jobWorkflow.ts';
+import { uiLevel, jobStep, type JobStep } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { num } from '../../status.ts';
 import { openFrom } from '../openRunFile.ts';
@@ -24,30 +20,65 @@ import { JobProjectLine } from './projectLine.tsx';
 
 type Note = Dispatch<StateUpdater<string | null>>;
 
-export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly step: JobStep }): ComponentChild {
-  const { state, actions } = parts;
+function fileState(state: PreviewViewState, model: WorkspaceModel | null, step: JobStep) {
   const loading = state.status === 'loading';
   const locked = jobUi(model?.live.value ?? null).active || model?.jobStarting.value === true;
   const disabled = !state.ready || loading || locked;
   const result = state.status === 'ready' ? state.result : null;
-  const [note, setNote] = useState<string | null>(null);
-  const here = step === 'place';
+  const here = step === 'file';
   const open = state.fileName !== null;
+  return { loading, locked, disabled, result, here, open, empty: here && !open && !loading && !opening() };
+}
+
+export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly step: JobStep }): ComponentChild {
+  const { state, actions } = parts;
+  const { loading, locked, disabled, result, here, open, empty } = fileState(state, model, step);
+  const [note, setNote] = useState<string | null>(null);
+  const advanced = uiLevel.value.value === 'advanced';
+  const choose = picker({ actions, disabled, result, setNote, hidden: !here });
   return h(
     'section',
-    { class: 'job-file-block', hidden: !here && !open && note === null, 'data-job-panel': 'file', 'data-region': 'job' },
-    here ? h('h2', null, 'File') : null,
-    fileLine({ state, loading, result }),
-    h(
-      'div',
-      { class: 'job-file-actions' },
-      picker({ actions, disabled, result, setNote, hidden: !here }),
+    { class: 'job-file-block', hidden: !here, 'data-job-panel': 'file', 'data-region': 'job' },
+    here && state.fileName && result ? h(FileCard, { name: state.fileName, result }) : fileLine({ state, loading, result }),
+    h('div', { class: empty ? 'job-file-drop' : 'job-file-actions' },
+      empty ? Icon('upload', 34) : null,
+      choose,
+      empty ? h('span', null, 'or drop it here') : null,
       open ? closeButton({ actions, locked, setNote, model }, result) : null,
       executionLock.value === null ? null : h(ContextHelp, { id: 'job-file-lock-help', label: 'Why closing or replacing the job is unavailable' }, `${executionLock.value} Stop the current job before closing it or opening another file.`),
     ),
-    h(JobProjectLine, { job: activeJob.value, fileOpen: result !== null, onNote: setNote }),
+    fileError(state, here),
+    empty ? sampleButtons(actions, disabled, setNote) : null,
+    here && result ? h(FileReadout, { result, advanced }) : null,
+    projectRow({ advanced, here, fileOpen: result !== null, onNote: setNote }),
     note === null ? null : h('p', { class: 'fine tone-warn', role: 'status', 'data-job': 'note' }, note),
   );
+}
+
+function fileError(state: PreviewParts['state'], here: boolean) {
+  return here && state.status === 'error' ? h('p', { class: 'warn-text' }, state.error ?? 'The preview failed.') : null;
+}
+
+function projectRow({ here, advanced, fileOpen, onNote }: {
+  here: boolean; advanced: boolean; fileOpen: boolean; onNote: Note;
+}) {
+  const job = activeJob.value;
+  const project = h(JobProjectLine, { job, fileOpen, onNote });
+  if (!fileOpen || advanced || job?.projectId) return project;
+  return here ? h(MoreRow, { step: 'file', label: 'save to project' }, project) : null;
+}
+
+function sampleButtons(actions: PreviewViewActions, disabled: boolean, setNote: Note) {
+  return h('div', { class: 'job-samples' },
+    h('span', null, 'Or try a sample'),
+    SAMPLES.map(s => h('button', { type: 'button', class: 'small', key: s.id, disabled,
+      'data-sample': s.id, ...on('onClick', actions.onFile, () => () => {
+        openFrom(sampleFile(s), { kind: 'sample' }, setNote);
+      }) }, s.title)));
+}
+
+function opening() {
+  return reopening.value || pendingOpen.value !== null;
 }
 
 function fileLine({ state, loading, result }: { readonly state: PreviewViewState; readonly loading: boolean; readonly result: PreviewResult | null }): ComponentChild {
@@ -57,7 +88,7 @@ function fileLine({ state, loading, result }: { readonly state: PreviewViewState
     { class: 'job-file-line' },
     h('span', { class: open ? 'mono' : 'sr-only', 'data-preview': 'file-name' }, state.fileName ?? 'none'),
     !open
-      ? (loading ? 'Checking the file…' : reopening.value || pendingOpen.value !== null ? 'Opening the file…' : 'Open a G-code file, or a sample from the drawing.')
+      ? (loading ? 'Checking the file…' : opening() ? 'Opening the file…' : 'Open the G-code file to cut.')
       : result === null ? (loading ? ' · checking…' : '') : ` · ${num(result.fileLines)} file lines`,
   );
 }
@@ -67,7 +98,6 @@ interface PickerProps {
   readonly disabled: boolean;
   readonly result: PreviewResult | null;
   readonly setNote: Note;
-  /** Off step 3 the picker is hidden but kept, so the viewer's prompt can still click its input. */
   readonly hidden: boolean;
 }
 
@@ -87,8 +117,7 @@ function picker({ actions, disabled, result, setNote, hidden }: PickerProps): Co
         input.value = '';
       }),
     }),
-    Icon('upload', 15),
-    result === null ? 'Open a file' : 'Open another',
+    result === null ? 'Open a G-code file' : 'Open another',
   );
 }
 
@@ -118,10 +147,10 @@ function closeButton({ actions, locked, setNote, model }: { readonly model: Work
         closed = true;
         actions.onCancel?.();
         setNote(null);
-        jobStep.value = 'machine';
+        jobStep.value = 'file';
       } finally {
         if (!closed && preview) closingPreviews.delete(preview);
       }
     },
-  }, 'Close job');
+  }, 'Close');
 }

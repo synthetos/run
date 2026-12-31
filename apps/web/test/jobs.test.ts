@@ -111,8 +111,11 @@ describe('T-S117: the Phase 3 controls', () => {
     const html = renderToString(h(JobStopCard, { model }));
     expect(html).toContain('data-safety="W37"');
     expect(html).toContain('Tool change at line 5');
-    expect(html).toContain('T2, 6 mm 3-flute ZrN (6 mm)');
-    expect(html).toContain('Stopped (Run sent M5 and M9)');
+    expect(html).toContain('T2, 6 mm 3-flute ZrN');
+    expect(html).not.toContain('ZrN (6 mm)');
+    expect(html).toContain('Stopped');
+    const advanced = renderToString(h(JobStopCard, { model, onZeroZ: () => {} }));
+    expect(advanced).toContain('Stopped (Run sent M5 and M9)');
     expect(html).toContain('Resume returns at a safe height first');
     expect(jobFn).not.toHaveBeenCalled();
     expect(motionUi(model.live.value).enabled).toBe(true);

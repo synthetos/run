@@ -1,0 +1,64 @@
+import { Fragment, h, type ComponentChildren, type ComponentChild } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { ContextHelp } from '../../../shell/ContextHelp.tsx';
+import { CLAMPS_NOT_CHECKED } from '../../placeTravel.ts';
+import { JOB_STEPS, jobStep, uiLevel, type JobStep } from '../../jobWorkflow.ts';
+
+const HELP: Record<JobStep, string | (() => ComponentChild)> = {
+  zero: () => h(Fragment, null, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. Set the same point on the machine: jog there and press Zero. Run then uses the board’s zero for this job. ',
+      h('span', { 'data-place': 'clamps' }, CLAMPS_NOT_CHECKED)),
+  stock: 'The block you will cut. Run checks the cut fits it and draws it in the 3D view. Width runs left to right, depth front to back.',
+  file: 'Open the G-code file your CAM program saved. Run reads it and never changes it.',
+  check: 'Run read every line. Feeds and speeds are checked in Analyze.',
+  run: 'Run checks the machine, the file and the zero before the job starts. Each row says what it found and what to do.',
+};
+
+export function panelFooter(step: JobStep, primary: ComponentChild, secondary?: ComponentChild): ComponentChild {
+  const back = JOB_STEPS[JOB_STEPS.findIndex(item => item.id === step) - 1];
+  return h('div', { class: step === 'run' ? 'ready-buttons' : 'job-step-actions' },
+    secondary ?? (back ? h('button', { type: 'button', class: 'small', 'data-action': 'job-step-back', onClick: () => { jobStep.value = back.id; } }, 'Back') : null),
+    primary);
+}
+
+export function PanelShell({ active, fileOpen, children, tool, runFooter }: { runFooter?: ComponentChild; tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
+  const step = jobStep.value;
+  const index = JOB_STEPS.findIndex((s) => s.id === step);
+  const next = JOB_STEPS[index + 1];
+  const waiting = step === 'file' && !fileOpen;
+  const title = {
+    file: 'File',
+    stock: 'Stock',
+    zero: 'Zero',
+    check: 'Check',
+    run: tool ? 'Tool change' : 'Run',
+  }[step];
+  const help = HELP[step];
+  const panel = useRef<HTMLDivElement>(null);
+  const footerNavigation = useRef(false);
+  // Footer navigation moves focus to the new panel.
+  const trackNavigation = (event: Event) => {
+    footerNavigation.current = event.target instanceof Element &&
+      event.target.closest('[data-action="job-step-back"], [data-action="job-step-next"]') !== null;
+  };
+  useLayoutEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0;
+    // Automatic transitions must not steal keyboard focus.
+    if (footerNavigation.current) panel.current?.focus({ preventScroll: true });
+    footerNavigation.current = false;
+  }, [step]);
+  return h('aside', { class: 'job-work-panel', id: 'job-work-panel', 'aria-label': 'Job preparation', onClickCapture: trackNavigation },
+    h('header', { class: 'job-panel-heading' },
+      h('h2', null, title),
+      uiLevel.value.value === 'advanced' ? h('span', { class: 'job-advanced' }, 'Advanced') : null,
+      h(ContextHelp, { id: 'panel-help-' + step, label: title, below: true }, typeof help === 'string' ? help : help())),
+    h('div', { ref: panel, role: 'region', 'aria-label': JOB_STEPS[index]?.label, class: `job-panel-scroll${step === 'run' && !active ? ' run-mode' : ''}`, tabindex: 0,
+      onKeyDown: (event: KeyboardEvent) => {
+        if (!next || waiting || event.target !== event.currentTarget || event.defaultPrevented || event.key !== 'Enter' ||
+            event.repeat || event.isComposing || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+        event.preventDefault();
+        jobStep.value = next.id;
+      },
+    }, children),
+    next ? panelFooter(step, h('button', { type: 'button', class: 'small primary', 'data-action': 'job-step-next', disabled: waiting,
+      onClick: () => { jobStep.value = next.id; } }, 'Next: ' + next.label)) : runFooter);
+}

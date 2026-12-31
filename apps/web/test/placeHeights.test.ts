@@ -4,10 +4,10 @@ import { expect, it } from 'vitest';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { SEED_JOB } from '../src/workspace/jobModel.ts';
 
-it('keeps the three machine heights ordered in both modes with zero facts only in advanced', () => {
+it('shows planned zero under More in Simple and directly in Advanced', () => {
   for (const advanced of [false, true]) {
     const html = renderToString(h(PlacePanel, { job: SEED_JOB, edit: () => undefined, advanced, travel: null }));
-    expect(html).toMatch(/data-height="stock".*data-height="fixture".*data-height="bed"/);
-    expect(html.includes('Planned zero · machine mm')).toBe(advanced);
+    expect(html).toContain('data-job="planned-zero"');
+    expect(html.includes("job-more-zero")).toBe(!advanced);
   }
 });

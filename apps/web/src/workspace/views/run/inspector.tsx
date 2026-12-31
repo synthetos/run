@@ -1,12 +1,12 @@
 import { h, type ComponentChild } from 'preact';
 import { useNoteAction } from '../../notes/noteActions.ts';
-import { useCallback, useRef, useState } from 'preact/hooks';
+import { useCallback, useRef } from 'preact/hooks';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
 import { outputsOff } from '../../controlBlock.ts';
 import { currentBlock } from '../../ControlBlockCard.tsx';
 import { HomeQuick, HomeSection } from '../../homing.ts';
 import { MachineInsight } from '../../insight/MachineInsight.ts';
-import { uiLevel } from '../../jobWorkflow.ts';
+import { uiLevel, jobStep } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { TabBar, TabPane } from '../../ui.ts';
 import { JobStopCard, type StopHooks } from '../JobViews.ts';
@@ -15,11 +15,10 @@ import { ZeroSection } from './offsets.tsx';
 import { PositionPanel } from './position.tsx';
 import { SpindleSection } from './spindle.tsx';
 
-type InspTab = 'jog' | 'home' | 'zero' | 'spindle';
+export type InspTab = 'jog' | 'home' | 'zero' | 'spindle';
 
 /** The Run inspector: position always on top, the rest as tabs so nothing needs a long scroll. */
-export function RunInspector({ model, stops, fileTool = null }: { readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly fileTool?: number | null }): ComponentChild {
-  const [tab, setTab] = useState<InspTab>('jog');
+export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { tab: InspTab; setTab: (tab: InspTab) => void; readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly fileTool?: number | null }): ComponentChild {
   const go = useRef<((axes: readonly MotionAxis[]) => void) | null>(null);
   const simple = uiLevel.value.value !== 'advanced';
   const blocked = currentBlock(model) !== null;
@@ -33,11 +32,13 @@ export function RunInspector({ model, stops, fileTool = null }: { readonly model
   useNoteAction('show-home', blocked ? null : showHome);
   // While a block holds, the Position panel's card says why and nothing that cannot work is drawn (owner, 2026-11-09):
   // no jog, home or offsets. The spindle shows only while it or the coolant may be on, for its Off (never gated).
+  const zero = !blocked && !simple ? () => setTab('zero') : undefined;
+  const stop = jobStep.value === 'run' ? null : h(JobStopCard, { compact: true, onZeroZ: zero, model, ...stops });
   if (blocked) {
     return h(
       'aside',
       { class: `inspector run-inspector blocked${simple ? ' simple' : ''}`, 'aria-label': 'Machine', 'data-ui-level': simple ? 'simple' : 'advanced', 'data-blocked': 'true' },
-      h(JobStopCard, { model, ...stops }),
+      stop,
       h(PositionPanel, { model }),
       outputsOff(model?.live.value ?? null) ? null : h('div', { class: simple ? 'simple-pane' : 'insp-pane' }, h(SpindleSection, { model, compact: simple })),
     );
@@ -47,7 +48,7 @@ export function RunInspector({ model, stops, fileTool = null }: { readonly model
     return h(
       'aside',
       { class: 'inspector run-inspector simple', 'aria-label': 'Machine', 'data-ui-level': 'simple' },
-      h(JobStopCard, { model, ...stops }),
+      stop,
       h(PositionPanel, { model }),
       h('div', { class: 'simple-pane' }, h(JogSection, { model, onGoToZero: (axes) => go.current?.(axes) }), h(HomeQuick, { model }), h(SpindleSection, { model, compact: true })),
       h(ZeroSection, { model, go, goOnly: true }),
@@ -56,7 +57,7 @@ export function RunInspector({ model, stops, fileTool = null }: { readonly model
   return h(
     'aside',
     { class: 'inspector run-inspector', 'aria-label': 'Machine', 'data-ui-level': 'advanced' },
-    h(JobStopCard, { model, ...stops, onZeroZ: () => setTab('zero') }),
+    stop,
     h(PositionPanel, { model }),
     h(
       'div',

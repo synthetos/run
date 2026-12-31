@@ -8,6 +8,7 @@ import { demoGcode } from '../src/wizard/demoProject.ts';
 import { describe, expect, it } from 'vitest';
 import { SEED_SETUP } from '../src/workspace/library.ts';
 import { datumPickedByUser, datumPoint, effectiveZero, fixtureTop, isJob, jobFromSetup, plannedZero, reviseJob, withDatum, withMachineZero, withOffset, type Job, type JobClock } from '../src/workspace/jobModel.ts';
+import { SAMPLES } from '../src/workspace/samples.ts';
 import { guessFileZero, headerHints, type CutBox } from '../src/workspace/fileZero.ts';
 import { fitSuggestion } from '../src/workspace/placeFit.ts';
 import { placeMargins } from '../src/workspace/placeMargins.ts';
@@ -175,7 +176,7 @@ describe('the machine’s work zero as the placement', () => {
   it('places the job at the board’s zero only while it is known, and keeps only the choice in the job', () => {
     const j = withMachineZero(base(), true, clock);
     expect(j.placement.zeroFrom).toBe('machine');
-    expect(JSON.stringify(j)).not.toContain('140');
+    expect(JSON.stringify(j)).not.toContain(JSON.stringify(live));
     expect(effectiveZero(j, live)).toEqual(live);
     expect(effectiveZero(j, null)).toEqual(plannedZero(j));
     expect(effectiveZero(base(), live)).toEqual(plannedZero(base()));
@@ -205,9 +206,12 @@ describe('the machine’s work zero as the placement', () => {
     expect(moved.right - at.right).toBeCloseTo(-5, 9);
   });
 
-  it('makes Run’s zero check compare the board with itself, in plain words', () => {
+  it('requires C31 for legacy machine placement until an actual point is pinned', () => {
     const j = withMachineZero(base(), true, clock);
-    const plan = setupPlan(j, live);
+    const legacy = setupPlan(j, live);
+    expect(legacy.machine).toBeUndefined();
+    expect(runZeroCheck(live, null, legacy, true).state).toBe('differs');
+    const plan = setupPlan({...j, placement:{...j.placement,plannedZero:live}}, live);
     expect(plan.machine).toBe(true);
     expect(placeWords(plan)).toBe('the machine’s work zero');
     const check = runZeroCheck(live, null, plan, true);
@@ -266,4 +270,13 @@ it('uses the demo’s declared stock zero even when the pocket sits inside the s
 it('does not preselect a corner on the strength of a copied demo header', () => {
   const changed = demoGcode(8).replace('G0 X0 Y0', 'G0 X2 Y0');
   expect(guessFileZero(box([63, 117], [48, 72]), changed).confidence).toBe('unclear');
+});
+
+it('uses an explicit stock corner and height for an inset cut, unless its moves contradict the comment', () => {
+  const sample = SAMPLES.find(s => s.id === 'mounting-plate')!.text();
+  const inset = box([14, 186], [14, 126]);
+  expect(guessFileZero(inset, sample)).toMatchObject({ corner: 'front-left', height: 'top', confidence: 'clear',
+    note: 'The file places work zero at the front-left corner of the stock top.' });
+  expect(guessFileZero(inset, '(Origin: front left)')).toMatchObject({ confidence: 'unclear' });
+  expect(guessFileZero(inset, '(Origin: front left, stock bottom)')).toMatchObject({ confidence: 'unclear' });
 });

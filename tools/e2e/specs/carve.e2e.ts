@@ -116,8 +116,11 @@ test('the key is the picture: the tool for screen readers; the bed, links, hint 
   await expect(key).not.toContainText('Carving');
   await menu.locator('summary').click();
   await expect(menu.locator('[data-scene="bed"]')).toContainText('790 × 790 mm');
-  await expect(menu.locator('[data-scene="pick-hint"]')).toHaveText('Click the bed, fixture or stock to change it');
-  await expect(menu.locator('[data-scene-link]')).toHaveCount(3);
+  // A freshly opened user file has no sample fixture.
+  await expect(menu.locator('[data-scene="pick-hint"]')).toHaveText('Click the bed or stock to change it');
+  await expect(menu.locator('[data-scene-link]')).toHaveCount(2);
+  await expect(menu.locator('[data-scene-link=bed]')).toBeVisible();
+  await expect(menu.locator('[data-scene-link=stock]')).toBeVisible();
   await expect(menu).not.toContainText('Carving');
   await expect(sheet.locator('[data-preview="mode"]')).toHaveCount(0);
   await expect(sheet.locator('[data-preview="dialect"]')).toHaveCount(0);

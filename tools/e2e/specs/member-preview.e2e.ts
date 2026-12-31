@@ -17,7 +17,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-screen=job]')).not.toContainText('alice.nc');
     await expect(page.locator('[data-screen=job]')).not.toContainText('G1 X73');
     await view('analyze');
-    await expect(page.locator('[data-screen=analyze]')).toContainText('Open a file in Job.');
+    await expect(page.locator('[data-screen=analyze]')).toContainText('No file open.');
     await expect(page.locator('[data-screen=analyze]')).not.toContainText('alice.nc');
     await picture('analysis');
   });
@@ -39,6 +39,6 @@ test('a disk file cannot follow a sign-out into a different account', async ({ p
   await seed();
   await change('bob');
   await view('analyze');
-  await expect(page.locator('[data-screen=analyze]')).toContainText('Open a file in Job.');
+  await expect(page.locator('[data-screen=analyze]')).toContainText('No file open.');
   await expect(page.locator('body')).not.toContainText('private-local.nc');
 });

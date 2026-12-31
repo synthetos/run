@@ -54,7 +54,7 @@ test('guided settings stage only, survive level changes, and reach the existing 
     const fake = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { device: { setMachinePosition(p: Record<string, number>): void } } }[] } }).__RUN_FAKE_SERIAL__;
     fake.ports.at(-1)?.endpoint.device.setMachinePosition({ x: 12.5 });
   });
-  await expect(page.locator('[data-position-axis="x"] [data-position="machine"]')).toHaveText('12.500');
+  await expect(page.locator('[data-position-axis="x"] [data-position="work"]')).toHaveText('12.500');
   await expect(feed).toHaveValue(String(next));
   await feed.press('Tab');
   await expect(screen.locator('[data-action="machine-review-settings"]')).toHaveText('Review 1 pending change');
