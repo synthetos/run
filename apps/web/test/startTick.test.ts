@@ -10,7 +10,7 @@ import type { LiveActions } from '../src/workspace/model.ts';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
 import { boardAxes, plannedJob, sendWithPlan } from '../src/workspace/zeroAdoption.ts';
 import { job, liveModel, snap, view } from './jobFixtures.ts';
-import { byAttr, one, root, type El } from './tree.ts';
+import { byAttr, one, root, text, type El } from './tree.ts';
 
 const bytes = new TextEncoder().encode('G21 G90\nM3 S12000\nG0 X0 Y0\nG1 X20 Y10 F600\nM30\n');
 const { result } = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' });
@@ -48,6 +48,8 @@ async function panel() {
   await draw();
   const box = () => one(tree, byAttr('data-job', 'confirm-start-box')).props;
   return {
+    start: () => { const { disabled, title } = one(tree, byAttr('data-action', 'start-job')).props; return { disabled, title }; },
+    words: () => text(tree),
     ticked: () => box()['checked'],
     tick: () => act(() => { (box()['onChange'] as (e: unknown) => void)({ currentTarget: { checked: true } }); }),
     report: async (extra: Record<string, unknown>) => { model.live.value = view(board(extra)); await draw(); },
@@ -65,6 +67,22 @@ it('a Zero that is adopted takes the tick off', async () => {
   await page.report(adopted);
   expect(held()).toEqual(['x', 'y', 'z']);
   expect(page.ticked()).toBe(false);
+});
+
+it('Start is off with a title only while the connection is read, and the tick stays', async () => {
+  const page = await panel();
+  await page.setZero();
+  await page.report(adopted);
+  await page.tick();
+  await page.report(adopted);
+  const usual = page.words();
+  expect(page.start()).toEqual({ disabled: undefined, title: 'Start the job' });
+  await page.report({ ...adopted, connectionReads: true });
+  expect(page.start()).toEqual({ disabled: true, title: 'Setting up the connection…' });
+  expect(page.words()).toBe(usual);
+  await page.report(adopted);
+  expect(page.start()).toEqual({ disabled: undefined, title: 'Start the job' });
+  expect(page.ticked()).toBe(true);
 });
 
 it('G55 takes the tick off', async () => {

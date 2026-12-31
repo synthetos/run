@@ -138,7 +138,7 @@ function start(panel: PanelState): void {
 
 type Actions = ReturnType<typeof actions>;
 
-function footer({ ready, ticked, setTicked, note, canStart, starting }: PanelState, begin: Actions['begin']): ComponentChild {
+function footer({ ready, ticked, setTicked, note, canStart, pressWaits, starting }: PanelState, begin: Actions['begin']): ComponentChild {
   return h(
     'div',
     { class: 'ready-footer' },
@@ -155,7 +155,7 @@ function footer({ ready, ticked, setTicked, note, canStart, starting }: PanelSta
           'data-action': 'start-job',
           'data-machine-control': 'start',
           ...(canStart ? { onClick: begin } : { disabled: true }),
-          title: canStart || starting ? 'Start the job' : ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.',
+          title: canStart || starting ? 'Start the job' : pressWaits ?? (ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.'),
         },
         'Start job',
       ),

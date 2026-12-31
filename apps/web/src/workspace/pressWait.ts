@@ -1,0 +1,31 @@
+import type { SnapshotMessage } from '../machine-worker/rpc.ts';
+import { positionReason } from './manualPosition.ts';
+import type { LiveView } from './model.ts';
+
+type Snapshot = SnapshotMessage['snapshot'];
+
+export const SETTING_UP = 'Setting up the connection…';
+export const CHECKING_FILE = 'Checking the file…';
+
+/**
+ * Why Home, jog, Set zero, Go to zero and Start are off for a moment, or null (SAFETY §4.5b): a press now would be
+ * refused, never kept for later. It is only ever a button's title: nothing appears or moves for it.
+ */
+export function pressWait(s: Snapshot | null | undefined): string | null {
+  if (!s) return null;
+  if (s.connectionReads === true) return SETTING_UP;
+  return s.job?.phase === 'loading' ? CHECKING_FILE : null;
+}
+
+export function viewWait(view: LiveView | null): string | null {
+  return pressWait(view?.message?.snapshot);
+}
+
+/** Why a jog, step or hold, cannot start now: `why` for the button, `line` only when the wait does not end by itself. */
+export function jogWait(view: LiveView | null): { readonly why: string | null; readonly line: string | null } {
+  const why = viewWait(view);
+  if (why !== null) return { why, line: null };
+  const stale = positionReason(view);
+  const awaiting = view?.message?.snapshot.live.awaitingAxes;
+  return { why: stale, line: awaiting === undefined || awaiting === 'retry' ? stale : null };
+}

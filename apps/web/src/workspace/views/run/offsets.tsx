@@ -1,5 +1,6 @@
 import { sendWithPlan } from '../../zeroAdoption.ts';
 import { positionReason } from '../../manualPosition.ts';
+import { viewWait } from '../../pressWait.ts';
 import { useLayoutEffect } from 'preact/hooks';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
@@ -141,7 +142,7 @@ function offsetsTable({ view, system, work, off, button, choose, safe, snap, tc 
         h('th', { scope: 'row' }, a.toUpperCase()),
         h('td', { class: 'num' }, coord(work(a))),
         h('td', { class: 'num', 'data-zero-offset': a }, coord(off.saved?.[a])),
-        h('td', { class: 'zero-actions' }, button('Zero', `Set work zero for ${a.toUpperCase()} here, saved in ${system}`, () => choose({ op: 'setZero', axes: [a] }), { control: 'zero', ok: true, blocked: zeroBlocked(snap, [a]) }), button('Go', `Go to ${a.toUpperCase()} zero`, () => choose({ op: 'goToZero', safeZ: safe, axes: [a] }), { control: 'zero', ok: true, blocked: tc ? TC_GO_REASON : positionReason(view) }))
+        h('td', { class: 'zero-actions' }, button('Zero', `Set work zero for ${a.toUpperCase()} here, saved in ${system}`, () => choose({ op: 'setZero', axes: [a] }), { control: 'zero', ok: true, blocked: zeroBlocked(snap, [a]) ?? viewWait(view) }), button('Go', `Go to ${a.toUpperCase()} zero`, () => choose({ op: 'goToZero', safeZ: safe, axes: [a] }), { control: 'zero', ok: true, blocked: tc ? TC_GO_REASON : viewWait(view) ?? positionReason(view) }))
       )
       )
     )
