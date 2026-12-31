@@ -66,6 +66,13 @@ it('one reason at a time: the state that turns the buttons off, then the program
   expect(overrideNote({ blocked: null, refusal: 'Not now.', reading: capped, held: 'Held' })).toBe('Not now.');
   expect(overrideNote({ blocked: 'Fault', refusal: 'Not now.', reading: capped, held: 'Held' })).toBe('Fault');
 });
+it('the feed note says why the feed is slow, after every other reason, with today\'s explanation on hover', () => {
+  const slow = (o: Shown) => renderToString(h(OverrideControls, { model: model(o), starved: true }));
+  expect(slow({})).toMatch(/title="The board ran short of lines to plan: it slows down. The job is still running."[^>]*>Planner starved</);
+  expect(slow({}).match(/Planner starved/g)).toHaveLength(1);
+  expect(slow({ capped: true })).not.toContain('Planner starved');
+  expect(slow({ permitted: false })).not.toContain('Planner starved');
+});
 it('Advanced adds the value in effect', () => {
   uiLevel.set('advanced');
   expect(notes({ capped: true, sps: 12000 })).toEqual(['110% in effect|Held at an axis speed limit', '110% in effect|Held at its highest speed']);

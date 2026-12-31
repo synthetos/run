@@ -13,12 +13,14 @@ import { sourcePosition } from '../../../preview/liveCarve.ts';
 import { openSceneSettings, type ScenePart } from '../../../preview/sceneSettings.ts';
 import { ViewButtons } from '../../../preview/SceneView.tsx';
 import { ViewerOptions } from '../../../preview/ViewerOptions.tsx';
-import type { ViewerOverlayProps } from '../../../preview/ViewerOverlay.tsx';
+import { PreviewNotes } from '../../../preview/PreviewNotes.tsx';
+import type { SceneKeyProps } from '../../../preview/SceneKey.ts';
+import { ViewerMenu } from '../../../preview/ViewerMenu.tsx';
 import { ViewerOverlay } from '../../../preview/ViewerOverlay.tsx';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { Dock } from '../../dock/Dock.tsx';
 import { pendingOpen, reopening } from '../../fileBridge.ts';
-import { feedDiagnosis, jobUi } from '../../jobUi.ts';
+import { jobUi } from '../../jobUi.ts';
 import { jobStep, uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { ToolMismatchNotes } from '../../ToolMismatchNotes.tsx';
@@ -48,6 +50,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
   const loading = state.status === 'loading';
   const disabled = !state.ready || loading || jobUi(model?.live.value ?? null).active;
   const result = state.status === 'ready' ? state.result : null;
+  const sceneKey = sceneKeyOf({ parts, result, simple, active, onView });
   return h(
     'div',
     { class: 'run-view job-view', 'data-region': 'preview', 'data-job-stage': step, 'data-preview-expanded': previewExpanded.value ? 'true' : 'false' },
@@ -69,7 +72,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
         h(
           'div',
           { class: 'canvas-column' },
-          previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, model, active, onView, loading }),
+          previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, sceneKey, loading }),
           previewTimeline({ parts, result, actions }),
           h(Dock, { parts, model, stops }),
         ),
@@ -79,14 +82,15 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
   );
 }
 
-function previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, model, active, onView, loading }: { readonly result: PreviewResult | null; readonly scene: JobScene | null; readonly state: PreviewViewState; readonly parts: PreviewParts; readonly slots: PreviewSlots; readonly simple: boolean; readonly disabled: boolean; readonly preset: ViewPreset; readonly actions: PreviewViewActions; readonly setPreset: Dispatch<StateUpdater<ViewPreset>>; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean }): ComponentChild {
+function previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, sceneKey, loading }: { readonly result: PreviewResult | null; readonly scene: JobScene | null; readonly state: PreviewViewState; readonly parts: PreviewParts; readonly slots: PreviewSlots; readonly simple: boolean; readonly disabled: boolean; readonly preset: ViewPreset; readonly actions: PreviewViewActions; readonly setPreset: Dispatch<StateUpdater<ViewPreset>>; readonly sceneKey: SceneKeyProps | null; readonly loading: boolean }): ComponentChild {
   return h(
     'div',
     { class: 'viewer', ...(result === null ? {} : { 'data-lite': result.lite ? 'true' : 'false' }) },
     (scene !== null || result !== null) && !result?.lite ? h('div', { class: 'preview-drawing', 'data-preview': 'drawing', 'data-drawing': state.drawing, 'data-tool': parts.toolInPath?.map((v) => v.toFixed(3)).join(' ') }, slots.drawing ?? null) : null,
-    viewerToolbar({ simple, parts, disabled, scene, result, state, preset, actions, setPreset }),
-    // The viewer's bar (settings menu, position chip, notes) and the legend; the live position is in the Position panel.
-    viewerOverlay({ parts, scene, result, simple, model, active, onView, loading, state }),
+    viewerToolbar({ simple, parts, disabled, scene, result, state, preset, actions, setPreset, sceneKey }),
+    h(PreviewNotes, { sceneKey }),
+    // Play preview's notice stays in view for the whole session (OD-25).
+    h(ViewerOverlay, { sceneKey, notice: h(PlayNotice, { play: parts.play }), prompt: viewerPrompt({ result, loading, scene, state }) }),
     loading
       ? h(
         'div',
@@ -95,21 +99,15 @@ function previewViewer({ result, scene, state, parts, slots, simple, disabled, p
         h('button', { type: 'button', class: 'small', 'data-preview': 'cancel', ...on('onClick', actions.onCancel, (f) => () => { f(); }) }, 'Cancel')
       )
       : null,
-    h('div', { class: 'viewer-notice viewer-help' }, h(ContextHelp, { id: 'run-preview-help', label: 'About the preview', safety: 'W13', end: true }, w13()))
   );
 }
 
-function viewerOverlay({ parts, scene, result, simple, model, active, onView, loading, state }: { readonly parts: PreviewParts; readonly scene: JobScene | null; readonly result: PreviewResult | null; readonly simple: boolean; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean; readonly state: PreviewViewState }): ComponentChild {
-  return h(ViewerOverlay, overlayProps({ parts, scene, result, simple, model, active, onView, loading, state }));
-}
-
-function overlayProps({ parts, scene, result, simple, model, active, onView, loading, state }: { readonly parts: PreviewParts; readonly scene: JobScene | null; readonly result: PreviewResult | null; readonly simple: boolean; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean; readonly state: PreviewViewState }): ViewerOverlayProps {
-  return {
-    // Play preview's notice stays in view for the whole session (OD-25).
-    notice: h(PlayNotice, { play: parts.play }),
-    sceneKey: (scene === null && parts.tool === null) || result?.lite ? null : { scene, tool: parts.tool, markerPreview: parts.markerPreview, carve: parts.carve, simple, tools: parts.tools, planner: parts.planner !== null, starved: parts.starved, feedDiagnosis: jobUi(model?.live.value ?? null).job?.phase === 'running' ? feedDiagnosis(jobUi(model?.live.value ?? null).job?.feedLimit ?? null) : null, spin: parts.spin, ...(active ? {} : { onOpen: (part: ScenePart) => openSceneSettings(part, onView), onAddTool: (n: number) => { openToolNumber(n); onView('tools'); } }) },
-    prompt: viewerPrompt({ result, loading, scene, state }),
-  };
+/** What the view menu, the colour key and the preview's notes read; null for a coarse file or an empty view. */
+function sceneKeyOf({ parts, result, simple, active, onView }: { readonly parts: PreviewParts; readonly result: PreviewResult | null; readonly simple: boolean; readonly active: boolean; readonly onView: (view: string) => void }): SceneKeyProps | null {
+  const { scene, tool } = parts;
+  if ((scene === null && tool === null) || result?.lite) return null;
+  return { scene, tool, markerPreview: parts.markerPreview, carve: parts.carve, simple, tools: parts.tools, planner: parts.planner !== null,
+    ...(active ? {} : { onOpen: (part: ScenePart) => openSceneSettings(part, onView), onAddTool: (n: number) => { openToolNumber(n); onView('tools'); } }) };
 }
 
 function viewerPrompt({ result, loading, scene, state }: { readonly result: PreviewResult | null; readonly loading: boolean; readonly scene: JobScene | null; readonly state: PreviewViewState }): ComponentChild {
@@ -125,7 +123,7 @@ function reopeningPrompt({ scene }: { readonly scene: JobScene | null }): Compon
   return h('div', { class: `empty-prompt${scene === null ? '' : ' scene-empty-prompt'}`, 'data-preview': 'reopening' }, h('h2', null, 'Opening the file…'));
 }
 
-function viewerToolbar({ simple, parts, disabled, scene, result, state, preset, actions, setPreset }: { readonly simple: boolean; readonly parts: PreviewParts; readonly disabled: boolean; readonly scene: JobScene | null; readonly result: PreviewResult | null; readonly state: PreviewViewState; readonly preset: ViewPreset; readonly actions: PreviewViewActions; readonly setPreset: Dispatch<StateUpdater<ViewPreset>> }): ComponentChild {
+function viewerToolbar({ simple, parts, disabled, scene, result, state, preset, actions, setPreset, sceneKey }: { readonly sceneKey: SceneKeyProps | null; readonly simple: boolean; readonly parts: PreviewParts; readonly disabled: boolean; readonly scene: JobScene | null; readonly result: PreviewResult | null; readonly state: PreviewViewState; readonly preset: ViewPreset; readonly actions: PreviewViewActions; readonly setPreset: Dispatch<StateUpdater<ViewPreset>> }): ComponentChild {
   return h(
     'div',
     { class: 'viewer-top' },
@@ -134,9 +132,11 @@ function viewerToolbar({ simple, parts, disabled, scene, result, state, preset, 
     h(
       'div',
       { class: 'viewer-tools', role: 'group', 'aria-label': 'View' },
+      sceneKey === null ? null : h(ViewerMenu, { scene: sceneKey.scene, carve: parts.carve, simple, ...(sceneKey.onOpen === undefined ? {} : { onOpen: sceneKey.onOpen }) }),
       h(TraverseToggle, { parts }),
       h(ExpandButton, null),
-      (scene !== null || result !== null) && !result?.lite && state.drawing === 'webgl' ? h(ViewButtons, { current: preset, ...(actions.onView === undefined ? {} : { onView: (p: ViewPreset) => { setPreset(p); actions.onView?.(p); } }), ...(actions.onFit === undefined ? {} : { onFit: () => actions.onFit?.() }) }) : null
+      (scene !== null || result !== null) && !result?.lite && state.drawing === 'webgl' ? h(ViewButtons, { current: preset, ...(actions.onView === undefined ? {} : { onView: (p: ViewPreset) => { setPreset(p); actions.onView?.(p); } }), ...(actions.onFit === undefined ? {} : { onFit: () => actions.onFit?.() }) }) : null,
+      h(ContextHelp, { id: 'run-preview-help', label: 'About the preview', safety: 'W13', below: true, end: true }, w13())
     )
   );
 }

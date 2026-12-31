@@ -51,7 +51,7 @@ async function overlaySettled(page: Page): Promise<void> {
   }
   await page.waitForFunction(() => {
     const w = window as unknown as { __overlayBoxes?: string; __overlaySame?: number };
-    const boxes = ['[data-preview="overlay"]', '.viewer-overlay-bar [data-action="open-notes"]', '.scene-key-line', '.viewer-overlay-bar', '[data-preview="drawing"]']
+    const boxes = ['[data-preview="overlay"]', '.scene-key-line', '.viewer-tools', '[data-preview="drawing"]']
       .map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r === undefined ? '-' : [r.left, r.top, r.width, r.height].map((n) => n.toFixed(1)).join(','); })
       .join('|');
     w.__overlaySame = boxes === w.__overlayBoxes ? (w.__overlaySame ?? 0) + 1 : 0;
@@ -79,7 +79,7 @@ async function openSample(page: Page, width: number, height: number): Promise<Wo
   await page.locator('[data-job-step="file"]').click();
   await page.locator('[data-sample="mounting-plate"], [data-sample]').first().click();
   await expect(page.locator('[data-preview="drawing"]')).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.viewer-overlay-bar')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('.viewer-tools [data-preview="viewer-menu"]')).toBeVisible({ timeout: 10_000 });
   return worker;
 }
 
@@ -90,7 +90,7 @@ for (const [level, width, height] of [['simple', 1280, 720], ['advanced', 1280, 
     await overlaySettled(page);
     const doc = await page.evaluate(() => ({ scroll: document.scrollingElement?.scrollHeight ?? 0, inner: innerHeight, top: document.scrollingElement?.scrollTop ?? 0 }));
     expect(doc.scroll, 'the page does not scroll ' + JSON.stringify({ doc })).toBeLessThanOrEqual(doc.inner);
-    const overlaid = ['.scene-key-line', '.viewer-overlay-bar', '[data-preview="light"]'];
+    const overlaid = ['.scene-key-line'];
     const [strip, bar, canvas, top, ...over] = await rects(page, ['[data-region="machine-strip"]', '.job-view .job-step-bar', '[data-preview="drawing"]', '.job-view .viewer-top', ...overlaid]);
     expect(bar?.y ?? 0, 'the step bar starts below the strip ' + JSON.stringify({ bar, strip })).toBeGreaterThanOrEqual((strip?.y ?? 0) + (strip?.h ?? 0) - 0.5);
     expect(canvas?.h ?? 0, 'the 3D view keeps a usable height').toBeGreaterThanOrEqual(270);
@@ -98,12 +98,11 @@ for (const [level, width, height] of [['simple', 1280, 720], ['advanced', 1280, 
   });
 }
 
-test('the viewer carries one small bar and the legend; its notes are counted in view; the job comes back after a reload', async ({ page }) => {
+test('the picture carries no chip or pill; its notes are counted on the Notes tab; the job comes back after a reload', async ({ page }) => {
   await openSample(page, 1280, 720);
-  const pill = page.locator('.viewer-overlay-bar [data-action="open-notes"]');
-  await expect(pill).toHaveText(/^\d+ notes?$/);
-  await expect(page.locator('.viewer-overlay-bar [data-preview="position-chip"]')).toHaveText('Not homed');
-  await expect(page.locator('[data-preview="marker-readout"], [data-action="key-toggle"]')).toHaveCount(0);
+  const count = page.locator('.job-view').getByRole('tab', { name: /^Notes \(\d+\)$/ });
+  await expect(count).toBeVisible();
+  await expect(page.locator('.viewer').locator('[data-action="open-notes"], [data-preview="position-chip"], [data-preview="marker-readout"]')).toHaveCount(0);
   await overlaySettled(page);
   // From the reload on, note whether a sample button is drawn once the page is ready: the job's file comes back
   // with the page, and until it has, the prompt says the file is opening rather than offering the samples for a
@@ -119,7 +118,7 @@ test('the viewer carries one small bar and the legend; its notes are counted in 
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
   await expect(page.locator('[data-preview="drawing"]')).toBeVisible({ timeout: 15_000 });
-  await expect(pill).toHaveText(/^\d+ notes?$/, { timeout: 15_000 });
+  await expect(count).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-preview="reopening"]')).toHaveCount(0);
   await expect(page.locator('[data-sample]')).toHaveCount(0);
   expect(await page.locator('html').getAttribute('data-sample-seen'), 'no sample button flashes while the job reopens').toBeNull();
@@ -162,7 +161,7 @@ for (const level of ['simple', 'advanced'] as const) {
       expect(s.x, JSON.stringify({ s, bar })).toBeGreaterThanOrEqual(bar.x - 0.5);
       expect(s.x + s.w, JSON.stringify({ s, bar })).toBeLessThanOrEqual(bar.x + bar.w + 0.5);
     }
-    const under = ['.viewer-overlay-bar [data-action="open-notes"]', '.scene-key-line'];
+    const under = ['.scene-key-line'];
     const [drawing, ...below] = await rects(page, ['[data-preview="drawing"]', ...under]);
     under.forEach((s, i) => {
       const r = below[i] ?? null;
@@ -173,7 +172,7 @@ for (const level of ['simple', 'advanced'] as const) {
 
 function checkOverlays(overlaid: string[], over: (Rect | null)[], top: Rect, canvas: Rect | null | undefined): void {
   const pieces = overlaid.map((s, i) => [s, over[i] ?? null] as const).filter((p): p is readonly [string, Rect] => p[1] !== null);
-  expect(pieces.length).toBeGreaterThanOrEqual(2);
+  expect(pieces.length).toBeGreaterThanOrEqual(1);
   for (const [s, r] of pieces) {
     expect(overlap(r, top), `${s} is clear of the toolbar`).toBe(false);
     expect(r.x + r.w, `${s} stays inside the drawing`).toBeLessThanOrEqual((canvas?.x ?? 0) + (canvas?.w ?? 0) + 0.5);

@@ -3,6 +3,7 @@
  * asked. One reason at a time. The line itself is always drawn, so a reason that comes or goes moves nothing. Pure.
  */
 import type { SnapshotMessage } from '../../machine-worker/rpc.ts';
+import { feedDiagnosis, type JobSnapshot } from '../jobUi.ts';
 import type { LiveView } from '../model.ts';
 import { fileSpeedRanges } from '../run/boardSpeed.ts';
 import { spindleState } from '../spindleReadout.ts';
@@ -17,7 +18,23 @@ export function unread(reading: Reading | undefined): boolean {
   return !reading || reading.requested === null || reading.effective === null || reading.permitted === null;
 }
 
+const STARVED = 'Planner starved';
+const STARVED_WHY = 'The board ran short of lines to plan: it slows down. The job is still running.';
+
+/** Why the feed is slower than programmed: the firmware's own cause, or the planner short of lines for half a second. */
+export function slowFeed(job: Pick<JobSnapshot, 'phase' | 'feedLimit'> | null, starved: boolean): string | null {
+  if (job?.phase !== 'running') return null;
+  return feedDiagnosis(job.feedLimit) ?? (starved ? STARVED : null);
+}
+
+/** The longer explanation of a note, on hover. */
+export function noteTitle(note: string | null): string | undefined {
+  return note === STARVED ? STARVED_WHY : undefined;
+}
+
 export interface NoteFacts {
+  /** What slows the feed down (slowFeed); any other reason goes first. */
+  readonly slow?: string | null;
   /** The state that turns every button off (blockedWords). */
   readonly blocked: string | null;
   /** The last press on this row was refused. */
@@ -27,12 +44,12 @@ export interface NoteFacts {
   readonly held: string;
 }
 
-export function overrideNote({ blocked, refusal, reading, held }: NoteFacts): string | null {
+export function overrideNote({ blocked, refusal, reading, held, slow = null }: NoteFacts): string | null {
   if (blocked !== null) return blocked;
   if (refusal !== null) return refusal;
   if (unread(reading)) return 'Waiting for board values';
   if (reading?.permitted === false) return 'locked by the program';
-  return reading?.capped === true ? held : null;
+  return reading?.capped === true ? held : slow;
 }
 
 /** The strip's own word for a state that needs a person, so buttons that are off have a reason. */

@@ -7,7 +7,7 @@ import { useState } from 'preact/hooks';
 import type { SnapshotMessage } from '../../machine-worker/rpc.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import type { WorkspaceModel } from '../model.ts';
-import { blockedWords, heldWords, overrideNote, unread, type Reading } from './overrideNote.ts';
+import { blockedWords, heldWords, noteTitle, overrideNote, slowFeed, unread, type Reading } from './overrideNote.ts';
 import { OverridePresses, type Channel } from './overridePresses.ts';
 
 type SessionSnapshot = SnapshotMessage['snapshot'];
@@ -39,10 +39,11 @@ function OverrideRow({ channel, reading, blocked, note, change }: {
       h('button', { type: 'button', class: 'small', disabled: disabled || value >= 150, onClick: () => change(channel, 10), 'aria-label': `${label} plus 10%` }, '+10%')),
     h('p', { class: 'ov-note' },
       uiLevel.value.value === 'advanced' && !waiting ? h('span', null, `${String(reading?.effective)}% in effect`) : null,
-      h('span', { class: 'ov-reason', role: 'status' }, note)));
+      h('span', { class: 'ov-reason', role: 'status', title: noteTitle(note) }, note)));
 }
 
-export function OverrideControls({ model }: { readonly model: WorkspaceModel | null }) {
+/** `starved`: the planner has been short of lines for over half a second (PreviewPanel.tsx). */
+export function OverrideControls({ model, starved = false }: { readonly model: WorkspaceModel | null; readonly starved?: boolean }) {
   const [refusals, setRefusals] = useState<Readonly<Partial<Record<Channel, string | null>>>>({});
   const [presses] = useState(() => new OverridePresses());
   const view = model?.live.value ?? null;
@@ -64,7 +65,8 @@ export function OverrideControls({ model }: { readonly model: WorkspaceModel | n
     // The board's own refusal names no row: it is said once, on the first.
     const refusal = refusals[channel] ?? (channel === 'feed' ? overrides?.error ?? null : null);
     const held = reading?.capped === true ? heldWords(channel, view, snapshot) : '';
-    return h(OverrideRow, { channel, reading, blocked, note: overrideNote({ blocked: words, refusal, reading, held }), change });
+    const slow = channel === 'feed' ? slowFeed(snapshot.job, starved) : null;
+    return h(OverrideRow, { channel, reading, blocked, note: overrideNote({ blocked: words, refusal, reading, held, slow }), change });
   };
   return h('section', { class: 'ov-block', 'aria-label': 'Live overrides', 'data-region': 'overrides' }, row('feed'), row('spindle'));
 }

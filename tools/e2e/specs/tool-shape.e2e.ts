@@ -1,7 +1,7 @@
 /**
  * The 3D marker's tool in the browser (docs/design/tool-sim.md, slice 1): the key names the active tool at
  * the scrubbed line, from the tool table in this browser (seed: T1 flat, T3 ball, T4 V-bit). A T number not
- * in the table gets a note and a link that adds it to the tool table, where its T number can be changed; a
+ * in the table gets a note (Notes tab) and a button that adds it to the tool table, where its T number can be changed; a
  * file that cuts before its first tool change says the tool shown is a placeholder. With no board, a scrubbed
  * line puts a planned tool there and the key says it is a preview.
  */
@@ -24,7 +24,8 @@ test('the key follows the active tool at the scrubbed line; an unknown T number 
   // Nothing scrubbed: the tool the job starts cutting with (line 3, after T9 M6), which the table does not have.
   await expect(tool).toHaveAttribute('data-active-tool', 'T9');
   await expect(tool).toHaveAttribute('data-tool-shape', 'generic');
-  await expect(sheet.locator('[data-scene="tool-note"]')).toContainText('T9 is not in your tool table');
+  const note = sheet.locator('[data-note="tool-note"]');
+  await expect(note).toContainText('T9 is not in your tool table');
 
   const scrubber = sheet.locator('[data-preview="scrubber"]');
   const at = async (line: number, t: string, shape: string): Promise<void> => {
@@ -41,14 +42,15 @@ test('the key follows the active tool at the scrubbed line; an unknown T number 
   await page.locator('[data-action="ui-level-advanced"]').click();
   await expect(tool).toHaveText('T1 · 3.175 mm 2-flute up-cut');
   await page.locator('[data-action="ui-level-simple"]').click();
-  await expect(sheet.locator('[data-scene="tool-note"]')).toHaveCount(0);
+  await expect(note).toHaveCount(0);
   // T3 alone selects; the M6 on the next line changes.
   await at(6, 'T1', 'flat');
   await at(7, 'T3', 'ball');
   await at(10, 'T4', 'v');
 
   await at(3, 'T9', 'generic');
-  await sheet.locator('[data-action="add-tool-number"]').click();
+  await sheet.getByRole('tab', { name: /^Notes/ }).click();
+  await note.getByRole('button', { name: 'Add T9 to your tool table' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-view', 'library');
   const inspector = page.locator('.tools-view [aria-label="Selected tool"]');
   await expect(inspector.locator('h2')).toHaveText('Edit T9 · 3.175 mm end mill');
@@ -70,5 +72,6 @@ test('a file that cuts before any tool change says the tool shown is a placehold
   await open(page, 'no-change.nc', ['G21 G90', 'G1 X5 F600', 'T1 M6', 'G1 X6', 'M30'].join('\n'));
   const sheet = page.locator('[data-region="preview"]');
   await expect(sheet.locator('[data-scene="tool"]')).toHaveAttribute('data-active-tool', 'unknown');
-  await expect(sheet.locator('[data-scene="tool-note"]')).toHaveText('No tool change before the first cut: the tool shown is a placeholder.');
+  await expect(sheet.locator('.viewer')).not.toContainText('placeholder');
+  await expect(sheet.locator('[data-note="tool-note"]')).toContainText('No tool change before the first cut: the tool shown is a placeholder.');
 });
