@@ -164,6 +164,58 @@ it('the hold is not reported within 3 s: only `!`, also when it is reported late
   onlyHeld(d, d.effects.length);
 });
 
+/** The board reports motion every 100 ms for `ms`; the time for the hold runs out by the clock, as in the page. */
+function movesOn(d: Driver, ms: number): void {
+  const armed = () => d.effects.flatMap(e => (e.kind === 'armTimer' && e.id === 'settle' ? [e] : []));
+  const start = d.at;
+  const last = armed().at(-1);
+  let due = last !== undefined && d.state.timers.settle === last.seq ? start + last.ms : Infinity;
+  while (d.at < start + ms) {
+    const before = armed().length;
+    d.at += 100;
+    if (d.at >= due) {
+      d.fire('settle');
+      due = Infinity;
+    }
+    d.line(d.at % 200 === 0 ? TURNING : SLOWING);
+    const again = armed().slice(before).at(-1);
+    if (again) due = d.at + again.ms;
+  }
+}
+
+it.each([
+  ['after', 2900, true], ['after', 3100, false], ['after', 10_000, false],
+  ['before', 2900, true], ['before', 3100, false], ['before', 10_000, false],
+] as const)('Stop job pressed %s the questions stop, and the board moves on for %i ms: the full stop follows: %s', (when, ms, follows) => {
+  const d = interruptedAt('id', CRUISING, undefined, false);
+  if (when === 'before') d.intent({ intent: 'stopJob' });
+  d.line(SLOWING);
+  if (when === 'after') d.intent({ intent: 'stopJob' });
+  d.line(BOARD['id'] as string);
+  movesOn(d, ms);
+  if (follows) {
+    d.line(HOLDS);
+    endsByItself(d);
+    return;
+  }
+  onlyHeld(d, d.effects.length);
+  // A new press starts a new window.
+  d.line(TURNING);
+  d.intent({ intent: 'stopJob' });
+  movesOn(d, 2900);
+  d.line(HOLDS);
+  endsByItself(d);
+});
+
+it('the questions end without a board type: no read is open for them any more', () => {
+  const d = asking();
+  d.answer({ ...BOARD, spph: '{"r":{"spph":null},"f":[3,48,11]}', fstk: '{"r":{"fstk":null},"f":[3,48,11]}' });
+  expect(d.state.classification).toMatchObject({ dialectId: null });
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(d.state.probe?.askAfterStop).toBeUndefined();
+  expect(realtimeNames(d)).toEqual(['feedhold']);
+});
+
 it('those 3 s do not cut off questions that are already under way', () => {
   const d = asking();
   if (d.state.timers.settle !== undefined) d.fire('settle');

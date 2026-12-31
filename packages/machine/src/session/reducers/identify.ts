@@ -20,7 +20,7 @@ import {
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import { endedUnclassified } from './secondTry.ts';
-import { followStopWish, goOnAfterStop } from './stopWish.ts';
+import { endAskAfterStop, followStopWish, goOnAfterStop } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -44,6 +44,7 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
   const probe = t.s.probe as ProbeProgress;
   const outcome = buildProbeResult({ ...(probe.banner === undefined ? {} : { banner: probe.banner }), answers: new Map(probe.answers) });
   t.set({ ready: true });
+  endAskAfterStop(t);
   if (!outcome.ok) {
     t.emit({ kind: 'log', text: `probe: could not be read (${outcome.reason} at ${outcome.key}) → unclassified, read-only` });
     t.set({ classification: { dialectId: null, mode: 'readOnly', reason: 'probeFailed', detail: `the probe could not be read (${outcome.reason} at ${outcome.key})`, upgradeOffer: false } });

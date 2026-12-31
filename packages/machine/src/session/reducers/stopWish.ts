@@ -21,7 +21,8 @@ export function noteStopWish(t: Tx, intent: SessionIntent['intent']): void {
 }
 
 /**
- * The time a hold may take (§4.4 step 3). A full stop never starts by itself long after the press. A quiet time before
+ * The time a hold may take (§4.4 step 3): one window from the press, or from the end of the questions when that is
+ * later. A full stop never starts by itself long after the press; a new press starts a new window. A quiet time before
  * the next identification keeps the timer: the board is asked again after it anyway.
  */
 function awaitHold(t: Tx, probe: ProbeProgress): void {
@@ -33,20 +34,29 @@ export function expireStopWish(t: Tx, probe: ProbeProgress): void {
   if (!probe.askAfterStop) dropStopWish(t);
 }
 
-/** Reports of motion stop the questions of the identification. */
+/**
+ * Reports of motion stop the questions of the identification. With a press before that, the time for the hold starts
+ * here; the reports after this one do not start it again.
+ */
 export function stopQuestions(t: Tx): void {
   giveUpAfterStop(t);
-  const probe: ProbeProgress = { ...(t.s.probe as ProbeProgress), stoppedByMotion: true };
+  const before = t.s.probe as ProbeProgress;
+  const probe: ProbeProgress = { ...before, stoppedByMotion: true };
   t.set({ queue: [], probe });
-  if (t.s.stopWanted) awaitHold(t, probe);
+  if (t.s.stopWanted && !before.stoppedByMotion) awaitHold(t, probe);
 }
 
 /** The board moves again, or does not answer, after it had reported the hold: nothing more by itself. */
 export function giveUpAfterStop(t: Tx): void {
-  if (!t.s.probe?.askAfterStop) return;
+  if (endAskAfterStop(t)) dropStopWish(t);
+}
+
+/** The questions after the hold are over, answered or not: the allow matrix admits no read for them any more. */
+export function endAskAfterStop(t: Tx): boolean {
+  if (!t.s.probe?.askAfterStop) return false;
   const { askAfterStop: _over, ...probe } = t.s.probe;
   t.set({ probe });
-  dropStopWish(t);
+  return true;
 }
 
 /** Idle, program stop and program end, as on every TinyG; 6 with hold 6 is a finished hold. */
