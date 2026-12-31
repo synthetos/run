@@ -151,7 +151,7 @@ describe('jog and spindle speed', () => {
         if (!(slot in slots)) slots[slot] = initial;
         return [slots[slot], (v: unknown) => { slots[slot] = v; }];
       };
-      return speedField({ state } as unknown as Hooks, { min: 10, max: 5000, default: 600, ...(arrowStep === undefined ? {} : { arrowStep }) }, 'Must be 10 to 5000.', 'err');
+      return speedField({ state, memo: (make: () => unknown) => make() } as unknown as Hooks, { min: 10, max: 5000, default: 600, ...(arrowStep === undefined ? {} : { arrowStep }) }, 'Must be 10 to 5000.', 'err');
     };
   }
 
