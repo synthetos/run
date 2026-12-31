@@ -1,3 +1,5 @@
+import { readNumber } from '../views/fields/readNumber.ts';
+
 export type ToolUnit = 'mm' | 'in';
 export const MM_PER_INCH = 25.4;
 export function formatLength(mm: number, unit: ToolUnit): string {
@@ -9,11 +11,9 @@ export function formatLength(mm: number, unit: ToolUnit): string {
 }
 /** Strict positive decimal, or (in inches) fraction and mixed fraction. Never accepts trailing junk. */
 export function parseLength(raw: string, unit: ToolUnit): number | null {
-  const s = raw.trim();
-  let n: number;
-  if (/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)) n = Number(s);
-  else {
-    const m = unit === 'in' ? /^(?:(\d+)\s+)?(\d+)\/(\d+)$/.exec(s) : null;
+  let n = readNumber(raw);
+  if (n === null) {
+    const m = unit === 'in' ? /^(?:(\d+)\s+)?(\d+)\/(\d+)$/.exec(raw.trim()) : null;
     if (m === null || Number(m[3]) === 0) return null;
     n = Number(m[1] ?? 0) + Number(m[2]) / Number(m[3]);
   }
