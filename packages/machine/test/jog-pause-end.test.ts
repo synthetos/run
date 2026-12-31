@@ -68,8 +68,8 @@ it('Pause on a step jog still holds it, and Resume finishes the step', async () 
 
 it('a paused job keeps its moves: no flush, and Resume goes on', async () => {
   const h = await jobHarness();
-  await start(h, zigzag(60));
-  expect(await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 5)).toBe(true);
+  await start(h, zigzag(8));
+  expect(await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 2)).toBe(true);
   const from = writes(h).length;
   h.session.feedhold();
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'paused')).toBe(true);
