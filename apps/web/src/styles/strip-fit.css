@@ -92,6 +92,9 @@
   .statebar .state-meta[data-state="not-connected"],
   .statebar .state-meta[data-state="previous-session"] { flex: none; }
   .statebar .strip-connection [data-action="connect"] { min-height: 44px; }
+  /* The values' row has room for a pause's three lines (3 × 16.2 px), and a pause's words or Resume take that same
+     row. So the stops under it do not move when a job pauses, stops or goes on. */
+  .statebar .readouts, .statebar > .state-band { order: 3; flex: none; box-sizing: border-box; width: 100%; min-height: 48.6px; align-items: center; }
   .statebar .stop-group { align-items: stretch; }
   .statebar .stop-group button { min-height: 44px; min-width: 0; white-space: normal; line-height: 1.2; }
 }

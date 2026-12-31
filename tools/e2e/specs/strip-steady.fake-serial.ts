@@ -6,7 +6,8 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect } from './jobFlow.ts';
+import { connect, open, phase, start, zigzag } from './jobFlow.ts';
+import { request } from './machineWorker.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
 const STRIP = '[data-region="machine-strip"]';
@@ -108,3 +109,48 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expectSame(on, await places(page), 'when the spindle stops');
   });
 }
+
+/** On each phone, the top of Pause and of Stop job and the strip's height. */
+async function phoneStops(page: Page): Promise<Map<number, readonly number[]>> {
+  const found = new Map<number, readonly number[]>();
+  for (const width of PHONES) {
+    await page.setViewportSize({ width, height: 800 });
+    found.set(width, await page.locator(STRIP).evaluate(async (strip) => {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const box = (selector: string): DOMRect => strip.querySelector(selector)!.getBoundingClientRect();
+      return [box('[data-safety="W2"]').top, box('[data-action="stop-job"]').top, strip.getBoundingClientRect().height];
+    }));
+  }
+  return found;
+}
+
+test('on a phone, Pause and Stop job stay put from running to paused, program stop, tool change and stopped', async ({ page }) => {
+  test.setTimeout(120_000);
+  const worker = await connect(page);
+  await open(page, zigzag(40, ['M0', 'G1 X9 F800', 'M5', 'T2 M6', 'M3 S8000', 'G1 X0 F800', 'M5'], ['M3 S8000']));
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
+  const running = await phoneStops(page);
+  const expectPut = async (state: string): Promise<void> => {
+    for (const [width, now] of await phoneStops(page)) {
+      const was = running.get(width)!;
+      const moved = Math.max(...was.map((v, i) => Math.abs(v - now[i]!)));
+      expect.soft(moved, `${state} at ${String(width)} px ${JSON.stringify({ was, now })}`).toBeLessThanOrEqual(0.5);
+    }
+  };
+  const resume = page.locator(`${STRIP} [data-machine-control="resume"]`);
+  await page.locator(`${STRIP} [data-safety="W2"]`).click();
+  await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
+  await expect(page.locator(`${STRIP} [data-safety="W30"]`)).toBeVisible();
+  await expectPut('paused');
+  await resume.click();
+  await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('programStop');
+  await expect(page.locator(`${STRIP} [data-stop="program"]`)).toBeVisible();
+  await expectPut('program stop');
+  await resume.click();
+  await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('toolChange');
+  await expectPut('tool change');
+  expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
+  await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe('stopped');
+  await expectPut('stopped');
+});
