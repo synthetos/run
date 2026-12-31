@@ -72,6 +72,7 @@ export function directPage(worker:Worker){
   document.addEventListener('freeze',life);
   document.addEventListener('resume',life);
   worker.postMessage({kind:'direct-page'},[port2]);
+  if((document as Document & {wasDiscarded?:boolean}).wasDiscarded) port1.postMessage('discarded');
   return ()=>{
     window.removeEventListener('online',network);
     document.removeEventListener('freeze',life);

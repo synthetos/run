@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {offerParts,answerStream} from '../src/pendant-worker/signals.ts';
-import {pagePeer,supported} from '../src/pendant/directPage.ts';
+import {directPage,pagePeer,supported} from '../src/pendant/directPage.ts';
 import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
 
 const sdp='v=0\r\n'+'a'.repeat(1794)+'\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
@@ -70,4 +70,23 @@ it.each([true,false])('hands off all three channels in the creation task, transf
     dispose();
     expect(close).toHaveBeenCalledOnce();
   }
+});
+it('hands lifecycle changes and network changes to the staging worker and detaches',()=>{
+  const doc=Object.assign(new EventTarget(),{wasDiscarded:true});
+  const win=new EventTarget(),postMessage=vi.fn();
+  vi.stubGlobal('document',doc);
+  vi.stubGlobal('window',win);
+  vi.stubGlobal('location',{origin:'https://staging.run.synthetos.com'});
+  vi.stubGlobal('navigator',{userAgent:'Chrome/130.0'});
+  vi.stubGlobal('RTCPeerConnection',vi.fn());
+  vi.stubGlobal('MessageChannel',class {port1={postMessage,close(){}};port2={};});
+  try{
+    const close=directPage({postMessage:vi.fn()} as unknown as Worker);
+    doc.dispatchEvent(new Event('freeze'));
+    doc.dispatchEvent(new Event('resume'));
+    win.dispatchEvent(new Event('online'));
+    close();
+    win.dispatchEvent(new Event('online'));
+    expect(postMessage.mock.calls.flat()).toEqual(['discarded','freeze','resume','network']);
+  }finally{vi.unstubAllGlobals();}
 });

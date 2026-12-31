@@ -1,3 +1,4 @@
+import {directPage} from './directPage.ts';
 import {noteInvalidReport} from './reportHealth.ts';
 import {effect,type ReadonlySignal} from '@preact/signals';
 import type {LiveView} from '../workspace/model.ts';
@@ -19,6 +20,7 @@ export function watchFeed(feed:Feed,lockFor:(board:string)=>string){
       device.postMessage({kind:'pendant-port'},[port1]);
       worker.postMessage({kind:'pendant-port'},[port2]);
     }
+    const detach=device?directPage(worker):undefined;
     let mark=0,revision=0,last=-Infinity;
     function publish(){
       if(!mark) return;
@@ -45,6 +47,7 @@ export function watchFeed(feed:Feed,lockFor:(board:string)=>string){
       publish();
     });
     return ()=>{
+      detach?.();
       revision++;
       stop();
       worker.removeEventListener('message',listen);
