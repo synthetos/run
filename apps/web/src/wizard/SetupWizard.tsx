@@ -21,7 +21,7 @@ import { machineStore, selectedMachineStore, toolStore, updateMachine, type Tool
 import { wizardConnected } from './connection.ts';
 import { boardLabel } from '../workspace/status.ts';
 import { boardOwner, draftFromMachine, draftValid, emptyDraft, saveDraft, type MachineDraft } from './machineDraft.ts';
-import { firmwareGate, firmwareState } from './firmwareStep.ts';
+import { firmwareGate, firmwareState, stepNamesFirmware } from './firmwareStep.ts';
 import { memberWithoutConnect } from './WizardConnect.tsx';
 import { closeSetup, finishStep, setupAway, skipStep } from './setupActions.ts';
 import { pendingStatus } from '../workspace/cloud/PendingProjects.tsx';
@@ -95,7 +95,7 @@ function firmwareStepView(ctx: WizardContext): StepView {
   const gate = firmwareGate(state);
   const machine = machineStore.value.value.find((m) => m.id === setupView.value.record?.machineId) ?? null;
   const mismatch = boardMismatch(liveBoardId(ctx.model), machine);
-  const body = h(Firmware, { model: ctx.model, state, updating: firmwareUpdating.value, onUpdate: () => startUpdate(state), board: wizardConnected(view) ? boardLabel(view) : null, mismatch });
+  const body = h(Firmware, { model: ctx.model, state, updating: firmwareUpdating.value, onUpdate: () => startUpdate(state), board: wizardConnected(view) ? boardLabel(view, !stepNamesFirmware(state)) : null, mismatch });
   const onPass = () => {
     const boardId = liveBoardId(ctx.model);
     const epoch = view?.message?.snapshot.epoch;

@@ -162,6 +162,8 @@ test('an optional firmware update and the Tools step leave Next the one blue but
   await connectBoard(worker);
   const frame = wizard(page);
   await expect(frame.locator('[data-firmware-step="text"]')).toHaveText('450.08 is ready; this board has 450.07.', { timeout: 15_000 });
+  // Each fact once: the board line leaves the version to the line below it.
+  await expect(frame.locator('[data-wizard="board"]')).toHaveText('Connected · TinyG v8 · SIM-EN-0001');
   await expect(frame.locator('table.wizard-facts')).toHaveCount(0);
   await expect(frame.locator('[data-action="wizard-update"]')).toBeVisible();
   await expect(frame.locator('button.primary')).toHaveCount(1);
