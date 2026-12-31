@@ -54,9 +54,9 @@ it('withholds the join without a binding and ignores an old active answer after 
   const offline=await setup('s',false);
   await offline.open('phone','one');
   await offline.tick(0);
-  await offline.tick(10000);
+  await offline.tick(1000);
   expect(offline.socket('pc').sent).toEqual([]);
-  expect(offline.state.alarm).toBe(20000);
+  expect(offline.state.alarm).toBe(3000);
   const h=await setup();
   await h.open('phone','one');
   let release!:(status:string)=>void;
@@ -73,12 +73,12 @@ it('withholds the join without a binding and ignores an old active answer after 
   expect(h.socket('pc').sent).toEqual(['peer-signed-out']);
 });
 
-it.each(['s','p'])('forwards frames during a held %s join and retries every ten seconds',async kind=>{
+it.each(['s','p'])('forwards frames during a held %s join and retries after one and two seconds',async kind=>{
   const h=await setup(kind);
   h.check.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(new Promise(()=>{}));
   await h.open('phone','one');
   await h.tick(0);
-  expect(h.state.alarm).toBe(10000);
+  expect(h.state.alarm).toBe(1000);
   const pc=h.socket('pc'),phone=h.socket('phone');
   expect(pc.sent).toEqual([]);
   const stop=new ArrayBuffer(90);
@@ -89,15 +89,15 @@ it.each(['s','p'])('forwards frames during a held %s join and retries every ten 
   h.restart();
   vi.useFakeTimers();
   try{
-    const checking=h.tick(10000);
+    const checking=h.tick(1000);
     await vi.advanceTimersByTimeAsync(1001);
     await checking;
   } finally {vi.useRealTimers();}
   expect(pc.sent).toEqual([stop]);
-  expect(h.state.alarm).toBe(20000);
-  await h.tick(20000);
+  expect(h.state.alarm).toBe(3000);
+  await h.tick(3000);
   expect(pc.sent).toEqual([stop,'peer-joined']);
-  expect(h.state.alarm).toBe(80000);
+  expect(h.state.alarm).toBe(63000);
 });
 
 it.each(['s','p'])('checks only app phones in %s and keeps both directions live through sign-out',async kind=>{
@@ -222,4 +222,36 @@ it.each(['one','two'])('ignores a late revocation after replacement with sid %s'
   expect(h.state.alarm).toBe(130000);
   await h.tick(130000);
   expect(h.check).toHaveBeenLastCalledWith(sid);
+});
+
+it.each(['active','revoked','missing'])('a second native pairing lookup answers %s',async answer=>{
+  const h=await setup('p');
+  h.check.mockRejectedValue(new Error('offline')).mockRejectedValueOnce(new Error('slow'));
+  if(answer!=='missing') h.check.mockResolvedValueOnce(answer);
+  await h.open('phone','one');
+  const pc=h.socket('pc');
+  await h.tick(0);
+  await h.tick(999);
+  expect(h.check).toHaveBeenCalledOnce();
+  expect(pc.sent).toEqual([]);
+  h.restart();
+  await h.tick(1000);
+  expect(h.check).toHaveBeenCalledTimes(2);
+  if(answer==='active'){
+    expect(pc.sent).toEqual(['peer-joined']);
+    expect(h.state.alarm).toBe(61000);
+  }else if(answer==='revoked'){
+    await h.tick(3000);
+    expect(pc.sent).toEqual(['peer-signed-out']);
+    expect(h.check).toHaveBeenCalledTimes(2);
+  }else{
+    await h.tick(2999);
+    expect(h.check).toHaveBeenCalledTimes(2);
+    await h.tick(3000);
+    expect(h.check).toHaveBeenCalledTimes(3);
+    expect(h.state.alarm).toBe(13000);
+    await h.tick(13000);
+    expect(pc.sent).toEqual([]);
+    expect(h.state.alarm).toBe(23000);
+  }
 });

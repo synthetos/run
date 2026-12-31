@@ -4,7 +4,7 @@
  * scene's stock in the path frame (preview/carveStock.ts), the renderer draws both the path and the carve with
  * the same path offset, so the cut cells, moved by that offset, must sit under the line moved by it. Checked at
  * the planned placement (centre of the stock), at a corner with an offset, and with the job placed at the
- * board's work zero (livePlacement.ts), whose stock moves with the zero in X and Y. In Z the path goes where the
+ * board's work zero (livePlacement.ts), with the stock fixed on the bed. In Z the path goes where the
  * board will cut (a Z zero below the plan cuts deeper into the planned stock, by design), so the carve's floor is
  * at the drawn line's height in every case.
  */
@@ -94,7 +94,7 @@ describe('the carve sits under the drawn line', () => {
     expect(box.min[0] - box.stock.min[0]).toBeCloseTo(5 - FLAT.diameter / 2, 0);
   });
 
-  it('with the job placed at the board’s work zero: the stock and the path move together', () => {
+  it('with the job placed at the board’s work zero: the path moves over fixed stock', () => {
     const job = withDatum(base(), { corner: 'center', height: 'top' }, clock);
     const planned = jobScene(job, SCENE_COLORS, null);
     // Zeroed 0.5 mm lower than planned: the cut goes 0.5 mm deeper into the stock, at the drawn line.
@@ -102,8 +102,8 @@ describe('the carve sits under the drawn line', () => {
     expectUnderLine(live, -20, 30, 10);
     const a = carvedBox(planned, cut(-20, 30, 10));
     const b = carvedBox(live, cut(-20, 30, 10));
-    // Relative to the stock, the cut is in the same place.
-    expect(b.min[0] - b.stock.min[0]).toBeCloseTo(a.min[0] - a.stock.min[0], 6);
-    expect(b.min[1] - b.stock.min[1]).toBeCloseTo(a.min[1] - a.stock.min[1], 6);
+    // The cut shifts relative to the fixed stock by the full change in XY.
+    expect(b.min[0] - b.stock.min[0]).toBeCloseTo(a.min[0] - a.stock.min[0] + 37.5, 6);
+    expect(b.min[1] - b.stock.min[1]).toBeCloseTo(a.min[1] - a.stock.min[1] - 12.25, 6);
   });
 });

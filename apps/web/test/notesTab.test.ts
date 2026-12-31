@@ -45,10 +45,10 @@ describe('the Notes tab', () => {
 });
 
 describe('the preview notes in the tab', () => {
-  it('the Z note folds into the work zero note; the footprint notes are short with Place job', async () => {
+  it('the Z note folds into the work zero note', async () => {
     const { previewNotes } = await import('../src/preview/previewNotes.ts');
-    const notes = previewNotes({ scene: { notes: ['Work zero Z is 18.4 mm below the planned zero (the stock top). The toolpath is drawn where it will cut.', 'The stock overhangs the fixture at this work zero.'] } } as never);
-    expect(notes).toEqual([{ id: 'scene/The stock overhangs the fixture at this work zero.', topic: 'Preview', title: 'The stock overhangs the fixture at this work zero.', body: '', tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Go to Zero' } }]);
+    const notes = previewNotes({ scene: { notes: ['Work zero Z is 18.4 mm below the planned zero (the stock top). The toolpath is drawn where it will cut.'] } } as never);
+    expect(notes).toEqual([]);
   });
 });
 
@@ -77,20 +77,19 @@ describe('the work zero note', () => {
   });
 });
 
-it('orders home, placement, general, tool and skipped-line notes with their actions', async () => {
+it('orders home, general, tool and skipped-line notes with their actions', async () => {
   const { previewNotes } = await import('../src/preview/previewNotes.ts');
-  const { UNTRUSTED_NOTE, STOCK_OFF_FIXTURE, Z_NOTE_START } = await import('../src/preview/livePlacement.ts');
+  const { UNTRUSTED_NOTE, Z_NOTE_START } = await import('../src/preview/livePlacement.ts');
   expect(previewNotes(null)).toEqual([]);
   const tool = { name: null, shape: null, number: null, note: 'Choose a tool.', missing: null };
   expect(previewNotes({ scene: null, tool })[0]?.title).toBe('The first tool is a placeholder.');
   const notes = previewNotes({
-    scene: { notes: [UNTRUSTED_NOTE, Z_NOTE_START + '1', STOCK_OFF_FIXTURE, 'Check: first. Next.'] },
+    scene: { notes: [UNTRUSTED_NOTE, Z_NOTE_START + '1', 'Check: first. Next.'] },
     tool: { ...tool, missing: 7 },
     carve: { status: { value: { below: null } }, uncarved: ['First cut', 'Last cut'] },
   } as never);
   expect(notes).toMatchObject([
     { title: 'Machine position not trusted.', detail: UNTRUSTED_NOTE, link: { action: 'show-home' } },
-    { title: STOCK_OFF_FIXTURE, link: { step: 'zero' } },
     { title: 'Check.', body: 'First. Next.' },
     { title: 'T7 isn’t in your tool table.', link: { view: 'tools' } },
     { id: 'carve/0', body: 'First cut' },

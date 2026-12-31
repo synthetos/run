@@ -119,6 +119,10 @@ it('offers a fitting stock point only in stock mode, even with a live machine ze
     (one(place.draw(), useFit).props.onClick as () => void)();
     expect(place.job().placement.datum.corner).toBe('center');
     expect(placementOffset(place.job()).x).toBe(0);
+    // The plan is now centred but the board has not moved its zero.
+    expect(all(place.draw(), useFit)).toHaveLength(0);
+    expect(all(place.draw(), byAttr('data-place', 'mismatch'))).toHaveLength(1);
+    liveWorkZero.value = null;
     expect(all(place.draw(), byAttr('data-place', 'mismatch'))).toHaveLength(0);
   } finally {
     currentFile.value = savedFile;

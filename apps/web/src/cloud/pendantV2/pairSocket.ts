@@ -1,4 +1,5 @@
 import type { Bytes } from './crypto.ts';
+export class CodeExpired extends Error {}
 const protocol='run-pendant.v2';
 type Ui={origin:string; signal:AbortSignal; show(matrix:boolean[][]|null):void};
 type Offer={room:string; hash:string; matrix:boolean[][]};
@@ -11,7 +12,7 @@ export function open(ui:Ui,offer:Offer) {
   const signal=AbortSignal.any([ui.signal,end.signal]);
   let timer:ReturnType<typeof setTimeout>;
   const timeout=(ms:number)=>{clearTimeout(timer);timer=setTimeout(()=>end.abort(),ms);};
-  timeout(120000);
+  timer=setTimeout(()=>end.abort(new CodeExpired()),120000);
   const queue:Bytes[]=[];
   let ready:(()=>void)|undefined;
   let joined=false;

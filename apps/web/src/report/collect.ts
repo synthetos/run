@@ -36,6 +36,7 @@ export function browserFamily(userAgent: string): string {
 }
 
 export interface EnvironmentInput {
+  readonly pendantReportRejected?: boolean;
   readonly version: string;
   readonly sha: string;
   readonly channel: 'release' | 'bench';
@@ -52,6 +53,7 @@ export function environmentText(e: EnvironmentInput): string {
     `build channel: ${e.channel}`,
     `browser: ${browserFamily(e.userAgent)}`,
     `view: ${e.view}`,
+    ...(e.pendantReportRejected ? ['pendant: invalid watch report'] : []),
     `session: ${s === null ? 'no board connected' : `${s.base}${s.overlays.length === 0 ? '' : ` (${s.overlays.join(', ')})`}`}`,
   ].join('\n');
 }

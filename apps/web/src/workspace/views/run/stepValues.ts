@@ -1,6 +1,6 @@
 import { missingCutter, reviewed } from '../check/verdict.ts';
 import { plannedJob } from '../../zeroAdoption.ts';
-import { stockWarning } from '../placementCut.ts';
+import { stockWarning, zeroOnBoard } from '../placementCut.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import type { PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { sourceProblem } from '../../../projects/jobSource.ts';
@@ -16,8 +16,9 @@ function stockSize({ setup: { stock } }: Job): string {
   return `${size} × ${stock.thickness} mm`;
 }
 
-function placement({ placement: { zeroFrom, datum } }: Job): string {
-  return zeroFrom === 'machine' ? 'machine’s work zero' : `${datum.corner.replaceAll('-', ' ')} · ${datum.height}`;
+function placement(job: Job): string {
+  const { datum } = job.placement;
+  return zeroOnBoard(job) ?'machine’s work zero' : `${datum.corner.replaceAll('-', ' ')} · ${datum.height}`;
 }
 
 interface Indicator {
