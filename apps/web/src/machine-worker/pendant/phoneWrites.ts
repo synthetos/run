@@ -36,7 +36,11 @@ export class PhoneWrites {
     const current=this.#device.snapshot;
     if(current.epoch!==epoch || current.overlays.includes('LOST')) return false;
     // A job change while waiting must never turn an old press into a new target.
-    if(run!==null && workerJobRun(this.#device)!==run) return false;
+    if(run!==null){
+      const active=workerJobRun(this.#device);
+      if(run!==0 && active===0) return 'not-needed' as const;
+      if(active!==run) return false;
+    }
     slot.next=performance.now()+100;
     return this.#device.stopWritten(run===null?'feedhold':'stopJob');
   }

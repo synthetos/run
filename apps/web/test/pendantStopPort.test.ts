@@ -300,3 +300,18 @@ it('never delays a new target or ends it on behalf of a queued old stop',async()
     expect(written).toHaveBeenCalledTimes(2);
   }finally{vi.useRealTimers();}
 });
+it.each(['done','stopped','failed'] as const)('answers AlreadyOver if the run becomes %s during the repeat delay',async phase=>{
+  const {h,written}=await fixture();
+  const device={snapshot:{...h.session.snapshot},subscribe:vi.fn(),stopWritten:written};
+  const writes=new PhoneWrites(device);
+  written.mockResolvedValue(true);
+  vi.useFakeTimers();
+  try{
+    expect(await writes.write(session,'stopJob')).toBe(true);
+    const again=writes.write(session,'stopJob');
+    device.snapshot.job={...device.snapshot.job!,phase};
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await again).toBe('not-needed');
+    expect(written).toHaveBeenCalledOnce();
+  }finally{vi.useRealTimers();}
+});
