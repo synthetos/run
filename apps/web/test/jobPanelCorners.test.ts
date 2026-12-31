@@ -4,7 +4,8 @@ import { expect, it } from 'vitest';
 import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { all, byAttr, root, text, type El } from './tree.ts';
 import { StockPanel } from '../src/workspace/views/stock/StockPanel.tsx';
-import { SEED_JOB, draftFixture, illustrativeClamps, withSetup, type Job } from '../src/workspace/jobModel.ts';
+import { sampleFixture } from '../src/workspace/library.ts';
+import { SEED_JOB, illustrativeClamps, withSetup, type Job } from '../src/workspace/jobModel.ts';
 
 it('pairs the bed coordinates and keeps the fixture editor hidden', () => {
   const pairs: El[] = [];
@@ -23,7 +24,7 @@ it('pairs the bed coordinates and keeps the fixture editor hidden', () => {
 
 it('removing a fixture from a saved setup leaves the clamps alone', () => {
   const clamps = illustrativeClamps(SEED_JOB.setup.stock);
-  const job = withSetup(SEED_JOB, { fixture: draftFixture(SEED_JOB, true), clamps });
+  const job = withSetup(SEED_JOB, { fixture: sampleFixture(), clamps });
   let patch: Partial<Job['setup']> = {};
   renderToString(h(() => {
     const panel = root(h(StockPanel, { job, advanced: false, material: null, shape: null, setStock: () => {}, setup: p => { patch = p; } }));

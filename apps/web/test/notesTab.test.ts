@@ -9,7 +9,7 @@ import { renderToString } from 'preact-render-to-string';
 import { notesTab } from '../src/workspace/dock/tabs/notesTab.tsx';
 import { noteKey, publishNotes, resetNotes, visibleNotes } from '../src/workspace/notes/notes.ts';
 import { dismiss, resetDismissed } from '../src/workspace/notes/Dismissable.tsx';
-import { zeroNote } from '../src/workspace/run/zeroNote.ts';
+import { zeroDistance, zeroNote } from '../src/workspace/run/zeroNote.ts';
 import type { DockContext } from '../src/workspace/dock/dockTab.ts';
 import type { RunZeroCheck } from '../src/workspace/zeroPlan.ts';
 
@@ -67,6 +67,14 @@ describe('the work zero note', () => {
     expect(noHoming.body).toBe('Can’t compare until the machine position is set.');
     expect(noHoming.link).toBeUndefined();
     expect(zeroNote({ ...base, state: 'match', text: 'x' } as RunZeroCheck, true, true)).toMatchObject({ title: 'Work zero matches your plan.', tone: 'info' });
+  });
+
+  it('the Run list says the same distance, never 0 mm, and nothing without a plan', () => {
+    const at = (x: number, z: number) => zeroDistance({ ...base, plan: { x: 0, y: 0, z: 18.35 }, board: { x, y: 0, z }, state: 'differs', text: 'x' } as RunZeroCheck);
+    expect(at(1.5, 8.5)).toBe('10 mm from your plan (Z 9.9 mm lower).');
+    expect(at(0.3, 18.35)).toBe('0.3 mm from your plan.');
+    expect(zeroDistance({ ...base, plan: null, state: 'differs', text: 'x' } as unknown as RunZeroCheck)).toBeNull();
+    expect(zeroDistance({ ...base, state: 'match', text: 'x' } as RunZeroCheck)).toBeNull();
   });
 
   it('a note with more than one button shows them side by side (tool-mismatch, 2026-11-10)', () => {
