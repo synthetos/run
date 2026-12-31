@@ -5,11 +5,12 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { spindleToolChoice } from '../src/workspace/advisorState.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
-import { activeJobStore, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
+import { activeJobStore, fixtureTop, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { toolStore } from '../src/workspace/libraryStores.ts';
 import { SAMPLES } from '../src/workspace/samples.ts';
 import { CheckCard } from '../src/workspace/views/check/CheckCard.tsx';
+import { SideView } from '../src/workspace/views/check/SideView.tsx';
 import { JobDetails } from '../src/workspace/views/run/fileDetails.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
@@ -70,6 +71,17 @@ it('To spare gives a number only for a known cutter', () => {
   try {
     expect(spare()).toBe('To spare 17.0 mm at the front');
   } finally { toolStore.value.value = table; }
+});
+
+it('draws the depth from the stock top while the bed height is not known, and from the board’s zero once it is', () => {
+  const cuts = [{ line: 1, tool: null, z: -1 }] as unknown as Parameters<typeof SideView>[0]['cuts'];
+  const depth = (job: Job, zeroZ?: number) => one(root(h(SideView, { job, cuts, ...(zeroZ === undefined ? {} : { zeroZ }) })), byAttr('class', 'check-side')).props['aria-label'];
+  expect(depth(SEED_JOB)).toBe('Side view, depth to scale. 1 mm');
+  // Walk of 2026-12-31: the board's zero against a bed nobody measured drew a cut "0 mm" deep.
+  expect(depth(SEED_JOB, 65)).toBe('Side view, depth to scale. 1 mm');
+  const { bed, stock } = SEED_JOB.setup;
+  const measured: Job = { ...SEED_JOB, setup: { ...SEED_JOB.setup, bed: { ...bed, toMachine: { x: 0, y: 0, z: -80 }, source: { kind: 'measured', note: '', at: '' } } } };
+  expect(depth(measured, -80 + fixtureTop(measured) + stock.thickness - 2)).toBe('Side view, depth to scale. 3 mm');
 });
 
 it('an empty Operations tab says so', () => {
