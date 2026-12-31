@@ -1,4 +1,4 @@
-import { noteStopReport } from '../stopNotice.ts';
+import { invalidateStop } from '../stopNotice.ts';
 import { spindleReport } from '../spindleGuard.ts';
 import { speedEndpoint } from '../settingWrite.ts';
 import { forgetHomed } from '../homedAxes.ts';
@@ -59,8 +59,11 @@ export function withNumber(t: Tx, message: { live: LiveState; key: string; v: nu
   const { dialectOf, AXES } = deps;
   if (key === 'stat') {
     const dialect = dialectOf(t.s);
-    return { ...live, stat: v, ...(dialect === null ? {} : { machineClass: mapStat(dialect, v) }) };
+    const machineClass = dialect === null ? undefined : mapStat(dialect, v);
+    if (machineClass && deps.MOTION_CLASSES.has(machineClass)) invalidateStop(t);
+    return { ...live, stat: v, ...(machineClass ? { machineClass } : {}) };
   }
+  if (key === 'vel' && v !== 0) invalidateStop(t);
   // These are the unchanged scalar cases; spindle/coolant values remain display-only.
   if (['hold', 'vel', 'qr', 'ex', 'line', 'unit', 'feed', 'tool', 'spe', 'spc', 'spd', 'sps', 'cof', 'com', 'home', 'coor', 'dist'].includes(key)) return { ...live, [key]: v };
   for (const axis of AXES) {
@@ -102,7 +105,6 @@ export function onStatusReport(t: Tx, message: { report: StatusReport; at: numbe
   const prior = t.s.live;
   interruptRange(t, report.sr, deps);
   mergeLive(t, report.sr);
-  noteStopReport(t, report.sr);
   observeHome(t, report);
   if (confirmsOff(t.s, report.sr, at)) t.set({ live: { ...t.s.live, outputsOff: true } });
   filteredPosition(t, report.sr, at, prior);

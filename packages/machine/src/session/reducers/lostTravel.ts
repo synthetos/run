@@ -12,7 +12,7 @@ export function lostTravel(t: Tx, index: number, at: number, deps: ReducerDeps):
   const missed = expected[index] as Expected;
   if (missed.purpose !== 'motion' || !motion) return false;
   if (!['jog', 'goToZero', 'typed', 'stop'].includes(motion.op)) return false;
-  const failure = motion.phase === 'finish' || motion.stoppedReport ? unanswered : w12();
+  const failure = motion.phase === 'finish' ? unanswered : w12();
   const recovery = jobRecovery(t, deps, { motion, missed, at, failure });
   if (recovery === 'jobLayer') return false;
   t.set({ expected: expected.map((e,i) => i === index ? { ...e, stopBarrier: true } : e) });

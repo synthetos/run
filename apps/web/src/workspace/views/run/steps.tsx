@@ -14,6 +14,7 @@ import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
 import { fileSpeedRanges } from '../../run/boardSpeed.ts';
+import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
 import type { FileFacts } from '../../samples.ts';
 import { JobStatus, JobStopCard, type StopHooks } from '../JobViews.ts';
@@ -34,7 +35,7 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
     ? h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob)) : receipt.actions;
   return h(PanelShell, { runFooter, active: ui.active, tool, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui) }),
+      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui), tooHigh: zeroTooHighFor(ui.job, result) }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onView }),
@@ -70,7 +71,8 @@ export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase
 
 function setupTravel(ui: JobUi): string | null {
   const travel = ui.job?.report?.travel;
-  if (!ui.connected || !switchHomed(ui.snapshot) || !travel) return null;
+  // A block is about an axis that is homed, whatever the others are.
+  if (!ui.connected || !travel || (travel.block === null && !switchHomed(ui.snapshot))) return null;
   return placeTravelText({ connected: true, homed: true, travel });
 }
 

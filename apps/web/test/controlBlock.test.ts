@@ -3,6 +3,7 @@
  * short sentences with the way out as buttons, and the panel draws no zero or go-to-zero action at all. A passing
  * state (identifying, no status for a moment, a job or a move) is not a block. The status line is plain text.
  */
+import { w12 } from '@synthetos/safety';
 import { homeStopTrace } from './ackTrace.ts';
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
@@ -339,4 +340,11 @@ it('never substitutes another notice’s recovery action', () => {
   expect(noticeAction('settings-defaulted', alarm)).toBeUndefined();
   expect(noticeAction('unexpected-response', fault)?.id).toBe('ack-fault');
   expect(noticeAction('fault', controlBlock(view(snap({ overlays: ['FAULT'], ackVerifying: true })), CTX))).toBeUndefined();
+});
+
+it.each([false,true])('keeps the control card and strip on the same stop warning, lost=%s', lost => {
+  const overlays = lost ? ['FAULT','LOST'] : ['FAULT'];
+  const live = view(snap({ overlays, fault: {cause:'stopNotConfirmed',kind:'integrity',detail:w12(),at:1} }));
+  expect(stripStatus(live, null).text).toBe(w12());
+  expect(controlBlock(live, CTX)?.lines[0]).toBe(w12());
 });

@@ -1,3 +1,4 @@
+import { invalidateStop } from '../stopNotice.ts';
 import { retireAlarmNotices } from '../limitHit.ts';
 import {
   type Banner
@@ -58,6 +59,7 @@ export function onLinkLost(t: Tx, at: number, deps: ReducerDeps): void {
   t.cancelAll();
   dropStopWish(t);
   t.addOverlay('LOST');
+  invalidateStop(t);
   t.set({ queue: [], expected: [], writing: null, ackVerify: null, xoff: false, enqOutstanding: false, liveness: null, unknownOnNextConnect: true });
   t.emit({ kind: 'close', epoch: t.s.epoch });
 }

@@ -1,3 +1,4 @@
+import { invalidateStop } from '../stopNotice.ts';
 import { FAILED_HOME_ADVICE } from '@synthetos/safety';
 import { typedCheckTimedOut } from '../typedNotice.ts';
 import type { MotionCtx } from '../types.ts';
@@ -25,7 +26,8 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
   if (stopExpired(ctx, at)) {
     t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
     const failure = 'Stop not confirmed: use your E-stop.';
-    message(t, 'failed', failure, at);
+    if (ctx.lostAnswer) invalidateStop(t);
+    else message(t, 'failed', failure, at);
     // A partial hold (for example EN 4) is an answer but not a completed hold.
     const detail = stopDetail(t, ctx, failure);
     deps.fault(t, 'stopNotConfirmed', 'integrity', detail, at);

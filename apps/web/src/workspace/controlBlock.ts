@@ -12,7 +12,7 @@ import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } fr
  */
 import type { LiveView } from './model.ts';
 import { BOARD_NOT_STOPPED, BOARD_PAUSED_WITH_MOVES, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
-import { type EventNotice, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
+import { type EventNotice, identificationAdvice, lostStopWarning, unconfirmedMotion } from '../report/notice.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { coolantText, displayReadouts, spindleText } from './status.ts';
 import { buildText, readOnlyWhy } from './readOnlyWhy.ts';
@@ -166,7 +166,7 @@ function connectionBlock(s: Snapshot, view: LiveView | null): ControlBlock | nul
   const history = historyLine(view);
   const disconnect: BlockAction = { id: 'disconnect', label: 'Disconnect' };
   const o = s.overlays;
-  if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: ['Check the cable and the power, then press Reconnect.'], actions: [{ id: 'reconnect', label: 'Reconnect', primary: true }] };
+  if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: [lostStopWarning(s) ?? 'Check the cable and the power, then press Reconnect.'], actions: [{ id: 'reconnect', label: 'Reconnect', primary: true }] };
   if (o.includes('FAULT')) return faultBlock(s, disconnect);
   const reason = unconfirmedMotion(s);
   if (reason !== null) return { kind: 'orphaned', title: reason, lines: [s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view)], actions: [] };
