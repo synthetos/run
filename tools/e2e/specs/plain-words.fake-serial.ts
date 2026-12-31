@@ -32,7 +32,7 @@ test('Simple hides firmware keys and internal codes; the log and the start confi
   await expect(page.locator('[data-safety="C30"]')).not.toContainText('S16000');
   await page.locator('[data-safety="C30"] [data-action="motion-confirm"]').click();
   await expect.poll(() => phase(worker), { timeout: 60_000 }).toBe('done');
-  await page.locator('[data-tab="live"]').click();
+  await page.locator('#dock-tab-live').click();
   const log = page.locator('[data-live="events"]');
   await expect(log).toContainText('Sending the job one line at a time.');
   await expect(log).not.toContainText('Streaming in line mode');

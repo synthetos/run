@@ -76,7 +76,7 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
         model?.actions.value?.connect();
         return;
       case 'verify':
-        askUnknownAgain();
+        askUnknownAgain(model);
         return;
       case 'recheck':
         return checkAgain(panel);

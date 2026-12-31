@@ -13,6 +13,8 @@ test('Advanced shows the planner and cutting rows during a job, read only; Simpl
   test.setTimeout(120_000);
   const worker = await connect(page);
   const block = page.locator('[data-insight="block"]');
+  await expect(block).toBeHidden();
+  await page.locator('#insp-tab-live').click();
   await expect(block).toBeVisible();
   await expect(block.locator('[data-insight-row="age"]')).toContainText(/Live · \d+\.\d\d s/);
   await page.locator('[data-action="ui-level-simple"]').click();

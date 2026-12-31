@@ -102,7 +102,8 @@ export class FlashLifecycle {
         }
       });
     });
-    if (view !== null) this.set({ versionCheck: versionCheck(view.target.fb, this.deps.session.snapshot.identity?.fb ?? null) });
+    const { identity, epoch } = this.deps.session.snapshot;
+    if (view !== null) this.set({ versionCheck: versionCheck(view.target.fb, identity?.fb ?? null), checkedEpoch: epoch });
     return { ok: true };
   }
 }

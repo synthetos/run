@@ -103,7 +103,7 @@ test('a file streams to completion from the stepper; Start is enabled only when 
   await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(8);
   await panelShot(page, 'running');
   await shot(page, 'job-running');
-  await page.locator('[data-tab="live"]').click();
+  await page.locator('#dock-tab-live').click();
   await expect(page.locator('[data-live="events"]')).toContainText('Streaming in line mode.');
   await shot(page, 'job-running-live');
   await expect.poll(() => phase(worker), { timeout: 120_000 }).toBe('done');

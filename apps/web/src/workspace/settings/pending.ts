@@ -49,7 +49,7 @@ export function settingsWriteBlocked(view: LiveView | null): string | null {
   const m = view?.message ?? null;
   if (view === null || m === null || !connected(view)) return connectHint('Connect a board to change its settings.');
   if (m.settingsWrites !== true) return SETTINGS_WRITES_UNAVAILABLE;
-  if (unknownApplies(view) && m.snapshot.classification?.dialectId !== null) return 'Position not verified. Job → Check…';
+  if (unknownApplies(view) && m.snapshot.classification?.dialectId !== null) return 'Open Job and answer the position question.';
   const refusal = boardRefusal(m.snapshot) ?? probeBusy(m.snapshot);
   if (refusal !== null) return refusal;
   if (view.readout.phase.kind === 'reading') return 'Wait for the settings read to finish.';
