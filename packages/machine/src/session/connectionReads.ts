@@ -3,11 +3,14 @@
  * groups the page reads then and after a settings write. They are sent one at a time, so a line queued behind them can
  * go out more than a second after the press. A read the person asks for (the terminal, a backup) waits the same way.
  *
+ * After a job, a press that depends on where zero is waits until that is read (zeroReads.ts); the others go first.
+ *
  * Pure.
  */
 import { settingsReadGroups } from '@synthetos/schema';
 import { OVERRIDE_TOKENS } from './overrides/model.ts';
 import type { SessionIntent, SessionState } from './types.ts';
+import { offsetsUnread } from './zeroReads.ts';
 
 /** Single reads and the override poll are short, and wait for nothing. */
 const SHORT: ReadonlySet<string> = new Set(['mpo', ...OVERRIDE_TOKENS]);
@@ -46,5 +49,16 @@ export function startsMotion(request: SessionIntent): boolean {
  * still renewed.
  */
 export function waitsForReads(s: SessionState, request: SessionIntent): ReadsRunning | null {
-  return startsMotion(request) && s.motion === null ? connectionReads(s) : null;
+  if (!startsMotion(request) || s.motion !== null) return null;
+  return connectionReads(s) ?? (zeroNotKnown(s, request) ? 'read' : null);
+}
+
+/** Their targets are where zero is. */
+const GOES_BY_ZERO: ReadonlySet<SessionIntent['intent']> = new Set(['goToZero', 'typedMove', 'probeZ']);
+/** They write the active system, or read their change back in the board's units. */
+const CHANGES_ZERO: ReadonlySet<SessionIntent['intent']> = new Set(['setWorkZero', 'tempOffset', 'selectCoordSystem']);
+
+function zeroNotKnown(s: SessionState, { intent }: SessionIntent): boolean {
+  const unread = offsetsUnread(s);
+  return GOES_BY_ZERO.has(intent) ? unread !== null : unread === 'system' && CHANGES_ZERO.has(intent);
 }

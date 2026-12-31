@@ -23,6 +23,16 @@ export function viewWait(view: LiveView | null): string | null {
   return pressWait(view?.message?.snapshot);
 }
 
+/** The same for a press that changes work zero: after a job the active system is read first. */
+export function zeroWait(s: Snapshot | null | undefined): string | null {
+  return pressWait(s) ?? (s?.offsetsUnread === 'system' ? READING : null);
+}
+
+/** The same for a press that goes by work zero (Go to zero, Start probe): after a job every offset is read first. */
+export function goWait(view: LiveView | null): string | null {
+  return viewWait(view) ?? (view?.message?.snapshot.offsetsUnread ? READING : null);
+}
+
 /** Why a jog, step or hold, cannot start now: `why` for the button, `line` only when the wait does not end by itself. */
 export function jogWait(view: LiveView | null): { readonly why: string | null; readonly line: string | null } {
   const why = viewWait(view);

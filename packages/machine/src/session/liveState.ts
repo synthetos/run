@@ -102,6 +102,8 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly stopWanted?: boolean;
   /** This connection has sent a job line: from now on an answer that holds only `n` is one of its own (answers.ts). */
   readonly jobLineSent?: boolean;
+  /** The end of the last job on this connection: work offsets read before it may be old (zeroReads.ts). */
+  readonly offsetsDue?: number;
 }
 
 export interface ConnectionNotices {

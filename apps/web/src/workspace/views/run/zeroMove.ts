@@ -1,5 +1,6 @@
 import { zReference } from '../../switchEvidence.ts';
 import { positionReason } from '../../manualPosition.ts';
+import { goWait } from '../../pressWait.ts';
 import { h } from 'preact';
 import { c25, c25HandSet } from '@synthetos/safety';
 import type { MotionAxis, MotionCommand } from '../../../machine-worker/rpc.ts';
@@ -32,13 +33,13 @@ function clearance(model: WorkspaceModel | null | undefined, homed: boolean | nu
 export function zeroMove(model: WorkspaceModel | null | undefined, hk: Hooks, homed: boolean | null, run: (command: MotionCommand) => void) {
   const { view, snapshot, epoch, state, zNow, planned, safe, setSafeZ } = clearance(model, homed);
   const [pending, setPending] = hk.state<{ axes: Axes; epoch: number } | null>(null);
-  const stale = positionReason(view);
+  const stale = goWait(view) ?? positionReason(view);
   hk.effect(() => {
     if (pending && (stale || pending.epoch !== epoch)) setPending(null);
   }, [stale, pending, epoch]);
   const canPlan = () => {
     const latest = model?.live.peek() ?? null;
-    return latest?.message?.snapshot.epoch === epoch && !positionReason(latest)
+    return latest?.message?.snapshot.epoch === epoch && !goWait(latest) && !positionReason(latest)
       && machineZ(latest) === zNow && JSON.stringify(offsetsView(latest)) === JSON.stringify(offsetsView(view));
   };
   const plan = (axes: Axes) => {

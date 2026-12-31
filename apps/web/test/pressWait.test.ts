@@ -65,6 +65,25 @@ it.each(panels)('%s is off with the reason as a title only, and nothing appears 
   }
 });
 
+/** After a job: which buttons wait for which reads. The others stay live, and nothing appears or goes. */
+const GOES = /aria-label="Go to|data-action="probe-start"/;
+const SETS = /data-machine-control="(?:zero|offset)"/;
+it.each(['system', 'offsets'] as const)('after a job, with the %s not read again, only what depends on it is off', (offsetsUnread) => {
+  let off = 0;
+  for (const [name, panel, which] of panels) {
+    const usual = renderToString(h('div', null, panel(machine())));
+    const html = renderToString(h('div', null, panel(machine({ offsetsUnread }))));
+    for (const b of buttons(html, which)) {
+      const waits = GOES.test(b) || (offsetsUnread === 'system' && SETS.test(b));
+      expect(b.includes('disabled'), `${name}: ${b}`).toBe(waits);
+      if (waits) off += 1;
+    }
+    expect(layout(html), name).toBe(layout(usual));
+    expect(tip('Wait a moment.').test(html), name).toBe(buttons(html, which).some((b) => b.includes('disabled')));
+  }
+  expect(off).toBeGreaterThan(5);
+});
+
 it('the coordinate system in the Position panel is off with the reason', () => {
   uiLevel.set('advanced');
   onTestFinished(() => uiLevel.set('simple'));
