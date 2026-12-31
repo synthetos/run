@@ -52,7 +52,7 @@ export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'po
     ctx.entry.reset();
   };
   // Acknowledging LOST ends the session (§3) but is not a clean close. Preserve the W6 marker.
-  const unclean = lost || ctx.state.message?.snapshot.overlays.includes('ORPHANED_MOTION');
+  const unclean = lost || ctx.state.message?.snapshot.overlays.includes('ORPHANED_MOTION') || ctx.state.message?.snapshot.motionUnjudged;
   const closed = unclean ? await request().then(reply => reply.ok, () => false) : await cleanDisconnect(request, ctx.store, leave);
   if (unclean && closed) {
     // The same page reads this signal, not the persisted marker, on the next open.

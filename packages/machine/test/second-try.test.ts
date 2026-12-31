@@ -151,6 +151,23 @@ describe('no second try', () => {
     expect(linesSent(d, from).filter(l => l.includes('sr'))).toEqual([]);
   });
 
+  it.each([
+    ['was answered as G-code', STRAY],
+    ['was answered with damage', '{"r":{"sr":{"st'],
+  ])('after a first line that %s: only `!` from then on', (_, line) => {
+    const d = asking('sr');
+    d.line(line);
+    const from = d.effects.length;
+    // The first one can still be the whole of the damaged answer.
+    for (let i = 0; i < 2; i++) d.line('{"r":{"n":7,"x":1},"f":[3,0,9]}');
+    d.intent({ intent: 'stopJob' });
+    d.line('{"sr":{"stat":6,"hold":6,"vel":0}}');
+    expect(d.state.overlays).toEqual(expect.arrayContaining(['FAULT', 'ORPHANED_MOTION']));
+    expect(d.state.timers.settle).toBeUndefined();
+    expect(linesSent(d, from)).toEqual([]);
+    expect(new Set(realtimeNames(d, from))).toEqual(new Set(['feedhold']));
+  });
+
   it('after a changed footer', () => {
     const d = asking('hv');
     d.line('{"r":{"hv":8},"f":[2,0,9]}');
@@ -170,6 +187,41 @@ describe('no second try', () => {
     lost.feed({ type: 'linkLost', epoch: lost.state.epoch, at: lost.at });
     expect(lost.state.timers.settle).toBeUndefined();
     expect(lost.state.overlays).toContain('LOST');
+  });
+});
+
+describe('a first identification that ended without a board type', () => {
+  it('allows a second try for a short time; then not, and a stop pressed before is dropped', () => {
+    const shifted = () => {
+      const d = asking('hv');
+      d.intent({ intent: 'stopJob' });
+      d.line(num('hv', 8));
+      d.answer({ ...held, spph: num('spph', 5) });
+      expect(d.state.classification?.dialectId).toBeNull();
+      return d;
+    };
+    const soon = shifted();
+    expect(soon.effects).toContainEqual({ kind: 'armTimer', id: 'settle', seq: soon.state.timers.settle, ms: 1000 });
+    expect(soon.state.stopWanted).toBe(true);
+    soon.line('{"r":{"n":7,"x":1},"f":[3,0,9]}');
+    expect(soon.state.secondTry).toBe('held');
+
+    const late = shifted();
+    late.fire('settle');
+    expect(late.state).toMatchObject({ secondTry: 'never', stopWanted: false });
+    const from = late.effects.length;
+    late.line('{"r":{"n":7,"x":1},"f":[3,0,9]}');
+    expect(late.state.timers.settle).toBeUndefined();
+    expect(linesSent(late, from)).toEqual([]);
+  });
+
+  it('allows none after a restart sign in that time', () => {
+    const d = asking('hv');
+    d.line(num('hv', 8));
+    d.answer({ ...held, spph: num('spph', 5) });
+    expect(d.state.secondTry).toBe('open');
+    d.line('?');
+    expect(d.state.secondTry).toBe('never');
   });
 });
 

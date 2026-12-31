@@ -95,6 +95,8 @@ export interface PendingRead {
 /** Progress of the capability probe (PN §2.3). */
 export interface ProbeProgress {
   readonly motionReported?: true;
+  /** Reports of motion stopped the questions; after a Stop job they go on once the hold is reported (stopWish.ts). */
+  readonly stoppedByMotion?: true;
   /** Index into `PROBE_STEPS` of the next GET to send. */
   readonly next: number;
   readonly answers: readonly (readonly [ProbeKey, Response])[];

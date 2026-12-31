@@ -19,8 +19,8 @@ import {
   type ProbeProgress
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
-import { dropWishUnclassified } from './secondTry.ts';
-import { followStopWish } from './stopWish.ts';
+import { endedUnclassified } from './secondTry.ts';
+import { followStopWish, goOnAfterStop } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -28,7 +28,10 @@ export function advanceProbe(t: Tx, probe: ProbeProgress, deps: ReducerDeps): vo
   const { finishProbe } = deps;
   t.set({ probe });
   if (probe.next < PROBE_STEPS.length) {
-    if (t.s.overlays.includes('ORPHANED_MOTION')) return;
+    if (t.s.overlays.includes('ORPHANED_MOTION')) {
+      goOnAfterStop(t, deps);
+      return;
+    }
     const step = PROBE_STEPS[probe.next] as (typeof PROBE_STEPS)[number];
     t.set({ queue: [...t.s.queue, { token: step.key, purpose: 'probe' }] });
     return;
@@ -98,7 +101,7 @@ export function probeRecord(result: ProbeResult, c: Classification, _deps: Reduc
  */
 export function checkUnclassifiedResting(t: Tx, deps: ReducerDeps): void {
   const { UNCLASSIFIED_RESTING_STAT } = deps;
-  dropWishUnclassified(t);
+  endedUnclassified(t);
   const live = t.s.live;
   const busy =
     live.stat === undefined ||
@@ -153,6 +156,8 @@ function beginReading(t: Tx, c: Classification, deps: ReducerDeps): void {
   if (reads.length === 0 || t.s.overlays.includes('ORPHANED_MOTION')) {
     t.set({ base: 'CONNECTED_UNKNOWN', reports: { ...REPORTS_IDLE, phase: 'off' } });
     if (dialect === null) checkUnclassifiedResting(t);
+    // Classified while it still moves: the rest of a stop pressed meanwhile follows here.
+    else followStopWish(t, t.s.live.lastRxAt as number, deps);
     return;
   }
   // Only READING's own answers count: values from the earlier `{sr:null}` answer are dropped, so a

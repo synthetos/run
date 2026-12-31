@@ -105,6 +105,8 @@ export interface SessionSnapshot {
   readonly canStopOrphan?: boolean;
   /** Stop job ends the moves and turns the outputs off. False: only `!` goes out. */
   readonly fullStop?: boolean;
+  /** Moves of an earlier page may still run: the reads under way have yet to judge it. A Disconnect now is not clean. */
+  readonly motionUnjudged?: true;
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
   readonly missingSwitchAxes?: readonly ('x' | 'y' | 'z' | 'a')[] | null;

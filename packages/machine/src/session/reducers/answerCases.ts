@@ -41,7 +41,7 @@ export function onAnswerSplice(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     // safely, so the board may be moving: only stop-class bytes from now on (SAFETY §3).
     t.emit({ kind: 'log', text: `probe: the first line was answered as G-code (no "sr" key, status ${r.footer.status}): a leftover partial line in the board's buffer joined it and may have run → ORPHANED_MOTION` });
     t.addOverlay('ORPHANED_MOTION');
-    t.set({ queue: [] });
+    t.set({ queue: [], secondTry: 'never' });
     return;
   }
   if (r.footer.status === 0) {

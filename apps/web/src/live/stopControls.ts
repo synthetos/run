@@ -224,13 +224,16 @@ export class StopControls {
   }
 
   #updateReceipts(snapshot: SessionSnapshot | null): void {
-    const job = snapshot?.job;
     if (this.#lostLink && boardRead(snapshot)) {
       this.#lostLink = false;
       this.#outcome = null;
     }
-    if (job && job.startedAt !== null && job.startedAt !== this.#snapshot?.job?.startedAt) {
-      this.#connection++;
+    const started = jobStarted(this.#snapshot, snapshot);
+    // The rest of the stop has followed by itself (SAFETY §4.4): its own receipt replaces "went out as Pause".
+    const followed = this.#holdOnly && stoppedSince(this.#snapshot, snapshot);
+    if (started) this.#connection++;
+    if (followed) this.#holdOnly = false;
+    if (started || followed) {
       if (this.#outcome?.kind === 'delivered') this.#outcome = null;
     }
     if (crossesHold(this.#snapshot, snapshot)) {
@@ -323,6 +326,17 @@ export class StopControls {
       ...onlyHolds(controls, this.#snapshot),
     });
   }
+}
+
+function jobStarted(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
+  const job = now?.job;
+  return !!job && job.startedAt !== null && job.startedAt !== before?.job?.startedAt;
+}
+
+/** A Stop job sequence has just finished. */
+function stoppedSince(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
+  const receipt = now?.notices.motion;
+  return receipt?.kind === 'stopped' && receipt.at !== before?.notices.motion?.at;
 }
 
 /** Stop job would only pause this tab's board now (SAFETY §4.4): no line may promise the spindle off. */

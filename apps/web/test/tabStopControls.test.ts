@@ -42,7 +42,7 @@ function controls() {
 }
 
 const at = (machineClass: string, extra: Record<string, unknown> = {}): SessionSnapshot =>
-  ({ base: 'CONNECTED_UNKNOWN', overlays: ['READ_ONLY'], live: { machineClass, vel: 0, pos: {}, mpo: {} }, ...extra }) as unknown as SessionSnapshot;
+  ({ base: 'CONNECTED_UNKNOWN', overlays: ['READ_ONLY'], live: { machineClass, vel: 0, pos: {}, mpo: {} }, notices: {}, ...extra }) as unknown as SessionSnapshot;
 
 it.each(['loss', 'lost before', 'restart', 'restart before'])('retires Stop delivery on %s', async when => {
   const { c, settle, stopOwn } = controls();
@@ -69,6 +69,25 @@ it.each([[false, `Stop job went out as ${w2Label()} (feedhold) to A. Use your E-
   settle({ kind: 'delivered', action: 'stopJob', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
   await flush();
   expect(outcomeText(c.view.value, true)?.text).toBe(words);
+});
+
+it.each(['after', 'before'])('the rest of the stop follows by itself: "went out as Pause" is gone once it has finished (%s the acknowledgement)', async when => {
+  const { c, settle } = controls();
+  const old = { kind: 'stopped', text: STOP_TEXT.stopped, at: 1 };
+  const stopped = () => c.setSnapshot(at('idle', { fullStop: true, notices: { motion: { ...old, at: 2 } } }));
+  c.setLive(true);
+  c.setSnapshot(at('running', { fullStop: false, notices: { motion: old } }));
+  c.stopJob();
+  c.setSnapshot(at('held', { fullStop: false, notices: { motion: old } }));
+  if (when === 'before') stopped();
+  settle({ kind: 'delivered', action: 'stopJob', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
+  await flush();
+  if (when === 'before') expect(outcomeText(c.view.value, true)?.text).toBe('Stop job delivered to A.');
+  else {
+    expect(c.view.value.outcome).toMatchObject({ holdOnly: true });
+    stopped();
+    expect(c.view.value.outcome).toBeNull();
+  }
 });
 
 it.each(['delivered', 'not-delivered'] as const)('a %s receipt never shows the internal id of a board that is not read yet', async kind => {

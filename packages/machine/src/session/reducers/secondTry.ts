@@ -13,10 +13,15 @@ import type { Tx } from './transaction.ts';
 /** Answers still on their way arrive in this time and are dropped. */
 const QUIET_MS = 500;
 
+/** How long after an end without a board type an unexpected response still starts the second try. */
+export const OPEN_MS = 1000;
+
 /** A restart, an exception or a bootloader's `?` while the board is identified: no second try on this connection. */
 export function noteRestartSign(t: Tx, event: ClassifiedLine): void {
-  if (t.s.probe === null || t.s.ready || t.s.secondTry !== undefined) return;
-  if (event.kind === 'Banner' || event.kind === 'Exception' || event.line.startsWith('?')) t.set({ secondTry: 'never' });
+  const identifying = t.s.probe !== null && !t.s.ready && t.s.secondTry === undefined;
+  if (!identifying && t.s.secondTry !== 'open') return;
+  if (event.kind !== 'Banner' && event.kind !== 'Exception' && !event.line.startsWith('?')) return;
+  if (!closeSecondTry(t)) t.set({ secondTry: 'never' });
 }
 
 /** After a FAULT has latched and any `!` is out. `first`: no FAULT was latched before this one. */
@@ -27,7 +32,7 @@ export function secondTryAfterFault(t: Tx, fault: { readonly cause: FaultCause; 
     return;
   }
   const probe = t.s.probe;
-  if (fault.cause !== 'unexpectedResponse' || !fault.first || t.s.secondTry !== undefined || probe === null || !brokenOff(t)) return;
+  if (fault.cause !== 'unexpectedResponse' || !fault.first || probe === null || !brokenOff(t)) return;
   // A restart of the first try followed a banner or a `{jv:4}` write.
   if (probe.restarts !== 0 || probe.settling !== 'none' || t.s.overlays.includes('LOST')) return;
   t.cancel('answer');
@@ -68,12 +73,28 @@ export function slowingDown(t: Tx): boolean {
   return held && (t.s.base === 'IDENTIFYING' || t.s.base === 'READING');
 }
 
-/** The identification ended without a classified board. A stop pressed meanwhile is kept only while a second try can come. */
-export function dropWishUnclassified(t: Tx): void {
-  if (t.s.secondTry !== undefined) dropStopWish(t);
+/**
+ * The identification ended without a classified board. A leftover taken for an answer shifts the answers after it, so
+ * the unexpected one can come just after the end: for `OPEN_MS` a second try can still start, and a pressed stop is kept.
+ */
+export function endedUnclassified(t: Tx): void {
+  if (t.s.secondTry !== undefined) {
+    dropStopWish(t);
+    return;
+  }
+  t.set({ secondTry: 'open' });
+  t.arm('settle', OPEN_MS);
 }
 
-/** Still identifying, or just ended without a dialect: a leftover taken for an answer shifts the answers after it. */
+/** That time is over: no second try and no full stop start by themselves any more. */
+export function closeSecondTry(t: Tx): boolean {
+  if (t.s.secondTry !== 'open') return false;
+  t.set({ secondTry: 'never' });
+  dropStopWish(t);
+  return true;
+}
+
+/** Still identifying, or ended without a dialect a moment ago. */
 function brokenOff(t: Tx): boolean {
-  return t.s.base === 'IDENTIFYING' || (t.s.base === 'CONNECTED_UNKNOWN' && t.s.classification?.dialectId === null);
+  return t.s.secondTry === 'open' || (t.s.secondTry === undefined && t.s.base === 'IDENTIFYING');
 }

@@ -17,5 +17,11 @@ export const snapshotOf = (state: SessionState, config?: SessionConfig) => {
     ...(state.live.interruptedHome ? { interruptedRest: interruptedRest(state) } : {}),
     canStopOrphan: fullStop && state.overlays.includes('ORPHANED_MOTION'),
     fullStop,
+    ...(motionUnjudged(state) ? { motionUnjudged: true as const } : {}),
   });
 };
+
+/** Identified again (secondTry.ts), or read on after Stop job (stopWish.ts): ORPHANED_MOTION is off until the reads end. */
+function motionUnjudged({ base, secondTry, probe }: SessionState): boolean {
+  return (base === 'IDENTIFYING' || base === 'READING') && (secondTry === 'held' || secondTry === 'running' || probe?.stoppedByMotion === true);
+}

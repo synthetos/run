@@ -13,6 +13,7 @@ import {
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import { slowingDown } from './secondTry.ts';
+import { goOnAfterStop, stopQuestions } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 // Count speed observations, not UI snapshots or unrelated heartbeats.
@@ -114,8 +115,9 @@ export function onStatusReport(t: Tx, message: { report: StatusReport; at: numbe
   if (moving) {
     // PN §2.3 step 0: unsolicited reports showing motion while connecting.
     t.addOverlay('ORPHANED_MOTION');
-    if (t.s.classification === null) t.set({ queue: [] });
+    if (t.s.classification === null) stopQuestions(t);
   }
+  goOnAfterStop(t, deps);
 }
 
 /** Merges one state read into the live values (scalars, and the `mpo`/`pos` groups). */
