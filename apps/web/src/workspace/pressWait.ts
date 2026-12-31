@@ -14,9 +14,13 @@ const READING = 'Wait a moment.';
  * moves for it.
  */
 export function pressWait(s: Snapshot | null | undefined): string | null {
-  if (!s) return null;
-  if (s.connectionReads) return s.connectionReads === 'setup' ? SETTING_UP : READING;
-  return s.job?.phase === 'loading' ? CHECKING_FILE : null;
+  return readsWait(s) ?? (s?.job?.phase === 'loading' ? CHECKING_FILE : null);
+}
+
+/** The connection's reads alone: Spindle on and coolant on stay available while a file is checked. */
+export function readsWait(s: Snapshot | null | undefined): string | null {
+  if (!s?.connectionReads) return null;
+  return s.connectionReads === 'setup' ? SETTING_UP : READING;
 }
 
 export function viewWait(view: LiveView | null): string | null {

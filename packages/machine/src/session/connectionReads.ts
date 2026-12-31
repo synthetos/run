@@ -31,9 +31,9 @@ export function connectionReads(s: SessionState): ReadsRunning | null {
   return reads.some((q) => firstRead(s, q.token)) ? 'setup' : 'read';
 }
 
-/** The presses that start motion or change where zero is. */
+/** The presses that start motion, change where zero is, or switch the spindle or coolant on. Never one that stops. */
 const STARTS: ReadonlySet<SessionIntent['intent']> = new Set([
-  'home', 'jog', 'goToZero', 'typedMove', 'setWorkZero', 'setMachinePosition', 'tempOffset', 'selectCoordSystem',
+  'home', 'jog', 'goToZero', 'typedMove', 'setWorkZero', 'setMachinePosition', 'tempOffset', 'selectCoordSystem', 'spindleOn',
 ]);
 
 function starts(request: SessionIntent): boolean {

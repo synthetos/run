@@ -3,7 +3,9 @@ import { settingsReadGroups } from '@synthetos/schema';
 import { expect, it } from 'vitest';
 import type { SessionIntent } from '../src/index.ts';
 import { connectionReads } from '../src/session/connectionReads.ts';
+import { reduceWorkspace } from '../src/session/loadCompletion.ts';
 import { JOBS_RELEASE_NO_FI, runUntil, writes } from './jobHarness.ts';
+import { tx } from './jobLayerHarness.ts';
 import { BUILD_450_02, EN_450_02_APPROVED, START, passTouch, probeHarness } from './probeHarness.ts';
 import { refreshPosition } from './refreshPosition.ts';
 import { harness, type Harness } from './sessionHarness.ts';
@@ -27,10 +29,20 @@ const presses: [string, SessionIntent][] = [
   ['temporary offset', { intent: 'tempOffset', axes: ['x'] }],
   ['Clear temporary offset', { intent: 'tempOffset', clear: true }],
   ['G55', { intent: 'selectCoordSystem', system: 2 }],
+  ['Spindle on', { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 8000 }],
+  ['Flood on', { intent: 'spindleOn', output: 'flood' }],
+  ['Mist on', { intent: 'spindleOn', output: 'mist' }],
   ['typed move', { intent: 'typedMove', line: 'G1 X1 F100' }],
 ];
+const stops: [string, SessionIntent][] = [
+  ['Pause', { intent: 'feedhold' }],
+  ['Stop job', { intent: 'stopJob' }],
+  ['all outputs off', { intent: 'spindleOffNow' }],
+  ['Spindle off', { intent: 'spindleOffNow', outputs: 'spindle' }],
+  ['coolant off', { intent: 'spindleOffNow', outputs: 'coolant' }],
+];
 
-const moves = (lines: readonly string[]) => lines.filter((w) => /G28|G10|G53|G1 |G21|G38|G5[4-9]|G92/.test(w));
+const moves = (lines: readonly string[]) => lines.filter((w) => /G28|G10|G53|G1 |G21|G38|G5[4-9]|G92|M[3478]/.test(w));
 const idle = (h: Harness) => h.session.state.base.startsWith('IDLE_');
 const settings = () => settingsReadGroups('tinyg-en').map((g) => g.token);
 
@@ -134,13 +146,30 @@ it('a hold in progress is still renewed and still stops while settings are read'
   expect(h.session.state.motion).toBeNull();
 });
 
-it('Pause, Stop job and spindle off are taken during the reads', async () => {
+/** What the session would answer now, without pressing it: the reads go on undisturbed to the next moment. */
+function answer(h: Harness, request: SessionIntent) {
+  const { effects } = reduceWorkspace(tx(h.session.state).t.config, h.session.state, { type: 'intent', request, at: h.clock.now() });
+  return effects.find((e) => e.kind === 'decision')?.decision;
+}
+
+it.each(stops)('%s is free at every moment of the reads, at connect and later', async (_, stop) => {
   const h = await connect();
   await runUntil(h, () => idle(h), 5000, 1);
-  expect(h.session.snapshot.connectionReads).toBe('setup');
-  expect(h.session.feedhold()).toEqual({ allowed: true });
-  expect(h.session.stopJob()).toEqual({ allowed: true });
-  expect(h.session.spindleOffNow()).toEqual({ allowed: true });
+  let moments = 0;
+  const throughout = async () => {
+    for (; h.session.snapshot.connectionReads !== null; moments += 1) {
+      expect(answer(h, stop)).toEqual({ allowed: true });
+      expect(answer(h, step)).toMatchObject({ allowed: false });
+      await h.run(1);
+    }
+  };
+  h.session.read(settings());
+  await throughout();
+  expect(moments).toBeGreaterThan(300);
+  h.session.read(settings());
+  await throughout();
+  h.session.read(settings());
+  expect(h.session.request(stop)).toEqual({ allowed: true });
 });
 
 it.each(presses.filter(([name]) => name === 'Home' || name === 'Set machine position'))('%s stays the way out of an untrusted position', async (_, press) => {

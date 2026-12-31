@@ -10,7 +10,7 @@ import { jogWait, pressWait } from '../src/workspace/pressWait.ts';
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
 import { ProbeZ } from '../src/workspace/probe/ProbeZ.ts';
 import { UnknownModal } from '../src/workspace/unknownModal.ts';
-import { JogSection, PositionPanel, ZeroSection } from '../src/workspace/views/RunView.tsx';
+import { JogSection, PositionPanel, SpindleSection, ZeroSection } from '../src/workspace/views/RunView.tsx';
 import { PLAN } from './probeCardFixtures.ts';
 import { probeSnap } from './probeFixture.ts';
 import { snap, view } from './runMotionHarness.ts';
@@ -63,6 +63,30 @@ it.each(panels)('%s is off with the reason as a title only, and nothing appears 
     expect(html).toMatch(tip(title));
     expect(layout(html)).toBe(layout(usual));
   }
+});
+
+it('Spindle on and coolant on are off with the reason while the connection reads; off never waits, nor the file check', () => {
+  const card = (extra: Record<string, unknown>) => renderToString(h(SpindleSection, { model: machine(extra) }));
+  const which = /data-machine-control="(?:spindle|coolant)"/;
+  const usual = card({});
+  expect(buttons(usual, which)).toHaveLength(4);
+  for (const [title, extra] of WAITS) {
+    const [off, ...on] = buttons(card(extra), which);
+    expect(off).toContain('data-output-off');
+    expect(off).not.toContain('disabled');
+    expect(on).toHaveLength(3);
+    for (const b of on) {
+      expect(b.includes('disabled')).toBe('connectionReads' in extra);
+      expect(tip(title).test(b)).toBe('connectionReads' in extra);
+    }
+    expect(layout(card(extra))).toBe(layout(usual));
+    // The speed can still be typed.
+    expect(/<input[^>]*spindle"[^>]*>/.exec(card(extra))?.[0]).not.toContain('disabled');
+  }
+  const running = { live: { ...snap().live, cof: 1 }, connectionReads: 'read' };
+  const coolant = buttons(card(running), /data-machine-control="coolant"/)[0];
+  expect(coolant).toContain('aria-pressed="true"');
+  expect(coolant).not.toContain('disabled');
 });
 
 it('the coordinate system in the Position panel is off with the reason', () => {
