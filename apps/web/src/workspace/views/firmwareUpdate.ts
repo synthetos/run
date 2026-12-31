@@ -42,15 +42,18 @@ export function useFlashTarget(blocked: string | null) {
 }
 
 /** The release asked for by the update offer or the setup wizard (boardNavigation.ts): kept marked while this view is open. */
-function useAskedRelease(): string | null {
-  const [focusRelease, setFocusRelease] = useState<string | null>(null);
+function useAskedRelease(boardId: string | null): string | null {
+  const [focus, setFocus] = useState<{ boardId: string | null; file: string } | null>(null);
   const asked = releaseRequest.value;
   useEffect(() => {
-    if (asked === null) return;
-    setFocusRelease(asked);
+    if (asked === null) {
+      setFocus(previous => previous?.boardId === boardId ? previous : null);
+      return;
+    }
+    setFocus({ boardId, file: asked });
     releaseRequest.value = null;
-  }, [asked]);
-  return focusRelease;
+  }, [asked, boardId]);
+  return focus?.boardId === boardId ? focus.file : null;
 }
 
 function boardState(view: LiveView | null) {
@@ -102,7 +105,7 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
   const { target, setTarget } = useFlashTarget(blocked);
   const flasher = m?.flasher === true;
   const advanced = uiLevel.value.value === 'advanced';
-  const focusRelease = useAskedRelease();
+  const focusRelease = useAskedRelease(shown.id);
   const trusted = s?.classification?.approvalSource === 'trusted';
   const old = m?.oldFirmware ?? null;
   const start = (): void => {
