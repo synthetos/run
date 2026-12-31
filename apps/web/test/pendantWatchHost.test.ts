@@ -93,6 +93,16 @@ function fixture(){
   return {owner,book,controller,held,fail(){failAfter=true;}};
 }
 
+/** A watching phone may ask for an action; each request is answered as refused and nothing is applied. */
+async function refusesActions(client:Awaited<ReturnType<typeof phone>>){
+  await client.write({id:4,opId:1,action:1,target:0,machine:7});
+  expect(await client.read()).toMatchObject([{id:66,opId:1,phase:4,applied:0}]);
+  for(const opId of [2,2]){
+    await client.write({id:4,opId,action:4,target:1,machine:7});
+    expect(await client.read()).toMatchObject([{id:66,opId,phase:4,applied:0}]);
+  }
+}
+
 it.each(['session','commit then throw','remove during restore'])('restores only saved phones and keeps watch read-only: %s',async mode=>{
   const {owner,book,controller,held,fail}=fixture();
   const pc=await generate(),mobile=await generate();
@@ -133,12 +143,7 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     const client=await phone(socket,mobile,pc.pub);
     expect(await client.read()).toMatchObject([{id:82,n:2}]);
     socket.onmessage!({data:client.first.buffer});
-    await client.write({id:4,opId:1,action:1,target:0,machine:7});
-    expect(await client.read()).toMatchObject([{id:66,opId:1,phase:4,applied:0}]);
-    for(const opId of [2,2]){
-      await client.write({id:4,opId,action:4,target:1,machine:7});
-      expect(await client.read()).toMatchObject([{id:66,opId,phase:4,applied:0}]);
-    }
+    await refusesActions(client);
     socket.onmessage!({data:'peer-joined'});
     expect(await client.read()).toMatchObject([{id:68,caps:1}]);
     const sample=await firstReport(0);

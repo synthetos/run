@@ -1,7 +1,13 @@
 import {readFileSync} from 'node:fs';
 import {expect,it,vi} from 'vitest';
 import worker from '../src/index.ts';
+import {pendantStores as shared} from '@synthetos/contracts';
 import {installPage} from '../src/pendantInstall.ts';
+import {pendantStores} from '../src/pendantStores.ts';
+
+it('offers the same store listings as the computer',()=>{
+  expect(pendantStores).toEqual(shared);
+});
 
 const host='https://staging.run.synthetos.com';
 const env={RUN_ENV:'staging',ASSETS:{fetch:vi.fn(async()=>new Response('other'))}};

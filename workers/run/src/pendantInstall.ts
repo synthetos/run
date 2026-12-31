@@ -1,4 +1,4 @@
-import {pendantStores} from '@synthetos/contracts';
+import {pendantStores} from './pendantStores.ts';
 
 function button(address:string,host:string,label:string){
   if(!address) return '';
