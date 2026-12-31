@@ -44,7 +44,7 @@ test('the longer speed text fits its rows at 1280 x 720, every number whole', as
   await page.setViewportSize({ width: 1280, height: 720 });
   const worker = await machineWorker(page);
   await openPoweredBoard(worker, ['{"rt":{"sso":1.1}}'], {
-    build: { fb: 450.06, fv: 0.97, hv: 8, layout: 10003 },
+    build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 },
     eeprom: { __layout: 10003, p1csl: 1000, p1csh: 2000, p1wsl: 1000, p1wsh: 2000 },
   });
   await expect.poll(async () => (await session(worker)).base, { timeout: 15_000 }).toBe('IDLE_UNHOMED');
