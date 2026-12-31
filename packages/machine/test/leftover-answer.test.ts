@@ -14,7 +14,40 @@ function identifying(until: string): Driver {
   return d;
 }
 
-it.each(['sr', 'fb', 'hold'])('a leftover while %s is asked is dropped, and the question still waits for its own answer', token => {
+/** Every question of a connection, in order: the first is `{sr:null}`, before the version is known. */
+const STEPS: readonly string[] = (() => {
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  const steps: string[] = [];
+  d.open();
+  d.answer(answers(), token => {
+    if (d.state.base === 'IDENTIFYING' || d.state.base === 'READING') steps.push(token);
+    return false;
+  });
+  return steps;
+})();
+
+it('covers the identification and the state read', () => {
+  expect(new Set(STEPS).size).toBe(STEPS.length);
+  expect(STEPS).toEqual(expect.arrayContaining(['sr', 'fb', 'fv', 'id', 'hv', 'stat', 'hold', 'vel', 'qr']));
+});
+
+// Bench 201, 2026-12-31, run 4: the leftover came before the version was read, and Stop job then sent only `!`.
+it.each(STEPS)('a leftover and a Stop job while %s is asked: the board is read, then the stop ends the moves', token => {
+  const held = answers({ stat: num('stat', 6), hold: num('hold', 6), qr: num('qr', 17) });
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  d.open();
+  d.answer(held, asked => asked === token);
+  d.line(LEFTOVER);
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  d.line(LEFTOVER);
+  d.answer(held, asked => asked === 'stat' && d.state.motion?.phase === 'flush');
+  d.answer(answers());
+  expect(d.state.fault).toBeNull();
+  expect(d.state.identity).toMatchObject({ fb: 450.01, id: 'EN-1' });
+  expect(motionLines(d)).toEqual(['M5', 'M9', 'G90']);
+});
+
+it.each(STEPS)('a leftover while %s is asked is dropped, and the question still waits for its own answer', token => {
   const d = identifying(token);
   const { base, expected, writing } = d.state;
   d.line(LEFTOVER);

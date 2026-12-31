@@ -29,7 +29,7 @@ export interface StopBarView {
   } | null;
 }
 
-/** A machine lock name as the user reads it (the board id). */
+/** A machine lock name as the user reads it: the board id, or "the board" until it has been read (stopChannel.ts). */
 export function machineLabel(lockName: string): string {
-  return lockName.replace(/^synthetos-machine:/, '');
+  return lockName.replace(/^synthetos-machine:(unidentified-.*$)?/, (_, unread?: string) => unread === undefined ? '' : 'the board');
 }

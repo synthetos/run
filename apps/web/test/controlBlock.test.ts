@@ -262,6 +262,12 @@ it.each([
   expect(lines?.slice(-2)).toEqual([line, 'Use Stop job at the top first.']);
 });
 
+it('does not send the person to Stop job where it would only pause', () => {
+  const ackFaultRefused = 'hold is 6 and the planner has 11 of 32 buffers free: the board is paused with moves waiting';
+  const lines = controlBlock(view(snap({ overlays: ['FAULT', 'ORPHANED_MOTION'], fullStop: false, notices: { ackFaultRefused } })), CTX)?.lines;
+  expect(lines?.slice(-2)).toEqual(['The board is paused with moves still waiting.', 'Reset or power-cycle the controller, then reload this page and connect again.']);
+});
+
 describe('Stop not confirmed during a homing search', () => {
   function card(ackFaultRefused?: string, cause = 'stopNotConfirmed') {
     return controlBlock(view(snap({
