@@ -3,7 +3,7 @@ import type { BootloaderMark } from './bootloaderMark.ts';
 import type { FlashEntryTrace } from './flashEntryTrace.ts';
 import { BackupsWait } from './backupsWait.ts';
 import { BOOTLOADER_ADVICE } from './bootloaderAdvice.ts';
-import { bannerClears, versionCheck } from './markedConnect.ts';
+import { bannerClears, identifiedVersion } from './markedConnect.ts';
 import { fail, type FlashBegin, type FlashReply, type FlashServiceDeps, type FlashView } from './flashTypes.ts';
 import { PostFlashLock } from './postFlashLock.ts';
 
@@ -102,8 +102,10 @@ export class FlashLifecycle {
         }
       });
     });
-    const { identity, epoch } = this.deps.session.snapshot;
-    if (view !== null) this.set({ versionCheck: versionCheck(view.target.fb, identity?.fb ?? null), checkedEpoch: epoch });
+    const snapshot = this.deps.session.snapshot;
+    const check = view && identifiedVersion(view, snapshot);
+    if (snapshot.overlays.includes('LOST') || snapshot.base === 'NOT_CONNECTED') return fail('Run lost the board while reconnecting.');
+    if (check) this.set({ versionCheck: check, checkedEpoch: snapshot.epoch });
     return { ok: true };
   }
 }

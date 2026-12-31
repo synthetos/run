@@ -95,6 +95,10 @@ describe('protocol-relative and script URLs', () => {
 });
 
 describe('network identifiers', () => {
+  it.each(['RTCPeerConnection', 'RTCDataChannel', 'WebTransport'])('blocks %s on the machine path', name => {
+    expect(rules('assets/machine.worker-abc.js', `globalThis.${name};`)).toEqual(['network-identifier']);
+  });
+
   it.each(NETWORK_IDENTIFIERS)('fails on %s outside the cloud client', (name) => {
     expect(rules('assets/workspace-abc.js', `const r=${name};`)).toEqual(['network-identifier']);
   });
