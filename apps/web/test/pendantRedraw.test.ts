@@ -14,9 +14,10 @@ async function setup(){
       live:{machineClass:'running',posAt:1},overrides:{feed:100},
       job:{startedAt:20,phase:'running',total:4,executing:{n:1,line:1},name:'test.nc'}},
   };
-  const view=signal({message,staleSince:null,receivedAt:0,now:0,readout:{settings:{xam:1},phase:{kind:'match'}}});
+  const view=signal({message,staleSince:null as number|null,receivedAt:0,now:0,readout:{settings:{xam:1},phase:{kind:'match'}}});
   const locks=signal({own:['one']});
-  const feed={view,locks,machine:signal({name:'Shop'})} as unknown as Feed;
+  const machine=signal({name:'Shop'});
+  const feed={view,locks,machine} as unknown as Feed;
   const close=watchFeed(feed,id=>id)(worker as unknown as Worker);
   const mark=(n:number)=>worker.dispatchEvent(new MessageEvent('message',{data:{mark:n}}));
   const flush=()=>vi.advanceTimersByTimeAsync(0);
@@ -27,7 +28,7 @@ async function setup(){
   mark(1);
   await flush();
   expect(worker.postMessage.mock.calls[0]![0].sample.status.posAge).toBe(20);
-  return {close,redraw,flush,mark,locks,view,calls:worker.postMessage.mock.calls};
+  return {close,redraw,flush,mark,locks,view,machine,calls:worker.postMessage.mock.calls};
 }
 
 it('skips clock-only redraws but recaptures the true age at a second and drops stale coordinates',async()=>{
@@ -72,5 +73,32 @@ it.each(['position','lock','trust','state','job','override','mark'])('publishes 
     expect(f.calls).toHaveLength(2);
     if(kind==='lock') expect(f.calls[1]![0].sample).toBeNull();
     if(kind==='mark') expect(f.calls[1]![0]).toMatchObject({mark:2,sample:{status:{posAge:270}}});
+  }finally{f.close();}
+});
+it.each(['stale','name','axes'])('posts changes to %s on the very same message',async kind=>{
+  const f=await setup();
+  try{
+    if(kind==='stale'){
+      const message=structuredClone(f.view.value.message);
+      message.snapshot.live.machineClass='alarm';
+      f.view.value={...f.view.value,message};
+      await f.flush();
+      expect(f.calls.at(-1)![0].sample.status).toMatchObject({state:9,valid:0});
+    }
+    const before=f.calls.length;
+    const view=f.view.value;
+    if(kind==='stale') f.view.value={...view,staleSince:0};
+    if(kind==='name') f.machine.value={name:'Mill'};
+    if(kind==='axes'){
+      const settings={...view.readout.settings,yam:1};
+      f.view.value={...view,readout:{...view.readout,settings}};
+    }
+    await f.flush();
+    expect(f.view.value.message).toBe(view.message);
+    expect(f.calls).toHaveLength(before+1);
+    const sample=f.calls.at(-1)![0].sample;
+    if(kind==='stale') expect(sample.status).toMatchObject({state:11,valid:0});
+    if(kind==='name') expect(sample.info.name).toBe('Mill');
+    if(kind==='axes') expect(sample.info.axes).toBe(3);
   }finally{f.close();}
 });
