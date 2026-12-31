@@ -52,6 +52,12 @@ export class Tx {
     this.set({ notices: { ...this.s.notices, positionCheckRequired: true } });
   }
 
+  /** A reset or a fault seen on this link: its check is its own, so the reload may not end it (reloadCheck.ts). */
+  requireOwnPositionCheck(): void {
+    this.set({ previousBoards: undefined, reloadFlags: undefined });
+    this.requirePositionCheck();
+  }
+
   addOverlay(o: Overlay): void {
     if (this.s.overlays.includes(o)) return;
     this.set({ overlays: OVERLAYS.filter((x) => x === o || this.s.overlays.includes(x)) });
