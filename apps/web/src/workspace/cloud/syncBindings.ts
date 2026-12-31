@@ -63,8 +63,8 @@ function uploadContent(record: LibraryRecord, previous: unknown) {
 export function connectBindings(bindings: readonly StoredBinding[], cache: CloudCache, hooks: BindingHooks): void {
   for (const binding of bindings) binding.connect((next, previous) => {
     const retained = retainMachines(binding, next, cache, hooks);
-    const before = toRecords(binding.name, previous, true);
-    const after = toRecords(binding.name, next, true);
+    const before = toRecords(binding.name, previous);
+    const after = toRecords(binding.name, next);
     for (const record of after) if (!retained.has(record.id) && !before.some(old => old.id === record.id && canonical(old.content) === canonical(record.content))) enqueue(cache, record.kind, record.id, uploadContent(record, previous));
     for (const record of before) if (!retained.has(record.id) && !after.some(r => r.id === record.id)) enqueue(cache, record.kind, record.id, null);
     const saved = hooks.persist(); hooks.change();

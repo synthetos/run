@@ -44,8 +44,8 @@ for (const theme of ['light', 'dark'] as const) {
     await row.press('Space'); await expect(modal).toBeVisible();
     await modal.locator('[data-action="catalog-add"]').click();
 
-    await expect(modal.locator('.catalog-banner')).toHaveText('From the Onsrud catalog: 52-280, 1/4" up-cut spiral. It becomes T7. Change anything before you add it.');
-    await expect(modal.locator('[data-tool-field="number"]')).toHaveValue('7');
+    await expect(modal.locator('.catalog-banner')).toHaveText('From the Onsrud catalog: 52-280, 1/4" up-cut spiral. It becomes T1. Change anything before you add it.');
+    await expect(modal.locator('[data-tool-field="number"]')).toHaveValue('1');
     await expect(modal.getByRole('tab', { name: 'From catalog' })).toHaveCount(0);
 
     await modal.getByRole('button', { name: 'Back to catalog' }).click();

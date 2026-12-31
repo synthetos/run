@@ -1,15 +1,15 @@
 /**
- * Step 6's writes (spec §6.3 step 6): the demo project as a real project in the account with the records it
- * references (the demo tool when missing; MDF is builtin), then the file opened on the Job page through the
- * existing opener; or an empty named project (R10). Everything goes through the existing project store and tool
- * library, which the account sync carries; nothing here touches storage of its own.
+ * Step 6's writes (spec §6.3 step 6): the demo project as a real project in the account (its tools are its own,
+ * demoTools.ts; MDF is builtin), then the file opened on the Job page through the existing opener; or an empty named
+ * project (R10). Everything goes through the existing project store, which the account sync carries; nothing here
+ * touches storage of its own.
  */
 import { withProjects } from '../projects/browserStore.ts';
 import type { ProjectStore } from '../projects/store.ts';
 import { executionLock, openProjectFile, type OpenResult } from '../workspace/fileBridge.ts';
-import { selectedMachine, toolStore, type ToolEntry } from '../workspace/library.ts';
-import { freeToolNumber } from '../workspace/tools/freeNumber.ts';
-import { DEMO_NAME, DEMO_STOCK, DEMO_TOOL, demoFile, demoSetup } from './demoProject.ts';
+import { DEMO_ENTRY } from '../workspace/demoTools.ts';
+import { selectedMachine } from '../workspace/library.ts';
+import { DEMO_NAME, DEMO_STOCK, demoFile, demoSetup } from './demoProject.ts';
 
 export interface CreateDeps {
   readonly projects: <T>(fn: (s: ProjectStore) => Promise<T>) => Promise<T>;
@@ -22,25 +22,9 @@ const LIVE: CreateDeps = { projects: withProjects, open: openProjectFile, lock: 
 
 export interface CreateResult { readonly ok: boolean; readonly projectId: string | null; readonly name: string; readonly reason: string | null }
 
-/** The demo tool's library entry, added once when missing. */
-export function ensureDemoTool(): ToolEntry {
-  const list = toolStore.value.value;
-  const byId = new Map(list.map(entry => [entry.tool.id, entry]));
-  let id = DEMO_TOOL.id;
-  // An edited copy belongs to the member. Give the replacement a distinct, reusable id.
-  for (let copy = 2; byId.has(id); copy++) {
-    const existing = byId.get(id)!;
-    if (existing.tool.type === DEMO_TOOL.type && existing.tool.geometry.diameter === DEMO_TOOL.geometry.diameter) return existing;
-    id = `${DEMO_TOOL.id}.${copy}`;
-  }
-  const entry: ToolEntry = { number: freeToolNumber(list), store: null, tool: { ...DEMO_TOOL, id } };
-  toolStore.set([...list, entry]);
-  return entry;
-}
-
 /** The demo on its own built-in stock (OD-42: the wizard no longer asks for stock). */
 export async function createDemo(deps: CreateDeps = LIVE): Promise<CreateResult> {
-  const tool = ensureDemoTool();
+  const tool = DEMO_ENTRY;
   const machine = selectedMachine.value;
   const project = await deps.projects(async (s) => {
     const p = await s.create(DEMO_NAME);

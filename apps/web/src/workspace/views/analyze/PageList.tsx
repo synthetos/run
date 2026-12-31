@@ -6,7 +6,8 @@ import type { AdvisorRow } from '../../advisorModel.ts';
 import { machineInput } from '../../advisorState.ts';
 import { goToSourceLine } from '../../analysisState.ts';
 import { blockedLines } from '../../blockingFindings.ts';
-import { selectedMachine, toolStore } from '../../library.ts';
+import { jobTools } from '../../demoTools.ts';
+import { selectedMachine } from '../../library.ts';
 import { toolLabel } from '../../tools/displayName.ts';
 import { plural } from './format.ts';
 import { Mark, type MarkKind } from './Mark.tsx';
@@ -54,7 +55,7 @@ function fileState(blocked: number, fixes: number, summary: PreviewSummary | und
 }
 
 function Operations({ rows, page, onPage }: Pick<PageListProps, 'rows' | 'page' | 'onPage'>) {
-  const tools = toolStore.value.value;
+  const tools = jobTools.value;
   if (rows.length === 0) return <p>No cutting moves.</p>;
   if (rows.length > NAMED) {
     return <div class="analyze-numbers" role="group" aria-label="Operations, in cutting order">

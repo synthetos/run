@@ -1,19 +1,14 @@
 /** @jsxImportSource preact */
 import { fileZeroOf } from '../../fileZeroOf.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
-import { SAMPLES } from '../../samples.ts';
+import { isSampleFile } from '../../samples.ts';
 import { Icon } from '../../icons.ts';
 import { activeJob } from '../../jobModel.ts';
 import { num } from '../../status.ts';
 
-const samples = SAMPLES.map(s => s.text());
-function isSample(bytes: Uint8Array): boolean {
-  return samples.some(text => bytes.length === text.length && new TextDecoder().decode(bytes) === text);
-}
-
 export function FileCard({ name, result }: { name: string; result: PreviewResult }) {
   const facts = result.facts;
-  const source = isSample(result.bytes) ? 'Run sample' : result.cam ? 'Made with ' + result.cam : null;
+  const source = isSampleFile(result.bytes) ? 'Run sample' : result.cam ? 'Made with ' + result.cam : null;
   const operations = facts.operations.length;
   const tools = facts.tools.length;
   const details = [

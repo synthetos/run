@@ -88,6 +88,13 @@ export const SAMPLES: readonly Sample[] = [
   { id: 'test-square', name: 'test-square.nc', title: 'Test square', text: testSquare },
 ];
 
+const texts = SAMPLES.map((s) => s.text());
+
+/** True for the exact bytes of one of the sample files. */
+export function isSampleFile(bytes: Uint8Array): boolean {
+  return texts.some((text) => bytes.length === text.length && new TextDecoder().decode(bytes) === text);
+}
+
 export function sampleFile(sample: Sample): File {
   return new File([sample.text()], sample.name, { type: 'text/plain' });
 }

@@ -5,7 +5,7 @@ import { connectPrompt } from '../../../live/ConnectPanel.tsx';
 import { releasePoints } from '../../../firmware/releasePoints.ts';
 import { releaseText } from '../../../firmware/releaseTitle.ts';
 import { Icon } from '../../icons.ts';
-import type { LiveView, WorkspaceModel } from '../../model.ts';
+import type { LiveActions, LiveView } from '../../model.ts';
 import type { BoardSummary } from '../firmwareUpdate.ts';
 import { OtherVersions, type Choices } from './OtherVersions.tsx';
 
@@ -13,7 +13,9 @@ interface Props {
   view?: LiveView | null;
   board: BoardSummary;
   releases: Choices;
-  actions: WorkspaceModel['actions']['value'];
+  actions: Pick<LiveActions, 'connect' | 'firmware'> | null;
+  /** Other versions in every mode (the open update page has no Simple and Advanced). */
+  versions?: boolean;
 }
 
 const fbText = (n: number | null) => n?.toFixed(2) ?? 'unknown';
@@ -99,7 +101,7 @@ function listed(props: Props, catalog: Parameters<typeof releasesForHardware>[0]
   const quiet = latest ? 'Your board is up to date' : 'No release for hardware version ' + (shown.hv ?? 'unknown') + ' yet.';
   return [
     featured ? offer(props, featured) : frame(quiet, [h('p', null, label), notices(board)]),
-    releases.advanced && rows.length > 0 && h(OtherVersions, { releases, rows, minimum: list?.minimumFb ?? null, current, featured }),
+    (releases.advanced || props.versions === true) && rows.length > 0 && h(OtherVersions, { releases, rows, minimum: list?.minimumFb ?? null, current, featured }),
   ];
 }
 

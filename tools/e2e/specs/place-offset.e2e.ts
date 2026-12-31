@@ -5,6 +5,9 @@
  */
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
+import { ownTools } from './ownTools.ts';
+
+test.beforeEach(({ page }) => ownTools(page));
 
 // T1 (3.175 mm) cuts a 20 × 10 mm rectangle from the zero.
 const FILE = ['G21 G90', 'T1 M6', 'G0 Z5', 'G0 X0 Y0', 'G1 Z-1 F300', 'G1 X20', 'G1 Y10', 'G1 X0', 'G1 Y0', 'G0 Z5', 'M30'].join('\n');

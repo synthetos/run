@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
 import { MachineInsight } from '../src/workspace/insight/MachineInsight.ts';
-import { job, liveModel, snap, type Snapshot } from './jobFixtures.ts';
+import { withJobTools, job, liveModel, snap, type Snapshot } from './jobFixtures.ts';
 
 function draw(snapshot: Snapshot): string {
   const { model } = liveModel(snapshot);
@@ -22,6 +22,7 @@ it('hides the block without a connected board', () => {
 });
 
 it('shows report age, converts feed and uses the active file tool and single speed', () => {
+  withJobTools();
   const active = job({ phase: 'running', startedAt: 1 });
   const html = draw(snap({
     live: { qr: 30, feed: 10, spc: 1 },

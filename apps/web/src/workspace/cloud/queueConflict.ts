@@ -2,7 +2,6 @@ import { toolCopyAllocator } from './copyToolNumber.ts';
 import type { CloudRecord } from '@synthetos/contracts';
 import type { Tool } from '@synthetos/library';
 import { cleanSeedTool } from '../tools/cleanSeedTool.ts';
-import { SEED_TOOLS } from '../librarySeed.ts';
 import { canonical, contentHash, type CloudCache, type PendingWrite } from './cloudCache.ts';
 import { browserCopy, validContent } from './libraryRecords.ts';
 import { accept, putPending, storeHead } from './queueWrites.ts';
@@ -22,10 +21,6 @@ function priorResponse(cache: CloudCache, pending: PendingWrite, current: CloudR
   if (current === null) return false;
   if (pending.kind === 'project' && pending.content === null && current.archivedAt !== null) {
     accept(cache, pending, current); return true;
-  }
-  const seed = pending.kind === 'tool' ? SEED_TOOLS.find(e => e.tool.id === pending.id) : undefined;
-  if (pending.content === null && pending.parent === null && seed !== undefined && (current.archivedAt !== null || canonical(current.content) === canonical(seed.tool))) {
-    accept(cache, pending, current, current.archivedAt !== null); return true;
   }
   if (pending.content !== null && canonical(current.content) === canonical(pending.content) && current.archivedAt === null) {
     accept(cache, pending, current); return true;

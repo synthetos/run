@@ -9,6 +9,7 @@ import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
 import { chooseSpindleTool } from './helpers.ts';
 import { connect, open, phase, start } from './jobFlow.ts';
+import { ownTools } from './ownTools.ts';
 
 // Lines: 1 units, 2 a rapid over the stock, 3 down to the top (no cut), 4 a 100 mm ramp to 0.5 mm deep, 5 up, 6 end.
 const RAMP = `${['G21 G90', 'G0 X10 Y10', 'G1 Z0 F300', 'G1 X110 Z-0.5 F600', 'G0 Z5', 'M30'].join('\n')}\n`;
@@ -20,6 +21,7 @@ async function executing(worker: Worker): Promise<number | null> {
 
 test('the stock goes part way along a long line while the board is still on it', async ({ page }) => {
   test.setTimeout(120_000);
+  await ownTools(page);
   const worker = await connect(page);
   await open(page, RAMP, 'ramp.nc');
   await chooseSpindleTool(page, '1');

@@ -9,6 +9,9 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
+import { ownTools } from './ownTools.ts';
+
+test.beforeEach(({ page }) => ownTools(page));
 
 const rect = ({ x0, x1, y0, y1 }: { x0: number; x1: number; y0: number; y1: number }, header: readonly string[] = []): string =>
   [...header, 'G21 G90', 'T1 M6', 'G0 Z5', `G0 X${x0} Y${y0}`, 'G1 Z-2 F300', `G1 X${x1}`, `G1 Y${y1}`, `G1 X${x0}`, `G1 Y${y0}`, 'G0 Z5', 'M30'].join('\n');

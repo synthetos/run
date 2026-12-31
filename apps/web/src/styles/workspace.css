@@ -12,6 +12,7 @@
  */
 @import './settings.css';
 @import './browser-work.css';
+@import './firmware-cards.css';
 @import './board-settings.css';
 
 /* Stacking order of the workspace, in one place. Every z-index in this file
