@@ -1,7 +1,7 @@
 import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogFeed } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
-import type { Axis, ConnectionNotices, Identity, LiveState } from './liveState.ts';
+import type { Axis, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
@@ -502,7 +502,7 @@ export type PolledValues = Readonly<Required<Pick<PollCycle, 'stat' | 'hold' | '
 export interface DwellWait { readonly durationMs: number; readonly until: number | null }
 
 /** The reducer's whole state. Plain, frozen data. */
-export interface SessionState {
+export interface SessionState extends InterruptedRecords {
   readonly rotary?: RotaryBinding;
   /** Accepted G4 durations not yet discharged by a conservative resting interval. */
   readonly dwellWait?: DwellWait | null;
@@ -516,7 +516,6 @@ export interface SessionState {
   readonly expectedDeviceId: string | null;
   /** The next connect starts with the UNKNOWN overlay (after LOST or an update reset, SAFETY §3). */
   readonly unknownOnNextConnect: boolean | 'update';
-  readonly interruptedHomes?: ReadonlyMap<string, readonly JogAxis[]>;
   /** The board has said XOFF and not yet XON (lines wait; realtime bytes do not). */
   readonly xoff: boolean;
   /** Footer revision of the first response on this link; a change is a FAULT (SAFETY §3). */
@@ -695,7 +694,8 @@ export type SessionIntent =
    * `unknown`: the window knows the previous session ended without a clean disconnect (a reload or
    * discard while LIVE, W6), so this connect starts in the UNKNOWN overlay (SAFETY §3).
    */
-  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean | 'update'; readonly interruptedHomes?: SessionState['interruptedHomes'] }
+  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean | 'update' }
+    & InterruptedRecords
   | { readonly intent: 'disconnect' }
   | { readonly intent: 'feedhold' }
   | { readonly intent: 'stopJob' }

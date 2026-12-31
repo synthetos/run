@@ -84,6 +84,22 @@ describe('ProbeZ: the mount under Position', () => {
     expect(buttons(t.render(), 'probe-open')).toHaveLength(1);
   });
 
+  it.each([
+    [true, 'Position not verified: the last job was cut off.', ''],
+    [undefined, 'The previous session ended while connected.', 'Check the machine, then confirm above.'],
+  ])('an open position question (cut-off job %s): its reason, and a next step only where one can be confirmed', (interruptedJob, reason, next) => {
+    const s = snapshot(probeSnap({ block: 'unknown' }), { base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'] });
+    const { model } = liveModel(null);
+    model.live.value = liveView({ ...s, live: { ...s.live, ...(interruptedJob ? { interruptedJob } : {}) } });
+    const t = harness(model);
+    const open = button(t.render(), 'probe-open');
+    expect(open.props['title']).toBe(reason);
+    click(open);
+    const card = t.render();
+    expect(text(one(card, byAttr('data-probe-block', 'unknown')))).toBe(reason);
+    expect(all(card, byAttr('class', 'probe-next')).map(text).join('')).toBe(next);
+  });
+
   it('prerendered, a press does nothing; Setup’s Cancel closes it; the last thickness on this board is offered', () => {
     const still = root(h(ProbeZ, { model: null }) as never);
     click(button(still, 'probe-open'));

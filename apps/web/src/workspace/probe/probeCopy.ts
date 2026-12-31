@@ -3,6 +3,7 @@
  * "Contact" is the board's word; nothing here says the tool touched the plate or that zero is set unless the
  * session reported it. The safety strings (W51, W52, C39) come from @synthetos/safety via probeStrings.ts. Pure.
  */
+import { w6CutJobStrip } from '@synthetos/safety';
 import type { ProbeBlock, ProbeOutcome } from '../../machine-worker/probeShared.ts';
 import { mm, noContactBody } from '../../report/probeDetail.ts';
 
@@ -39,6 +40,11 @@ export const BLOCK_COPY: Readonly<Record<ProbeBlock, BlockCopy>> = Object.freeze
   tempOffset: { reason: 'A temporary offset is in force.', next: 'Clear it on the Offsets tab (Advanced).' },
   noWcs: { reason: 'No work coordinate system is active, so there’s no Z zero to set.', next: 'Choose G54 to G59 on the Offsets tab (Advanced).' },
 });
+
+/** After a job that was cut off nothing can be confirmed: only a homing or Set position ends it. */
+export function blockCopy(block: ProbeBlock, cutJob = false): BlockCopy {
+  return cutJob && block === 'unknown' ? { reason: w6CutJobStrip(), next: null } : BLOCK_COPY[block];
+}
 
 /** What the Result card offers besides "The plate is off". */
 export type ResultAction = 'lift' | 'clear' | 'none';

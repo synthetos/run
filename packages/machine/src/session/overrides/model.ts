@@ -11,6 +11,8 @@ export interface OverrideReading {
 export interface OverrideView {
   readonly feed: OverrideReading;
   readonly spindle: OverrideReading;
+  /** The factors the board last said it holds, in %, however long ago. Null until read since the connect or the last job. */
+  readonly standing: Readonly<Record<OverrideChannel, number | null>>;
   readonly busy: boolean;
   readonly error: string | null;
 }
@@ -19,6 +21,8 @@ export interface OverrideMemory {
   readonly since: number;
   readonly nextRead: number;
   readonly pending: string | null;
+  /** The newest value asked for per control while another one is in flight. Sent, checked again, after its answer. */
+  readonly next?: Readonly<Partial<Record<OverrideChannel, number>>> | undefined;
   readonly error: string | null;
 }
 export type OverrideState = SessionState & { readonly overrides?: OverrideMemory | undefined };
@@ -42,10 +46,10 @@ export function parseOverrideLine(line: string): OverrideRequest | null {
   const m = /^\{"rt":\{"(mfo|sso)":(0\.[1-9]|1(?:\.[1-5])?)\}\}$/.exec(line);
   return m === null ? null : { channel: m[1] === 'mfo' ? 'feed' : 'spindle', percent: Math.round(Number(m[2]) * 100) };
 }
-function value(s: OverrideState, key: string): number | null {
+function value(s: OverrideState, key: string, maxAgeMs = 2500): number | null {
   const entry = s.values[key];
   const now = s.live.lastRxAt ?? 0;
-  if (!s.overrides || !entry || entry.status !== 0 || entry.at < s.overrides.since || now - entry.at > 2500) return null;
+  if (!s.overrides || !entry || entry.status !== 0 || entry.at < s.overrides.since || now - entry.at > maxAgeMs) return null;
   if (typeof entry.value === 'boolean') return Number(entry.value);
   return typeof entry.value === 'number' && Number.isFinite(entry.value) ? entry.value : null;
 }
@@ -53,11 +57,16 @@ function reading(s: OverrideState, keys: readonly string[]): OverrideReading {
   const [requested, effective, capped, permitted] = keys.map(key => value(s, key));
   return Object.freeze({ requested: requested == null ? null : Math.round(requested * 100), effective: effective == null ? null : Math.round(effective * 100), capped: capped === 1, permitted: permitted == null ? null : permitted === 1 });
 }
+function standing(s: OverrideState, key: string): number | null {
+  const factor = value(s, key, Infinity);
+  return factor === null ? null : Math.round(factor * 100);
+}
 export function overrideView(s: OverrideState): OverrideView | null {
   if (!supportsOverrides(s)) return null;
   return Object.freeze({
     feed: reading(s, OVERRIDE_TOKENS.slice(0, 4)),
     spindle: reading(s, OVERRIDE_TOKENS.slice(4)),
+    standing: Object.freeze({ feed: standing(s, 'mfo'), spindle: standing(s, 'sso') }),
     busy: s.overrides?.pending != null,
     error: s.overrides?.error ?? null,
   });

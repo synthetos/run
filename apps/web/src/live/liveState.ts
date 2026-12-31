@@ -35,6 +35,8 @@ export interface LiveState {
   transcript: TranscriptStatus;
   apply: ApplyState;
   disconnectRefused: string | null;
+  /** The refusal came from the machine's state (the allow matrix), so it ends when that state does. */
+  refusedByState?: boolean;
   /** The Firmware and Backups tabs, once the records are open (null until then, and when IndexedDB fails). */
   firmwareHub: FirmwareHub | null;
   readoutSeq: number;
