@@ -47,22 +47,23 @@ function useSetup(inStep = false) {
   const [receipt, setReceipt] = useState<{ job: string; machine: string | undefined; text: string } | null>(null);
   const bedNote = receipt?.job === job.id && receipt.machine === job.machine?.id ? receipt.text : null;
   const setBedNote = (text: string | null) => setReceipt(text === null ? null : { job: job.id, machine: job.machine?.id, text });
-  const edit = (change: (job: Job) => Job): void => {
-    if (executionLock.value !== null || activeJob.value?.id !== job.id) return;
+  const refused = (): boolean => executionLock.value !== null || activeJob.value?.id !== job.id;
+  /** False when the edit was refused: such an edit passes no step. */
+  const edit = (change: (job: Job) => Job): boolean => {
+    if (refused()) return false;
     updateActiveJob(change);
+    return true;
   };
   const passed = (): void => { if (inStep) passStep(job, 'stock'); };
   const setup = (patch: Partial<Job['setup']>): void => {
-    edit((j) => withSetup(j, patch));
-    passed();
+    if (edit((j) => withSetup(j, patch))) passed();
   };
   // `job` may show the stock at the board's zero. Every edit starts from the stored stock, so that place is never saved.
   const setStock = (patch: Partial<Stock>): void => {
-    edit((j) => withSetup(j, { stock: stockWithPatch(j.setup.stock, patch) }));
-    passed();
+    if (edit((j) => withSetup(j, { stock: stockWithPatch(j.setup.stock, patch) }))) passed();
   };
   const setCorner = (axis: 'x' | 'y', at: number): void => {
-    if (executionLock.value !== null || activeJob.value?.id !== job.id) return;
+    if (refused()) return;
     typeCorner(axis, (j) => withSetup(j, { stock: stockWithCorner(j.setup.stock, { [axis]: at }) }));
     passed();
   };
@@ -233,8 +234,7 @@ export function JobSetupPanel({ step, locked, travel = null }: { readonly step: 
   const state = useSetup(true);
   const { job, advanced } = state;
   const edit = (change: (job: Job) => Job): void => {
-    state.edit(change);
-    passStep(job, 'zero');
+    if (state.edit(change)) passStep(job, 'zero');
   };
   return h('div', { class: 'job-setup-panels' },
     locked ? h('p', { class: 'fine', role: 'status' }, 'Setup is locked while this job owns the machine.') : null,
