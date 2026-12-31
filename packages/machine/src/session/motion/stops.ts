@@ -1,3 +1,4 @@
+import { needsFlush } from '../stopNotice.ts';
 import { sameOwner } from '../jogFeed.ts';
 import { holdExpired, phoneFeed } from '../holdDeadline.ts';
 import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
@@ -44,7 +45,7 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   t.set({
     queue,
     notices,
-    motion: { ...ctx, ...(s.expected.some(e => e.stopBarrier) ? { lostAnswer: true } : {}),
+    motion: { ...ctx, ...(needsFlush(s) ? { lostAnswer: true } : {}),
       repeatPhoneStop: ctx.jog?.phone ? s.epoch : ctx.repeatPhoneStop,
       phase: 'hold', reason, jog: null, steps: [], confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs, holdPolls: 0 },
     ...(stop ? { base: 'STOPPING_JOB' as const } : {}),

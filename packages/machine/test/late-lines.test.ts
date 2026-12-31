@@ -68,6 +68,23 @@ function losePoll(h: Harness): void {
 const idle = (h: Harness) => h.session.state.motion === null && h.session.state.job?.stopping !== true;
 const x = (h: Harness) => h.session.snapshot.live.mpo.x as number;
 
+/** Reply ordering alone never permits motion after an unanswered stop. */
+async function recover(h: Harness, flush: boolean): Promise<void> {
+  expect(h.session.state.fault?.cause).toBe('stopNotConfirmed');
+  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(false);
+  if (flush) {
+    expect(h.session.ackFault().allowed).toBe(false);
+    expect(h.session.stopJob().allowed).toBe(true);
+    await h.run(3000);
+  }
+  expect(h.session.ackFault().allowed).toBe(true);
+  await h.run(2000);
+  expect(h.session.state.fault).toBeNull();
+  expect(await runUntil(h, () => h.session.state.base === 'CONNECTED_UNKNOWN', 8000)).toBe(true);
+  expect(h.session.request({intent:'positionVerify'})).toEqual({allowed:true});
+  await h.run(500);
+}
+
 /** A 1 mm jog that runs to its end without one missed answer. */
 async function jogs(h: Harness): Promise<void> {
   const from = x(h);
@@ -98,6 +115,7 @@ describe.each([0, 1] as const)('rxm %i outside a job', (rxm) => {
     expect(gcode(h).slice(from).map((l) => l.split(' ')[0])).toEqual(['M5', 'M9', 'G90']);
     expect(h.session.state.notices.adviseEstop).toBe(line !== 'G90');
     await h.run(3000);
+    await recover(h, true);
     await jogs(h);
     await jogs(h);
   });
@@ -128,6 +146,12 @@ it('as recorded on the board: M9 and G90 follow the one wait at once, and all th
   expect(g90 - m9).toBeLessThan(100);
   const stop = writes(h).slice(from);
   expect(stop.slice(stop.indexOf('M5'), stop.indexOf('M9') + 1)).toEqual(['M5', ...POLL, ...POLL, 'M9']);
+  await h.run(500);
+  // The lost row is retired, yet a fresh Stop is still required before acknowledgment.
+  expect(h.session.state.expected.some(e => e.stopBarrier)).toBe(false);
+  expect(h.session.state.unflushedLossEpoch).toBe(h.session.state.epoch);
+  await recover(h, true);
+  expect(h.session.state.unflushedLossEpoch).toBeUndefined();
   for (const pause of [7000, 13_000, 19_000]) {
     await h.run(pause);
     await jogs(h);
@@ -142,6 +166,7 @@ it('the answer to M5 comes 2.3 s late: it is not taken for M9, and every line ha
   expect(await runUntil(h, () => idle(h), 12_000, 1)).toBe(true);
   expect(gcode(h)).toEqual(['M5', 'M9', expect.stringContaining('G90')]);
   await h.run(3000);
+  await recover(h, false);
   await jogs(h);
 });
 
@@ -162,6 +187,7 @@ describe('outside a stop', () => {
     await h.run(ANSWER_MS + 700);
     expect(gcode(h)).toEqual(['M5', 'M9']);
     expect(h.session.state.expected).toEqual([]);
+    expect(h.session.state.fault).toBeNull();
     await jogs(h);
   });
 
@@ -179,7 +205,10 @@ describe('outside a stop', () => {
     h.loseAnswers('G21');
     expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
     expect(await runUntil(h, () => h.session.state.motion === null, 8000)).toBe(true);
-    expect(h.session.state.notices.motion?.kind).toBe('refused');
+    expect(h.session.state.notices.motion?.kind).toBe('failed');
+    // G21 is a jog line. The existing lost-travel rule latches FAULT and automatically flushes.
+    expect(writes(h)).toContain('%');
+    await recover(h, false);
     await h.run(500);
     await jogs(h);
   });
@@ -215,6 +244,7 @@ describe('where nothing proves it', () => {
     expect(gcode(h)).toEqual(['M5', 'M9', expect.stringContaining('G90')]);
     expect(h.session.state.notices).toMatchObject({ adviseEstop: true, motion: { kind: 'failed' } });
     await h.run(3000);
+    await recover(h, true);
     await jogs(h);
   });
 

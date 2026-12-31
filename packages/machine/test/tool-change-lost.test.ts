@@ -95,8 +95,13 @@ it.each(['M5','M9'].flatMap(line=>[false,true].map(press=>({line,press}))))(
   if(press) expect(h.session.stopJob().allowed).toBe(true);
   await h.run(2100);
   expect(h.session.snapshot.job?.phase).toBe('failed');
-  expect(h.session.snapshot.job?.message).toContain('use your E-stop');
-  expect(h.session.snapshot.notices.adviseEstop).toBe(true);
+  if (press) {
+    expect(h.session.snapshot.job?.message).toContain('queue cleared, spindle and coolant off');
+    expect(writes(h).slice(-100)).toContain('M9');
+  } else {
+    expect(h.session.snapshot.job?.message).toContain('use your E-stop');
+    expect(h.session.snapshot.notices.adviseEstop).toBe(true);
+  }
 });
 
 it('does not repeat the flush when Stop job loses its M9 answer during a tool-change jog',async()=>{
@@ -119,7 +124,7 @@ it('keeps W12 first and asks for no action during the automatic tool-change flus
   expect(await runUntil(h,()=>h.session.snapshot.fault!==null,3000)).toBe(true);
   expect(h.session.snapshot.fault?.detail).toBe(w12());
   expect(await runUntil(h,()=>h.session.state.motion?.phase==='flush',1000,5)).toBe(true);
-  expect(h.session.state.expected.some(e=>e.stopBarrier)).toBe(true);
+  expect(h.session.state.expected.some(e=>e.stopBarrier) || h.session.state.unflushedLossEpoch===h.session.state.epoch).toBe(true);
   const {fault,notices}=h.session.snapshot;
   expect(fault?.detail).toBe('The machine did not answer a command.');
   expect(notices.motion?.text).toBe(fault?.detail);

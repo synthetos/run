@@ -5,12 +5,16 @@ type Update = { s: SessionState; set(patch: Partial<SessionState>): void };
 const missingAnswer = 'The machine did not answer a command.';
 export const unanswered = missingAnswer + ' Press Stop job, then acknowledge the fault.';
 
+export function needsFlush(s: SessionState): boolean {
+  return s.unflushedLossEpoch === s.epoch || s.expected.some(e => e.stopBarrier);
+}
+
 export function ackStage(state: SessionState): 'closing' | 'verify' | 'stop' | 'ready' {
   // Pause leaves a lost move held indefinitely. Only Stop job starts its flush.
   if (state.motion?.phase === 'held' && state.motion.lostAnswer) return 'stop';
   if (state.motion !== null || state.job?.stopping) return 'closing';
   if (state.ackVerify !== null) return 'verify';
-  return state.expected.some(e => e.stopBarrier) ? 'stop' : 'ready';
+  return needsFlush(state) ? 'stop' : 'ready';
 }
 
 // Under both overlays another press can only send !, so it cannot clear a missing-answer barrier.

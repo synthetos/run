@@ -61,7 +61,7 @@ export function pollFlush(t: MotionTx, at: number, { ctx, s, p, confirm }: PollC
   // % discards buffered input. Two complete rest polls on ordered serial
   // put every possible pre-flush answer behind us. A fabricated empty
   // reply after this barrier cannot be distinguished from M5 at jv 3.
-  t.set({ expected: s.expected.filter(e => !(ctx.lostAnswer && e.stopBarrier) && (!e.late || e.phonePieceAt === undefined)) });
+  t.set({ unflushedLossEpoch: undefined, expected: s.expected.filter(e => !(ctx.lostAnswer && e.stopBarrier) && (!e.late || e.phonePieceAt === undefined)) });
   t.set({ dwellWait: null }); // two polls confirm the requested flush; its timer is cancelled
   finish(t, at);
   return;

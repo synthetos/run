@@ -88,7 +88,10 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
     clearQueue(t, deps);
     return;
   }
-  if (lostTravel(t, index, at, deps)) return;
+  if (lostTravel(t, index, at, deps)) {
+    onAnswerMissed(t, missed, deps.features.POLL_TOKENS);
+    return;
+  }
   missedSetting(t, missed, deps);
   missedWork(t, { missed, at }, deps);
   finishTimeout(t, { missed, at }, deps);

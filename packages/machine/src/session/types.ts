@@ -533,6 +533,8 @@ export interface SessionState extends ConnectionMemory {
   readonly changeAnswers: Readonly<Record<string, ReadValue>>;
   readonly queue: readonly PendingRead[];
   /** Written lines whose answers are owed, oldest first. */
+  /** Rest polls settled a missing stop reply for routing only. A later confirmed flush is still due (§4.4). */
+  readonly unflushedLossEpoch?: number;
   readonly expected: readonly Expected[];
   /** A line handed to the transport whose write has not completed; `seq` is its number on this link. */
   readonly writing: (PendingRead & { readonly seq: number }) | null;

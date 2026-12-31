@@ -34,7 +34,13 @@ it.each(['M5','M9','G90','M5 M9','M5 G90','M9 G90','M5 M9 G90'])('continues afte
   expect(h.session.request({intent:'ackFault'})).toMatchObject({
     allowed:false, reason:'Stop not confirmed.',remedy:'Press Stop job, then acknowledge the fault.',
   });
-  for(let i=0;i<2;i++) expect(at[i+1]!-at[i]!).toBeLessThanOrEqual(2001);
+  for(let i=0;i<2;i++){
+    const gap=at[i+1]!-at[i]!;
+    if(lines.split(' ').includes(closing[i]!)){
+      expect(gap).toBeGreaterThanOrEqual(2000);
+      expect(gap).toBeLessThan(2100); // one timeout and two complete polls
+    }else expect(gap).toBeLessThan(100);
+  }
   expect(h.session.stopJob().allowed).toBe(true);
   await h.run(3000);
   expect(tail().slice(-5)).toEqual(['!','%',...closing]);
