@@ -161,7 +161,7 @@ export class UpdateController {
     const changes = this.state.value.changes;
     this.patch({ changes: [] });
     const result = await this.#applier.apply(changes);
-    if (result.kind === 'done') this.#readout.reread();
+    if (result.kind === 'done') this.#readout.reread(result.steps);
   }
   async action(run: () => Promise<string | null>): Promise<void> {
     const before = this.state.value.message;
