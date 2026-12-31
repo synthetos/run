@@ -57,6 +57,7 @@ export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'po
   if (unclean && closed) {
     // The same page reads this signal, not the persisted marker, on the next open.
     ctx.options.previousSession.value = true;
+    ctx.state.leftOpen = true;
     leave();
   }
   ctx.state.disconnectRefused = closed ? null : (refused ?? 'Disconnect failed.');

@@ -76,7 +76,7 @@ export function onVerifyAnswer(t: Tx, message: { token: string; value: number | 
   t.removeOverlay('FAULT');
   t.removeOverlay('READ_ONLY');
   t.removeOverlay('ORPHANED_MOTION');
-  t.requirePositionCheck();
+  t.requireOwnPositionCheck();
   startProbe(t, 0, undefined);
 }
 

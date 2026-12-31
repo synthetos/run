@@ -18,6 +18,7 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { pressResume } from './resumeJob.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
 
@@ -266,7 +267,7 @@ test('a breakpoint stops the job before its line with the queue drained; Resume 
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('breakpoint');
   await expect(page.locator('[data-job="breakpoint"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · line 9');
   expect((await writes(worker)).filter((w) => w.startsWith('N')).at(-1)).toMatch(/^N8 /);
-  await page.locator('[data-job="breakpoint"] [data-action="job-resume"]').click();
+  await pressResume(worker, page.locator('[data-job="breakpoint"]'));
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
 });
 

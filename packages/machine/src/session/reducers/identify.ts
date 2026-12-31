@@ -10,6 +10,7 @@ import {
 } from '@synthetos/protocol';
 import { isReadAllowed } from '@synthetos/schema';
 import { recallCutJob } from '../cutJob.ts';
+import { resolveReload } from './reloadCheck.ts';
 import { homeRecordKey } from '../homedAxes.ts';
 import { writeLineCapFor } from '../../writeShape.ts';
 import { restingStat, restingUsesHold } from '../resting.ts';
@@ -131,10 +132,12 @@ export function finishReading(t: Tx, at: number, deps: ReducerDeps): void {
   if (resting) retireAlarmNotices(t);
   if (!resting && !alarmed) t.addOverlay('ORPHANED_MOTION');
   checkFlowControl(t, live, deps);
+  const capable = features.motionCapable?.(t.s, t.config) === true;
+  resolveReload(t, resting, capable);
   t.set({ base: 'CONNECTED_UNKNOWN', queue: t.s.queue.filter((q) => q.purpose !== 'reading') });
   // A motion session with nothing in the way goes to idle (or ALARM). UNKNOWN (after a reconnect) waits
   // for "I've checked the machine" (positionVerify); any other overlay keeps CONNECTED_UNKNOWN.
-  if (features.motionCapable?.(t.s, t.config) && t.s.overlays.length === 0) t.set({ base: alarmed ? 'ALARM' : features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });
+  if (capable && t.s.overlays.length === 0) t.set({ base: alarmed ? 'ALARM' : features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });
   startSeed(t);
   followStopWish(t, at, deps);
 }
@@ -152,7 +155,8 @@ export function bindIdentify(deps: ReducerDeps): Pick<ReducerDeps, 'advanceProbe
 function beginReading(t: Tx, c: Classification, deps: ReducerDeps): void {
   const { READING_TOKENS, MOTION_READING_TOKENS, REPORTS_IDLE, checkUnclassifiedResting } = deps;
   const dialect = c.dialect;
-  const tokens = t.config.release.motion ? [...READING_TOKENS, ...MOTION_READING_TOKENS] : READING_TOKENS;
+  const tokens = t.config.release.motion ? [...READING_TOKENS, ...MOTION_READING_TOKENS] : [...READING_TOKENS];
+  if (t.s.previousBoards?.length) tokens.push('hom');
   const reads = dialect === null ? [] : tokens.filter((tok) => isReadAllowed(dialect.id, tok, t.s.identity?.fb));
   if (reads.length === 0 || t.s.overlays.includes('ORPHANED_MOTION')) {
     t.set({ base: 'CONNECTED_UNKNOWN', reports: { ...REPORTS_IDLE, phase: 'off' } });

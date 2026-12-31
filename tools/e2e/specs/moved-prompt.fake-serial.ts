@@ -1,8 +1,8 @@
 /**
- * The "Has the machine moved since last time?" question right after the setup wizard (owner 164, 2026-11-19): a
+ * The "Is the position still right?" question right after the setup wizard (owner 164, 2026-11-19): a
  * board connected with the previous session's marker still set (UNKNOWN), then the wizard finished with "Go to the
  * Job page". On a board Run can control, each answer closes the question. On the owner's 449.01 (READ_ONLY: reads and
- * stops only, SAFETY §4.1) the session refuses "It hasn't moved", so the question is not asked: the Position panel's
+ * stops only, SAFETY §4.1) the session refuses "Position is right", so the question is not asked: the Position panel's
  * Update required card is the way out. RUN_SCREENSHOTS=1 writes the pictures to docs/design/screenshots/moved-prompt/.
  */
 import type { Locator, Page, Worker } from '@playwright/test';
@@ -45,9 +45,9 @@ async function finishWizard(page: Page, theme: 'light' | 'dark', build?: Record<
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`after the wizard on a board Run controls, Later closes the question (${theme})`, async ({ page }) => {
+  test(`after the wizard on a board Run controls, "Not sure" closes the question (${theme})`, async ({ page }) => {
     const { question } = await finishWizard(page, theme);
-    await expect(question).toContainText('Has the machine moved since last time?', { timeout: 10_000 });
+    await expect(question).toContainText('Is the position still right?', { timeout: 10_000 });
     await expect(question).toContainText('The last session ended while connected');
     await expect(page.locator('[data-region=machine-strip]')).toContainText('Position not verified: the last session ended while connected.');
     await shotIn(page, SHOT_DIR, `question-motion-${theme}-1280`);
@@ -55,9 +55,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(question).toHaveCount(0);
   });
 
-  test(`after the wizard on a board Run controls, "It hasn't moved" closes the question and trusts the position (${theme})`, async ({ page }) => {
+  test(`after the wizard on a board Run controls, "Position is right" closes the question and trusts the position (${theme})`, async ({ page }) => {
     const { worker, question } = await finishWizard(page, theme);
-    await expect(question).toContainText('Has the machine moved since last time?', { timeout: 10_000 });
+    await expect(question).toContainText('Is the position still right?', { timeout: 10_000 });
     await question.locator('[data-action="unknown-verify"]').click();
     await expect(question).toHaveCount(0);
     expect((await session(worker)).overlays).not.toContain('UNKNOWN');
