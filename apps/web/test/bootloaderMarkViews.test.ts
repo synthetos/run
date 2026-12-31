@@ -76,7 +76,7 @@ it.each([
 ] as const)('%s: "press Reset" is said once, and "try the update again" comes after it', (_name, message) => {
   const html = page({ ...flash(null), message });
   expect(html.split('press Reset on the board').length - 1).toBe(1);
-  expect(html.indexOf('You can also try the update again')).toBeGreaterThan(html.indexOf('press Reset on the board'));
+  expect(html.indexOf('Check the cable, then try the update again')).toBeGreaterThan(html.indexOf('press Reset on the board'));
 });
 
 it('a Recovery card where Run wrote nothing says only that', () => {

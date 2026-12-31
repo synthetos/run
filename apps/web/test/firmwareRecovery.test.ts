@@ -189,6 +189,7 @@ it.each(['save fails', 'cancel after the save'] as const)('the wrote:true mark: 
     expect((await r.marks.find(PORT))?.wrote).toBe(false);
   } else {
     expect(r.host.flash.view?.wrote).toBe(true);
+    expect(r.host.flash.view?.cancelled).not.toBe(true);
     expect((await r.marks.find(PORT))?.wrote ?? true).toBe(true);
   }
 }, 60_000);
@@ -348,3 +349,22 @@ it('verified write interrupted during identification checks the same board on th
   if (!s.identity) throw new Error("Expected a board");
   expect(versionCheckDue(pending, { ...s, identity: { ...s.identity, id: "other" } })).toBeNull();
 }, 60_000);
+
+it.each(['banner', 'timeout', 'saving', 'posted'] as const)('cancel in xboot waits passively for the same board: %s', async mode => {
+  const r = rig({ board: { xboot: { windowMs: mode === 'timeout' ? 30_000 : 4800 } } });
+  await r.connect();
+  await beginUpdate(r);
+  const service = r.host.flash;
+  expect(await r.until(() => mode === 'posted' ? !!r.backupsPost() : service.view?.phase === (mode === 'saving' ? 'saving' : 'backup'))).toBe(true);
+  expect(service.cancel()).toEqual({ ok: true });
+  expect(await r.until(() => service.view?.restarting === true, 30_000)).toBe(true);
+  const writes = async () => (await flashLines(r)).filter(line => line.dir === 'tx');
+  const before = await writes();
+  expect(await r.marks.find(PORT)).not.toBeNull();
+  expect(await r.until(() => service.view?.restarting === false, 16_000)).toBe(true);
+  expect(await writes()).toEqual(before);
+  expect(r.board.xboot.pageWrites).toEqual([]);
+  expect(service.view).toMatchObject({ phase: 'failed', cancelled: true, wrote: false, marked: mode === 'timeout' });
+  expect((await r.marks.find(PORT)) === null).toBe(mode !== 'timeout');
+  if (mode === 'timeout') expect(service.view?.recoveryOffered).toBe(true);
+}, 30_000);

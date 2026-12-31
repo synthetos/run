@@ -1,3 +1,4 @@
+import { CancelledCard, showCancelled } from './firmware/CancelledCard.tsx';
 import { UpdateDone, alreadySeen } from './firmware/UpdateDone.tsx';
 import { ReconnectCard } from './firmware/ReconnectCard.tsx';
 import { VersionDiffers } from './firmware/VersionDiffers.tsx';
@@ -190,11 +191,12 @@ function bootloaderPanel({ flash, flasher, startFirmware, setChooseHardware }: B
 }
 
 function recoveryCard(flash: FlashView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
+  if (flash && showCancelled(flash)) return h(CancelledCard, { flash, connect: actions?.connect });
   return flash !== null && (flash.phase === 'recovery' || (flash.phase === 'failed' && flash.recoveryOffered)) ? h(RecoveryCard, { flash, actions }) : null;
 }
 
 function failedCard(flash: FlashView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
-  return flash !== null && flash.phase === 'failed' && !flash.recoveryOffered && flash.bootloader === undefined
+  return flash !== null && !showCancelled(flash) && flash.phase === 'failed' && !flash.recoveryOffered && flash.bootloader === undefined
     ? h(FlashFailedCard, { flash, actions })
     : null;
 }
@@ -257,7 +259,7 @@ function notices({ hub, mark, feedback }: InspectorPanels) {
   const msg = step?.kind === 'failed' && step.source === 'begin' ? step.message : feedback.msg;
   return [
     msg === null ? null : h('p', { class: 'backup-progress danger', role: 'alert', 'data-flash-message': 'true' }, msg),
-    h(BootloaderMarkNote, { flash: mark }),
+    !showCancelled(mark) && h(BootloaderMarkNote, { flash: mark }),
   ];
 }
 

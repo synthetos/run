@@ -66,7 +66,11 @@ export interface FlashView {
   readonly board: { readonly id: string | null; readonly hv: number | null; readonly fb: number | null; readonly fv: number | null } | null;
   /** Follows the recovery wait handle and the start of the first-write commit. */
   readonly canCancel?: boolean;
+  readonly writePage?: { readonly done: number; readonly of: number };
   readonly cancelling?: boolean;
+  readonly cancelled?: boolean;
+  /** Undefined before bootloader entry. False with a mark means no matching banner arrived. */
+  readonly restarting?: boolean;
   /** Seconds left in the recovery countdown. */
   readonly countdown: number | null;
   /** Set once any page was written: the board may hold no complete application until the run completes. */

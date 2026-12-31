@@ -111,7 +111,7 @@ it.each([false, true])('gates the bootloader update on site flasher=%s', flasher
 });
 
 it.each([false, true])('offers Cancel only before writing, wrote=%s', wrote => {
-  const { html, buttons, actions } = firmware({ phase: 'write', wrote });
+  const { html, buttons, actions } = firmware({ phase: wrote ? 'write' : 'backup', wrote });
   expect(html).toContain('data-region="firmware-update"');
   expect(html.includes('data-action="flash-cancel"')).toBe(!wrote);
   if (!wrote) buttons.get('flash-cancel')!.onClick();
@@ -161,4 +161,19 @@ it('keeps a refused begin visible when the checklist view was replaced', () => {
   } as unknown as FirmwareHubView;
   const html = renderToString(h(FirmwareTab, { view: { ...base, firmware, message: { ...base.message!, flasher: true } } }));
   expect(html).toContain('data-flash-message="true">Restore your settings first');
+});
+
+it('only the guarded Connect is offered on cancel, with recovery if startup was not heard', () => {
+  const state = { cancelled: true, marked: true, recoveryOffered: true };
+  for (const patch of [{ restarting: true }, {}, { restarting: false, marked: false }]) {
+    const { html } = firmware({ ...state, ...patch });
+    expect(html).toContain('Update cancelled');
+    expect(html).not.toContain('press Reset');
+    expect(html).not.toContain('flash-recover');
+    expect(html).toContain(patch.restarting ? 'The board is starting again.' : 'Connect to use your board again.');
+  }
+  const { html } = firmware({ ...state, restarting: false });
+  expect(html).toContain('flash-recover');
+  expect(html).toContain('press Reset');
+  expect(html).not.toContain('Update cancelled');
 });

@@ -3,6 +3,8 @@
  * Each says only what Run knows, and says each thing once (owner reports 2026-11-19 and 2026-11-20).
  */
 import { h, type ComponentChild } from 'preact';
+import { uiLevel } from '../jobWorkflow.ts';
+import { BOOTLOADER_ADVICE } from '../../machine-worker/bootloaderAdvice.ts';
 import { w28, w49 } from '@synthetos/safety';
 import type { FlashView } from '../../machine-worker/flashService.ts';
 import { signalText } from '../../shell/signal.tsx';
@@ -29,11 +31,24 @@ function saysBootloader(flash: FlashView): boolean {
 /** A failed update that offers no recovery: what stopped it, then Dismiss. */
 export function FlashFailedCard({ flash, actions }: { readonly flash: FlashView; readonly actions: Actions }): ComponentChild {
   const fine = flash.wrote ? 'Pages were written: use recovery.' : saysBootloader(flash) ? null : 'The board may still be in its bootloader.';
-  return h('section', { class: 'insp', 'data-region': 'flash-failed' },
+  return h('section', { class: 'fw-sheet fw-body', 'data-region': 'flash-failed' },
     h('header', null, h('h2', null, 'Update stopped')),
-    h('p', { role: 'alert' }, flash.message ?? 'The update stopped.'),
+    flash.message && (uiLevel.value.value === 'advanced' || flash.message.includes(BOOTLOADER_ADVICE))
+      ? h('p', { role: 'alert' }, uiLevel.value.value === 'advanced' ? flash.message : BOOTLOADER_ADVICE) : null,
     fine === null ? null : h('p', { class: 'fine' }, fine),
     h('button', { type: 'button', class: 'small', 'data-action': 'flash-dismiss', onClick: () => void actions?.firmware?.dismiss() }, 'Dismiss'));
+}
+
+function recoveryTitle(flash: FlashView, waiting: boolean, tag: ComponentChild) {
+  const write = flash.writePage;
+  const amount = write ? write.done / write.of : 0;
+  return [
+    h('div', { class: 'fw-done-title' }, h('span', { class: 'fw-dial pending', 'aria-hidden': true,
+      style: { background: 'conic-gradient(var(--muted) ' + amount * 100 + '%, var(--rule) 0)' } }),
+      h('h2', null, waiting ? 'Waiting for the board' : 'Update stopped'), tag),
+    write && uiLevel.value.value === 'advanced' && h('p', { class: 'fine' },
+      "Stopped while writing: page " + (write.done + 1) + " of " + write.of + ". The backups from before this update are kept."),
+  ];
 }
 
 /** Recovery after a failed update: what happened first, then the way out, then W28. */
@@ -42,12 +57,11 @@ export function RecoveryCard({ flash, actions }: { readonly flash: FlashView; re
   // Only a run that wrote to the flash can have left the board without firmware. Run knows only what it wrote: a
   // board found in its bootloader may hold no firmware either way.
   const tag = flash.wrote ? h('span', { class: 'tag danger' }, 'No firmware running') : h('span', { class: 'tag warn', 'data-recovery-wrote': 'false' }, 'Nothing written');
-  const retry = saysBootloader(flash) ? 'You can also try the update again. Do not unplug it during the update.' : 'The board may still be in its bootloader. Try the update again. Do not unplug it during the update.';
-  return h('section', { class: 'insp flash-recovery', 'data-region': 'flash-recovery' },
-    h('header', null, h('h2', null, 'Recovery'), tag),
+  return h('section', { class: 'fw-sheet fw-body flash-recovery', 'data-region': 'flash-recovery' },
+    recoveryTitle(flash, waiting, tag),
     flash.wrote ? null : h('p', null, 'Run wrote nothing.'),
     flash.message === null ? null : h('p', { role: 'alert' }, recoveryMessage(flash.message)),
-    waiting && flash.countdown !== null ? h('p', { class: 'recovery-count', role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown ?? 0 })) : waiting ? null : h('p', null, retry),
+    waiting && flash.countdown !== null ? h('p', { class: 'recovery-count', role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown ?? 0 })) : waiting ? null : h('p', null, 'Check the cable, then try the update again.'),
     h('p', { class: 'flash-danger', 'data-safety': 'W28' }, ...signalText(w28())),
     // Run only waits here (ESC and S, nothing written): Cancel ends the wait and frees the port; the mark stays.
     waiting && flash.canCancel !== false ? h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', disabled: actions?.firmware === undefined, onClick: () => void actions?.firmware?.cancel() }, 'Cancel') : null,
