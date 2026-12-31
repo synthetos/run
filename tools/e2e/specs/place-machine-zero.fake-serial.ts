@@ -218,7 +218,7 @@ test('an established zero set before opening a file still needs C31', async ({pa
   await page.locator('[data-job-step="zero"]').click();
   const place = page.locator('[data-job-panel="zero"]');
   await expect(place.locator('[data-place="set-axes"]')).toHaveText('Set on the board: Z.');
-  await expect(place).toContainText('Jog to the blue point');
+  await expect(place).toContainText('Jog the tool to the blue point');
   await page.locator('[data-job-step="run"]').click();
   // The earlier Zero placed the stock only until this file was opened. X and Y are the typed corner again.
   const summary = page.locator('[data-ready-summary="zero"]');
