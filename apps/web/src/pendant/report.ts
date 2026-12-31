@@ -53,24 +53,51 @@ function status(view:LiveView,info:ReturnType<typeof information>,jobRun:number,
     override:0,progress:(progress??0)*100,jobRun:progress===null?0:jobRun,gesture:0,outputs:0,homed:0};
 }
 
+function runs(){
+  let previous='',run=0;
+  let source='';
+  let ended:{jobRun:number;arg:number}|null=null;
+  function clear(){previous='';run=0;ended=null;return null;}
+  function update({snapshot,jobRun=0}:Message,lock:string){
+    const job=snapshot.job;
+    const identity=JSON.stringify([lock,snapshot.epoch,job?.id,job?.startedAt]);
+    const arg=job && ['done','stopped','failed'].indexOf(job.phase)+1;
+    const current=JSON.stringify([lock,snapshot.epoch]);
+    if(source!==current) clear();
+    source=current;
+    if(!jobRun || job?.startedAt==null || arg){
+      if(arg && previous===identity) ended={jobRun:run,arg};
+      previous='';
+      run=0;
+    }else{
+      previous=identity;
+      ended=null;
+      run=jobRun;
+    }
+    return {jobRun:run,ended};
+  }
+  return {clear,update};
+}
 
 export function reportSource(lockFor:(board:string)=>string){
+  const jobs=runs();
   let board:string|undefined;
   let digest:Promise<ArrayBuffer>|undefined;
   return async(view:LiveView,name:string|null,lock:string|undefined,now:number)=>{
     const {message,readout}=view;
     if(!message || message.observer || message.snapshot.base==='NOT_CONNECTED' ||
-        !message.snapshot.identity?.id || lock!==lockFor(message.snapshot.identity.id)) return null;
+        !message.snapshot.identity?.id || lock!==lockFor(message.snapshot.identity.id)) return jobs.clear();
     const axes=pendantAxes({settings:readout.settings,reading:['idle','reading','incomplete'].includes(readout.phase.kind)});
-    if(!axes) return null;
+    if(!axes) return jobs.clear();
     if(board!==lock){
       board=lock;
       digest=crypto.subtle.digest('SHA-256',new TextEncoder().encode(lock));
     }
-    const jobRun=message.jobRun??0;
+    const {jobRun,ended}=jobs.update(message,lock);
     const machine=new DataView(await digest!).getUint32(0,true) || 1;
     const info=information(message,axes,machine,name);
-    return {info,status:status(view,info,jobRun,now)};
+    const row=status(view,info,jobRun,now);
+    return {info,ended,status:row,jobName:message.snapshot.job?.name??''};
   };
 }
 export type WatchSample=NonNullable<Awaited<ReturnType<ReturnType<typeof reportSource>>>>;
