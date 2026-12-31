@@ -14,22 +14,37 @@ export interface BootloaderMark {
 }
 export interface BootloaderMarks {
   find(port: PortSelector, boardId?: string): Promise<BootloaderMark | null>;
-  put(mark: BootloaderMark, pending?: PendingRestore): Promise<void>;
+  unfinished?(boardId: string): Promise<boolean>;
+  verified?(mark: BootloaderMark): Promise<void>;
+  put(mark: BootloaderMark, pending?: PendingRestore, beforeWrite?: boolean): Promise<void>;
   clear(mark: BootloaderMark): Promise<void>;
 }
 const key = (p: PortSelector): string => `bootloader#${p.usbVendorId}#${p.usbProductId}`;
 const recordKey = (m: BootloaderMark): string => `${key(m.port)}#${JSON.stringify(m.boardId)}`;
+const unfinishedKey = (id: string) => 'unfinishedFirmware/' + id;
 const pendingRestoreKey = (boardId: string): string => `flashRestorePending/${boardId}`;
 const matches = (m: BootloaderMark, p: PortSelector, id?: string): boolean => key(m.port) === key(p) || (id !== undefined && m.boardId === id);
 
 /** Marks for a simulated board. A browser still keeps its owed restore in device safety, where the settings check reads it. */
 export function memoryBootloaderMarks(factory: (() => IDBFactory) | null = typeof indexedDB === 'undefined' ? null : () => indexedDB): BootloaderMarks {
+  const unfinished = new Map<string, string>();
   const records = new Map<string, BootloaderMark>();
   const transaction = factory === null ? null : safetyTransaction(factory);
   return {
     find: async (p, id) => structuredClone([...records.values()].find(m => matches(m, p, id)) ?? null),
-    put: async (m, pending) => {
-      if (pending && transaction) await transaction<void>('readwrite', (s, done) => { s.add(pending, pendingRestoreKey(pending.boardId)); done(undefined); });
+    ...(transaction ? progress(transaction) : {
+      unfinished: async (id: string) => unfinished.has(id),
+      verified: async (m: BootloaderMark) => {
+        if (m.boardId && unfinished.get(m.boardId) === m.nonce) unfinished.delete(m.boardId);
+      },
+    }),
+    put: async (m, pending, beforeWrite) => {
+      if (beforeWrite && m.boardId) unfinished.set(m.boardId, m.nonce);
+      if ((pending || beforeWrite) && transaction) await transaction<void>('readwrite', (s, done) => {
+        if (pending) s.add(pending, pendingRestoreKey(pending.boardId));
+        if (beforeWrite && m.boardId) s.put(m.nonce, unfinishedKey(m.boardId));
+        done(undefined);
+      });
       records.set(recordKey(m), structuredClone(m));
     },
     clear: async m => { if (records.get(recordKey(m))?.nonce === m.nonce) records.delete(recordKey(m)); },
@@ -59,6 +74,26 @@ export function safetyTransaction(factory: () => IDBFactory = () => indexedDB) {
   return transaction;
 }
 
+// A banner may release bootloader quarantine. Only successful flash verification
+// can retire a write receipt, and only for the attempt that created it.
+function progress(tx: ReturnType<typeof safetyTransaction>) {
+  return {
+    unfinished: (id: string) => tx<boolean>('readonly', (s, done) => {
+      const r = s.get(unfinishedKey(id));
+      r.onsuccess = () => done(r.result !== undefined);
+    }),
+    verified: (m: BootloaderMark) => tx<void>('readwrite', (s, done) => {
+      if (!m.boardId) return done(undefined);
+      const key = unfinishedKey(m.boardId);
+      const r = s.get(key);
+      r.onsuccess = () => {
+        if (r.result === m.nonce) s.delete(key);
+        done(undefined);
+      };
+    }),
+  };
+}
+
 export function browserBootloaderMarks(factory?: () => IDBFactory): BootloaderMarks {
   const transaction = safetyTransaction(factory);
   return {
@@ -74,9 +109,11 @@ export function browserBootloaderMarks(factory?: () => IDBFactory): BootloaderMa
         } catch { s.transaction.abort(); }
       };
     }),
-    put: (m, pending) => transaction<void>('readwrite', (s, done) => {
+    ...progress(transaction),
+    put: (m, pending, beforeWrite) => transaction<void>('readwrite', (s, done) => {
       // One commit before page zero. add() refuses to replace a prior obligation.
       if (pending) s.add(pending, pendingRestoreKey(pending.boardId));
+      if (beforeWrite && m.boardId) s.put(m.nonce, unfinishedKey(m.boardId));
       s.put(m, recordKey(m));
       done(undefined);
     }),

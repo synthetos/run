@@ -18,6 +18,7 @@ export interface FlashBackupsMessage {
   /** The whole application section as Intel HEX (the firmware image backup). */
   readonly hex: string;
   readonly sha256: string;
+  readonly interrupted?: boolean;
   readonly crc: number;
 }
 
@@ -34,10 +35,10 @@ export class BackupsWait {
   }
 
   /** Posts run `id`'s backups and resolves once the page confirmed it stored them; rejects after BACKUP_SAVE_MS. */
-  async save(id: number, board: Board, backups: FlashBackups): Promise<void> {
+  async save(id: number, board: Board, backups: FlashBackups, interrupted = false): Promise<void> {
     const hex = toIntelHex(backups.flash, X192A3);
     const sha256 = await sha256Hex(hex);
-    const message: FlashBackupsMessage = { id, boardId: board?.id ?? null, fb: board?.fb ?? null, fv: board?.fv ?? null, eeprom: backups.eeprom, hex, sha256, crc: crc16(backups.flash) };
+    const message: FlashBackupsMessage = { id, ...(interrupted ? { interrupted } : {}), boardId: board?.id ?? null, fb: board?.fb ?? null, fv: board?.fv ?? null, eeprom: backups.eeprom, hex, sha256, crc: crc16(backups.flash) };
     return new Promise<void>((resolve, reject) => {
       const timer = this.#clock.setTimeout(() => {
         if (this.#pending?.sha256 !== sha256) return;

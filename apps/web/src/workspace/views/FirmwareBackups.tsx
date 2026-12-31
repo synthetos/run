@@ -1,3 +1,4 @@
+import { refusal } from '../../firmware/backupImage.ts';
 /**
  * Board → Firmware, the parts beside Update (owner walk 2026-11-19: no scrolling, so each is its own sub-tab):
  * the firmware image backups read before each update, and custom firmware with the builds trusted on this computer.
@@ -58,16 +59,23 @@ function Frame({ model, region, children }: { readonly model: WorkspaceModel | n
   );
 }
 
+function imageTitle(f: FirmwareHubView['firmware'][number]) {
+  if (f.imageKind === 'incomplete') return 'Incomplete firmware copy';
+  if (f.imageKind === 'unverified') return 'Unverified firmware copy';
+  return (f.imageKind === 'custom' ? 'Custom firmware ' : 'Firmware ') + fbText(f.fb);
+}
+
 function ImageRow({ f, c, thisBoard }: { readonly f: FirmwareHubView['firmware'][number]; readonly c: Ctx; readonly thisBoard: string | null }): ComponentChild {
+  const reason = refusal(f.imageKind);
   return h(
     'li',
     { key: f.id },
-    h('div', { class: 'hub-row-main' }, h('strong', null, `Firmware ${fbText(f.fb)}`), h('span', { class: 'tag' }, 'Before an update'), h('small', null, `${dateText(f.takenAt)} · board ${f.boardId === null ? 'unknown' : boardText(f.boardId)} · fv ${f.fv ?? '?'} · sha256 ${shortSha(f.sha256)} · ${Math.round(f.size / 1024)} KB`)),
+    h('div', { class: 'hub-row-main' }, h('strong', null, imageTitle(f)), reason ? h('small', null, reason) : h('span', { class: 'tag' }, 'Before an update'), h('small', null, `${dateText(f.takenAt)} · board ${f.boardId === null ? 'unknown' : boardText(f.boardId)} · fv ${f.fv ?? '?'} · sha256 ${shortSha(f.sha256)} · ${Math.round(f.size / 1024)} KB`)),
     h(
       'div',
       { class: 'row-actions' },
       h('button', { type: 'button', class: 'small', 'data-action': 'firmware-download', disabled: c.fw === undefined, onClick: () => void c.fw?.downloadFirmware(f.id) }, 'Download .hex'),
-      h('button', { type: 'button', class: 'small', 'data-machine-control': 'flash', 'data-action': 'firmware-put-back', disabled: c.blocked !== null || c.fw === undefined || f.boardId !== thisBoard, title: f.boardId !== thisBoard ? 'Only on the board it was read from.' : (c.blocked ?? undefined), onClick: () => c.setTarget({ kind: 'backup', id: f.id, fb: f.fb, sha256: f.sha256 }) }, 'Put this firmware back'),
+      reason ? null : h('button', { type: 'button', class: 'small', 'data-machine-control': 'flash', 'data-action': 'firmware-put-back', disabled: c.blocked !== null || c.fw === undefined || f.boardId !== thisBoard, title: f.boardId !== thisBoard ? 'Only on the board it was read from.' : (c.blocked ?? undefined), onClick: () => c.setTarget({ kind: 'backup', id: f.id, fb: f.fb, sha256: f.sha256 }) }, 'Put this firmware back'),
       h('button', { type: 'button', class: 'small', 'data-action': 'firmware-delete', disabled: c.fw === undefined, onClick: () => void c.fw?.deleteFirmware(f.id) }, 'Delete'),
     ),
   );
