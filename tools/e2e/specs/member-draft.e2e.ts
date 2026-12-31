@@ -9,7 +9,6 @@ for (const theme of ['light', 'dark'] as const) {
     await act('project-new');
     await expect(page.locator('.account-button')).toHaveAccessibleName(/Saved to your account/);
     await page.locator('[data-project-tab=notes]').click();
-    await act('project-edit-description');
     await page.fill('#project-description', 'Private unsaved note');
     await page.locator('.account-button').click();
     await page.locator('#account-menu [data-action=sign-out]').click();

@@ -11,7 +11,7 @@ import { JobRow } from './projectJobs.tsx';
 import { useProjectUpload } from './projectMedia.tsx';
 import { useProjectFiles } from './projectFilesTab.tsx';
 import { SetupSection } from './projectSetupTab.tsx';
-import { DescriptionSection, LinksSection } from './projectSections.tsx';
+import { DescriptionSection, LinksSection } from './projectNotesTab.tsx';
 import { ProjectHead } from './projectHead.tsx';
 export function ProjectDetail({ project, onView, onDeleted }: { readonly project: Project; readonly onView: (v: string) => void; readonly onDeleted: () => void }): ComponentChild {
   const [result, setResult] = useState<AddResult | null>(null);

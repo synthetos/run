@@ -183,7 +183,6 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('.cut-name')).toHaveText('plate.nc');
     await expect(tab('overview')).toHaveAttribute('aria-selected', 'true');
     await tab('notes').click();
-    await page.locator('[data-action=project-edit-description]').click();
     const notes = page.locator('#project-description');
     const title = page.locator('.link-form input[type=text]');
     await notes.fill('Fixture plate');

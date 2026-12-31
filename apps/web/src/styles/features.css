@@ -284,18 +284,20 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
   .machine-settings .panel-title, .machine-settings .cfg-actions { flex-wrap: wrap; }
 }
 .share-note { font-size: 11.5px; color: var(--muted); }
-.project-sections { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.project-sections { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); min-height: 100%; }
 .project-sections > section { padding: 14px 18px 18px; min-width: 0; }
 .project-sections > section + section { border-left: 1px solid var(--rule); }
 .project-sections .tan-label { margin-top: 14px; }
 .project-sections .tan-label:first-child { margin-top: 0; }
-.description-view { font-size: 13px; line-height: 1.6; }
+.project-sections > section:first-child, .description-edit { display: flex; flex-direction: column; }
+.description-edit { flex: 1; }
+.description-view { font-size: 15px; line-height: 1.6; }
 .description-view p { margin: 0 0 8px; }
 .description-view ul, .description-view ol { margin: 0 0 8px 18px; }
 .description-view ul { list-style: disc; }
 .description-view ol { list-style: decimal; }
 .description-view a { color: var(--blue); }
-.description-edit textarea { width: 100%; min-height: 120px; border: 1px solid var(--muted); border-radius: var(--r-sm); padding: 8px 10px; font: 13px/1.55 var(--sans); background: var(--sheet); color: var(--ink); resize: vertical; }
+.description-edit textarea { flex: 1; width: 100%; min-height: 120px; border: 1px solid var(--muted); border-radius: var(--r-sm); padding: 8px 10px; font: 15px/1.55 var(--sans); background: var(--sheet); color: var(--ink); resize: vertical; }
 .description-edit .fine { margin: 4px 0 8px; }
 .edit-actions { display: flex; gap: 8px; }
 
@@ -339,7 +341,9 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .link-list li svg { width: 15px; height: 15px; color: var(--muted); }
 .link-list a { color: var(--blue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-list small { color: var(--muted); }
-.link-form { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 6px; margin-top: 8px; }
+.link-list li:nth-child(odd) { background: var(--sheet); }
+.link-form { display: grid; gap: 10px; margin-top: 14px; }
+.link-form button { justify-self: end; }
 .link-form input, .setup-refs select { height: 30px; border: 1px solid var(--muted); border-radius: var(--r-sm); background: var(--sheet); padding: 0 8px; font-size: 12.5px; color: var(--ink); min-width: 0; }
 .setup-refs { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px 10px; align-items: center; font-size: 12.5px; }
 .setup-refs > span { color: var(--muted); }

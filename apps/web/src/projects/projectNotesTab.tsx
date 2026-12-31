@@ -1,4 +1,4 @@
-/** Project descriptions, links and setup references. */
+/** Project descriptions and links. */
 import { usePendingEdit } from './pendingEdit.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
@@ -36,22 +36,23 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
       setError(e instanceof DescriptionError ? e.message : 'Could not save your description. Keep this tab open and try again.');
     } finally { setSaving(false); }
   };
-  if (!editing) {
+  if (!editing && project.description.trim()) {
     return h(
       'div',
       null,
-      project.description.trim() === '' ? h('p', { class: 'fine' }, 'Add notes about this project.') : h(Description, { text: project.description }),
-      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-edit-description', onClick: begin }, Icon('edit', 13), project.description.trim() === '' ? 'Write a description' : 'Edit'),
+      h(Description, { text: project.description }),
+      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-edit-description', onClick: begin }, Icon('edit', 13), 'Edit'),
     );
   }
   return h(
     'div',
     { class: 'description-edit' },
     h('label', { class: 'sr-only', for: 'project-description' }, 'Description'),
-    h('textarea', { id: 'project-description', value: text, disabled: saving, rows: 7, 'data-project': 'description-input', onInput: (e: Event) => {
+    h('textarea', { id: 'project-description', placeholder: 'Add notes about this project.', value: editing ? text : project.description, disabled: saving, rows: 7, 'data-project': 'description-input', onInput: (e: Event) => {
       const value = (e.currentTarget as HTMLTextAreaElement).value;
+      if (!editing) { setOriginal(project); setEditing(true); }
       setText(value);
-      rememberDescription(original, value);
+      rememberDescription(editing ? original : project, value);
     } }),
     error === null ? null : h('p', { class: 'fine tone-warn', role: 'alert' }, error),
     h(Dismissable, { id: 'projects/description-format', label: 'the formatting help', inNotes: false }, h('p', { class: 'fine' }, 'Leave a blank line between paragraphs. Start lists with - or 1. Use **bold** or [title](web address).')),
@@ -64,12 +65,12 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
           type: 'button',
           class: 'small primary',
           'data-action': 'project-save-description',
-          disabled: saving,
+          disabled: saving || !editing || text === original.description,
           onClick: () => void save(),
         },
         'Save description',
       ),
-      h(
+      editing && (original.description || text) ? h(
         'button',
         {
           type: 'button',
@@ -78,11 +79,12 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
           onClick: () => {
             rememberDescription(original, original.description);
             setText(project.description);
+            setError(null);
             setEditing(false);
           },
         },
         'Cancel',
-      ),
+      ) : null,
     ),
   );
 }

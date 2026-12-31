@@ -31,7 +31,7 @@
 .project-tablist button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--blue); }
 .project-tablist small { color: var(--muted); font-weight: 400; margin-left: 4px; }
 .project-tabs > [role=tabpanel] { min-height: 0; padding: 18px 24px 22px; overflow: auto; }
-.project-tabs > #project-panel-notes { padding: 0; }
+.project-tabs > #project-panel-notes { flex: 1; padding: 0; }
 .project-tabs .tan-label:first-child { margin-top: 0; }
 .project-overview { display: flex; flex-direction: column; gap: 18px; min-height: 100%; }
 .project-cut.with-photo { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; }

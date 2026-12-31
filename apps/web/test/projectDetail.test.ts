@@ -4,7 +4,7 @@ import { activateProjectStore, makeProjectStore, withProjects } from '../src/pro
 import { ProjectDetail } from '../src/projects/ProjectDetail.tsx';
 import { FileRow } from '../src/projects/projectMedia.tsx';
 import { SetupSection } from '../src/projects/projectSetupTab.tsx';
-import { DescriptionSection, LinksSection } from '../src/projects/projectSections.tsx';
+import { DescriptionSection, LinksSection } from '../src/projects/projectNotesTab.tsx';
 import { DownloadProject } from '../src/projects/ProjectZipActions.tsx';
 import { projectsState } from '../src/projects/store.ts';
 import { Dismissable } from '../src/workspace/notes/Dismissable.tsx';
@@ -175,7 +175,6 @@ it('restores saved notes when the next description edit is cancelled', async () 
   const { render, reload } = await fixture();
   const notes = () => render('description');
   const editor = () => one(notes(), byAttr('data-project', 'description-input'));
-  click(notes(), 'edit-description');
   input(editor(), 'Cut two plates');
   click(notes(), 'save-description');
   await vi.waitFor(() => expect(text(notes())).toContain('Cut two plates'));
@@ -225,7 +224,6 @@ it('rejects oversized descriptions without losing the draft or truncating saved 
   const { render, reload } = await fixture();
   const notes = () => render('description');
   const editor = () => one(notes(), byAttr('data-project', 'description-input'));
-  click(notes(), 'edit-description');
   const draft = 'x'.repeat(20_001);
   input(editor(), draft);
   click(notes(), 'save-description');
@@ -241,7 +239,6 @@ it('keeps notes editable after a failed write and reloads the current project on
   const { render, reload, records } = await fixture();
   const notes = () => render('description');
   const editor = () => one(notes(), byAttr('data-project', 'description-input'));
-  click(notes(), 'edit-description');
   input(editor(), 'Keep this');
   vi.spyOn(records, 'put').mockRejectedValueOnce(new Error('Storage full'));
   click(notes(), 'save-description');
@@ -258,7 +255,6 @@ it('does not overwrite a description changed while the editor was open', async (
   const { render, reload, otherTab, id } = await fixture();
   const notes = () => render('description');
   const editor = () => one(notes(), byAttr('data-project', 'description-input'));
-  click(notes(), 'edit-description');
   input(editor(), 'My pending change');
   await (await otherTab()).describe(id, 'Remote edit');
   click(notes(), 'save-description');
@@ -334,4 +330,15 @@ it('keeps saved notes readable in Simple and offers a role for Other files only'
     expect(all(row('part.nc'), byAttr('data-project','file-role'))).toHaveLength(1);
     expect(all(row('part.nc'), byAttr('data-project','file-note'))).toHaveLength(1);
   } finally { uiLevel.value.value = level; }
+});
+it('follows a synced description before the first key and hides Cancel until a draft exists', async () => {
+  const {render, id} = await fixture();
+  const notes = () => render('description');
+  expect(one(notes(), byAttr('data-project', 'description-input')).props['value']).toBe('');
+  expect(one(notes(), byAttr('data-action', 'project-save-description')).props['disabled']).toBe(true);
+  expect(all(notes(), byAttr('data-action', 'project-cancel-description'))).toHaveLength(0);
+  await withProjects(store => store.describe(id, 'Remote note'));
+  expect(text(notes())).toContain('Remote note');
+  click(notes(), 'edit-description');
+  expect(one(notes(), byAttr('data-project', 'description-input')).props['value']).toBe('Remote note');
 });

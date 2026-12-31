@@ -93,7 +93,6 @@ test('description drafts stay with their projects until saved or cancelled', asy
   for (const text of ['Bracket draft', 'Plate draft']) {
     await action(page, 'new').click();
     await page.locator('[data-project-tab=notes]').click();
-    await action(page, 'edit-description').click();
     await editor.fill(text);
     await expect(saved).toHaveText('Unsaved changes');
   }

@@ -368,7 +368,6 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('[data-project="name-input"]').fill('Fixture plate, 6061');
     await page.locator('[data-action="project-save-name"]').click();
     await page.locator('[data-project-tab=notes]').click();
-    await page.locator('[data-action="project-edit-description"]').click();
     await page.locator('[data-project="description-input"]').fill('A 300 × 200 mm fixture plate for the router, drilled on a 50 mm grid.\n\n- 5 mm holes, tapped M6 by hand\n- Faced both sides first\n\nNext time: **slow the drill** to 0.04 mm/rev. Notes on the [forum thread](https://synthetos.com/forum/).');
     await page.locator('[data-action="project-save-description"]').click();
     const plate = Buffer.from(['(fixture plate)', 'G21 G90', 'G0 Z5', 'G0 X25 Y25', 'G81 Z-6 R2 F120', 'X75', 'X125', 'G80', 'M2', ''].join('\n'));
