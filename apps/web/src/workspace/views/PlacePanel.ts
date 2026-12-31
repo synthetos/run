@@ -26,10 +26,12 @@ function heightToggle(job: Job, edit: Edit) {
     })));
 }
 
-function fileNote(guess: NonNullable<ReturnType<typeof fileZeroOf>>) {
+function fileNote(guess: NonNullable<ReturnType<typeof fileZeroOf>>, onMachine: boolean) {
   const unclear = guess.confidence === 'unclear' || !guess.corner;
   // The line names the point and the height, so the file must state both.
   const stated = Boolean(guess.stated?.corner && guess.stated.height);
+  // A guess ends with the zero set on the board.
+  if (onMachine && !stated) return null;
   const words = guess.corner && !unclear
     ? (stated ?"Your file's zero: " : "Run's guess from the cuts: ") + POINT_NAMES[guess.corner] + (guess.height ? ', ' + guess.height : '') + '.'
     : "Your file's zero is not clear. Pick the point you will use.";
@@ -70,7 +72,7 @@ export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job;
       h('span', { 'data-job': 'planned-zero' }, `X ${mm(zero.x)} · Y ${mm(zero.y)} · Z ${mm(zero.z)}`)),
     travel && h('p', { class: 'fine', 'data-place': 'travel' }, travel));
   return h('div', { class: 'zero-panel' },
-    !advanced && guess && fileNote(guess),
+    !advanced && guess && fileNote(guess, onMachine),
     h('div', { class: onMachine ? 'zero-machine' : 'zero-pick' },
       h(ZeroMap, { job, margins, compact: advanced || moreOpen('zero'), machine: onMachine,
         pick: corner => edit(j => withDatum(j, { ...j.placement.datum, corner })) })),

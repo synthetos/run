@@ -30,7 +30,8 @@ function drawn(node: () => Parameters<typeof root>[0]): El {
   renderToString(h(() => { panels.push(root(node())); return null; }, null));
   return panels[0]!;
 }
-const zeroStep = () => drawn(() => h(PlacePanel, { job: plannedJob(activeJob.peek())!, edit: () => {}, advanced: true, travel: null }));
+const zeroStep = (advanced = true) => drawn(() => h(PlacePanel, { job: plannedJob(activeJob.peek())!, edit: () => {}, advanced, travel: null }));
+const simpleZeroStep = () => zeroStep(false);
 const stepValue = () => stepValues({ state: { status: 'idle', fileName: null } } as unknown as Parameters<typeof stepValues>[0], null, 'zero')
   .steps.find(step => step.id === 'zero')!.value;
 
@@ -63,10 +64,12 @@ it('keeps the stock point in view until X, Y and Z are all set', async () => {
   expect(text(one(panel, byAttr('data-place', 'machine-zero')))).toBe('Zero set on the board. The plan uses it.');
   expect(text(panel)).not.toContain('the blue point');
   expect(all(panel, byAttr('data-place', 'set-axes'))).toHaveLength(0);
+  expect(all(simpleZeroStep(), byAttr('data-place', 'file-zero'))).toHaveLength(0);
   expect(stepValue()).toBe('machine’s work zero');
 });
 
 it('says nothing about the board before a Zero in Run', () => {
+  expect(text(one(simpleZeroStep(), byAttr('data-place', 'file-zero')))).toContain("Run's guess from the cuts");
   expect(all(zeroStep(), byAttr('data-place', 'set-axes'))).toHaveLength(0);
 });
 
