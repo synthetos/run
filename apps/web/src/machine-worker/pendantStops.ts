@@ -54,23 +54,28 @@ export class PendantStops {
   }
 
   async stop(row:Request,send:Send){
-    const {action,target,machine}=row;
+    const {action}=row;
     const opId=operation(row);
     const prior=this.#seen.get(opId);
     const fault=opId>this.#highest+1024 || changedEntry(prior,row);
     if(prior && !fault) return send({...prior.ack});
     if(opId<=this.#highest-1024 && action!==1) return send({id:66,opId,phase:6,applied:0});
-    const asPause=fault || this.#needsPause(action,target);
+    // With a port but no digest yet, never choose a job. A hold is safe on every open port.
+    const {refuse,asPause}=this.#mapping(row,fault);
     const entry:Entry={row:{...row},ack:{id:66,opId,phase:1,applied:0},asPause};
     if(!fault && opId>this.#highest-1024) this.#remember(opId,entry);
-    if(!fault && machine!==this.#gate.machine) return this.#publish(entry,4,send);
+    if(refuse) return this.#publish(entry,4,send);
     const pending=this.#dispatch(entry,action===4 && !asPause,send);
     if(fault || opId===0xffffffff) this.#gate.close();
     return pending;
   }
 
-  #needsPause(action:unknown,target:unknown){
-    return action===4 && target!==this.#gate.jobRun();
+  #mapping({action,target,machine}:Request,fault:boolean){
+    const identifying=this.#gate.machine===-1 && !!this.#gate.lockName;
+    return {
+      refuse:!fault && !identifying && machine!==this.#gate.machine,
+      asPause:fault || (action===4 && (identifying || target!==this.#gate.jobRun())),
+    };
   }
 
   async #dispatch(entry:Entry,end:boolean,send:Send){
@@ -78,8 +83,15 @@ export class PendantStops {
     const id='p.'+gate.nonce+'.'+entry.ack.opId;
     let answer!:(result:StopAck['accepted'])=>void;
     const completion=new Promise<StopAck['accepted']>(resolve=>{answer=resolve;});
+    let recovered=false;
     const reply=this.#history.begin({v:1,kind:'stop-request',id,action:end?'stopJob':'pause'},
-      gate.lockName,ack=>answer(ack.accepted),'port');
+      gate.lockName,ack=>{
+        if(ack.accepted===true){
+          recovered=true;
+          if(entry.ack.phase===4) void this.#publish(entry,2,send).catch(()=>{});
+        }
+        answer(ack.accepted);
+      },'port');
     // Issue the stop before any network send. A lost response cannot delay the write.
     if(reply){
       const written=gate.write(end?'stopJob':'feedhold');
@@ -96,6 +108,6 @@ export class PendantStops {
     void this.#publish(entry,1,send).catch(()=>{});
     const result=await completion;
     clearTimeout(timer);
-    await this.#publish(entry,result==='not-needed'?5:result?2:4,send);
+    await this.#publish(entry,result==='not-needed'?5:result || recovered?2:4,send);
   }
 }
