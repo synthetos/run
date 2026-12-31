@@ -156,7 +156,12 @@ export function w5Hb(p: { readonly seconds: number }): string {
   );
 }
 
-/** W6 when this page lost its own connection: the one question asked on connect (OD-32, owner 2026-11-09). After a reload: stopText.ts. */
+/** W6: previous session ended while LIVE; overrides NOT CONNECTED. */
+export function w6(): string {
+  return 'WARNING — The previous session ended while connected to a live machine. The machine may have kept moving after this page stopped. Check the machine before doing anything. Machine state is UNKNOWN until you reconnect and re-home.';
+}
+
+/** After a reconnect (UNKNOWN), the one question asked on connect (OD-32, owner 2026-11-09). After a reload: stopText.ts. */
 export const w6Question = (): string => 'Has the machine moved since last time?';
 
 /** The question's sentence. */

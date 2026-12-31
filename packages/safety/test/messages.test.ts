@@ -15,6 +15,7 @@ import { BASE_STATES, INTENTS, OVERLAYS, allowed, type Release } from '../src/in
 import { MOTION, START, run } from './sanitizeHelpers.ts';
 
 const reconnectMessages = {
+  w6: S.w6(),
   w6ReloadQuestion: S.w6ReloadQuestion(),
   w6ReloadBody: S.w6ReloadBody(),
   w6ReloadVerify: S.w6ReloadVerify(),

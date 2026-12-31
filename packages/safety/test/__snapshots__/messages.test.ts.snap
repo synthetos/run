@@ -114,6 +114,7 @@ exports[`W and C strings > render exactly as pinned 1`] = `
   "w44": "NOTICE — Run had switched this board to line mode (rxm 1) for a job that did not end here. Run put it back to rxm 0 (saved on the board).",
   "w5": "WARNING — If this tab closes or sleeps, the machine keeps moving (up to 38 mm, about 4 s) and the spindle stays on, a fire risk. Keep this tab open and stay at the machine.",
   "w5Hb": "WARNING — If this tab stops responding, the controller is set to stop motion and turn the spindle off within about 3 s. This is not an E-stop and can fail. Keep this tab visible and stay at the machine.",
+  "w6": "WARNING — The previous session ended while connected to a live machine. The machine may have kept moving after this page stopped. Check the machine before doing anything. Machine state is UNKNOWN until you reconnect and re-home.",
   "w6CutJobBody": "The tool may still be in the work. Home the machine or set its position before the next job.",
   "w6CutJobBodySpindleOn": "The spindle is on. Stop job turns it off. The tool may still be in the work. Home the machine or set its position before the next job.",
   "w6CutJobQuestion": "The last job was cut off.",
