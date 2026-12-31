@@ -93,3 +93,19 @@
 @media (max-width: 1040px) { .pendant-chip .pair-icon + span { display: none; } }
 .pair-install { margin-top: auto; display: flex; align-items: center; gap: 10px; color: var(--muted); }
 .pair-install a { color: var(--blue); text-underline-offset: 3px; }
+
+.statebar .pendant-chip[data-control] { width: 176px; height: 36px; }
+.statebar .pendant-chip[data-control] :is(.pair-icon, span) { display: inline-block; }
+.statebar .pendant-chip[data-control="held"] {
+  background: var(--blue-wash); border-color: var(--blue); font-weight: 600;
+}
+.pendant-list small.phone-owner { color: var(--blue); font-weight: 600; }
+.phone-watch { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); margin-left: auto; font-size: 13px; }
+.pendant-list .phone-watch + button { margin-left: 0; }
+@media (max-width: 1199px) {
+  .statebar .pendant-chip[data-control] { width: 100px; white-space: normal; line-height: 1.15; }
+  .statebar .pendant-chip[data-control] .pair-icon { display: none; }
+}
+@media (max-width: 650px) {
+  .statebar .pendant-chip[data-control] { height: 44px; }
+}

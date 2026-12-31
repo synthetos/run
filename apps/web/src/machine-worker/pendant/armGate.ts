@@ -20,7 +20,7 @@ type Hooks = {
   release(session:string,reason:number):void;
   raise(session:string):void;
   result(session:string,receipt:Receipt):void;
-  indicator(text:'Pendant has control.'|null):void;
+  indicator(session:string|null):void;
 };
 type Phone = {
   session:string; read:(now:number)=>Peer; advance:()=>void; closed:boolean; through:number;
@@ -133,7 +133,7 @@ export class ArmGate {
     this.#armed=c;
     c.active=now;
     c.phone.advance();
-    this.#hooks.indicator('Pendant has control.');
+    this.#hooks.indicator(c.phone.session);
     return this.#reply(c,1);
   }
 
