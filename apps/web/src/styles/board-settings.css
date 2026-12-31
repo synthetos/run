@@ -308,3 +308,10 @@
 .post-flash .switch-list li { grid-template-columns: 16px 1fr auto; }
 .post-flash .post-flash-unknown { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .post-flash .post-flash-unknown p { flex: 1 1 320px; }
+
+.hub[data-region="firmware-hub"] { margin-inline: auto; max-width: 900px; }
+.fw-images .hub-list { border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); }
+.fw-images .hub-list li { padding: 12px; }
+.fw-images .hub-list li:nth-child(odd) { background: var(--blue-wash); }
+.fw-images .hub-row-main { row-gap: 4px; }
+.fw-images .hub-row-main small { padding-left: 26px; overflow-wrap: anywhere; }

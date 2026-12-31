@@ -171,6 +171,7 @@ test('recovery: USB pulled mid-flash leaves no application; unplug and replug du
   await expect(page.locator('[data-action="firmware-download"]')).toHaveCount(2);
   const putBack = page.locator('[data-action="firmware-put-back"]');
   await expect(putBack).toHaveCount(1);
+  await shot(page, 'backups-incomplete');
   await expect(putBack.locator('xpath=ancestor::li')).toContainText('450.01');
   await page.locator('[data-board-tab="backups"]').click();
   await expect(page.locator('[data-backup-trigger="before-update"]')).toHaveCount(1);

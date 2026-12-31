@@ -13,6 +13,8 @@ import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { pickedFirmware } from '../../firmware/imageVerification.ts';
 import { ConfirmFlash, useConfirmInView, type Target } from '../../firmware/FlashViews.tsx';
 import type { FirmwareActions, FirmwareHubView, LiveView, WorkspaceModel } from '../model.ts';
+import { Icon } from '../icons.ts';
+import { uiLevel } from '../jobWorkflow.ts';
 import { subTabChoice } from './board/subTabs.tsx';
 import { flashBlocked, useFlashTarget } from './firmwareUpdate.ts';
 
@@ -67,15 +69,22 @@ function imageTitle(f: FirmwareHubView['firmware'][number]) {
 
 function ImageRow({ f, c, thisBoard }: { readonly f: FirmwareHubView['firmware'][number]; readonly c: Ctx; readonly thisBoard: string | null }): ComponentChild {
   const reason = refusal(f.imageKind);
+  const other = !thisBoard || f.boardId !== thisBoard;
+  const restriction = other ? 'Only on the board it was read from.' : null;
+  const icon = reason ? h('svg', { 'aria-hidden': true, width: 18, height: 18, viewBox: '0 0 18 18', stroke: 'currentColor', fill: 'none' },
+    h('circle', { cx: 9, cy: 9, r: 8 }), h('path', { d: 'M3.5 3.5L14.5 14.5' })) : Icon('chip', 18);
   return h(
     'li',
     { key: f.id },
-    h('div', { class: 'hub-row-main' }, h('strong', null, imageTitle(f)), reason ? h('small', null, reason) : h('span', { class: 'tag' }, 'Before an update'), h('small', null, `${dateText(f.takenAt)} · board ${f.boardId === null ? 'unknown' : boardText(f.boardId)} · fv ${f.fv ?? '?'} · sha256 ${shortSha(f.sha256)} · ${Math.round(f.size / 1024)} KB`)),
+    h('div', { class: 'hub-row-main' }, icon, h('strong', null, imageTitle(f)),
+      (reason ?? restriction) && h('small', null, reason ?? restriction),
+      h('small', null, `${dateText(f.takenAt)} · board ${f.boardId === null ? 'unknown' : boardText(f.boardId)}`),
+      uiLevel.value.value === 'advanced' && h('small', null, `fv ${f.fv ?? '?'} · sha256 ${shortSha(f.sha256)} · ${Math.round(f.size / 1024)} KB`)),
     h(
       'div',
       { class: 'row-actions' },
       h('button', { type: 'button', class: 'small', 'data-action': 'firmware-download', disabled: c.fw === undefined, onClick: () => void c.fw?.downloadFirmware(f.id) }, 'Download .hex'),
-      reason ? null : h('button', { type: 'button', class: 'small', 'data-machine-control': 'flash', 'data-action': 'firmware-put-back', disabled: c.blocked !== null || c.fw === undefined || f.boardId !== thisBoard, title: f.boardId !== thisBoard ? 'Only on the board it was read from.' : (c.blocked ?? undefined), onClick: () => c.setTarget({ kind: 'backup', id: f.id, fb: f.fb, sha256: f.sha256 }) }, 'Put this firmware back'),
+      reason ? null : h('button', { type: 'button', class: 'small', 'data-machine-control': 'flash', 'data-action': 'firmware-put-back', disabled: c.blocked !== null || c.fw === undefined || other, title: restriction ?? c.blocked ?? undefined, onClick: () => c.setTarget({ kind: 'backup', id: f.id, fb: f.fb, sha256: f.sha256 }) }, 'Put this firmware back'),
       h('button', { type: 'button', class: 'small', 'data-action': 'firmware-delete', disabled: c.fw === undefined, onClick: () => void c.fw?.deleteFirmware(f.id) }, 'Delete'),
     ),
   );
@@ -86,10 +95,10 @@ export function ImageBackups({ model }: { readonly model: WorkspaceModel | null 
   return h(Frame, { model, region: 'firmware-hub', children: (c) => {
     const id = c.view?.message?.snapshot.identity?.id;
     const thisBoard = typeof id === 'string' ? id : null;
-    const list = c.hub?.firmware ?? [];
+    const list = [...(c.hub?.firmware ?? [])].sort((a, b) => b.takenAt.localeCompare(a.takenAt));
     return h(
       'section',
-      { class: 'hub-section', 'aria-labelledby': 'hub-images' },
+      { class: 'hub-section fw-images', 'aria-labelledby': 'hub-images' },
       h('header', { class: 'hub-head' }, h('h2', { id: 'hub-images' }, 'Firmware image backups'), h('span', { class: 'fine' }, 'Read from the board before each update')),
       list.length === 0
         ? h('p', { class: 'fine', 'data-firmware-backups': '0' }, 'None yet. Run reads the whole firmware from the board, with its EEPROM, before every update.')
