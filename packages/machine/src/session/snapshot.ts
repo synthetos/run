@@ -21,7 +21,7 @@ export const snapshotOf = (state: SessionState, config?: SessionConfig) => {
   });
 };
 
-/** Identified again (secondTry.ts), or read on after Stop job (stopWish.ts): ORPHANED_MOTION is off until the reads end. */
-function motionUnjudged({ base, secondTry, probe }: SessionState): boolean {
-  return (base === 'IDENTIFYING' || base === 'READING') && (secondTry === 'held' || secondTry === 'running' || probe?.stoppedByMotion === true);
+/** Identified for the second time (secondTry.ts): ORPHANED_MOTION is off until the reads end. */
+function motionUnjudged({ base, secondTry }: SessionState): boolean {
+  return (base === 'IDENTIFYING' || base === 'READING') && (secondTry === 'held' || secondTry === 'running');
 }

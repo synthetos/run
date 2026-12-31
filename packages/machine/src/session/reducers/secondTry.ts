@@ -36,11 +36,12 @@ export function secondTryAfterFault(t: Tx, fault: { readonly cause: FaultCause; 
   // A restart of the first try followed a banner or a `{jv:4}` write.
   if (probe.restarts !== 0 || probe.settling !== 'none' || t.s.overlays.includes('LOST')) return;
   t.cancel('answer');
+  const { stoppedByMotion: _stopped, askAfterStop: _asked, ...fresh } = probe;
   if (t.s.overlays.includes('ORPHANED_MOTION')) t.requirePositionCheck();
   t.removeOverlay('ORPHANED_MOTION');
   t.removeOverlay('READ_ONLY');
   // `normalized`: an empty answer to a question must not lead to the `{jv:4}` write.
-  t.set({ base: 'IDENTIFYING', ready: false, secondTry: fault.held || t.s.stopWanted ? 'held' : 'running', queue: [], expected: [], probe: { ...probe, normalized: true, settling: 'ready' } });
+  t.set({ base: 'IDENTIFYING', ready: false, secondTry: fault.held || t.s.stopWanted ? 'held' : 'running', queue: [], expected: [], probe: { ...fresh, normalized: true, settling: 'ready' } });
   t.emit({ kind: 'log', text: 'probe: broken off by an unexpected response; Run identifies the board once more, with reads only' });
   t.arm('settle', QUIET_MS);
 }

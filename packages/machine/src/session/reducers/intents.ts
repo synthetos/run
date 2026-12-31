@@ -104,7 +104,7 @@ function onIntentFeedhold(t: Tx, message: Omit<IntentMessage, 'request'> & { req
   // Phase 1 (and every READ_ONLY session): the only stop is `!`, with "Use your E-stop" for Stop
   // job and Spindle off (SAFETY §4.4). Never ^D, `%` or an M-code.
   writeFeedhold(t);
-  noteStopWish(t, request.intent, at);
+  noteStopWish(t, request.intent);
   t.set({ notices: { ...t.s.notices, pauseRequestedAt: at, adviseEstop: t.s.notices.adviseEstop || request.intent !== 'feedhold' } });
   goOnAfterStop(t, deps);
   t.decide(intent, matrix);

@@ -23,7 +23,7 @@ const lines = (d: Driver, from = 0) => d.effects.slice(from).flatMap(e => (e.kin
 const flushing = (d: Driver) => (token: string) => token === 'stat' && d.state.motion?.phase === 'flush';
 
 /** Identified up to `token`; the moving report arrives before its answer. No question goes out after that. */
-function interruptedAt(token: string, report = SLOWING, refused?: string): Driver {
+function interruptedAt(token: string, report = SLOWING, refused?: string, answered = true): Driver {
   const d = new Driver({ release: PHASE_2_RELEASE, manifest: { ...EN_APPROVED, builds: EN_APPROVED.builds.map(b => ({ ...b, fb: 450.08 })) } });
   d.open();
   d.answer(BOARD, asked => asked === token);
@@ -33,6 +33,7 @@ function interruptedAt(token: string, report = SLOWING, refused?: string): Drive
     d.written();
   }
   d.line(report);
+  if (!answered) return d;
   d.line(BOARD[token] as string);
   expect(d.writing).toBeUndefined();
   expect(d.state.overlays).toContain('ORPHANED_MOTION');
@@ -67,14 +68,54 @@ it.each(['fb', 'hv', 'prbp', 'spph'])('the questions stop at %s; one Stop job: `
   expect(lines(d, from).filter(l => l === '{sr:null}')).toEqual([]);
 });
 
-it('a Disconnect while the rest is read is not clean', () => {
-  const d = interruptedAt('prbp');
+/** `!` is all this connection sent as a stop, no more questions go out, and the page can say so. */
+function onlyHeld(d: Driver, from: number): void {
+  d.line(HOLDS);
+  d.line(CRUISING);
+  expect(lines(d, from)).toEqual([]);
+  expect(new Set(realtimeNames(d))).toEqual(new Set(['feedhold']));
+  expect(motionLines(d)).toEqual([]);
+  expect(d.state.stopWanted).toBe(false);
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(snapshotOf(d.state, d.config).fullStop).toBe(false);
+}
+
+/** Stop job pressed, the hold reported, and the next question on its way. */
+function asking(token = 'prbp'): Driver {
+  const d = interruptedAt(token);
   d.intent({ intent: 'stopJob' });
   d.line(HOLDS);
-  expect(d.state.overlays).not.toContain('ORPHANED_MOTION');
-  expect(snapshotOf(d.state).motionUnjudged).toBe(true);
-  endsByItself(d);
-  expect(snapshotOf(d.state).motionUnjudged).toBeUndefined();
+  expect(d.writing).toBeDefined();
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  return d;
+}
+
+it('only the questions of the identification go out, and no other read is accepted meanwhile', () => {
+  const d = asking('fb');
+  expect(d.intent({ intent: 'read', tokens: ['x'] }).allowed).toBe(false);
+  const from = d.effects.length;
+  d.answer(BOARD, token => token === 'spph');
+  expect(d.state.classification).toBeNull();
+  expect(lines(d, from)).toEqual(['hp', 'id', 'hv', 'fbs', 'spep', 'prbp', 'fstk', 'os', 'spph'].map(token => `{"${token}":null}`));
+});
+
+it('an empty answer after the hold does not lead to the {jv:4} write', () => {
+  const d = interruptedAt('sr', SLOWING, '{"r":{"sr":null},"f":[3,48,11]}');
+  d.intent({ intent: 'stopJob' });
+  d.line(FINISHED);
+  expect(d.writing).toBe('fb');
+  d.written();
+  d.line('{"r":{},"f":[3,0,11]}');
+  expect(d.state.probe?.normalizing).toBe(false);
+  expect(lines(d).filter(l => l.includes('jv'))).toEqual([]);
+});
+
+it('a Disconnect meanwhile leaves the unclean mark: ORPHANED_MOTION is still on', () => {
+  const d = asking();
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(d.intent({ intent: 'disconnect' }).allowed).toBe(true);
+  expect(d.state).toMatchObject({ base: 'NOT_CONNECTED' });
+  expect(d.state.stopWanted).not.toBe(true);
 });
 
 it('Spindle off does the same', () => {
@@ -101,42 +142,79 @@ it('without a press nothing more is asked, also when the old moves end by themse
   expect(d.effects.slice(from).filter(e => e.kind === 'writeLine' || e.kind === 'writeRealtime')).toEqual([]);
 });
 
-it('the hold is reported while the answer is still on its way: the next question waits for that answer', () => {
-  const d = interruptedAt('id');
-  d.intent({ intent: 'stopJob' });
-  d.line(HOLDS);
-  expect(d.writing).toBe('hv');
-  d.written();
+it.each(['before', 'after'])('Stop job pressed %s the speed report stops the questions, with an answer on its way: the next question waits for it', when => {
+  const d = interruptedAt('id', CRUISING, undefined, false);
+  if (when === 'before') d.intent({ intent: 'stopJob' });
+  d.line(SLOWING);
+  if (when === 'after') d.intent({ intent: 'stopJob' });
   const from = d.effects.length;
-  d.line(TURNING);
   d.line(HOLDS);
   expect(lines(d, from)).toEqual([]);
-  d.line(BOARD['hv'] as string);
+  d.line(BOARD['id'] as string);
+  expect(d.writing).toBe('hv');
   endsByItself(d);
 });
 
-it.each([[3000, 1], [3001, 0]])('at rest %i ms after the press: %i question goes out', (ms, asked) => {
+it('the hold is not reported within 3 s: only `!`, also when it is reported later', () => {
   const d = interruptedAt('prbp');
   d.intent({ intent: 'stopJob' });
-  const from = d.effects.length;
-  d.at += ms;
-  d.line(HOLDS);
-  expect(lines(d, from)).toHaveLength(asked);
-  expect(d.state.overlays.includes('ORPHANED_MOTION')).toBe(asked === 0);
+  expect(d.effects).toContainEqual({ kind: 'armTimer', id: 'settle', seq: d.state.timers.settle, ms: 3000 });
+  d.line(TURNING);
+  d.fire('settle');
+  onlyHeld(d, d.effects.length);
 });
 
-it('a board that did not answer gets no more questions, only `!`', () => {
-  const d = interruptedAt('hp');
+it('those 3 s do not cut off questions that are already under way', () => {
+  const d = asking();
+  if (d.state.timers.settle !== undefined) d.fire('settle');
+  endsByItself(d);
+});
+
+it('the board moves again during the questions: only `!`, until Stop job is pressed again', () => {
+  const d = asking();
+  d.written();
+  const from = d.effects.length;
+  d.line(TURNING);
+  d.line(BOARD['fstk'] as string);
+  onlyHeld(d, from);
   d.intent({ intent: 'stopJob' });
   d.line(HOLDS);
+  endsByItself(d);
+});
+
+it('a question gets no answer: only `!`, also after another press', () => {
+  const d = asking('hp');
   d.written();
   d.at += 5000;
   d.fire('answer');
   const from = d.effects.length;
-  d.line(HOLDS);
+  onlyHeld(d, from);
   d.intent({ intent: 'stopJob' });
+  d.line(HOLDS);
   expect(lines(d, from)).toEqual([]);
   expect(realtimeNames(d, from)).toEqual(['feedhold']);
+});
+
+it.each([['an unexpected response', '{"r":{},"f":[3,0,6]}'], ['a reset', EN_READY_BANNER]])('%s breaks it off: Stop job pressed in the quiet time does not make that time longer', (_, line) => {
+  const d = interruptedAt('prbp');
+  d.line(line);
+  expect(d.state.probe?.settling).not.toBe('none');
+  const quiet = d.state.timers.settle;
+  d.intent({ intent: 'stopJob' });
+  expect(d.state.timers.settle).toBe(quiet);
+  if (line === EN_READY_BANNER) return; // that banner names another build than BOARD
+  d.fire('settle');
+  d.answer(BOARD, flushing(d));
+  expect(realtimeNames(d)).toContain('flush');
+});
+
+it('Stop job pressed again during the questions: one more `!`, and the full stop follows once', () => {
+  const d = asking();
+  const from = d.effects.length;
+  d.intent({ intent: 'stopJob' });
+  expect(realtimeNames(d, from)).toEqual(['feedhold']);
+  endsByItself(d);
+  expect(realtimeNames(d).filter(n => n === 'flush')).toHaveLength(1);
 });
 
 it('the speed changes while the first question is asked a second time: one Stop job does the same', () => {
@@ -160,9 +238,9 @@ it('a first line answered as G-code still gets only `!`', () => {
   expect(realtimeNames(d, from)).toEqual(['feedhold']);
 });
 
-it('a reset ends the wish: the board is identified again and no stop follows', () => {
-  const d = interruptedAt('prbp');
-  d.intent({ intent: 'stopJob' });
+it.each([false, true])('a reset ends the wish: the board is identified again and no stop follows (during the questions: %s)', during => {
+  const d = during ? asking() : interruptedAt('prbp');
+  if (!during) d.intent({ intent: 'stopJob' });
   d.line(EN_READY_BANNER);
   d.fire('settle');
   d.answer(answers());

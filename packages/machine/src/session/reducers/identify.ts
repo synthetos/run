@@ -28,7 +28,7 @@ export function advanceProbe(t: Tx, probe: ProbeProgress, deps: ReducerDeps): vo
   const { finishProbe } = deps;
   t.set({ probe });
   if (probe.next < PROBE_STEPS.length) {
-    if (t.s.overlays.includes('ORPHANED_MOTION')) {
+    if (t.s.overlays.includes('ORPHANED_MOTION') && !probe.askAfterStop) {
       goOnAfterStop(t, deps);
       return;
     }

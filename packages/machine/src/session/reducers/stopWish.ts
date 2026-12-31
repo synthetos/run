@@ -5,20 +5,48 @@
  *
  * Reports of motion stop the questions of the identification (PN §2.3 step 0). After the press the remaining ones are
  * asked once the board reports that it holds or stands still: else the board would never be classified and the spindle
- * would stay on (bench 201, run 6, 2026-12-31).
+ * would stay on (bench 201, run 6, 2026-12-31). ORPHANED_MOTION stays on; the allow matrix admits these reads by
+ * `askAfterStop`. When the hold is not reported in time, the board moves again or a question gets no answer, the wish
+ * ends there and `!` is all that was sent.
  */
 import { MOTION_LIMITS } from '../motion/limits.ts';
 import type { LiveState, ProbeProgress, SessionIntent } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
-export function noteStopWish(t: Tx, intent: SessionIntent['intent'], at: number): void {
-  if (intent !== 'feedhold' && (t.s.base === 'IDENTIFYING' || t.s.base === 'READING')) t.set({ stopWanted: true, stopWantedAt: at });
+export function noteStopWish(t: Tx, intent: SessionIntent['intent']): void {
+  if (intent === 'feedhold' || (t.s.base !== 'IDENTIFYING' && t.s.base !== 'READING')) return;
+  t.set({ stopWanted: true });
+  if (t.s.probe?.stoppedByMotion) awaitHold(t, t.s.probe);
+}
+
+/**
+ * The time a hold may take (§4.4 step 3). A full stop never starts by itself long after the press. A quiet time before
+ * the next identification keeps the timer: the board is asked again after it anyway.
+ */
+function awaitHold(t: Tx, probe: ProbeProgress): void {
+  if (probe.settling === 'none') t.arm('settle', MOTION_LIMITS.stopStepMs);
+}
+
+/** That time is over. Questions already under way are bounded by their own answer times. */
+export function expireStopWish(t: Tx, probe: ProbeProgress): void {
+  if (!probe.askAfterStop) dropStopWish(t);
 }
 
 /** Reports of motion stop the questions of the identification. */
 export function stopQuestions(t: Tx): void {
-  t.set({ queue: [], probe: { ...(t.s.probe as ProbeProgress), stoppedByMotion: true } });
+  giveUpAfterStop(t);
+  const probe: ProbeProgress = { ...(t.s.probe as ProbeProgress), stoppedByMotion: true };
+  t.set({ queue: [], probe });
+  if (t.s.stopWanted) awaitHold(t, probe);
+}
+
+/** The board moves again, or does not answer, after it had reported the hold: nothing more by itself. */
+export function giveUpAfterStop(t: Tx): void {
+  if (!t.s.probe?.askAfterStop) return;
+  const { askAfterStop: _over, ...probe } = t.s.probe;
+  t.set({ probe });
+  dropStopWish(t);
 }
 
 /** Idle, program stop and program end, as on every TinyG; 6 with hold 6 is a finished hold. */
@@ -26,23 +54,15 @@ function atRest({ stat, hold, vel }: LiveState): boolean {
   return vel === 0 && (stat === 1 || stat === 3 || stat === 4 || (stat === 6 && hold === 6));
 }
 
-/** Pressed, and at rest within the time a hold may take (§4.4 step 3): a full stop never starts long after the press. */
-function heldAfterStop(t: Tx): boolean {
-  const { stopWanted, stopWantedAt, live } = t.s;
-  return stopWanted === true && atRest(live) && (live.lastRxAt as number) - (stopWantedAt as number) <= MOTION_LIMITS.stopStepMs;
-}
-
 /** Called after the press, each report and each answer. With an answer still owed (a late one too) nothing is asked. */
 export function goOnAfterStop(t: Tx, deps: ReducerDeps): void {
-  const { probe, writing, expected } = t.s;
-  if (probe?.stoppedByMotion !== true || t.s.classification !== null || !t.s.overlays.includes('ORPHANED_MOTION')) return;
+  const { probe, writing, expected, stopWanted, live } = t.s;
+  if (!stopWanted || !probe?.stoppedByMotion || probe.askAfterStop || t.s.classification !== null) return;
   // `next` 0: the first line has no answer that shows it was read as a status request. Then only `!` (H49).
-  if (probe.next === 0 || writing !== null || expected.length > 0 || !heldAfterStop(t)) return;
+  if (probe.next === 0 || writing !== null || expected.length > 0 || !atRest(live)) return;
   t.emit({ kind: 'log', text: 'probe: the board is at rest after Stop job; Run asks the remaining questions' });
-  // The end of the reads judges ORPHANED_MOTION again: held moves are motion of an earlier page.
-  t.requirePositionCheck();
-  t.removeOverlay('ORPHANED_MOTION');
-  deps.advanceProbe(t, probe);
+  // `normalized`: an empty answer must not lead to the `{jv:4}` write.
+  deps.advanceProbe(t, { ...probe, normalized: true, askAfterStop: true });
 }
 
 export function dropStopWish(t: Tx): void {
