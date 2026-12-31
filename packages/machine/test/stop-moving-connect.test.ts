@@ -23,11 +23,15 @@ const lines = (d: Driver, from = 0) => d.effects.slice(from).flatMap(e => (e.kin
 const flushing = (d: Driver) => (token: string) => token === 'stat' && d.state.motion?.phase === 'flush';
 
 /** Identified up to `token`; the moving report arrives before its answer. No question goes out after that. */
-function interruptedAt(token: string, report = SLOWING): Driver {
+function interruptedAt(token: string, report = SLOWING, refused?: string): Driver {
   const d = new Driver({ release: PHASE_2_RELEASE, manifest: { ...EN_APPROVED, builds: EN_APPROVED.builds.map(b => ({ ...b, fb: 450.08 })) } });
   d.open();
   d.answer(BOARD, asked => asked === token);
   d.written();
+  if (refused !== undefined) {
+    d.line(refused);
+    d.written();
+  }
   d.line(report);
   d.line(BOARD[token] as string);
   expect(d.writing).toBeUndefined();
@@ -133,6 +137,13 @@ it('a board that did not answer gets no more questions, only `!`', () => {
   d.intent({ intent: 'stopJob' });
   expect(lines(d, from)).toEqual([]);
   expect(realtimeNames(d, from)).toEqual(['feedhold']);
+});
+
+it('the speed changes while the first question is asked a second time: one Stop job does the same', () => {
+  const d = interruptedAt('sr', SLOWING, '{"r":{"sr":null},"f":[3,48,11]}');
+  d.intent({ intent: 'stopJob' });
+  d.line(HOLDS);
+  endsByItself(d);
 });
 
 it('a first line answered as G-code still gets only `!`', () => {

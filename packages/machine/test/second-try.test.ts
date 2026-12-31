@@ -190,6 +190,55 @@ describe('no second try', () => {
   });
 });
 
+describe('unexpected responses at other moments', () => {
+  const EXTRA = '{"r":{"n":7,"x":1},"f":[3,0,9]}';
+
+  it('a board that already showed motion: the second try starts, and its end judges ORPHANED_MOTION again', () => {
+    const d = asking('hv');
+    d.line(MOVING);
+    d.line(EXTRA);
+    expect(d.state.secondTry).toBe('held');
+    expect(d.state.overlays).not.toContain('ORPHANED_MOTION');
+    d.fire('settle');
+    d.answer(held, token => token === 'qr');
+    // Reports of the slowing down do not stop the reads either.
+    d.line(MOVING);
+    d.answer(held);
+    expect(d.state.classification?.dialectId).toBe('tinyg-en');
+    expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  });
+
+  it('late in the second try: no third one', () => {
+    const d = secondAsked();
+    d.answer(held, token => token === 'hv');
+    d.written();
+    d.line(EXTRA);
+    expect(d.state.timers.settle).toBeUndefined();
+    const from = d.effects.length;
+    d.answer(held);
+    expect(linesSent(d, from).filter(l => l.includes('sr'))).toEqual([]);
+  });
+
+  it('after the {jv:4} write: no second try', () => {
+    const d = new Driver({ release: { ...PHASE_2_RELEASE, reports: true }, manifest: EN_APPROVED });
+    d.open();
+    d.answer(answers(), token => token === 'fb');
+    d.written();
+    d.line(STRAY);
+    expect(d.writing).toBe('jv');
+    d.written();
+    d.line(num('jv', 4));
+    d.fire('settle');
+    d.answer(held, token => token === 'hv');
+    d.written();
+    expect(d.state.probe?.restarts).toBe(1);
+    d.line(EXTRA);
+    expect(d.state.overlays).toContain('FAULT');
+    expect(d.state.timers.settle).toBeUndefined();
+    expect(d.state.secondTry).toBeUndefined();
+  });
+});
+
 describe('a first identification that ended without a board type', () => {
   it('allows a second try for a short time; then not, and a stop pressed before is dropped', () => {
     const shifted = () => {

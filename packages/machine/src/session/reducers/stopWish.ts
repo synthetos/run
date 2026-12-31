@@ -8,7 +8,7 @@
  * would stay on (bench 201, run 6, 2026-12-31).
  */
 import { MOTION_LIMITS } from '../motion/limits.ts';
-import type { LiveState, SessionIntent } from '../types.ts';
+import type { LiveState, ProbeProgress, SessionIntent } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
@@ -16,10 +16,9 @@ export function noteStopWish(t: Tx, intent: SessionIntent['intent'], at: number)
   if (intent !== 'feedhold' && (t.s.base === 'IDENTIFYING' || t.s.base === 'READING')) t.set({ stopWanted: true, stopWantedAt: at });
 }
 
-/** Reports of motion stop the questions. After a first line that was not read as a status request they never go on. */
+/** Reports of motion stop the questions of the identification. */
 export function stopQuestions(t: Tx): void {
-  const probe = t.s.probe;
-  t.set({ queue: [], ...(probe === null || probe.next === 0 ? {} : { probe: { ...probe, stoppedByMotion: true } }) });
+  t.set({ queue: [], probe: { ...(t.s.probe as ProbeProgress), stoppedByMotion: true } });
 }
 
 /** Idle, program stop and program end, as on every TinyG; 6 with hold 6 is a finished hold. */
@@ -29,15 +28,16 @@ function atRest({ stat, hold, vel }: LiveState): boolean {
 
 /** Pressed, and at rest within the time a hold may take (§4.4 step 3): a full stop never starts long after the press. */
 function heldAfterStop(t: Tx): boolean {
-  const { stopWanted, stopWantedAt = 0, live } = t.s;
-  return stopWanted === true && atRest(live) && (live.lastRxAt ?? 0) - stopWantedAt <= MOTION_LIMITS.stopStepMs;
+  const { stopWanted, stopWantedAt, live } = t.s;
+  return stopWanted === true && atRest(live) && (live.lastRxAt as number) - (stopWantedAt as number) <= MOTION_LIMITS.stopStepMs;
 }
 
 /** Called after the press, each report and each answer. With an answer still owed (a late one too) nothing is asked. */
 export function goOnAfterStop(t: Tx, deps: ReducerDeps): void {
   const { probe, writing, expected } = t.s;
   if (probe?.stoppedByMotion !== true || t.s.classification !== null || !t.s.overlays.includes('ORPHANED_MOTION')) return;
-  if (writing !== null || expected.length > 0 || !heldAfterStop(t)) return;
+  // `next` 0: the first line has no answer that shows it was read as a status request. Then only `!` (H49).
+  if (probe.next === 0 || writing !== null || expected.length > 0 || !heldAfterStop(t)) return;
   t.emit({ kind: 'log', text: 'probe: the board is at rest after Stop job; Run asks the remaining questions' });
   // The end of the reads judges ORPHANED_MOTION again: held moves are motion of an earlier page.
   t.requirePositionCheck();

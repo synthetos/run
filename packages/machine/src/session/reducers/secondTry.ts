@@ -5,7 +5,7 @@
  * looks like a restart or a bootloader: then only a new Connect, with its bootloader check, talks to the board.
  */
 import type { ClassifiedLine } from '@synthetos/protocol';
-import type { FaultCause } from '../types.ts';
+import type { FaultCause, ProbeProgress } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import { dropStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
@@ -51,7 +51,7 @@ export function endSecondTry(t: Tx, deps: ReducerDeps): void {
   t.cancel('answer');
   t.set({
     secondTry: 'never', ready: true, base: 'CONNECTED_UNKNOWN', queue: [], expected: [], writing: null,
-    ...(t.s.probe === null ? {} : { probe: { ...t.s.probe, settling: 'none' as const } }),
+    probe: { ...(t.s.probe as ProbeProgress), settling: 'none' },
     classification: { dialectId: null, mode: 'readOnly', reason: 'probeFailed', detail: 'the second identification was broken off', upgradeOffer: false },
   });
   t.addOverlay('READ_ONLY');
