@@ -39,7 +39,7 @@ import { SettingsApplier } from './settingsApply.ts';
 import { clearDraft, setDraft } from '../workspace/boardFacts.ts';
 import { ConsoleReader } from './consoleRead.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
-import { installLiveLifecycle, previousBoards, previousSessionEnded, trackLive } from './liveMarker.ts';
+import { installLiveLifecycle, previousSessionEnded, previousSessions, trackLive } from './liveMarker.ts';
 import type { StopControls } from './stopControls.ts';
 import { AxisModeTracker } from './axisModeTracker.ts';
 import { LineModeSync } from './lineModeSync.ts';
@@ -102,10 +102,10 @@ function createEntry({ options, store, advisoryDeps, poller, alarm }: EntryParts
     open: async (port, confirm) => {
       if (worker === null) return { ok: false, message: UNAVAILABLE.message };
       const trusted = (await activeTrust(store).catch(() => [])).map((t) => ({ boardId: t.boardId, sha256: t.sha256, dialect: t.dialect, fb: t.fb, fbs: t.fbs, name: t.name }));
-      const prior = await previousBoards(store);
+      const prior = await previousSessions(store);
       // A discarded page, or a link this page lost or left, keeps its own check: only a reload names the boards.
       const { lostHere, notReloaded } = options.model.live.peek();
-      const previous = !lostHere && !notReloaded && prior?.length ? prior : options.previousSession.value || prior?.length !== 0;
+      const previous = !lostHere && !notReloaded && prior?.previousBoards.length ? prior : options.previousSession.value || prior?.previousBoards.length !== 0;
       return openConfirmedPort((request) => callMachineWorker(worker, request), port, confirm, previous, trusted);
     },
     leaveFullscreen: () => leaveFullscreen(document),

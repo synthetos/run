@@ -68,6 +68,7 @@ export type { JobCommand } from './jobRpc.ts';
 
 import { parseFlashCommand, MAX_BOARD_ID_LENGTH, type FlashCommand } from './flashRpc.ts';
 export { MAX_BOARD_ID_LENGTH, type FlashCommand } from './flashRpc.ts';
+import { parsePreviousSessions, type PreviousSessions } from './previousSessionsRpc.ts';
 
 /** Most tokens one `read` may name, and the longest token. */
 export { MAX_READ_TOKENS };
@@ -75,14 +76,13 @@ export const MAX_TOKEN_LENGTH = 16;
 export type MachineRequest =
   | { readonly v: typeof RPC_VERSION; readonly kind: 'prepare'; readonly port: PortSelector }
   /** `previousSessionEnded`: a reload or discard ended a LIVE session (W6), so the connect starts UNKNOWN (SAFETY §3). */
-  | {
+  | PreviousSessions & {
       readonly v: typeof RPC_VERSION;
       readonly kind: 'open';
       readonly port: PortSelector;
       readonly preparation?: number;
       readonly boardId: string | null;
       readonly previousSessionEnded: boolean;
-      readonly previousBoards?: readonly string[];
       /** Custom builds the user trusted, each for one board (SAFETY H87; the page's device-safety records). */
       readonly trusted?: readonly TrustedBuild[];
     }
@@ -201,9 +201,7 @@ function isWindowIntent(value: unknown): value is WindowIntent {
 }
 
 const OPEN_KEYS: ReadonlySet<string> = new Set(['kind,port,v', 'boardId,kind,port,v', 'kind,port,previousSessionEnded,v', 'boardId,kind,port,previousSessionEnded,v']);
-const OPEN_EXTRAS: ReadonlySet<string> = new Set(['preparation', 'trusted', 'previousBoards']);
-/** More unfinished sessions than this are treated as unknown boards. */
-export const MAX_PREVIOUS_BOARDS = 256;
+const OPEN_EXTRAS: ReadonlySet<string> = new Set(['preparation', 'trusted', 'previousBoards', 'settledBoards']);
 
 function parseTrusted(value: unknown): readonly TrustedBuild[] | null {
   if (value === undefined) return Object.freeze([]);
@@ -245,23 +243,13 @@ function validPreparation(ticket: unknown): ticket is number {
   return typeof ticket === 'number' && Number.isSafeInteger(ticket) && ticket >= 1;
 }
 
-function validPrevious(ids: unknown): ids is string[] {
-  return Array.isArray(ids) && Object.getPrototypeOf(ids) === Array.prototype && ids.length > 0 &&
-    ids.length <= MAX_PREVIOUS_BOARDS && Array.from(ids).every(id => typeof id === 'string' && !!id.trim() && id.length <= MAX_BOARD_ID_LENGTH);
-}
-
-/** The boards of unfinished sessions come only with a session that did not end. */
-function validSessions({ previousSessionEnded: ended, previousBoards: boards }: Fields): boolean {
-  if (ended !== undefined && typeof ended !== 'boolean') return false;
-  return boards === undefined || (ended === true && validPrevious(boards));
-}
-
 function parseOpen(data: Fields): MachineRequest | null {
   const kind = 'open';
-  const { port, trusted, boardId, previousSessionEnded, preparation, previousBoards } = data;
+  const { port, trusted, boardId, previousSessionEnded, preparation } = data;
   if (!OPEN_KEYS.has(Object.keys(data).filter((key) => !OPEN_EXTRAS.has(key)).sort().join(',')) || !isPortSelector(port)) return null;
   const trustedBuilds = parseTrusted(trusted);
-  if (trustedBuilds === null || !validSessions(data)) return null;
+  const sessions = parsePreviousSessions(data);
+  if (trustedBuilds === null || sessions === null) return null;
   const id = boardId ?? null;
   if (id !== null && (typeof id !== 'string' || id.length === 0 || id.length > MAX_BOARD_ID_LENGTH)) return null;
   if ('preparation' in data && !validPreparation(preparation)) return null;
@@ -273,7 +261,7 @@ function parseOpen(data: Fields): MachineRequest | null {
     ...(preparation === undefined ? {} : { preparation: preparation as number }),
     boardId: id,
     previousSessionEnded: previousSessionEnded === true,
-    ...(previousBoards === undefined ? {} : { previousBoards: Object.freeze([...previousBoards as string[]]) }),
+    ...sessions,
     ...(trustedBuilds.length === 0 ? {} : { trusted: trustedBuilds }),
   });
 }
