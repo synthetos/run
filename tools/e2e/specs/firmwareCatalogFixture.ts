@@ -7,7 +7,7 @@ import { SECURITY_HEADERS } from '../../../workers/run/src/headers.ts';
 import type { Page } from '@playwright/test';
 export const FIRMWARE_CATALOG = {
   format: 'synthetos-run/github-releases@1',
-  releases: [450.06, 450.05, 450.04, 450.03, 450.02].map(fb => ({
+  releases: [450.08, 450.07, 450.06, 450.05, 450.04].map(fb => ({
     repo: 'synthetos/TinyG', tag: fb.toFixed(2), file: `tinyg-${fb.toFixed(2)}.hex`,
     date: '2026-11-15T00:00:00Z', notes: 'Release notes from GitHub.', prerelease: true,
     sha256: 'a'.repeat(64), size: 1000, unavailable: null,

@@ -10,7 +10,7 @@ export type PairTicket={
   listen?:(subject:string,open:()=>void)=>()=>void;
 };
 export type PageState=
-  | {phase:'list';rows:{name:string;lastUsedAt:number}[];full:boolean;select:(index:number)=>void}
+  | {phase:'list';rows:{name:string;lastUsedAt:number;phone?:string}[];full:boolean;select:(index:number)=>void}
   | {phase:'compare';kind:2|3;code:string;answer:(yes:boolean)=>void}
   | {phase:'opening'|'pairing'|'notSaved'|'declined'|'expired'|'full'|'elsewhere'}
   | {phase:'qr';matrix:boolean[][];seconds:number}

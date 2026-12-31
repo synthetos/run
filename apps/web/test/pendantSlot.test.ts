@@ -83,3 +83,28 @@ it('shows v2 only on staging even without LIVE or an owned port and ignores a le
   accountIdentity.value=account as NonNullable<typeof accountIdentity.value>;
   expect(slot()).toBeNull();
 });
+
+it('labels only the confirmed phone, even with two identical names and a reordered list',()=>{
+  const rows=['b','a'].map(phone=>({phone,name:'iPhone',lastUsedAt:1}));
+  const list=(owner:string|null)=>renderToString(h(PairPopover,{
+    owner,act:vi.fn(),state:{phase:'list',rows,full:false,select:vi.fn()},
+  }));
+  for(const owner of [null,'missing','']){
+    expect(list(owner)).not.toContain('In control');
+    expect(list(owner).match(/>Watch</g)).toHaveLength(2);
+  }
+  expect(list('a').split('</li>').map(row=>row.includes('In control'))).toEqual([false,true,false]);
+  rows.reverse();
+  expect(list('a').split('</li>').map(row=>row.includes('In control'))).toEqual([true,false,false]);
+  expect(list('a')).not.toContain('phone="a"');
+});
+
+it('keeps the Phones action while indicating the confirmed holder',()=>{
+  const chip=(owner?:string|null)=>renderToString(h(PairChipV2,{subject:'one',pair:vi.fn(),owner}));
+  expect(chip()).not.toContain('data-control');
+  expect(chip(null)).toContain('data-control="watch"');
+  expect(chip('a')).toContain('data-control="held"');
+  expect(chip('a')).toContain('aria-label="A phone has control."');
+  expect(chip('a')).toContain('>A phone has control.</span>');
+  expect(chip('a')).toContain('aria-expanded="false"');
+});

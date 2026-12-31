@@ -69,7 +69,7 @@ for (const theme of ['dark', 'light'] as const) {
       await worker.evaluate(() => {
         const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
         scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
-        scope.__RUN_FAKE_SERIAL__.next = { eeprom: { __layout: 10002, '4ma': 1 } };
+        scope.__RUN_FAKE_SERIAL__.next = { eeprom: { __layout: 10003, '4ma': 1 } };
       });
       expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
       await expect.poll(() => session(worker), { timeout: 10_000 }).toMatchObject({ reports: { phase: 'done' } });

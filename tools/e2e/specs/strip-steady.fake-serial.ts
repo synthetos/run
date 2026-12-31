@@ -1,0 +1,110 @@
+/**
+ * The machine strip holds still when the spindle starts or stops at rest (2026-12-31), in the built app
+ * (fake-serial TEST build). On a computer, the Spindle reading keeps the room of its longest "on" value, so Feed
+ * does not move (styles/strip-fit.css). On a phone, the strip keeps its height, so Pause and Stop job stay where
+ * they were. With RUN_SCREENSHOTS_DIR set, the strip is captured off and on at 1280 and 390 px.
+ */
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { connect } from './jobFlow.ts';
+
+const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
+const STRIP = '[data-region="machine-strip"]';
+const COMPUTERS = [1000, 1280, 1440, 1600] as const;
+const PHONES = [320, 360, 390] as const;
+
+interface Place {
+  readonly feed: number;
+  readonly spindle: number;
+  readonly whole: boolean;
+  readonly pause: number;
+  readonly stop: number;
+  readonly height: number;
+}
+
+/** Where Feed starts, the Spindle reading's width (and whether its value is whole), where the stops sit, the strip's height. */
+async function place(page: Page, width: number): Promise<Place> {
+  await page.setViewportSize({ width, height: 800 });
+  return page.locator(STRIP).evaluate(async (strip) => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const box = (selector: string): DOMRect => strip.querySelector(selector)!.getBoundingClientRect();
+    const value = box('.ro-spindle .whole-value');
+    const frame = box('.ro-spindle strong');
+    return {
+      feed: box('.ro-feed').left,
+      spindle: box('.ro-spindle').width,
+      whole: value.width > 0 && value.top < frame.bottom && value.left >= frame.left - 0.5 && value.right <= frame.right + 0.5,
+      pause: box('[data-safety="W2"]').top,
+      stop: box('[data-action="stop-job"]').top,
+      height: strip.getBoundingClientRect().height,
+    };
+  });
+}
+
+async function places(page: Page): Promise<Map<number, Place>> {
+  const found = new Map<number, Place>();
+  for (const width of [...COMPUTERS, ...PHONES]) found.set(width, await place(page, width));
+  return found;
+}
+
+async function pictures(page: Page, name: string): Promise<void> {
+  if (SHOTS === undefined) return;
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    await page.locator(STRIP).screenshot({ path: `${SHOTS}/${name}-${String(width)}.png` });
+  }
+}
+
+/** Starts or stops the spindle from the Spindle tab, at a width where the tab shows. */
+async function spindle(page: Page, on: boolean): Promise<void> {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('[data-tab="spindle"]').click();
+  const reading = page.locator(`${STRIP} [data-readout="Spindle"]`);
+  if (on) {
+    await page.getByRole('button', { name: 'CW', exact: true }).click();
+    await page.locator('[data-action="motion-confirm"]').click();
+    await expect(reading).toContainText('rpm');
+    // The strip's own sentence at rest: it is what made the phone strip grow.
+    await expect(page.locator(`${STRIP} .meta-text`)).toHaveText('The spindle is on.');
+  } else {
+    await page.getByRole('button', { name: 'Off', exact: true }).click();
+    await expect(reading).toHaveText('Off');
+    await expect(page.locator(`${STRIP} .meta-text`)).toHaveCount(0);
+  }
+}
+
+function expectSame(before: Map<number, Place>, after: Map<number, Place>, moment: string): void {
+  for (const width of COMPUTERS) {
+    const [a, b] = [before.get(width)!, after.get(width)!];
+    const detail = `${moment} at ${String(width)} px ${JSON.stringify({ before: a, after: b })}`;
+    expect(Math.abs(b.feed - a.feed), `Feed stays put ${detail}`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(b.spindle - a.spindle), `the Spindle reading keeps its width ${detail}`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(b.height - a.height), `the strip keeps its height ${detail}`).toBeLessThanOrEqual(0.5);
+    expect(b.whole && a.whole, `the Spindle value is whole ${detail}`).toBe(true);
+  }
+  for (const width of PHONES) {
+    const [a, b] = [before.get(width)!, after.get(width)!];
+    const detail = `${moment} at ${String(width)} px ${JSON.stringify({ before: a, after: b })}`;
+    expect(Math.abs(b.height - a.height), `the strip keeps its height ${detail}`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(b.pause - a.pause), `Pause stays put ${detail}`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(b.stop - a.stop), `Stop job stays put ${detail}`).toBeLessThanOrEqual(0.5);
+  }
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the strip holds still when the spindle starts and stops at rest (${colorScheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await connect(page);
+    await expect(page.locator(`${STRIP} [data-readout="Spindle"]`)).toHaveText('Off');
+    const off = await places(page);
+    await pictures(page, `${colorScheme}-off`);
+    await spindle(page, true);
+    const on = await places(page);
+    await pictures(page, `${colorScheme}-on`);
+    expectSame(off, on, 'when the spindle starts');
+    await spindle(page, false);
+    expectSame(on, await places(page), 'when the spindle stops');
+  });
+}

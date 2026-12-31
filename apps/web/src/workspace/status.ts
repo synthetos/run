@@ -32,7 +32,7 @@ export function stripStatus(view: LiveView, machineName: string | null, coolant?
   const flash = view.message?.flash ?? null;
   if (flash !== null && flash.phase !== 'done' && flash.phase !== 'failed' && (s === null || s.base === 'NOT_CONNECTED')) {
     const recovering = flash.phase === 'recovery';
-    return { connected: false, title: recovering ? 'Recovering the firmware' : 'Updating the firmware', name: machineName ?? 'Board in its bootloader', tone: 'warn', pill: { text: 'Bootloader', tone: 'warn' }, text: 'Do not unplug the board or close this tab until the update finishes.', readouts: [], spindleOn: false };
+    return { connected: false, title: recovering ? 'Recovering the firmware' : 'Updating firmware', name: machineName ?? 'Board in its bootloader', tone: 'warn', pill: { text: 'Bootloader', tone: 'warn' }, text: 'Do not unplug the board or close this tab until the update finishes.', readouts: [], spindleOn: false };
   }
   if (s === null || s.base === 'NOT_CONNECTED') return disconnected(machineName, entry);
   const base = { connected: true, name, readouts: readouts(view, coolant), spindleOn: spindleReportedOn(view) };

@@ -31,7 +31,7 @@ test('workspace boot and project edits use only Alice’s namespace or physical 
   await change('alice', true);
   await view('projects');
   await act('project-new');
-  await act('project-edit-description');
+  await page.locator('[data-project-tab=notes]').click();
   await page.fill('#project-description', 'only Alice');
   await expect(page.locator('[data-project-saved]')).toHaveText('Unsaved changes');
   const { keys, databases, records } = await page.evaluate(() => (window as unknown as { access: Access }).access);
