@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-async function jogPanel(answers: (string | null)[]) {
+async function jogPanel(answers: (string | null | Promise<string | null>)[]) {
   const model = createWorkspaceModel();
   model.live.value = view(snap());
   const sent: MotionCommand[] = [];
@@ -39,6 +39,15 @@ async function jogPanel(answers: (string | null)[]) {
         window.dispatchEvent(Object.assign(new Event('pointerdown'), contact));
         (one(tree, byAttr('aria-label', 'X+')).props['onPointerDown'] as (e: unknown) => void)({ ...contact, currentTarget: {} });
         window.dispatchEvent(Object.assign(new Event('pointerup'), contact));
+        await Promise.resolve();
+      });
+      await draw();
+    },
+    key: async () => {
+      const key = { key: 'ArrowRight', repeat: false };
+      await act(async () => {
+        window.dispatchEvent(Object.assign(new Event('keydown'), key));
+        (one(tree, byAttr('data-jog', 'panel')).props['onKeyDown'] as (e: unknown) => void)({ ...key, target: null, preventDefault: () => {}, currentTarget: { focus: () => {} } });
         await Promise.resolve();
       });
       await draw();
@@ -65,7 +74,19 @@ it('says that the travel is checked until the next press, and sends nothing by i
   expect(jog.sent).toHaveLength(2);
 });
 
-it('says only that it failed when the read did', async () => {
+it.each(['press', 'key'] as const)('the next %s takes the words away before its answer comes', async how => {
+  vi.stubGlobal('Element', class {});
+  Object.assign(document, { hasFocus: () => true });
+  const jog = await jogPanel(['Checking X travel…', new Promise<string | null>(() => {})]);
+  await jog.press();
+  await jog.report();
+  expect(jog.note()).toEqual([CHECKED]);
+  await jog[how]();
+  expect(jog.sent).toHaveLength(2);
+  expect(jog.note()).toEqual([]);
+});
+
+it('says only that it failed when the read did',async () => {
   const jog = await jogPanel(['Checking X travel…']);
   await jog.press();
   await jog.report({ notices: { motion: { kind: 'refused', text: FAILED, at: 1 } } });

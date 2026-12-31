@@ -264,6 +264,7 @@ describe('Job command validation', () => {
       { op: 'load', name: 'a'.repeat(201), text: 'G0', c22: false },
       { op: 'load', name: 'a', text: 'G0' },
       { op: 'unload', now: true },
+      ...[-1, 1.5, '1', null].map(stops => ({ op: 'start', breakpoints: [], confirm: { unhomed: false, workZero: true, spindle: false, travel: null }, stops })),
       { op: 'start', breakpoints: [0], confirm: { unhomed: false, workZero: true, spindle: false, travel: null } },
       { op: 'start', breakpoints: [1.5], confirm: { unhomed: false, workZero: true, spindle: false, travel: null } },
       { op: 'start', breakpoints: 'x', confirm: { unhomed: false, workZero: true, spindle: false, travel: null } },
