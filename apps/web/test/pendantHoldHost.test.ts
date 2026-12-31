@@ -89,7 +89,9 @@ it.each([51,2000])('a timer %i ms late disarms before a burst of delayed frames'
   expect(host.check(due)).toBe(false);
   expect(indicator).toHaveBeenLastCalledWith(null);
   const mark=writes(h).length;
+  const request=vi.spyOn(h.session,'request');
   press(2);
+  expect(request).not.toHaveBeenCalled();
   await h.run(200);
   expect(writes(h).slice(mark).join(' ')).not.toContain('G91 G1');
 });
@@ -223,4 +225,17 @@ it('a fresh gesture cannot start with a young echo from the previous generation'
   expect(writes(h).join(' ')).not.toContain('G91 G1');
   press(9);
   expect(request).toHaveBeenCalledWith(expect.objectContaining({intent:'jog'}));
+});
+it('the first press after a late worker timer never reaches the machine',async()=>{
+  const {h,now,host,press,grant,arm}=await setup();
+  expect(arm?.result).toBe(1);
+  expect(grant.caps&16).toBe(16);
+  const due=now()+20;
+  await h.run(71);
+  expect(host.check(due)).toBe(false);
+  const request=vi.spyOn(h.session,'request');
+  press();
+  expect(request).not.toHaveBeenCalled();
+  await h.run(100);
+  expect(writes(h).join(' ')).not.toContain('G91 G1');
 });
