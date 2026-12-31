@@ -9,6 +9,9 @@ import { beforeEach, onTestFinished, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
+import * as confirmation from '../src/workspace/run/startConfirmation.ts';
+import { activeJobStore, SEED_JOB } from '../src/workspace/jobModel.ts';
+import { sendWithPlan } from '../src/workspace/zeroAdoption.ts';
 import * as plans from '../src/workspace/jobUi.ts';
 import { ACTIVE_JOB_PHASES } from '../src/workspace/jobUi.ts';
 import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
@@ -93,7 +96,7 @@ function scenario(base: string, flag: string, s = snapshot(base, flag)) {
     return flag === 'accepted' ? null : 'The job did not start. check the board. Confirm C31 to start.';
   };
   model.actions.value = flag === 'no-actions' ? null : { job: send, motion: send } as unknown as LiveActions;
-  const result = { text: sample, hash: job().hash, bytes: new TextEncoder().encode(sample), fileLines: 2, sourceLines: [1, 2],
+  const result = { segments: { lineToVertex: [0], kinds: [] }, tools: { lines: [], tools: [] }, text: sample, hash: job().hash, bytes: new TextEncoder().encode(sample), fileLines: 2, sourceLines: [1, 2],
     fileTools: flag === 'mismatch' ? [{ number: 1, diameterMm: 6, type: 'flat', line: 1, text: 'T1' }] : [] };
   const state = flag === 'file-error' ? { status: 'error', fileName: 'part.nc', error: 'Bad file.' }
     : flag === 'no-file' ? { status: 'empty', fileName: null } : { status: 'ready', result, fileName: 'part.nc' };
@@ -209,11 +212,11 @@ it('pins the questions, safety details and refusal dialogs', () => {
   const html = dialogs.map(([flag, modal]) => renderToString(h('div', null, panel('IDLE_UNHOMED', flag, true, { modal })())));
   expect(html.map(value => createHash('sha256').update(value).digest('hex'))).toMatchInlineSnapshot(`
     [
-      "591a509be33fb7a6f6b0aa223465ee89820b6df1fd982f427a6a7ca759f61fa6",
-      "a722c21d62bf6a05d8cf15600a6353025b4dbcb21e4eb8d8d906cb670e76e24d",
-      "5beb143f401e02c7b503e15c721770d59176d363d90aa5562b65ecb64fe32289",
-      "b5c7f4af3b9106593793e48f5af57b2073c3e3b639d7aefd86ad38304bd67d25",
-      "0ec78a0560ad8c65dd0ec3c3f0dd4c40db697a29bdbe4ea0a85aa97b4c896044",
+      "1c0ceccd9291b6f144aa73e6ece1cd1710d500d3e8c30163d262df815c9720f5",
+      "66661f88ea29baf53e857ee34d0a07d7f99a26239cdfc41e1db2320f561ad1bb",
+      "768be40275b8b6433fb28771091fbb58f54234d6664fb7c36c7976bf463dc6b0",
+      "32fbe123c7ad68ddf5a970f857f170febfb3ce3272c7328f353e5b41db02f757",
+      "86d6541480b376b954d955118079c8d14ffc446a3a895ef0202ee1ed4442b4a6",
     ]
   `);
 });
@@ -256,36 +259,36 @@ it('pins the state × flag × tick matrix', async () => {
   }
   expect(sums).toMatchInlineSnapshot(`
     {
-      "ALARM": "a5debc4cef17be71333cad421ed58b4fe2cc047230e47a94d88fa98e484f6999",
-      "ARMED": "711aff666aa1fb686510277650da97e04409594dfb3fb241263b503686315a13",
-      "BARRIER_DRAINING": "1a893208723a3a61850a0c860ad7472f67953a5488da979e0c523b079b20154a",
-      "BLOCKED": "1ce1c2c84719f7d62478f6cbdda330db54b69f3868ea6aa1c0572b70aedb1e00",
-      "BOOTLOADER_MODE": "a0452d51d6a7bb1b6d1bf179d716efd72b95cad98bb8522941a0292082a60c93",
-      "CONNECTED_UNKNOWN": "91d7857512ae2d9b138353455ee7a74153fb123526b59c903e23f229f5424853",
-      "DONE": "f677b841659f84232a8d95e13643b2ad413bc6affe0bc3920fadc5ad1e74f9a4",
-      "END_HOLDBACK": "9b4c2f64c37a848ff95a3241a5e6dee44ac7318b9bb4276e9d101e0ed89155da",
-      "HELD": "9de39054c7491910bf2f954cdd0b2715cfbc3711b0f76556648f8d564cd2173a",
-      "HOLD_REQUESTED": "d8d83c6a05f645f4d2cfa1f103227c8ea7324c62959dd88f636e96e51bf08771",
-      "HOMING": "5182a4d4df3a9b3aeeea209a2b37f88f0bf93d22bcb53a53efc2645d60ee1c8d",
-      "IDENTIFYING": "7c94034f9e4256854535b0317a3136523c0d3f8884c4317701898856f810a832",
-      "IDLE_HOMED": "e40a966c6a175b4ebcd604ec5e9e9998fb3bf8731631f09f0b4957b52faf4704",
-      "IDLE_UNHOMED": "24d62af65154a2d30a81536d080c883c6d6455ce4816ce3a569e70bed262b162",
-      "INTERLOCK": "a7b6dcb3372d3c364cc47b8b568cb83b9ceece137098d39b446a4934010dd9db",
-      "JOB_LOADED": "a5e7984f03fad8b683f4f294f51d3f52183a7c3cd6c2ca71e1bf40d205c559ac",
-      "JOGGING": "8ab7fb9b0dcb0c95a9f25507380c7a6899000f198fd53d47137e9061740c4709",
-      "NOT_CONNECTED": "7730da9dae2849db615ced202515f19508b04b8c3626ea3ffa5331a13c63a917",
-      "OPENING": "1304a7651ce928c6ea409199484ce37f3c6888c777ffe27f4e2fb18a54123da5",
-      "PANIC": "3107ad1effca42e6ef87d4b9767aba25056e765ca0aba384b966238646931aa2",
-      "PORT_REQUEST": "d04d571e6a2085549dbddcb4a2411b32353195cc2dd23537a12e21d5772a5bed",
-      "PREAMBLE": "1aa9d8daf880f4af8690653e8893f79da3587293fd2e637234e60e940388676b",
-      "PREFLIGHT_BLOCKED": "4b47ca77a24382e9314f293a59c3f9407e6681512a978a071c47db618bbeb84d",
-      "PREFLIGHT_OK": "af53c2864fe3f6b666c0d75ff99667ab4e0f060e22ba80ee0bb9c5e921f38c35",
-      "PROGRAM_PAUSED": "6ce88b6801bb5d850cab952608cce5b8d80292de2dcc446ee58c6cf7aaf94523",
-      "READING": "08b74f142523f676e9d585a1e6a6e3aaa60478edfe553431b47d505229a5c7d7",
-      "RUNNING": "651aee28aea295c9ceb6ccc1cb4b5bf2eb6ee0cfd0440de4cab80fe6fd80edd3",
-      "SETTINGS_WRITE": "3aa1c8e0f11fd161f3906064cc7893197ea8d0fe10a1c21857b19eb6fd850539",
-      "SHUTDOWN": "71baf950a87f9bb70cfb665ec59f0f98817b3ac765ca996db8fa0b37d84d9398",
-      "STOPPING_JOB": "4bd470f3b0168add2ec1e809eea60c6a1dc91b701a424e961b9690904ba0fec8",
+      "ALARM": "2f26031f1eb10c36334841ac163cd26217e4331e901877e5dc66f9d9306f759b",
+      "ARMED": "3c0506bae08b0ff6eb57328e62f2cf4940cf7d201cc81be80d279f81993c9d3f",
+      "BARRIER_DRAINING": "082eb2e57616172e6002b5d94431605657cd0dc574ee64f89c710a6f6b8adc9f",
+      "BLOCKED": "fa51b16316f6c3ead239db916a3e508363e0bb86ee1cbc165ffe28e7c08f6137",
+      "BOOTLOADER_MODE": "5f24bcb9401af0bfbfaba1aa815e1f3af8ee5399a76635488c2c6468978c95a8",
+      "CONNECTED_UNKNOWN": "a3d212bc9a5c284079ea40b914f98f485b5762f9929826f2a30e758605f754dd",
+      "DONE": "b7afeb3d6bcf390a050244b6e05badb5b4488641189cf264c75b85a0f2c8ccbe",
+      "END_HOLDBACK": "c930e9d31e5b4004713345e9780b1388b438457014e1f2bc939e8c9235c8d61e",
+      "HELD": "03abda347942750eff1eccc5586c3ba6b808b83a32943dbb0683090ffe7596da",
+      "HOLD_REQUESTED": "beb4d70761c5682668273cc2382a90d63bd309593b8ec8a2f98a034913fabb12",
+      "HOMING": "c2741179726c26b4fc99ce661d3d8ba292b888da2e2fd3ce286e4376ec3eb0d6",
+      "IDENTIFYING": "d2995125760c1985ce81d4d89872cf8a629b430e8906b6e02cbcedf3a0b11579",
+      "IDLE_HOMED": "1acf567bafdc5af79957ad6daf84714b3a10ce1ea9d1ba1016b1eac22e47e969",
+      "IDLE_UNHOMED": "5c070ba8c9dad849ec368c8aa5825fe66fdbc94e39dd779f80ebcc193e9e55a0",
+      "INTERLOCK": "eec0a8707b61368e684fd6bae233ada5f6eabb98430f659c5833fe23894a05fb",
+      "JOB_LOADED": "de45e25a24a577250d2c4ab383aafe227e60e41c15c10c521258b4de8159cd18",
+      "JOGGING": "347393a3325583123d996fe65703dfd802ad94f45a821e0640353e7f41d70649",
+      "NOT_CONNECTED": "670f9a21b5b282fc4ac4077bd6eaed5390b107a6ff400b5286f659cfe4560453",
+      "OPENING": "47eebf2e825a0c68f49de9d080e1c996ff6a856c1d7637b989071be4bb421349",
+      "PANIC": "5c5891a990c490ba2d52fbd231936e8b9558e5905cc3a6fa8a05e7173a497705",
+      "PORT_REQUEST": "69fa191b2ab795c3ae93d4b57fd35fbf3680e6ecee85a80e036a820bad5d6de0",
+      "PREAMBLE": "0569aeb975b84b0d747644b275a801805ceca588e05297255e7d5712784c73dc",
+      "PREFLIGHT_BLOCKED": "226db46eb67ab925b7680bb4bd4f6714b223d6d728e5b793690e78055fe5e8f7",
+      "PREFLIGHT_OK": "5635b6baddab0b4e3f9e5f7e4d76e5c2e573663e4183421e6a9bbab963ae49c3",
+      "PROGRAM_PAUSED": "526870913cb99c3faef02b1ea10a2f844f6bc5578831da2f4c1b135bdb7149aa",
+      "READING": "e570e36d47562ca879f4074cdda2f9cd0f9118b459253bcd447511d48d9acc7e",
+      "RUNNING": "f6bf7a4f1d1d195a8b700cc06d02d430ec8619585d79fa099c381669ae4f8949",
+      "SETTINGS_WRITE": "83166eb18e32a3a8b7a800137c7eb03949b8c02229058c75ea1f6b6b4e38c150",
+      "SHUTDOWN": "18fe3775fed671aa396281f341680d5f3b9dbb843adaf3972478729939bf635a",
+      "STOPPING_JOB": "735e544ee41b1de729e15f3e359f7046b73e047b9b3b0226e36fc99a08c9e1a2",
     }
   `);
 });
@@ -381,4 +384,63 @@ it('allows just three automatic retries until the review finishes, the file reop
   expect([7,8,9,10].map(i => render(i, s.epoch + 1))).toEqual([1,1,1,0]);
   props.parts = scenario('IDLE_UNHOMED', 'refused-load').parts;
   expect(render(11, s.epoch + 1)).toBe(1);
+});
+
+it.each(['blocked-load', 'refused-load', 'file-error'])('offers manual Check again only for a failed review: %s', flag => {
+  const node = panel('IDLE_HOMED', flag, false)();
+  const html = renderToString(h('div', null, node));
+  if (flag !== 'refused-load') {
+    expect(html).not.toContain('Check again');
+    return;
+  }
+  expect(html).toContain('Check again');
+  click(node, 'ready-recheck');
+  expect(hooks.events).toEqual([{ op: 'load', name: 'part.nc', text: sample, c22: false }]);
+});
+
+it('the start confirmation covers the stock where the board’s zero puts it, not the stored corner', async () => {
+  activeJobStore.value.value = SEED_JOB;
+  onTestFinished(() => { activeJobStore.value.value = null; });
+  const facts = vi.spyOn(confirmation, 'startFingerprint');
+  onTestFinished(() => facts.mockRestore());
+  const s = snapshot('IDLE_HOMED', 'plain');
+  const { model, parts } = scenario('IDLE_HOMED', 'plain', s);
+  const confirmed = () => {
+    hooks.index = 0;
+    RunPanel({ model, parts });
+    return { stock: facts.mock.lastCall![0].job!.setup.stock.position, print: facts.mock.results.at(-1)!.value as string };
+  };
+  const typed = confirmed();
+  expect(typed.stock).toEqual(SEED_JOB.setup.stock.position);
+  await sendWithPlan(model, async () => null, { op: 'setZero', axes: ['x'] });
+  model.live.value = view({ ...s, notices: { ...s.notices, change: { kind: 'done', text: '', at: 9, workZero: { x: 10, y: 20, z: -5 } } } });
+  const held = confirmed();
+  expect(held.stock).toEqual({ x: 10 + SEED_JOB.setup.stock.width / 2, y: typed.stock.y });
+  expect(held.print).not.toBe(typed.print);
+  expect(activeJobStore.value.value).toBe(SEED_JOB);
+});
+
+it.each(['busy','UNKNOWN','motion'])('hides manual Check again during %s', guard => {
+  const s = snapshot('IDLE_UNHOMED', guard);
+  const node = panel('IDLE_UNHOMED', 'refused-load', false, { s: { ...s, motion: guard === 'motion' ? {} as never : null,
+    job: { ...s.job!, phase: 'blocked', report: null } } })();
+  expect(renderToString(h('div', null, node))).not.toContain('Check again');
+});
+
+it.each(['motion', 'busy', 'STALE', 'NEEDS_REVIEW', 'UNKNOWN', 'ORPHANED_MOTION'] as const)('waits for %s to finish before loading a newly opened file', guard => {
+  const s = snapshot('IDLE_HOMED', 'no-job');
+  const props = scenario('IDLE_HOMED', 'no-job', s);
+  function render(waiting: boolean) {
+    hooks.index = 0;
+    hooks.events = [];
+    hooks.effects = [];
+    props.model.live.value = view({ ...s, overlays: waiting && guard !== 'motion' && guard !== 'busy' ? [guard] : [],
+      motion: waiting && guard === 'motion' ? {} as never : null,
+      rxm: { ...s.rxm, busy: waiting && guard === 'busy' } }, true);
+    RunPanel(props);
+    for (const effect of hooks.effects) effect();
+    return hooks.events.filter(e => !Array.isArray(e));
+  }
+  expect(render(true)).toEqual([]);
+  expect(render(false)).toMatchObject([{ op: 'load' }]);
 });

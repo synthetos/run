@@ -1,3 +1,4 @@
+import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
 import { placementHome } from '../switchEvidence.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
@@ -19,18 +20,21 @@ import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
+import { missingCutter } from '../views/check/verdict.ts';
 import { runTools } from './reviewedRun.ts';
 import { mismatchSummary, toolMismatches } from '../toolMismatch.ts';
 import { runZeroCheck, setupPlan } from '../zeroPlan.ts';
 import { liveWorkZero } from '../liveZero.ts';
 
-/** The spindle's speeds in a few words for the list: "12,000 rpm" or "12,000–18,000 rpm". */
-function speedRange(job: JobSnapshot | null): string {
-  const speeds = job?.report?.speeds ?? [];
-  if (speeds.length === 0) return 'speed set by the machine';
-  const lo = Math.min(...speeds);
-  const hi = Math.max(...speeds);
-  return lo === hi ? `${lo.toLocaleString('en-US')} rpm` : `${lo.toLocaleString('en-US')}–${hi.toLocaleString('en-US')} rpm`;
+import { machineInput } from '../advisorState.ts';
+import { selectedMachine } from '../library.ts';
+import { uiLevel } from '../jobWorkflow.ts';
+import { spindleSpeeds, zeroComparison } from './readyFacts.ts';
+
+function speedRange(session: Session): string {
+  const bound = activeJob.value?.machine;
+  const dial = bound && selectedMachine.value?.id === bound.id ? machineInput.value.machine?.spindle.dial : null;
+  return spindleSpeeds(session.job?.report?.speeds ?? [], session.result?.facts?.toolRuns ?? [], dial ?? []);
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
@@ -130,15 +134,17 @@ function resetCompleted({ model, s, job }: Session) {
 }
 
 function useFileReview(session: Session) {
-  const { model, result, job, s, ui, idle, text, hash, state, send, setNote } = session;
+  const { model, result, job, s, ui, text, hash, state, send, setNote } = session;
   const retry = retryInterrupted(session);
+  // G10 and its read-back can keep the idle base while loadJob still refuses work.
+  const available = idleForFile(session);
   useEffect(() => {
     resetCompleted(session);
-    if (!send || !ui.enabled || !idle || text === null || state.fileName === null || ui.active) return;
+    if (!send || !available || text === null || state.fileName === null || ui.active) return;
     if (!result || closingPreviews.has(result) || job?.phase === 'loading') return;
     if (job?.hash === hash && !(retry && takeRetry(session))) return;
     void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
-  }, [model, result, send, retry, job?.id, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
+  }, [model, result, send, retry, job?.id, available, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
 }
 
 function useSessionEffects(session: Session, fingerprint: string) {
@@ -172,9 +178,10 @@ function waitText({ s, idle, ui }: Session, block: ReturnType<typeof currentBloc
 
 function useFacts(session: Session, model: WorkspaceModel | null) {
   const { key, planTick, s, job, hash, view, motion, result } = session;
-  const plan = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
+  const setup = plannedJob(activeJob.value);
+  const saved = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
+  const plan = setup !== activeJob.value ? null : saved;
   const board = boardZero(s);
-  const setup = activeJob.value;
   const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
   const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
   const zero = runZeroCheck(board, plan, sp, established);
@@ -198,10 +205,15 @@ function blockedCheck(report: NonNullable<Facts['report']>): ReadyInput['check']
   return { state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1) };
 }
 
-function fileCheck({ job, state, result }: Session, { report, mine }: Facts): ReadyInput['check'] {
+function canRecheck(session: Session) {
+  return idleForFile(session) && session.send !== undefined;
+}
+
+function fileCheck(session: Session, { report, mine }: Facts): ReadyInput['check'] {
+  const { job, state, result } = session;
   if (state.status === 'error') return { state: 'blocked', line: null, message: state.error ?? 'The file could not be checked', more: 0 };
   if (mine && job?.phase === 'blocked' && report === null) {
-    return { state: 'blocked', line: null, message: job.message ?? 'The check stopped this file.', more: 0 };
+    return { state: 'blocked', line: null, recheck: canRecheck(session), message: job.message ?? 'The check stopped this file.', more: 0 };
   }
   return job === null || job.phase === 'loading' || report === null
       ? { state: state.fileName === null ? 'none' : 'checking' }
@@ -212,7 +224,7 @@ function fileCheck({ job, state, result }: Session, { report, mine }: Facts): Re
 
 function position({ s }: Session, { zero, established }: Facts) {
   return {
-    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup' } as const,
+    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', comparison: zeroComparison(zero,uiLevel.value.value === 'advanced'), hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup' } as const,
     homed: s === null || s.live.home === undefined ? null : s.missingSwitchAxes?.length === 0,
     homedBy: s?.missingSwitchAxes?.length === 0 ? 'homing' : s?.notices.position?.by,
   };
@@ -235,7 +247,9 @@ function checklist(session: Session, facts: Facts) {
     travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
     modes: s?.boardModes.text ?? null,
     feeds: advisorSummary.value,
-    spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(job) },
+    unknownTool: session.result ? missingCutter(session.result)?.label ?? null : null,
+    toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],
+    spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(session) },
     toolMismatch: firstMismatch === undefined ? null : { number: firstMismatch.number, summary: mismatchSummary(mismatches) ?? '' },
   };
   return readyModel(input);
@@ -258,7 +272,7 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const tools = runTools.value;
   const bound = activeJob.value?.machine;
   const profile = bound && machineStore.value.value.find(m => m.id === bound.id);
-  const fingerprint = startFingerprint({ profile, file: session.key, job: activeJob.value, board: facts.board,
+  const fingerprint = startFingerprint({ profile, file: session.key, job: plannedJob(activeJob.value), board: facts.board,
     tools, report: facts.report, zero: facts.zero, tick: ready.tick });
   const travelText = useSessionEffects(session, fingerprint);
   const { ticked, send, ui, modal } = session;

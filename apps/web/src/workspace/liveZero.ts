@@ -4,13 +4,22 @@
  * Place job, the scene and Run's zero check read it. It is a session fact: never saved in a job, and never written
  * to the board. Report rounding (machine minus work position) does not move it (useLivePlacement's steadyZero).
  */
-import { signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { computed, signal } from '@preact/signals';
+import { PLANNED_FRAME, type LivePathFrame } from '../preview/pathFrame.ts';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { positionEstablished, type LiveReport } from '../preview/livePlacement.ts';
 import { liveFrame } from '../preview/sceneModel.ts';
 import { steadyZero } from '../preview/useLivePlacement.ts';
 
 export const liveWorkZero = signal<{ readonly x: number; readonly y: number; readonly z: number } | null>(null);
+
+// G92 in the executing file can put its path origin away from the work origin.
+const adjustment = signal(PLANNED_FRAME.toPath);
+export const liveCutZero = computed(() => {
+  const p = liveWorkZero.value;
+  const [x, y, z] = adjustment.value;
+  return p && { x: p.x - x, y: p.y - y, z: p.z - z };
+});
 
 /** The established work zero of a status report, or null. */
 export function establishedZero(live: LiveReport | null): { readonly x: number; readonly y: number; readonly z: number } | null {
@@ -20,12 +29,16 @@ export function establishedZero(live: LiveReport | null): { readonly x: number; 
 }
 
 /** Keeps `liveWorkZero` from the board's reports (the Run view mounts it); returns the zero. */
-export function useLiveWorkZero(live: LiveReport | null): { readonly x: number; readonly y: number; readonly z: number } | null {
+export function useLiveWorkZero(live: LiveReport | null, path: LivePathFrame = PLANNED_FRAME): { readonly x: number; readonly y: number; readonly z: number } | null {
   const next = establishedZero(live);
   const held = useRef<readonly [number, number, number] | null>(null);
   held.current = steadyZero(held.current, next === null ? null : [next.x, next.y, next.z]);
   const h = held.current;
   const zero = h === null ? null : { x: h[0], y: h[1], z: h[2] };
-  useEffect(() => { liveWorkZero.value = zero; }, [h?.[0], h?.[1], h?.[2], h === null]);
+  useLayoutEffect(() => {
+    adjustment.value = path.toPath;
+    liveWorkZero.value = zero;
+  }, [h?.[0], h?.[1], h?.[2], h === null, ...path.toPath]);
+  useLayoutEffect(() => () => { liveWorkZero.value = null; }, []);
   return zero;
 }

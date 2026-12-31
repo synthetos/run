@@ -149,10 +149,13 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .brand-run svg { display: block; }
 .context { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; padding-left: 14px; border-left: 1px solid var(--rule); height: 26px; }
 .crumb { border: 0; background: none; min-height: 28px; padding: 0 6px; color: var(--muted); font-weight: 500; }
+button.crumb { min-width: 0; gap: 7px; }
+button.crumb span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.crumb svg { flex: none; transform: rotate(90deg); }
 .crumb:hover { color: var(--ink); background: var(--blue-wash) !important; }
 .crumb:nth-of-type(2) { color: var(--ink); }
 .crumb-file { font-family: var(--mono); font-size: 12px; color: var(--muted); padding: 0 6px; }
-.sep { color: var(--field); }
+.sep { color: var(--muted); }
 .top-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .account-button { position: relative; border: 0; background: none; padding: 0; width: 40px; min-height: 40px; border-radius: 50%; }
 .account-button:hover { background: var(--blue-wash) !important; }
@@ -270,7 +273,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .gcode li.current { background: var(--blue-wash); box-shadow: inset 3px 0 var(--blue); }
 .gcode li.done .t { color: var(--muted); }
 .console li { display: grid; grid-template-columns: 76px 1fr; padding: 0 12px; }
-.console li time { color: var(--field); }
+.console li time { color: var(--muted); }
 .console li.rx time { color: var(--muted); }
 .console li.dim { color: var(--muted); }
 .live { padding: 12px 14px; }
@@ -292,7 +295,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .qr-meter.starving i.used { background: var(--warn); }
 .live-stream { overflow: auto; font-size: 12px; border-left: 1px solid var(--rule); padding-left: 14px; }
 .live-stream li { display: grid; grid-template-columns: 44px 1fr; gap: 6px; padding: 3px 0; }
-.live-stream time { font-family: var(--mono); color: var(--field); font-size: 11px; padding-top: 1px; }
+.live-stream time { font-family: var(--mono); color: var(--muted); font-size: 11px; padding-top: 1px; }
 .live-stream li.warn span { color: var(--warn); }
 .live-stream li.warn span strong { font-weight: 600; }
 .live-stream li.tc span { color: var(--ink); }
@@ -390,6 +393,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .jog .j.diag:enabled { color: var(--muted); }
 .jog-z { display: grid; grid-template-rows: 1fr 1fr; gap: 5px; }
 .jog .seg.full { margin-bottom: 0; }
+#insp-pane-jog .jog .seg.full button { min-width: 0; padding-inline: 3px; }
 /* Phase 2 motion (SAFETY §4.5b): jog settings, zero table, inline confirmations (never a modal over the stop controls). */
 .jog:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: var(--r-sm); }
 .jog-settings { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; margin-top: 10px; }
@@ -762,8 +766,10 @@ a.menu-item:hover { background: var(--blue-wash); }
   .insp { padding: 16px 20px 18px; }
 }
 @media (max-width: 1360px) {
-  .context { display: none; }
   .readout { padding: 0 12px; }
+}
+@media (max-width: 1099px) {
+  .context { display: none; }
 }
 @media (max-width: 1300px) {
   .ro-coolant { display: none; }
@@ -934,6 +940,27 @@ body { background-image: none; }
 .strip-connection .strip-disconnect { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
 .strip-disconnect-refused { flex: none; max-height: 16vh; overflow: auto; overflow-wrap: anywhere; margin: 0; padding: 7px 12px; border-radius: var(--r-sm); font-size: 12.5px; line-height: 1.4; background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger); box-shadow: var(--pop); }
 .statebar .state-meta { flex: 1 1 auto; min-width: 0; }
+/* Give the whole numbers priority over the machine name and optional units.
+   The readouts group still yields to the stop controls. */
+@media (min-width: 1000px) {
+  .statebar { gap: 10px; }
+  .statebar .readouts .readout { padding-inline: 7px; }
+  .statebar .readouts .readout:not(.ro-job) { flex-shrink: 0; }
+  .statebar .state-meta[data-state="connected"]:not([data-fit]) .meta-text {
+    white-space: normal; text-wrap: balance; line-height: 1.25; max-height: 3.75em;
+  }
+}
+@media (min-width: 1000px) and (max-width: 1440px) {
+  .statebar .readouts .readout strong i { display: none; }
+  .statebar .state-title { max-width: 210px; }
+}
+@media (min-width: 1000px) and (max-width: 1340px) {
+  .statebar .readouts .readout strong small { display: none; }
+}
+@media (min-width: 1000px) and (max-width: 1240px) {
+  .statebar .state-title { max-width: 172px; }
+  .statebar .readouts .readout strong { font-size: 13px; }
+}
 /* An alarm's explanation says what to do: wrap it (up to three lines) instead of cutting it off. */
 .statebar[data-tone="alarm"] .meta-text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: 12px; line-height: 1.35; }
 .statebar .state-band { display: flex; max-width: none; padding: 0; margin: 0; background: none; border: 0; color: var(--ink); font: 400 12px/1.35 var(--sans); }
@@ -1180,18 +1207,12 @@ code.block { display: block; white-space: pre-wrap; word-break: break-word; padd
 .job-file-actions .file-button { min-height: 32px; gap: 6px; padding: 0 12px; font-size: 12.5px; }
 .job-project { margin: 8px 0 0; }
 .job-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; min-width: 0; }
-.job-more { position: absolute; right: 14px; bottom: -11px; }
-.job-more > summary { list-style: none; cursor: pointer; font-size: 11.5px; color: var(--blue); background: var(--sheet); border: 1px solid var(--rule); border-radius: 11px; padding: 1px 10px; }
-.job-more > summary::-webkit-details-marker { display: none; }
-.job-more[open] > summary { background: var(--blue-wash); border-color: var(--blue); }
-.job-pop { position: absolute; right: 0; top: calc(100% + 6px); width: min(560px, 70vw); max-height: 60vh; overflow: auto; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--pop); padding: 14px 16px; }
 .job-details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; }
 .job-details h3 { font: 600 12px/1.3 var(--cond); color: var(--tan); margin-bottom: 6px; }
 .job-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 12px; }
 .job-facts dt { color: var(--muted); }
 .job-details .job-ops { margin: 0; }
 .job-details .job-ops li { grid-template-columns: 22px 1fr; }
-.job-pop > .fine { margin-top: 10px; }
 
 /* Viewer toolbar toggles */
 .viewer-tools { display: flex; gap: 6px; }
@@ -1206,7 +1227,7 @@ code.block { display: block; white-space: pre-wrap; word-break: break-word; padd
 .run-inspector .insp-pane { flex: 1; min-height: 0; overflow: auto; }
 /* Phase 2: the jog, zero and spindle controls must stay usable whatever the height; the inspector scrolls instead. */
 .run-inspector { overflow-y: auto; }
-.run-inspector .insp-pane:not([hidden]) { flex: 1 0 auto; min-height: 300px; overflow: visible; }
+.run-inspector .insp-pane:not([hidden]) { flex: 1 0 auto; min-height: 0; overflow: visible; }
 .jog-status { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
 .run-inspector .insp-pane > .insp { border-bottom: 0; }
 .run-inspector .insp-pane > .insp > header { display: none; }
@@ -1222,7 +1243,6 @@ code.block { display: block; white-space: pre-wrap; word-break: break-word; padd
 .pin-set { color: var(--muted); text-align: right; }
 
 @media (max-width: 650px) {
-  .job-pop { width: calc(100vw - 40px); }
   .job-details { grid-template-columns: 1fr; }
 }
 
@@ -1445,7 +1465,7 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .job-message.danger { color: var(--danger); }
 .job-controls { display: flex; gap: 8px; flex-wrap: wrap; }
 .job-stop { flex: none; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--rule); border-left: 3px solid var(--state-hold); border-radius: var(--r-sm); background: var(--sheet); font-size: 12.5px; }
-.sec-position:focus .pos-status-row [data-machine-control="zero"]:first-child,
+.sec-position:focus .pos-status-row [data-machine-control="zero"]:first-of-type,
 .pos-status-row [data-machine-control="zero"]:focus { outline: 2px solid var(--blue); outline-offset: 2px; }
 .job-stop h2 { font: 600 14px/1.3 var(--cond); margin: 0 0 8px; }
 .job-stop .job-facts { margin: 0 0 8px; }
@@ -1517,14 +1537,6 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 
 /* One Job: preparation, shared scene, and the live machine. */
 .job-view { position: relative; }
-.job-step-bar { flex: none; display: flex; gap: 4px; margin: 0 20px 10px; padding: 4px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet); overflow-x: auto; }
-.job-step-bar button { flex: 1; min-width: 0; justify-content: flex-start; gap: 9px; min-height: 52px; border: 0; background: transparent; text-align: left; padding: 8px 10px; color: var(--muted); }
-.job-step-bar button > span:last-child { min-width: 0; }
-.job-step-bar strong { display: block; font-size: 13px; color: var(--ink); white-space: nowrap; }
-.job-step-bar small { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
-.job-step-bar button[aria-current="step"] { background: var(--blue-wash); box-shadow: inset 0 -3px var(--blue); color: var(--blue); }
-.step-number { display: grid; place-items: center; width: 25px; height: 25px; flex: none; border: 1px solid currentColor; border-radius: 50%; font: 600 12px var(--mono); }
-.job-grid { grid-template-columns: 280px minmax(260px, 1fr); gap: 10px; padding-right: 0; }
 /* The machine pane as a full-height rail (OD-13 §3). */
 .run-view.job-view { display: grid; grid-template-columns: minmax(0, 1fr) 290px; grid-template-rows: minmax(0, 1fr); gap: 10px; padding-right: 20px; }
 .job-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -1543,13 +1555,9 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .job-edit-fields .insp { border: 0; padding: 14px 0; }
 .job-edit-fields .field-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .job-edit-fields .field-grid { gap: 10px; }
-.job-edit-fields .corner-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.job-edit-fields [data-setup-section="fixture"] { container: fixture / inline-size; }
-.job-edit-fields .fixture-dimensions { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 0; }
-.fixture-dimensions .corner-pair { grid-column: 1 / -1; }
-@container fixture (min-width: 320px) {
-  .job-edit-fields .fixture-dimensions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .fixture-dimensions .corner-pair { display: contents; }
+.job-wells { margin-bottom: 10px; }
+.job-edit-fields :is(.corner-pair, .fixture-dimensions), .job-wells {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px;
 }
 .job-edit-fields .unit-input input { min-width: 0; }
 .job-edit-fields .unit-input { min-width: 0; }
@@ -1558,7 +1566,6 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .job-fixture summary { font-weight: 600; cursor: pointer; }
 .job-zero-facts { margin: 16px 0; font-size: 12px; }
 .job-zero-facts dd { margin: 4px 0; color: var(--tan); font-family: var(--mono); }
-.job-step-actions { flex: none; display: flex; justify-content: space-between; gap: 8px; padding: 10px; border-top: 1px solid var(--rule); }
 .job-work-panel .job-checks { display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 0 0 14px; }
 .job-work-panel .job-steps { display: flex; flex-direction: column; gap: 12px; padding: 0; border: 0; }
 .job-work-panel .job-steps > .flow { display: none; }
@@ -1587,18 +1594,14 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .library-view > .tpane > div { flex: 1; min-height: 0; }
 .library-view > .tpane > div > .view-head h1 { font-size: 18px; }
 @media (max-width: 1350px) {
-  .job-grid { grid-template-columns: 250px minmax(220px, 1fr); gap: 8px; padding-left: 12px; padding-right: 0; }
+  .job-grid { padding-left: 12px; padding-right: 0; }
   .run-view.job-view { grid-template-columns: minmax(0, 1fr) 260px; gap: 8px; padding-right: 12px; }
-  .job-step-bar { margin-left: 12px; margin-right: 12px; }
-  .job-step-bar small { max-width: 125px; }
-  .job-step-bar strong { font-size: 12px; }
 }
 @media (max-width: 1050px) {
-  .job-grid { grid-template-columns: 250px minmax(240px, 1fr); overflow: auto; }
+  .job-grid { overflow: auto; }
   .run-view.job-view { display: flex; flex-direction: column; padding-right: 0; }
   .job-view > .run-inspector { margin: 0 20px 14px; max-height: 320px; }
   .job-grid .canvas-column, .job-work-panel { min-height: 420px; }
-  .job-step-bar button { min-width: 130px; }
 }
 @media (max-width: 650px) {
   .job-grid { display: flex; flex-direction: column; overflow: auto; }
@@ -1606,17 +1609,11 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
   .job-work-panel { flex: none; min-height: 0; }
   .job-panel-scroll { max-height: 480px; }
   .job-grid .run-inspector { flex: none; max-height: 400px; }
-  .job-step-bar small { display: none; }
-  .job-step-bar button { min-width: 115px; min-height: 42px; padding: 5px; }
   /* Wraps rather than scrolling: a scrolling box here is unreachable by keyboard (axe scrollable-region-focusable). */
   .job-view .viewer-options select { max-width: 130px; }
   .library-view > .view-head { flex-wrap: wrap; }
 }
 
-
-@media (max-width: 650px) {
-  .job-step-bar button { flex: none; min-width: max-content; padding: 6px 10px; }
-}
 
 /* Simple level (OD-13): one screen, no tabs; the pane fits 1280x720 without scrolling. */
 /* Site-wide Simple | Advanced in the top bar (OD-13). */
@@ -1677,12 +1674,10 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 /* Owner, 2026-11-04: one gutter for the Job view, so the job card, the step bar and the two panels start and end on the same edges as each other; nothing scrolls sideways. */
 .run-view.job-view { padding-right: 20px; }
 .job-main { padding-left: 20px; }
-.job-main > .job-step-bar { margin-left: 0; margin-right: 0; }
 .job-main > .job-grid { padding-left: 0; padding-right: 0; }
 .job-view > .run-inspector { margin-top: 12px; }
 .job-work-panel, .job-panel-scroll { overflow-x: hidden; }
 .job-work-panel button { max-width: 100%; white-space: normal; text-align: left; height: auto; }
-.job-main > .job-step-bar { margin-top: 12px; }
 .job-main > .job-grid { padding-bottom: 14px; }
 .job-view > .run-inspector { margin-bottom: 14px; }
 

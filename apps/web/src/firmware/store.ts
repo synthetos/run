@@ -1,3 +1,4 @@
+import { inspectImage, type ImageKind } from './backupImage.ts';
 /**
  * The Firmware and Backups tabs' records, stored on this computer (WORKSPACE_FEATURES "Settings
  * backup", "Firmware update"; SAFETY §4.8 as amended 2026-11-03, H81, H87).
@@ -27,6 +28,8 @@ export type { PendingRestore } from './backupRecords.ts';
 import type { DeviceSafetyStore } from '../live/deviceSafety.ts';
 
 export interface FirmwareBackupRecord {
+  readonly interrupted?: boolean;
+  readonly imageKind?: ImageKind;
   readonly id: string;
   readonly boardId: string | null;
   readonly fb: number | null;
@@ -204,4 +207,11 @@ export async function activeTrust(store: DeviceSafetyStore): Promise<TrustRecord
     if (installed !== undefined && installed.sha256 === t.sha256) out.push(t);
   }
   return out;
+}
+
+// Re-evaluate existing records as well. Never alter the stored bytes.
+export async function describeBackup(record: FirmwareBackupRecord) {
+  const { hex, eeprom: _eeprom, ...metadata } = record;
+  const facts = await inspectImage(hex, record.sha256, record.fb, record.interrupted);
+  return { ...metadata, ...facts };
 }

@@ -48,3 +48,35 @@ for (const [width, height] of [[1280, 720], [390, 844]] as const) {
     }
   });
 }
+
+test('Run leaves space above Start with the board and plan comparison visible', async ({ page }) => {
+  await connect(page);
+  await page.setViewportSize({width:1280,height:800});
+  await open(page, zigzag(10, [], ['M3 S12000']).replace('M30', 'M5\nM30'));
+  await page.locator('[data-job-step="run"]').click();
+  await expect(page.locator('[data-job="confirm-start"]')).toBeVisible();
+  await expect(page.locator('[data-ready-item="feeds"]')).toHaveAttribute('data-mark','info');
+  await expect(page.locator('[data-ready-item="zero"]')).toContainText('Can’t compare.');
+  await expect(page.locator('.ready-zero')).toHaveCount(0);
+  await page.locator('[data-action="ui-level-simple"]').click();
+  await page.getByRole('button', { name: /Set (the )?machine zero here, without homing/ }).first().click();
+  await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
+  await expect(page.locator('[data-homed-by="hand"]').first()).toBeVisible();
+  await expect(page.locator(".ready-zero").first()).toBeVisible();
+  for (const level of ['simple','advanced']) {
+    await page.locator('[data-action="ui-level-'+level+'"]').click();
+    await page.evaluate(() => document.fonts.ready);
+    const dir = process.env['RUN_LIST_SHOTS'];
+    if (dir) for (const theme of ['light','dark'] as const) {
+      await page.emulateMedia({colorScheme:theme});
+      await page.evaluate(t => {document.documentElement.dataset['theme']=t;}, theme);
+      await page.mouse.move(0,0);
+      await page.waitForTimeout(750);
+      await page.screenshot({path:dir+'/'+level+'-'+theme+'.png',animations:'disabled'});
+    }
+    const spare = await page.locator('.ready-scroll').evaluate(el =>
+      el.getBoundingClientRect().bottom - el.querySelector('.ready-list')!.getBoundingClientRect().bottom);
+    expect.soft(spare).toBeGreaterThanOrEqual(20);
+    expect(await page.evaluate(()=>document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+  }
+});

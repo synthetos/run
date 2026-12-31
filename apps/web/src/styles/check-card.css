@@ -1,0 +1,25 @@
+.check-card { font-size:13px; }
+.check-card .seg { width:100%; margin-bottom:8px; }
+.check-card .seg button { flex:1; }
+.check-card .job-checks { margin:0; padding:0; list-style:none; }
+.check-card [data-check="verdict"] { font-size:16px; font-weight:600; white-space:normal; min-height:30px; }
+.check-card [data-check="stock"] { color:var(--warn); }
+.check-side { display:block; width:min(320px,100%); margin:6px auto; color:var(--muted); --stock-fill:color-mix(in srgb,var(--tan) 22%,var(--sheet)); }
+.check-side text { font:11.5px var(--sans); fill:var(--muted); }
+.check-side .depth { font:500 14px var(--mono); fill:var(--ink); }
+.check-side .below { font:12px var(--sans); fill:var(--ink); paint-order:stroke; stroke:var(--sheet); stroke-width:3; }
+.check-side .thickness { font:13px var(--mono); }
+.check-card :is(.check-stat,.check-tool,.check-feeds) { display:flex; gap:7px; align-items:center; justify-content:space-between; min-height:34px; border-top:1px solid var(--rule); }
+.check-stat strong,.check-tool span:last-child { font:500 13px var(--mono); }
+.check-tool span:nth-child(2) { flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.tool-chip { display:grid; place-items:center; min-width:32px; height:22px; border:1px solid var(--muted); border-radius:4px; font:600 11.5px var(--mono); }
+.check-card .check-feeds { min-height:52px; font-weight:600; }
+.check-feeds small { display:block; font:12px var(--sans); color:var(--muted); }
+.check-card .job-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 10px; }
+.check-card .job-facts dd { margin:0; text-align:right; }
+.check-card .job-details { grid-template-columns:minmax(0,1fr); }
+.check-card .job-details section { min-width:0; }
+.check-card .job-details .job-facts { grid-template-columns:max-content minmax(0,1fr); }
+.check-card .job-checks [data-check="stock"] { padding:7px 8px; border:1px solid color-mix(in srgb,var(--warn) 55%,var(--rule)); background:var(--warn-soft); border-radius:var(--r-sm); }
+.check-card .job-checks li { overflow-wrap:anywhere; }
+.check-card .check-tool span:last-child { max-width:55%; text-align:right; }

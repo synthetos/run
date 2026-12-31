@@ -16,7 +16,7 @@ export interface ToolLegendProps {
   readonly onFocus?: (slot: number | null) => void;
 }
 
-const rgb = (c: Rgba | undefined): string => (c === undefined ? 'currentColor' : `rgb(${String(Math.round(c[0] * 255))},${String(Math.round(c[1] * 255))},${String(Math.round(c[2] * 255))})`);
+export const rgb = (c: Rgba | undefined): string => (c === undefined ? 'currentColor' : `rgb(${String(Math.round(c[0] * 255))},${String(Math.round(c[1] * 255))},${String(Math.round(c[2] * 255))})`);
 
 /** A short stroke in the tool's colour, as its lines are drawn. */
 function Swatch({ color }: { readonly color: Rgba | undefined }): ComponentChild {

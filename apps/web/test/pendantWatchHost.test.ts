@@ -93,6 +93,16 @@ function fixture(){
   return {owner,book,controller,held,fail(){failAfter=true;}};
 }
 
+/** A watching phone may ask for an action; each request is answered as refused and nothing is applied. */
+async function refusesActions(client:Awaited<ReturnType<typeof phone>>){
+  await client.write({id:4,opId:1,action:1,target:0,machine:7});
+  expect(await client.read()).toMatchObject([{id:66,opId:1,phase:4,applied:0}]);
+  for(const opId of [2,2]){
+    await client.write({id:4,opId,action:4,target:1,machine:7});
+    expect(await client.read()).toMatchObject([{id:66,opId,phase:4,applied:0}]);
+  }
+}
+
 it.each(['session','commit then throw','remove during restore'])('restores only saved phones and keeps watch read-only: %s',async mode=>{
   const {owner,book,controller,held,fail}=fixture();
   const pc=await generate(),mobile=await generate();
@@ -100,7 +110,8 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
   const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
   let last=0;
   const fresh=signal();
-  const host=watchHost(owner,n=>{last=n;if(n===2) fresh.resolve();});
+  const rejected=vi.fn();
+  const host=watchHost(owner,n=>{last=n;if(n===2) fresh.resolve();},rejected);
   try{
     await host.restore(await book.load(Date.now()));
     expect(sockets).toHaveLength(0);
@@ -134,12 +145,7 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     const client=await phone(socket,mobile,pc.pub);
     expect(await client.read()).toMatchObject([{id:82,n:2}]);
     socket.onmessage!({data:client.first.buffer});
-    await client.write({id:4,opId:1,action:1,target:0,machine:7});
-    expect(await client.read()).toMatchObject([{id:66,opId:1,phase:4,applied:0}]);
-    for(const opId of [2,2]){
-      await client.write({id:4,opId,action:4,target:1,machine:7});
-      expect(await client.read()).toMatchObject([{id:66,opId,phase:4,applied:0}]);
-    }
+    await refusesActions(client);
     socket.onmessage!({data:'peer-joined'});
     expect(await client.read()).toMatchObject([{id:68,caps:1,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0}]);
     const sample=await firstReport(0);
@@ -147,8 +153,13 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     await vi.advanceTimersByTimeAsync(40);
     await client.write({id:1,probe:43,tickSeq:0,challenge:[0,0]});
     await fresh.ready;
-    host.publish(sample,last);
+    host.publish({...sample,info:{...sample.info,lagMs:Infinity}},last);
     await vi.advanceTimersByTimeAsync(0);
+    // With no valid MachineInfo the receiver holds the disconnected status.
+    expect(await client.read()).toEqual([]);
+    expect(rejected.mock.calls).toEqual([[]]);
+    host.publish(sample,last);
+    await vi.advanceTimersByTimeAsync(100);
     expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:65,probe:43,state:3}]);
     host.publish(null,last);
     await vi.advanceTimersByTimeAsync(100);

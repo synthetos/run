@@ -6,21 +6,21 @@ import { jobScene } from '../src/preview/sceneModel.ts';
 import { ToolLabel, ToolNote } from '../src/preview/ToolKey.tsx';
 import { ToolLegend } from '../src/preview/ToolLegend.tsx';
 import { SEED_JOB, placementOffset, withDatum, withOffset } from '../src/workspace/jobModel.ts';
-import { PlaceOffset, ZeroDepth } from '../src/workspace/views/PlaceOffset.tsx';
+import { ZeroDepth } from '../src/workspace/views/PlaceOffset.tsx';
 import { byAttr, one, root, text } from './tree.ts';
 
 it('edits zero depth without moving X or Y and ignores invalid depths', () => {
   const base = withOffset(SEED_JOB, { x: 2, y: -1, z: 0 });
   let job = withDatum(base, { ...base.placement.datum, height: 'bottom' });
   const edit = vi.fn((change: (j: typeof job) => typeof job) => { job = change(job); });
-  const input = one(root(PlaceOffset({ job, edit })), byAttr('aria-label', 'Zero height above the stock bottom'));
+  const input = one(root(ZeroDepth({ job, edit })), byAttr('aria-label', 'Zero height above the stock bottom'));
   const change = input.props['onChange'] as (event: unknown) => void;
   for (const value of ['', '10001', '-10001']) change({ currentTarget: { value } });
   expect(edit).not.toHaveBeenCalled();
   change({ currentTarget: { value: '1.5' } });
   expect(placementOffset(job)).toEqual({ x: 2, y: -1, z: 1.5 });
   const top = withDatum(job, { ...job.placement.datum, height: 'top' });
-  expect(text(root(ZeroDepth({ job: top, edit })))).toContain('below the stock top');
+  expect(text(root(ZeroDepth({ job: top, edit })))).toContain('Below top');
 });
 
 it('mounts a canvas only in the visible scene and keeps camera and fit actions separate', () => {

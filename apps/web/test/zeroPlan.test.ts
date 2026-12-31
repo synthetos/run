@@ -49,3 +49,14 @@ describe('words', () => {
     expect(differenceWords({ x: 75, y: 62, z: -50 }, SETUP)).toBe('Work zero Z is 3.4 mm below the top of the stock you planned. In X and Y it is 5.0 mm to the right and 2.0 mm towards the back of the front-left corner you planned.');
   });
 });
+
+it('the plan pins a zero set in Run and an outside change still needs C31', async () => {
+  const { SEED_JOB, effectiveZero, withMachineZero } = await import('../src/workspace/jobModel.ts');
+  const { setupPlan } = await import('../src/workspace/zeroPlan.ts');
+  const base = withMachineZero(SEED_JOB, true);
+  const pinned = { ...base, placement: { ...base.placement, plannedZero: BOARD } };
+  const outside = { ...BOARD, x: 5 };
+  expect(effectiveZero(pinned, outside)).toEqual(BOARD);
+  expect(runZeroCheck(outside, null, setupPlan(pinned, outside), true).state).toBe('differs');
+  expect(runZeroCheck(BOARD, BOARD, setupPlan(pinned, BOARD), true).state).toBe('match');
+});

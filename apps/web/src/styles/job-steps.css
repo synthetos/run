@@ -1,0 +1,88 @@
+/* The main column supplies the same left inset as the work panel. */
+.job-step-bar {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 56px;
+  margin: 8px 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--sheet);
+  overflow: hidden;
+}
+.job-step-bar button {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  gap: 10px;
+  padding: 0 10px 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  justify-content: flex-start;
+  text-align: left;
+  font-family: var(--sans);
+}
+.job-step-bar button:focus-visible { outline-offset: -3px; }
+.job-step-bar button:not([aria-current="step"]):hover { background: var(--raise); }
+.job-step-bar .step-copy { min-width: 0; }
+.job-step-bar strong, .job-step-bar small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-step-bar strong { font: 600 14px/1.25 var(--sans); }
+.job-step-bar small { color: var(--muted); font: 400 11.5px/1.35 var(--sans); }
+.job-step-bar small[hidden] { display: none; }
+.step-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--field);
+  border-radius: 50%;
+  color: var(--muted);
+  font: 600 13px var(--mono);
+}
+.job-step-bar [data-state="todo"] strong { color: var(--muted); font-weight: 500; }
+.job-step-bar button[aria-current="step"] { color: var(--blue); background: var(--blue-wash); }
+.job-step-bar [data-state="current"] .step-number { border: 2px solid var(--blue); background: var(--sheet); color: var(--blue); }
+.job-step-bar [data-state="done"] .step-number { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
+.job-step-bar [data-state="needs"] .step-number { border: 2px solid var(--warn); background: var(--warn-soft); color: var(--warn); }
+.job-step-bar [data-state="needs"] small { color: var(--warn); }
+.job-step-bar [data-state="blocked"] .step-number { border: 2px solid var(--danger); background: var(--danger-soft); color: var(--danger); }
+
+.job-step-bar::before, .job-step-progress {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  pointer-events: none;
+  background: var(--rule);
+}
+.job-step-progress { background: var(--blue); }
+.job-step-progress[data-progress="10"] { width: 10%; }
+.job-step-progress[data-progress="30"] { width: 30%; }
+.job-step-progress[data-progress="50"] { width: 50%; }
+.job-step-progress[data-progress="70"] { width: 70%; }
+.job-step-progress[data-progress="90"] { width: 90%; }
+
+@media (max-width: 1099px), (max-height: 799px) {
+  .job-step-bar { height: 48px; margin: 6px 0; }
+  .job-step-bar button { gap: 5px; padding-inline: 5px; }
+  .job-step-bar strong { font-size: 12px; }
+  .job-step-bar small { font-size: 11px; }
+}
+@media (max-width: 650px) {
+  .job-step-bar { height: auto; margin: 0 12px 10px; }
+  .job-step-bar button { min-height: 52px; flex-direction: column; gap: 3px; padding: 5px 2px 8px; text-align: center; }
+  .job-step-bar .step-copy { width: 100%; }
+  .job-step-bar strong { white-space: normal; font-size: 10.5px; line-height: 1.2; overflow-wrap: anywhere; }
+  .job-step-bar small { display: none; }
+}

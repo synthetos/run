@@ -45,7 +45,7 @@ function withStorage<T>(storage: StorageLike | null, fn: () => T): T {
 
 describe('Job records and the migration of the global setup', () => {
   it('migrates the old setup into a named draft: its own bed at machine 0, the fixture repaired, clamps as records, the datum from the stock', () => {
-    const job = jobFromSetup({ ...SEED_SETUP, stock: { ...SEED_SETUP.stock, zero: { corner: 'back-right', height: 'bottom' } } }, MIGRATED_DRAFT_NAME, clock());
+    const job = jobFromSetup({ ...SEED_SETUP, clamps: true, stock: { ...SEED_SETUP.stock, zero: { corner: 'back-right', height: 'bottom' } } }, MIGRATED_DRAFT_NAME, clock());
     expect(isJob(job)).toBe(true);
     expect(job.name).toBe('Draft setup (from Setup)');
     expect(job.projectId).toBeNull();
@@ -85,7 +85,7 @@ describe('Job records and the migration of the global setup', () => {
   });
 
   it('revisions bump on every change; illustrative clamps follow the stock, placed clamps do not; the datum mirrors into the stock', () => {
-    const job = newDraftJob(clock());
+    const job = jobFromSetup({ ...SEED_SETUP, clamps: true }, 'clamped', clock());
     const moved = withSetup(job, { stock: { ...job.setup.stock, position: { x: 300, y: 300 } } });
     expect(moved.revision).toBe(2);
     expect(moved.setup.clamps[0]?.x).not.toBe(job.setup.clamps[0]?.x);
@@ -153,7 +153,7 @@ describe('machine-owned bed revisions', () => {
 describe('the planned zero and the scene in machine coordinates', () => {
   function planned(): Job {
     const m = machine('m1', { x: 750, y: 750, z: 65 });
-    let job = withMachine(newDraftJob(clock()), m);
+    let job = withMachine(jobFromSetup({ ...SEED_SETUP, clamps: true }, 'clamped', clock()), m);
     // The bed's front-left top corner measured at machine (-10, -20, -65): negative X and Y, Z below home.
     job = withSetup(job, { bed: { ...job.setup.bed, toMachine: { x: -10, y: -20, z: -65 }, source: { kind: 'measured', note: 't', at: 'now' } } });
     return withSetup(job, { stock: { ...job.setup.stock, width: 180, depth: 120, thickness: 6.35, position: { x: 100, y: 60 } }, fixture: { ...sampleFixture(), height: 12, position: { x: 150, y: 100 } } });
@@ -231,7 +231,7 @@ it('draws only in-bed holes while keeping the full measured pattern in the job',
 });
 
 it('keeps four illustrative toes on a round blank with room for both pairs, never inventing clamps on bare stock', () => {
-  const job = newDraftJob(clock());
+  const job = jobFromSetup({ ...SEED_SETUP, clamps: true }, 'clamped', clock());
   const stock = { ...job.setup.stock, shape: 'round' as const, diameter: 120 };
   const round = withSetup(job, { stock });
   expect(round.setup.clamps).toHaveLength(4);

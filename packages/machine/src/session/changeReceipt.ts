@@ -42,7 +42,9 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
     t.set({ changeAnswers: answers });
     return ['mpo', 'hom', 'pos', 'coor'].includes(e.token);
   }
-  const change: Change = { kind: 'done', text: batch.text, at: read.at };
+  // Capture the verified offset before any later report or external change.
+  const change: Change = { kind: 'done', text: batch.text, at: read.at,
+    ...(batch.settingWorkZero ? { workZero: verifiedPoint(answers['ofs'] as ReadValue) } : {}) };
   t.set({ changeAnswers: {}, values: { ...t.s.values, ...answers }, notices: { ...t.s.notices, change } });
   recheckOffsets(t);
   return true;
@@ -66,4 +68,10 @@ function recheckOffsets(t: Tx) {
       },
     });
   }
+}
+
+// valid() has already checked all three coordinates. Leave other axes out of the plan.
+function verifiedPoint(read: ReadValue) {
+  const { x, y, z } = read.value as NonNullable<Change['workZero']>;
+  return { x, y, z };
 }

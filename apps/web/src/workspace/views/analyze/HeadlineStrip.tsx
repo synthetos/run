@@ -22,18 +22,24 @@ export interface HeadlineProps {
   readonly reading?: boolean;
   /** Plain names of the planner settings still missing. */
   readonly missing?: readonly string[];
+  readonly material?: string | null;
+  /** Simple leaves out the line count. */
+  readonly advanced?: boolean;
 }
+
+/** The same words, with each number in the readout face. */
+const numbers = (text: string): ComponentChild[] => text.split(/(\d[\d.,]*)/).map((part, i) => (i % 2 === 1 ? h('b', { key: i }, part) : part));
 
 /** Opens Board → All settings (navigation only; nothing is sent). */
 const openBoardSettings = (): void => { boardTab.value = 'settings'; viewRequest.value = 'board'; };
 
-export function HeadlineStrip({ view, connected, estimate = null, settingsLabel = null, modelled = false, reading = false, missing = [] }: HeadlineProps): ComponentChild {
+export function HeadlineStrip({ view, connected, estimate = null, settingsLabel = null, modelled = false, reading = false, missing = [], material = null, advanced = true }:HeadlineProps): ComponentChild {
   const r = view.report;
   const sub = subLine({ estimate, modelled, connected, reading, missing });
   return h(
     'section',
-    { class: 'panel analyze-strip', 'data-analyze': 'summary', 'aria-labelledby': 'analyze-time' },
-    h('h2', { id: 'analyze-time', class: 'analyze-headline', 'data-analyze': 'time' }, headline(view, estimate)),
+    { class: 'analyze-strip', 'data-analyze': 'summary', 'aria-labelledby': 'analyze-time' },
+    h('h2', { id: 'analyze-time', class: 'analyze-headline', 'data-analyze': 'time' }, numbers(headline(view, estimate))),
     h(
       'p',
       { class: 'analyze-strip-sub' },
@@ -43,7 +49,8 @@ export function HeadlineStrip({ view, connected, estimate = null, settingsLabel 
       sub.kind === 'settings' ? ' ' : null,
       h(ContextHelp, { id: 'analyze-time-help', label: 'How this time is found', below: true }, helpLines(view, estimate, settingsLabel).map((line) => h('span', { class: 'help-line', key: line, 'data-analyze': 'help-line' }, line))),
     ),
-    h('ul', { class: 'analyze-chips' }, chips(view).map((c) => h('li', { key: c.fact, 'data-fact': c.fact }, c.text))),
+    h('ul', { class: 'analyze-chips' }, chips(view).filter((c) => advanced || c.fact !== 'lines').map((c) => h('li', { key: c.fact, 'data-fact': c.fact }, numbers(c.text))),
+      h('li', { 'data-fact': 'material' }, material === null ? 'No material chosen.' : `Material ${material}`)),
     r.coverage.reasons.length === 0 ? null : h('p', { class: 'fine warn-text', 'data-analyze': 'coverage' }, r.coverage.reasons.join(' ')),
   );
 }

@@ -7,10 +7,10 @@
  */
 import { c31Tick, c32Tick, c36Tick, c40Body, c40Title, c41Body, c41Title, startTick } from '@synthetos/safety';
 /** The marks of the list: done, needs you, blocked, still checking. */
-export type Mark = 'done' | 'needs' | 'blocked' | 'waiting';
+export type Mark = 'info' | 'done' | 'needs' | 'blocked' | 'waiting';
 
-export const MARK_TEXT: Readonly<Record<Mark, string>> = { done: '✓', needs: '!', blocked: '✕', waiting: '…' };
-export const MARK_WORDS: Readonly<Record<Mark, string>> = { done: 'Done', needs: 'Needs you', blocked: 'Blocked', waiting: 'Checking' };
+export const MARK_TEXT: Readonly<Record<Mark, string>> = { info: 'ⓘ', done: '✓', needs: '!', blocked: '✕', waiting: '…' };
+export const MARK_WORDS: Readonly<Record<Mark, string>> = { info: 'Information', done: 'Done', needs: 'Needs you', blocked: 'Blocked', waiting: 'Checking' };
 
 /** The confirmations the one start tick can carry: C31, C36 and C32 (§4.4). */
 export type TickPart = 'workZero' | 'unhomed' | 'spindle';

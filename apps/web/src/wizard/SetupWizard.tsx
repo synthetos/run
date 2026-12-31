@@ -64,7 +64,7 @@ interface StepView {
 /** Complete setup before opening either Job or a topic destination. */
 function finishWizard(ctx: WizardContext, destination = 'job'): void {
   finishStep(7, { dismissed: true });
-  if (destination === 'job') jobStep.value = 'place';
+  if (destination === 'job') jobStep.value = 'file';
   ctx.onView(destination);
 }
 

@@ -17,7 +17,7 @@ test('capability-probed step 3 pairs v2/fg, marks the job, and closes telemetry 
     const f = await feed();
     return f?.gaps !== null && f?.gaps?.e === f?.last?.e && f?.gaps?.q === f?.last?.q;
   }).toBe(true);
-  await page.locator('[data-tab="live"]').click();
+  await page.locator('#dock-tab-live').click();
   await expect(page.locator('[data-live="feed-limit"]')).toBeVisible();
   await expect.poll(() => phase(worker), { timeout: 45_000 }).toBe('done');
   const writes = () => worker.evaluate(() => {

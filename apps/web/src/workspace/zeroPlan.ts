@@ -51,9 +51,10 @@ const CORNER_WORDS: Readonly<Record<StockCorner, string>> = {
  */
 export function setupPlan(job: Job, liveZero: ZeroPoint | null = null): SetupPlan {
   const offset = placementOffset(job);
-  const machine = job.placement.zeroFrom === 'machine' && liveZero !== null;
+  // Legacy jobs store a source flag without a point. Their live offset is not a plan.
+  const machine = job.placement.zeroFrom === 'machine' && job.placement.plannedZero !== null && liveZero !== null;
   const moved = offset.x !== 0 || offset.y !== 0 || offset.z !== 0;
-  return { zero: effectiveZero(job, liveZero), corner: job.placement.datum.corner, height: job.placement.datum.height, ...(moved && !machine ? { offset } : {}), ...(machine ? { machine: true } : {}) };
+  return { zero: effectiveZero(job, machine ? liveZero : null), corner: job.placement.datum.corner, height: job.placement.datum.height, ...(moved && !machine ? { offset } : {}), ...(machine ? { machine: true } : {}) };
 }
 
 const signed = (n: number): string => `${n < 0 ? '−' : ''}${String(Math.abs(Number(n.toFixed(2))))}`;

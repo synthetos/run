@@ -14,6 +14,16 @@ import * as S from '../src/strings.ts';
 import { BASE_STATES, INTENTS, OVERLAYS, allowed, type Release } from '../src/index.ts';
 import { MOTION, START, run } from './sanitizeHelpers.ts';
 
+const reconnectMessages = {
+  w6: S.w6(),
+  w6LostBody: S.w6LostBody(),
+  w6LostStrip: S.w6LostStrip(),
+  w6Question: S.w6Question(),
+  w6QuestionBody: S.w6QuestionBody(),
+  w6Verify: S.w6Verify(),
+  w6Strip: S.w6Strip(),
+};
+
 describe('W and C strings', () => {
   const range = { min: -1.5, max: 20 };
   const rendered: Record<string, unknown> = {
@@ -24,11 +34,7 @@ describe('W and C strings', () => {
     w4: S.w4({ seconds: 2 }),
     w5: S.w5({ distanceMm: 38, seconds: 4 }),
     w5Hb: S.w5Hb({ seconds: 3 }),
-    w6: S.w6(),
-    w6Question: S.w6Question(),
-    w6QuestionBody: S.w6QuestionBody(),
-    w6Verify: S.w6Verify(),
-    w6Strip: S.w6Strip(),
+    ...reconnectMessages,
     w7: S.w7(),
     w8: S.w8({ machineName: 'Shapeoko', boardId: '0084-1234', firmware: '450.01', port: 'COM3' }),
     w9: S.w9({ axis: 'Y' }),

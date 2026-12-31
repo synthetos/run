@@ -5,7 +5,7 @@ import { type RoomSocket, type RoomSockets, type RoomState, trySend } from './pe
 const MINUTE=60000;
 const RECORD='v2-sign-out';
 type Refusals={repeat:boolean; entries:{sid:string;at:number}[]};
-type Phone={sid:string;next:number;signedOut?:boolean;pending?:boolean};
+type Phone={sid:string;next:number;signedOut?:boolean;pending?:boolean;attempt?:number};
 type Context={state:RoomState;sockets:RoomSockets;accounts:AccountsBinding|undefined;deps:{now():number}};
 
 export class Revocation {
@@ -60,7 +60,9 @@ export class Revocation {
     const next=data.next ?? now;
     if (now<next) return state.storage.setAlarm(Math.min(end,next));
     const pc=sockets.pc()?.ws;
-    const upcoming={...data,next:now+(data.pending?10000:MINUTE)};
+    const attempt=data.attempt ?? 0;
+    const delay=data.pending ? ([1000,2000][attempt] ?? 10000) : MINUTE;
+    const upcoming={...data,next:now+delay,attempt:Math.min(2,attempt+1)};
     ws.serializeAttachment(upcoming);
     await state.storage.setAlarm(Math.min(end,upcoming.next));
     if (!pc) return;

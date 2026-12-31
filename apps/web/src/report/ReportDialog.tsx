@@ -1,3 +1,4 @@
+import {invalidReportSeen} from '../pendant/reportHealth.ts';
 /**
  * The "Report a problem" dialog (REPORT_A_PROBLEM, Phase A).
  *
@@ -139,7 +140,7 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
   const items = useMemo(
     () =>
       reportItems({
-        environment: { version: build.version, sha: build.sha, channel: typeof document !== 'undefined' && document.documentElement.dataset['channel'] === 'bench' ? 'bench' : 'release', userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent, view, snapshot: connectedSnap },
+        environment: { pendantReportRejected: invalidReportSeen(), version: build.version, sha: build.sha, channel: typeof document !== 'undefined' && document.documentElement.dataset['channel'] === 'bench' ? 'bench' : 'release', userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent, view, snapshot: connectedSnap },
         snapshot: connectedSnap,
         event: request.event ?? null,
         transcript: null,

@@ -160,7 +160,7 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
       h(
         'span',
         { class: 'use-menu' },
-        h('button', { type: 'button', class: 'small', 'data-action': 'project-use-in-job', 'aria-haspopup': 'menu', 'aria-expanded': menu ? 'true' : 'false', onClick: () => setMenu(!menu) }, 'Use in Job', Icon('chevron', 12)),
+        h('button', { type: 'button', class: 'small', 'data-action': 'project-use-in-job', 'aria-haspopup': 'menu', 'aria-expanded': menu ? 'true' : 'false', onClick: () => setMenu(!menu) }, 'Add to this job', Icon('chevron', 12)),
         menu
           ? h(
               'div',

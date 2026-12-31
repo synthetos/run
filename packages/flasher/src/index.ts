@@ -28,7 +28,7 @@ export { X192A3, appPages, partByName } from './targets/xboot-xmega/part.ts';
 export type { Part } from './targets/xboot-xmega/part.ts';
 export { MAX_HEX_TEXT_BYTES, installMarkerAt, isResetVector, parseIntelHex, toIntelHex } from './targets/xboot-xmega/ihex.ts';
 export type { HexError, HexErrorCode, HexImage, HexParse } from './targets/xboot-xmega/ihex.ts';
-export { bootloaderJump, planFlash } from './targets/xboot-xmega/plan.ts';
+export { bootloaderJump, planFlash, startsInBootloader } from './targets/xboot-xmega/plan.ts';
 export type { FlashPlan, PageWrite } from './targets/xboot-xmega/plan.ts';
 export { crc16, crc16Update } from './targets/xboot-xmega/crc16.ts';
 export { isSha256, sha256Hex } from './core/sha256.ts';
@@ -40,7 +40,7 @@ export { DEFAULT_TIMINGS, XbootClient, XbootError, toXbootError } from './target
 export type { ClientTimings, Identity, XbootErrorCode } from './targets/xboot-xmega/client.ts';
 export { recoverEntry, runFlash } from './targets/xboot-xmega/flashRun.ts';
 export type { FlashBackups, FlashHooks, FlashOptions, FlashOutcome, FlashPhase, FlashProgress } from './targets/xboot-xmega/flashRun.ts';
-export { MAX_OPENS, authorizeFlash } from './authorize.ts';
+export { INCOMPLETE_IMAGE, MAX_OPENS, authorizeFlash } from './authorize.ts';
 export type { Authorized, BoardFacts, FlashAuthorization, FlashCheck, FlashRefusal, FlashSource } from './authorize.ts';
 
 // The modular updater (core/updater.ts): the interface and the target table.
