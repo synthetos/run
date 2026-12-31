@@ -10,6 +10,8 @@ import { atRestPolled, completedPoll, machineClass, planner } from './model.ts';
 import { beginHold, expireHold } from './stops.ts';
 
 export function phoneStart(s: SessionState, jog: JogFeed): boolean {
+  const override = overrideView(s);
+  if (override && (override.busy || override.standing.feed === null)) return false;
   const { axes, feed } = jog;
   return s.dialect?.id === 'tinyg-en' && jog.remainingMm === null && Number.isInteger(feed) &&
     feed <= 500 && !axes.a && (!axes.z || (!axes.x && !axes.y));

@@ -241,3 +241,13 @@ it.each([[100,150,true],[100,151,false],[150,133,true],[150,134,false]] as const
     expect(motionLines(d).some(l=>l.includes('G91'))).toBe(allowed);
     if(!allowed) expect(d.state.motion?.phoneRefusal).toBe('slowBoard');
   });
+it.each(['busy','unknown'] as const)('refuses a phone start with override %s at the session boundary',mode=>{
+  const d=connected();
+  const state={...d.state,identity:{...d.state.identity!,fb:450.08},
+    overrides:{since:0,epoch:d.state.epoch,nextRead:0,pending:mode==='busy'?'mfo':null,error:null},
+    values:{...d.state.values,mfo:{at:0,status:0,value:mode==='busy'?1:null}}};
+  d.state=state;
+  expect(d.intent(press).allowed).toBe(false);
+  expect(d.state.motion).toBeNull();
+  expect(d.writing).toBeUndefined();
+});
