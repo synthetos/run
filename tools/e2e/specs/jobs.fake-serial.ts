@@ -141,7 +141,7 @@ test('Pause holds the job and Resume streams on; Stop job clears the queue, spin
   expect(await controls.boundingBox()).toEqual(running);
   await panelShot(page, 'paused');
   await expect(page.locator('[data-action="job-close"]')).toBeDisabled();
-  await page.locator('[data-job="status"] [data-machine-control="resume"]').click();
+  await pressResume(worker, page.locator('[data-job="status"]'));
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
   await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(14);
   const from = (await writes(worker)).length;
