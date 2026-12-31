@@ -1,6 +1,6 @@
 /**
  * The Run job card while a job runs (fake-serial TEST build), at the width of the Job panel (about 260 px), at
- * about 530 px, and as a wide strip (about 900 px): Pause and Stop job (and Resume when shown) sit fully inside the card and
+ * about 530 px, and as a wide strip (about 900 px): Pause and Stop job (and Resume when shown) sit fully inside the footer and
  * never on top of a fact's label or value (SAFETY §4.1: always visible, easy to hit). Owner report 2026-11-07:
  * in the narrow panel the facts were crushed and the buttons drawn over them.
  *
@@ -45,18 +45,20 @@ async function checkCard(page: Page, label: string): Promise<number> {
   const card = page.locator('[data-job="status"]');
   await card.scrollIntoViewIfNeeded();
   const cardBox = await box(card);
-  const controls = card.locator('.job-controls button');
+  const footer = page.locator('.job-work-panel > .job-step-actions');
+  const bounds = await box(footer);
+  const controls = footer.locator('.job-controls button');
   expect(await controls.count()).toBeGreaterThanOrEqual(2);
-  await expect(card.locator('[data-machine-control="job-pause"]')).toBeVisible();
-  await expect(card.locator('[data-machine-control="job-stop"]')).toBeVisible();
-  const facts = await card.locator('.job-facts dt, .job-facts dd').all();
+  await expect(footer.locator('[data-machine-control="job-pause"]')).toBeVisible();
+  await expect(footer.locator('[data-machine-control="job-stop"]')).toBeVisible();
+  const facts = await card.locator('.run-data dt, .run-data dd').all();
   expect(facts).toHaveLength(8);
   const factBoxes = await Promise.all(facts.map(box));
   for (const f of factBoxes) expect(inside(f, cardBox), `${label}: a fact runs out of the card ${JSON.stringify({ f, cardBox })}`).toBe(true);
   for (const button of await controls.all()) {
     const b = await box(button);
     const name = await button.textContent();
-    expect(inside(b, cardBox), `${label}: ${name} is not fully inside the card ${JSON.stringify({ b, cardBox })}`).toBe(true);
+    expect(inside(b, bounds), `${label}: ${name} is not fully inside the footer ${JSON.stringify({ b, cardBox })}`).toBe(true);
     expect(b.height, `${label}: ${name} is too small to hit ${JSON.stringify({ b })}`).toBeGreaterThanOrEqual(36);
     expect(b.width, `${label}: ${name} is stretched`).toBeLessThan(160);
     for (const f of factBoxes) expect(intersects(b, f), `${label}: ${name} overlaps a fact`).toBe(false);
@@ -72,17 +74,18 @@ async function checkCard(page: Page, label: string): Promise<number> {
   return cardBox.width;
 }
 
-test('Pause and Stop job never overlap the job facts and stay inside the card, at every width', async ({ page }) => {
+test('Pause and Stop job never overlap the job facts and stay inside the footer, at every width', async ({ page }) => {
   test.setTimeout(240_000); // The longer job (600 moves) and a slow shared CI runner need the room.
   const worker = await connect(page);
   // Long enough that a slow CI runner is still cutting when the wide layout is measured.
   await open(page, zigzag(600));
   await start(page);
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
-  await expect(page.locator('[data-job="status"] [data-machine-control="job-stop"]')).toBeVisible();
+  await expect(page.locator('.job-step-actions [data-machine-control="job-stop"]')).toBeVisible();
   // Long values, as on the bench: "file line 146 (141 of …)" and "about 2 min 44 s (estimate)".
   await expect(page.locator('[data-job="line"]')).toContainText('file line', { timeout: 10_000 });
 
+  await panelWidth(page, 280);
   const narrow = await checkCard(page, 'narrow');
   expect(narrow).toBeGreaterThan(220);
   expect(narrow).toBeLessThan(300);
@@ -94,10 +97,10 @@ test('Pause and Stop job never overlap the job facts and stay inside the card, a
   const wide = await checkCard(page, 'wide');
   expect(wide).toBeGreaterThan(850);
   expect(wide).toBeLessThan(960);
-  // Wide is one strip: the controls share a row with the facts.
-  const stop = await box(page.locator('[data-job="status"] [data-machine-control="job-stop"]'));
+  // Even in a wide panel the controls stay below the facts.
+  const stop = await box(page.locator('.job-step-actions [data-machine-control="job-stop"]'));
   const line = await box(page.locator('[data-job="line"]'));
-  expect(intersects({ ...stop, x: line.x, width: line.width }, line)).toBe(true);
+  expect(stop.y).toBeGreaterThanOrEqual(line.y+line.height);
 
   await panelWidth(page, null);
 });

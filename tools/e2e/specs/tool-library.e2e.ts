@@ -281,7 +281,9 @@ async function checkStoredBedGrid(page: Page, theme: string): Promise<void> {
   await page.locator('[data-action="bed-grid-save"]').click();
   await page.locator('[data-action="job-use-machine"]').click();
   await page.locator('[data-action="ui-level-advanced"]').click();
-  await page.locator('[data-job-step="machine"]').click();
+  await page.locator('.topbar button.crumb').click();
+  await page.locator('#mach-tab-mine').click();
+  await page.locator('[data-job-bed] summary').first().click();
   const bed = page.locator('[data-setup="bed"]');
   await expect(bed.locator('.fixture-thumb')).toHaveCount(0);
   await expect(bed.locator('[data-bed="outside-holes"]')).toContainText('35 holes');
@@ -299,7 +301,9 @@ test('the saved bed receipt belongs to the selected machine', async ({ page }) =
   await page.locator('[data-template="xcarve"] [data-action="copy-machine"]').click();
   await page.locator('[data-action="job-use-machine"]').click();
   await page.locator('[data-action="ui-level-advanced"]').click();
-  await page.locator('[data-job-step="machine"]').click();
+  await page.locator('.topbar button.crumb').click();
+  await page.locator('#mach-tab-mine').click();
+  await page.locator('[data-job-bed] summary').first().click();
   await page.locator('[data-action="bed-save-machine"]').click();
   const note = page.locator('[data-bed="note"]');
   await expect(note).toContainText('Saved bed revision');

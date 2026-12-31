@@ -44,6 +44,28 @@ function board(worker: Worker): Promise<{ position: number[]; hold: number; spin
   });
 }
 
+async function panelShot(page: Page, name: string) {
+  await page.setViewportSize({ width:1280, height:800 });
+  await page.evaluate(() => document.fonts.ready);
+  const dir = process.env['JOB_STATE_SHOTS'];
+  if (dir) for (const theme of ['light','dark'] as const) {
+    await page.emulateMedia({colorScheme:theme});
+    await page.evaluate(t => {document.documentElement.dataset['theme']=t;}, theme);
+    await page.mouse.move(0,0);
+    await page.waitForTimeout(450);
+    await page.screenshot({path:dir+'/'+name+'-'+theme+'.png',animations:'disabled'});
+  }
+  const panel = page.locator('.job-panel-scroll');
+  await expect(panel.locator('[data-job="status"]')).toBeVisible();
+  const spare = await panel.evaluate(el => {
+    const last = el.querySelector('.job-status')!;
+    const bottom = el.getBoundingClientRect().bottom;
+    return bottom-last.getBoundingClientRect().bottom;
+  });
+  expect.soft(spare).toBeGreaterThanOrEqual(20);
+  expect(await page.evaluate(()=>document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+}
+
 async function shot(page: Page, name: string, selector?: string): Promise<void> {
   if (SHOTS === undefined) return;
   await page.waitForTimeout(300);
@@ -62,7 +84,7 @@ test('a file streams to completion from the stepper; Start is enabled only when 
   // Ready to start? (owner, 2026-11-09): what needs you is marked !, one tick confirms it; Start waits for the tick.
   expect(await page.locator('[data-ready-item][data-mark="needs"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-ready-item')))).toEqual(expect.arrayContaining(['zero', 'position', 'spindle']));
   // What passed folds into one row (owner, 2026-11-09).
-  await expect(page.locator('[data-job="ready-passed"] summary')).toContainText('checks passed');
+  await expect(page.locator('[data-job="ready-passed"] summary')).toHaveText('3 passed: File, Travel, Board modes');
   await expect(page.locator('[data-job="confirm-start"]')).toContainText("the board's work zero · axes checked · hands clear.");
   await expect(page.locator('[data-job="confirm-start-box"]')).toHaveCount(1);
   await expect(page.locator('[data-job-panel="run"] input[type="checkbox"]')).toHaveCount(1);
@@ -79,6 +101,7 @@ test('a file streams to completion from the stepper; Start is enabled only when 
   expect(await phase(worker)).not.toBe('done');
   await page.locator('[data-job-step="run"]').click();
   await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(8);
+  await panelShot(page, 'running');
   await shot(page, 'job-running');
   await page.locator('[data-tab="live"]').click();
   await expect(page.locator('[data-live="events"]')).toContainText('Streaming in line mode.');
@@ -91,7 +114,7 @@ test('a file streams to completion from the stepper; Start is enabled only when 
   expect(w.filter((x) => x.startsWith('N'))).toHaveLength((await session(worker)).job?.total as number);
   expect(w).toContain('{"rxm":0}\n');
   await expect(page.locator('[data-job="message"]')).toContainText('Job finished');
-  await page.locator('[data-job-step="place"]').click(); // Close job sits with the file at step 3 (spec §7).
+  await page.locator('[data-job-step="file"]').click(); // Close job sits with the file at step 1.
   await page.locator('[data-action="job-close"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
   await expect(page.locator('.strip-disconnect[data-action="disconnect"]')).toBeEnabled();
@@ -101,13 +124,21 @@ test('a file streams to completion from the stepper; Start is enabled only when 
 test('Pause holds the job and Resume streams on; Stop job clears the queue, spindle and coolant off', async ({ page }) => {
   test.setTimeout(120_000);
   const worker = await connect(page);
+  await page.setViewportSize({width:1280,height:800});
   await open(page, zigzag(40));
+  const oldStart = await page.locator('[data-action=start-job]').boundingBox();
   await start(page);
+  const controls = page.locator('.job-work-panel > .job-step-actions .job-controls');
+  await expect(controls).toBeVisible();
+  const running = await controls.boundingBox();
+  expect(running!.x+running!.width).toBeLessThanOrEqual(oldStart!.x);
   await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(5);
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'feedhold' })).toMatchObject({ ok: true });
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
   expect((await board(worker)).hold).toBe(6);
   await expect(page.locator('[data-job="phase"]')).toHaveText('Paused');
+  expect(await controls.boundingBox()).toEqual(running);
+  await panelShot(page, 'paused');
   await expect(page.locator('[data-action="job-close"]')).toBeDisabled();
   await page.locator('[data-job="status"] [data-machine-control="resume"]').click();
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
@@ -140,8 +171,19 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect(card.locator('[data-safety="W37"]')).toBeVisible();
   await expect(card.locator('[data-job="tool-next"]')).toContainText('T2');
   expect((await writes(worker)).some((w) => w.includes('M6'))).toBe(false);
-  await shot(page, 'tool-change-card', '.run-inspector');
+  await panelShot(page, 'tool-change');
+  await expect(card.locator('[data-job=line]')).toContainText('5: T2 M6');
+  await expect(page.locator('.job-work-panel > .job-step-actions [data-machine-control=job-stop]')).toBeVisible();
+  await shot(page, 'tool-change-card', '.job-work-panel');
   await shot(page, 'tool-change');
+  await page.locator('[data-job-step=check]').click();
+  await expect(page.locator('[data-job-step=run] small')).toBeVisible();
+  await expect(page.locator('[data-job-step=run] small')).toHaveText('Tool change');
+  await expect(card.locator('[data-safety=W37]')).toBeVisible();
+  await expect(card.locator('.tool-steps, .job-facts')).toHaveCount(0);
+  await card.locator('[data-action=tool-zero-z]').click();
+  await expect(page.locator('[data-tab=zero]')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('[data-job-step=run]').click();
   // Jog Z up from the Jog tab (allowed only at the tool change).
   await page.locator('[data-tab="jog"]').click();
   await page.locator('.sec-jog [aria-label="Step size"] button', { hasText: /^1$/ }).click();
@@ -295,6 +337,7 @@ test('Close job unloads a checked but unstarted file from the worker', async ({ 
   const worker = await connect(page);
   await open(page, zigzag(4));
   await expect.poll(() => phase(worker)).toBe('ready');
+  await page.locator('[data-job-step="file"]').click();
   await page.locator('[data-action="job-close"]').click();
   await expect.poll(async () => (await session(worker)).job).toBeNull();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
@@ -307,6 +350,7 @@ test('Close during a jog unloads the checked file before the jog ends', async ({
   const start = await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 60 } });
   expect(start).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base).toBe('JOGGING');
+  await page.locator('[data-job-step="file"]').click();
   await page.locator('[data-action="job-close"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
   await expect.poll(async () => (await session(worker)).job).toBeNull();
@@ -322,7 +366,18 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
   await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
   if (ending === 'stopped') expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe(ending);
+  await expect(page.locator('[data-action="run-again"]')).toBeVisible();
+  await panelShot(page, ending);
+  if (ending === 'stopped') {
+    const line = page.locator('.state-meta .meta-text').filter({ hasText: 'Stopped: queue cleared' });
+    await expect(line).toBeVisible();
+    expect(await line.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+  }
+  const again = await page.locator('[data-action="run-again"]').boundingBox();
+  await page.locator('[data-action="run-again"]').click();
+  expect(await phase(worker)).toBe(ending);
   await expect(page.locator('[data-action="start-job"]')).toBeVisible();
+  expect(await page.locator('[data-action="start-job"]').boundingBox()).toEqual(again);
   // Stop and M30 both trigger an offset refresh. Start is refused while those reads are owed.
   await expect.poll(async () => {
     const s = await session(worker) as unknown as { values: Record<string, { at: number }>; job: { endedAt: number } };
@@ -344,8 +399,20 @@ test('Stop outside X replaces the original Y warning before the first restart', 
     return s.live.mpo.x ?? 0;
   }, { timeout: 15_000 }).toBeLessThan(-5);
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
+  await page.locator('[data-action="run-again"]').click();
   await expect(warning).toContainText('goes past X');
   await expect(page.locator('[data-strip="wake"]')).toHaveText('Wake lock: ON');
   await start(page);
   await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
+});
+
+test('the fixture changes the planned height but the board runs the original Z coordinates', async ({ page }) => {
+  const worker = await connect(page);
+  const from = (await writes(worker)).length;
+  await open(page, 'G21 G90\nG0 Z5\nG1 X2 Z1 F200\nG0 Z5\nM30\n');
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('done');
+  const lines = (await writes(worker)).slice(from);
+  expect(lines.some(line => /G10|G92|G28\.3/.test(line))).toBe(false);
+  expect(lines.filter(line => /^N\d+.*Z/.test(line)).map(line => /Z([\d.-]+)/.exec(line)?.[1])).toEqual(['5', '1', '5']);
 });

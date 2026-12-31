@@ -15,9 +15,10 @@ const original: Record<string, FileFacts> = {
   '19-clean-job.nc': { ...empty, toolChanges: [{ line: 5, tool: 1 }], tools: [1], spindle: [12000], toolRuns: [{ tool: 1, speeds: [12000] }] },
   'test-square.nc': { ...empty, spindle: [16000], toolRuns: [{ tool: null, speeds: [16000] }] },
   'mounting-plate.nc': {
-    toolChanges: [{ line: 5, tool: 5 }, { line: 43, tool: 1 }], tools: [1, 5], spindle: [10000, 18000],
+    stock: { line: 3, width: 200, depth: 140, thickness: 6.35 },
+    toolChanges: [{ line: 6, tool: 5 }, { line: 44, tool: 1 }], tools: [1, 5], spindle: [10000, 18000],
     toolRuns: [{ tool: 5, speeds: [10000] }, { tool: 1, speeds: [18000] }],
-    operations: [{ line: 4, name: 'Drill mounting holes' }, { line: 40, name: 'Clear the centre pocket' }, { line: 301, name: 'Cut out with tabs' }],
+    operations: [{ line: 5, name: 'Drill mounting holes' }, { line: 41, name: 'Clear the centre pocket' }, { line: 302, name: 'Cut out with tabs' }],
   },
 };
 
@@ -71,7 +72,13 @@ describe('preview result carries the values previously computed by the page', ()
     expect(result.text).toBe(text);
     expect(result.hash).toBe(textHash(text));
     expect(fileKey(name, bytes, result.hash)).toBe(fileKey(name, bytes));
-    expect(result.facts).toEqual(original[name] ?? empty);
+    const { depths, ...originalFacts } = result.facts;
+    expect(originalFacts).toEqual(original[name] ?? empty);
+    expect(depths).toBeDefined();
+    for (const cut of depths ?? []) {
+      expect(cut.z).toBeGreaterThanOrEqual(result.segments!.cut!.minZ);
+      expect(cut.z).toBeLessThanOrEqual(result.segments!.cut!.maxZ);
+    }
     const segments = result.segments!;
     const timeline = await prepareTimeline(segments, result.feeds, 1240);
     expect(timeline).toEqual(oldTimeline(segments, result.feeds, 1240));

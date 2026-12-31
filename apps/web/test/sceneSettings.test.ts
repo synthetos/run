@@ -26,7 +26,7 @@ describe('scene parts open their settings', () => {
   it('tags name parts; the hover label says what a click opens', () => {
     expect(['bed', 'fixture', 'stock', 'clamp', 'zero', undefined].map(scenePart)).toEqual(['bed', 'fixture', 'stock', 'clamp', null, null]);
     expect(pickLabel('fixture')).toBe('Fixture: open settings');
-    expect(pickLabel('clamp')).toBe('Clamp: open stock & workholding');
+    expect(pickLabel('clamp')).toBe('Clamp: open stock settings');
   });
 
   it('a part opens the Job view at its step, then shows its section and focuses the heading', () => {
@@ -48,11 +48,12 @@ describe('scene parts open their settings', () => {
     expect(views).toEqual(['job']);
     expect(jobStep.value).toBe('stock');
     while (frames.length > 0) frames.shift()?.();
-    expect(asked).toEqual(['[data-setup-section="fixture"] h2']);
+    expect(asked).toEqual(['.job-panel-heading h2']);
     expect(heading).toMatchObject({ scrolled: true, focused: true, details: { open: true } });
     expect(heading.attrs.get('tabindex')).toBe('-1');
-    openSceneSettings('bed', () => {}, doc);
-    expect(jobStep.value).toBe('machine');
+    openSceneSettings('bed', v => views.push(v), doc);
+    expect(views.at(-1)).toBe('job-bed');
+    expect(frames).toHaveLength(0);
   });
 
   it('the viewer\'s settings menu: the bed and links to the parts that exist; the placement notes are notes (Notes tab)', () => {

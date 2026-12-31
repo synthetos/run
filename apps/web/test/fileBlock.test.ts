@@ -1,6 +1,6 @@
 /**
  * The job's file block (spec §7, workspace/views/run/fileBlock.ts): the top "No file open" bar is gone, and the file
- * controls it carried (the picker, the file name, Close job, Save to project) live in step 3, "Open & place job".
+ * controls it carried (the picker, the file name, Close job, Save to project) live in step 1, "File".
  */
 import { describe, expect, it, vi } from 'vitest';
 import { createWorkspaceModel, type WorkspaceModel } from '../src/workspace/model.ts';
@@ -12,44 +12,50 @@ import { JobFileBlock } from '../src/workspace/views/run/fileBlock.tsx';
 import { JobProjectLine } from '../src/workspace/views/run/projectLine.tsx';
 
 function parts(fileName: string | null): PreviewParts {
-  const result = fileName === null ? null : { fileLines: 12, sourceLines: [], summary: { blocked: false, counts: { warn: 0 } } };
+  const result = fileName === null ? null : { fileLines: 12, facts: { operations: [], tools: [] }, bytes: new Uint8Array(), sourceLines: [], summary: { blocked: false, counts: { warn: 0 } } };
   const state = { ready: true, dialect: 'tinyg', mode: 'auto', status: fileName === null ? 'idle' : 'ready', progress: null, fileName, error: null, result, showRapids: true, scrub: 0, drawing: 'svg' };
   return { state, actions: {}, slots: {}, live: null, scene: null, toolInPath: null, tool: null } as unknown as PreviewParts;
 }
 
-const block = (fileName: string | null, step: 'place' | 'machine') => renderToString(h(JobFileBlock, { parts: parts(fileName), model: null, step }));
+const block = (fileName: string | null, step: 'file' | 'stock') => renderToString(h(JobFileBlock, { parts: parts(fileName), model: null, step }));
 
 describe('the job file block', () => {
-  it('at step 3 it offers the picker and names no file; no Close job yet', () => {
-    const html = block(null, 'place');
+  it('at step 1 it offers the picker and names no file; no Close job yet', () => {
+    const html = block(null, 'file');
     expect(html).toContain('data-job-panel="file"');
     expect(html).toContain('data-region="job"');
     expect(html).not.toMatch(/<section[^>]*\shidden/);
     expect(html).toContain('data-preview="file"');
     expect(html).toMatch(/data-preview="file-name"[^>]*>none</);
-    expect(html).toContain('Open a file');
+    expect(html).toContain('Open a G-code file');
+    expect(html).toContain('or drop it here');
+    expect(html).toContain('Or try a sample');
+    expect(html).toContain('Mounting plate');
     expect(html).not.toContain('data-action="job-close"');
     expect(html).not.toContain('data-action="job-files"');
     expect(html).not.toContain('data-action="job-projects"');
   });
 
   it('on another step the block is hidden but still holds the picker the viewer prompt clicks', () => {
-    const html = block(null, 'machine');
+    const html = block(null, 'stock');
     expect(html).toMatch(/<section[^>]*\shidden/);
     expect(html).toContain('data-preview="file"');
   });
 
   it('with a file open: the name, its lines, Open another and Close job', () => {
-    const html = block('plate.nc', 'place');
+    const html = block('plate.nc', 'file');
     expect(html).toMatch(/data-preview="file-name"[^>]*>plate\.nc</);
     expect(html).toContain('12 file lines');
+    expect(html).not.toContain('Run read these from the file.');
+    expect(html).toContain('Not in the file');
+    expect(html).not.toContain('data-sample');
     expect(html).toContain('Open another');
     expect(html).toContain('data-action="job-close"');
   });
 
-  it('with a file open on another step, the file and Close job stay in view; the picker and heading wait for step 3', () => {
-    const html = block('plate.nc', 'machine');
-    expect(html).not.toMatch(/<section[^>]*\shidden/);
+  it('with a file open on another step, the file block stays mounted but hidden', () => {
+    const html = block('plate.nc', 'stock');
+    expect(html).toMatch(/<section[^>]*\shidden/);
     expect(html).toMatch(/data-preview="file-name"[^>]*>plate\.nc</);
     expect(html).toContain('data-action="job-close"');
     expect(html).toMatch(/<label[^>]*\shidden/);
@@ -92,7 +98,7 @@ it.each(['FAULT', 'UNKNOWN', 'LOST', 'ALARM', 'JOGGING', 'loading', 'failed', 'r
     };
     try {
       const view = parts('part.nc');
-      renderToString(h(JobFileBlock, { model, step: 'place', parts: { ...view, actions: { ...view.actions, onCancel } } }));
+      renderToString(h(JobFileBlock, { model, step: 'file', parts: { ...view, actions: { ...view.actions, onCancel } } }));
       expect(buttons[0]?.disabled).toBe(false);
       buttons[0]?.onClick();
       await Promise.resolve();
@@ -108,7 +114,7 @@ it.each(['FAULT', 'UNKNOWN', 'LOST', 'ALARM', 'JOGGING', 'loading', 'failed', 'r
 it('locks Close while Start is awaiting its first worker snapshot', () => {
   const model = createWorkspaceModel();
   const view = parts('part.nc');
-  const props = { model, step: 'place' as const, parts: { ...view, actions: { ...view.actions, onCancel: vi.fn() } } };
+  const props = { model, step: 'file' as const, parts: { ...view, actions: { ...view.actions, onCancel: vi.fn() } } };
   const close = () => renderToString(h(JobFileBlock, props)).match(/<button[^>]*data-action="job-close"[^>]*>/)?.[0];
   expect(close()).not.toContain('disabled');
   model.jobStarting.value = true;

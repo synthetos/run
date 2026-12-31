@@ -11,7 +11,7 @@ import { HomingTag } from './positionTag.tsx';
 
 export interface PositionStatusProps {
   /** The active coordinate system as reported ("G54"), or null when not known. */
-  readonly wcs: string | null;
+  readonly wcs: ComponentChild;
   /** All configured axes switch-homed, false when not, null when not known. */
   readonly homed: boolean | null;
   readonly missing?: string;

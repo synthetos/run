@@ -1,3 +1,7 @@
+import { lineText } from '../../gcode-worker/lines.ts';
+import { currentFile } from '../fileBridge.ts';
+import type { FileFacts } from '../../gcode-worker/fileFacts.ts';
+import { ToolChangePanel } from './run/ToolChangePanel.tsx';
 import { toolDisplayName } from '../tools/displayName.ts';
 /**
  * Phase 3 jobs in the Run view (owner 2026-11-02; SAFETY §4.4a, H70-H78):
@@ -23,14 +27,17 @@ import { pressHandlers } from '../pressAction.ts';
 
 export { JobStatus, type StopHooks } from './JobStatusCard.ts';
 
-function toolName(n: number | null): string {
+function toolName(n: number | null, short = false): string {
   if (n === null) return 'the next tool';
   const t = runTools.value.find((x) => x.number === n);
-  return t === undefined ? `T${n} (not in your library)` : `T${n}, ${toolDisplayName(t.tool)} (${t.tool.geometry.diameter} mm)`;
+  if (!t) return `T${n} (not in your library)`;
+  const name = toolDisplayName(t.tool);
+  const diameter = t.tool.geometry.diameter+' mm';
+  return 'T'+n+', '+name+(short && name.includes(diameter) ? '' : ' ('+diameter+')');
 }
 
 /** What to do at a stop point: tool change, refused line, breakpoint, program stop. */
-export function JobStopCard({ model, onZeroZ, onStopJob }: { readonly model: WorkspaceModel | null; readonly onZeroZ?: () => void } & StopHooks): ComponentChild {
+export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false }: { compact?: boolean; facts?: FileFacts | undefined; readonly model: WorkspaceModel | null; readonly onZeroZ?: (() => void) | undefined } & StopHooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = jobUi(view);
   const job = ui.job;
@@ -50,7 +57,8 @@ export function JobStopCard({ model, onZeroZ, onStopJob }: { readonly model: Wor
     void send({ op: 'resume', skip, spindleRestart }).then(setNote);
   };
   if (job.phase === 'toolChange' && job.toolChange !== null) {
-    return toolChangeCard({ tc: job.toolChange, s, onZeroZ, asking, setAsking, restart, setRestart, resume, note });
+    const source = changeLine(job.hash, job.toolChange.line, onZeroZ !== undefined);
+    return toolChangeCard({ compact, source, tc: job.toolChange, s, facts, onZeroZ, asking, setAsking, restart, setRestart, resume, note });
   }
   if (job.phase === 'refused' && job.refused !== null) {
     return refusedCard(job.refused, job.message, { asking, setAsking, resume, note, onStopJob });
@@ -69,6 +77,9 @@ interface StopState {
 }
 
 interface ToolStop extends StopState {
+  compact: boolean;
+  source: string;
+  facts: FileFacts | undefined;
   tc: NonNullable<JobSnapshot['toolChange']>;
   s: JobUi['snapshot'];
   onZeroZ: (() => void) | undefined;
@@ -76,25 +87,37 @@ interface ToolStop extends StopState {
   setRestart(value: boolean): void;
 }
 
-function toolChangeCard({ tc, s, onZeroZ, asking, setAsking, restart, setRestart, resume, note }: ToolStop): ComponentChild {
+function changeLine(hash: string, line: number, advanced: boolean) {
+  const file = currentFile.value?.preview;
+  if (advanced && file && file.hash === hash && line > 0 && line <= file.spans.length / 2) {
+    const source = lineText(file.bytes, file.spans, line-1).trim();
+    if (source) return line+': '+source;
+  }
+  return 'Tool change at line '+line;
+}
+
+function reportedTool(number: number | null | undefined) {
+  if (number === 0) return 'None reported';
+  return number ? toolName(number,true)+' (reported)' : 'Not reported';
+}
+
+function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, asking, setAsking, restart, setRestart, resume, note }: ToolStop): ComponentChild {
   const needsRestart = tc.spindle !== 'off' && !tc.restartsSpindle && tc.speed !== null;
   const reported = s?.live.tool;
   return h(
     'section',
     { class: 'job-stop tool-change', 'data-job': 'tool-change', 'aria-label': 'Tool change' },
-    h('h2', null, `Tool change at line ${tc.line}`),
+    h('h2', null, 'Put in ', h('span', { 'data-job':'tool-next' }, toolName(tc.tool,true)), '.'),
     h('p', { class: 'motion-warning', 'data-safety': 'W37', role: 'alert' }, ...signalText(w37())),
-    h(
+    compact ? null : h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined }),
+    compact ? null : h(
       'dl',
       { class: 'job-facts' },
-      h('div', null, h('dt', null, 'Current tool'), h('dd', { 'data-job': 'tool-current' }, typeof reported === 'number' ? `${toolName(reported)} (reported)` : 'Not reported')),
-      h('div', null, h('dt', null, 'Next tool'), h('dd', { 'data-job': 'tool-next' }, toolName(tc.tool))),
-      h('div', null, h('dt', null, 'Spindle'), h('dd', { 'data-job': 'tool-spindle' }, s?.live.spe === 0 ? 'Stopped (Run sent M5 and M9)' : 'Run sent M5 and M9: wait until it has stopped')),
-      h('div', null, h('dt', null, 'Moved since the stop'), h('dd', { 'data-job': 'tool-moved' }, tc.moved ? 'Yes: Resume returns at a safe height first' : 'No')),
+      h('div', null, h('dt', null, 'Current tool'), h('dd', { 'data-job': 'tool-current' }, reportedTool(reported))),
+      h('div', null, h('dt', null, 'Next line'), h('dd', { 'data-job':'line' }, source)),
+      h('div', null, h('dt', null, 'Spindle'), h('dd', { 'data-job': 'tool-spindle' }, s?.live.spe === 0 ? (onZeroZ ? 'Stopped (Run sent M5 and M9)' : 'Stopped') : 'Run sent M5 and M9: wait until it has stopped')),
+      h('div', null, h('dt', null, 'Moved'), h('dd', { 'data-job': 'tool-moved' }, tc.moved ? 'Yes: Resume returns at a safe height first' : 'No')),
     ),
-    h('p', { class: 'fine' }, onZeroZ === undefined
-      ? 'Use the jog pad below to move to a change position. After the change, use Zero on the Z row under Position.'
-      : 'Use the Jog tab to move to a change position. After the change you can re-zero Z here; it is saved as the Z work offset.'),
     h(
       'div',
       { class: 'job-controls' },

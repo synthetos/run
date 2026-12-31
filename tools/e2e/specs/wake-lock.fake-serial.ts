@@ -27,10 +27,14 @@ test('the ready review holds the screen through Start and releases it on complet
   await expect.poll(() => phase(worker)).toBe('done');
   await expect.poll(() => first.evaluate(lock => lock.released)).toBe(true);
   // The finished file is already offered for another run.
-  await expect(page.locator('[data-action="start-job"]')).toBeVisible();
+  await expect(page.locator('[data-action="run-again"]')).toBeVisible();
   await expect(status).toHaveText('Wake lock: ON');
   const next = await current();
   expect(await next.evaluate(lock => lock.released)).toBe(false);
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open another file' }).click();
+  await (await picker).setFiles([]);
+  await expect(page.locator('[data-job-step="file"]')).toHaveAttribute('aria-current', 'step');
   await page.locator('[data-action="job-close"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
   expect(await phase(worker)).toBe('done'); // The worker retains the receipt.

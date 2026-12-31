@@ -46,6 +46,15 @@ describe('workspace AppShell (prerendered)', () => {
     expect(html).not.toContain('class="analyze-view"');
   });
 
+  it('keeps five navigation buttons and exposes step state independently of the icons', () => {
+    const nav = html.match(/<nav[^>]*aria-label="Job steps"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
+    expect(nav.match(/aria-controls="job-work-panel"/g)).toHaveLength(5);
+    expect(nav.match(/aria-current="step"/g)).toHaveLength(1);
+    expect(nav).toMatch(/data-job-step="file"[^>]*data-state="current".*?class="sr-only">, current<\/span>/);
+    expect(nav).toMatch(/data-job-step="check"[^>]*data-state="todo".*?class="sr-only">, to do<\/span>/);
+    expect(nav).toContain('class="job-step-progress"');
+  });
+
   it('the rail groups Job and Library, and only Job is shown', () => {
     expect(VIEWS.map((v) => v.label)).toEqual(['Job', 'Library', 'Board', 'Projects', 'Analyze', 'Preferences', 'Safety']);
     for (const v of VIEWS) {
@@ -137,6 +146,7 @@ const READ_ONLY = new Set(['read']);
 const CONNECT = new Set(['connect', 'disconnect', 'confirm', 'cancel', 'dismiss', 'ready-connect', 'ready-disconnect']);
 /** Controls that never reach the machine: views, tabs, the preview, and the local libraries. */
 const UI: readonly RegExp[] = [
+  /^action:(job-remove-fixture|job-edit-bed)$/,
   // Account actions change identity only, never the machine (T-S58 separately refuses them while connected).
   /^action:sign-(in|out)$/,
   /^action:(create-account|continue-without-account)$/,
@@ -158,7 +168,7 @@ const UI: readonly RegExp[] = [
   // Probe Z (SAFETY §4.5c): opening the card moves nothing; each probe command is the session's, after the touch test and C39.
   /^action:probe-open$/,
   /^action:machine-(review-settings|backups)$/,
-  /^action:job-(step-(machine|stock|place|check|run|back|next)|close|library-machines|use-machine)$/,
+  /^action:job-(step-(file|stock|zero|check|run|back|next)|close|use-machine)$/,
   /^view:(job|library|board|projects|analyze|settings|safety)$/,
   /^tab:(machines|tools|materials|gcode|terminal|live|notes|spindle|jog|home|zero|overrides|details|buy|cutting|overview|links|basics|safety|stock|fixture|bed|board|pin|mine|tinyg|settings|catalogue|catalog)$/,
   /^board-tab:(overview|motors|axes|inputs|io|settings|backups|firmware)$/, /^button:(Update|Firmware backups|Custom firmware)$/, // Firmware's sub-tabs: views only

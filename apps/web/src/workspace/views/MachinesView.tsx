@@ -32,6 +32,7 @@ import { AllSettings } from '../settings/AllSettings.tsx';
 import { boardLabel } from '../status.ts';
 import { TabBar, TabPane } from '../ui.ts';
 import { MachineArt, MyMachine } from './MyMachine.tsx';
+import { JobBedEditor } from './SetupView.tsx';
 import { TinygMapping } from './TinygMapping.tsx';
 
 export { mappingRows, rowDiff, type Diff, type MappingRow } from './mappingRows.ts';
@@ -68,7 +69,7 @@ function MachineSettings({ model, onView }: { readonly model: WorkspaceModel | n
 
 /** Puts the selected machine into the current job and opens the Job view. Refused while a job holds the machine. */
 function UseInJob({ onView }: { readonly onView: (v: string) => void }): ComponentChild {
-  return h('button', { type: 'button', class: 'small primary', 'data-action': 'job-use-machine', disabled: selectedMachine.value === null || executionLock.value !== null, onClick: () => { if (executionLock.value !== null) return; updateActiveJob((j) => withMachine(j, selectedMachine.value)); jobStep.value = 'machine'; onView('job'); } }, 'Use this machine in Job');
+  return h('button', { type: 'button', class: 'small primary', 'data-action': 'job-use-machine', disabled: selectedMachine.value === null || executionLock.value !== null, onClick: () => { if (executionLock.value !== null) return; updateActiveJob((j) => withMachine(j, selectedMachine.value)); jobStep.value = 'file'; onView('job'); } }, 'Use this machine in Job');
 }
 
 function machineCards(list: readonly MachineTemplate[], mine: readonly MachineProfile[], setTab: (id: MachinesTab) => void): ComponentChild {
@@ -136,6 +137,7 @@ export function MachinesView({ model, onView }: { readonly model: WorkspaceModel
         'div',
         { tabindex: 0, class: 'scroll-region' },
         h(MyMachine, { model, onView }),
+        h(JobBedEditor, null),
         librarySyncView.value.newerMachines?.map(m => h('p', { key: m.id, class: 'fine' }, h('strong', null, m.name), ' · ', NEWER_RECORD)),
         mine.length > 1 || (mine.length === 1 && selectedMachine.value === null)
           ? h(

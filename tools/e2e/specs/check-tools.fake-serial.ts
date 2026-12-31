@@ -5,7 +5,7 @@ test('Check shows the spindle speeds in mounting plate tool order', async ({ pag
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await ready(page);
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="file"]').click();
   await page.locator('[data-sample="mounting-plate"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('mounting-plate.nc');
   await page.locator('[data-job-step="check"]').click();
@@ -23,5 +23,34 @@ test('Check shows the spindle speeds in mounting plate tool order', async ({ pag
       await page.screenshot({ path: `${dir}/tools-${theme}.png`, animations: 'disabled' });
     }
   }
-  await expect(row).toContainText('T5 · 10 000 rpm\nT1 · 18 000 rpm');
+  await expect(row.locator('.check-tool')).toHaveText([/^T5.*drill.*10 000 rpm$/, /^T1.*18 000 rpm$/]);
+  await expect(page.locator('.check-side')).toBeVisible();
+  const colors = await page.locator('.check-side path[fill="var(--sheet)"]').evaluateAll(paths =>
+    paths.map(path => getComputedStyle(path).stroke));
+  expect(colors).toHaveLength(3);
+  expect(colors[1]).not.toBe(colors[0]);
+  expect(colors[2]).toBe(colors[1]);
+  for (const level of ['simple','advanced']) {
+    await page.locator('[data-action="ui-level-'+level+'"]').click();
+    if (level === 'simple') {
+      await page.locator('.check-card .job-more > button').click();
+      await page.getByRole('button',{name:'Operations',exact:true}).click();
+      await expect(page.locator('.job-ops')).toBeVisible();
+      expect(await page.locator('.job-ops .op-swatch').evaluateAll(nodes =>
+        nodes.map(node => getComputedStyle(node).backgroundColor))).toEqual(colors);
+      await expect(page.locator('.check-side')).toHaveCount(0);
+      await page.getByRole('button',{name:'Summary',exact:true}).click();
+      if (dir) {
+        await page.waitForTimeout(900);
+        await page.screenshot({path:dir+'/simple-more.png', animations:'disabled'});
+      }
+    }
+    const spare = await page.locator('.check-card').evaluate(el => el.closest('.job-panel-scroll')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+    expect(spare).toBeGreaterThanOrEqual(20);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+  }
+  await page.getByRole('button', {name:'Operations',exact:true}).click();
+  await expect(page.locator('.job-ops')).toBeVisible();
+  await page.getByRole('button', {name:'Details',exact:true}).click();
+  await expect(page.locator('.job-facts')).toContainText('Z path');
 });

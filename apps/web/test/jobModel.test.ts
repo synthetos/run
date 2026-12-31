@@ -304,7 +304,7 @@ describe('Use in Job: roles and the drawing import', () => {
   it('accepting a fixture or stock outline changes the active job; a bed drawing needs the job’s machine and becomes its next bed revision', () => {
     const c = clock();
     machineStore.value.value = [machine()];
-    activeJobStore.value.value = newDraftJob(c);
+    activeJobStore.value.value = withSetup(newDraftJob(c), { fixture: sampleFixture() }, c);
     const svg = '<svg><rect x="0" y="0" width="300" height="200"/><circle cx="25" cy="25" r="3"/></svg>';
     const file = { id: 'f1', name: 'plate.svg', size: svg.length, hash: 'a'.repeat(64), role: 'drawing' as const, note: '', addedAt: '' };
     const check = checkDrawing(file, svg);

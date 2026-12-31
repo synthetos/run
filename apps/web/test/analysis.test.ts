@@ -21,7 +21,7 @@ import { motionView } from '../src/workspace/analysisState.ts';
 import { camTip, fixesFor } from '../src/workspace/views/analyze/findings.ts';
 import { analysisNotes } from '../src/workspace/views/analyze/analysisNotes.ts';
 import { chips, headline, helpLines, subLine } from '../src/workspace/views/analyze/headlineText.ts';
-import { toolLabel } from '../src/workspace/views/analyze/OperationsCard.tsx';
+import { toolLabel } from '../src/workspace/tools/displayName.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { shortMm } from '../src/workspace/views/analyze/format.ts';
 import { plungeFindings } from '../src/workspace/views/analyze/plunges.ts';
