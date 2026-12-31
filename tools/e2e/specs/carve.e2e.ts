@@ -1,6 +1,6 @@
 /**
  * The stock carving in the browser (docs/design/tool-sim.md, slice 2): a file cut with a V-bit that is in the
- * tool table (seed: T4, 12.7 mm, 90°) carves the stock in the carve worker. With nothing scrubbed the whole
+ * tool table (T4, 12.7 mm, 90°) carves the stock in the carve worker. With nothing scrubbed the whole
  * job is carved; scrubbing moves the carve back and forward. The key's carve line carries what the carve has
  * reached (`data-carved-through`, the file line; `data-carve-lowest`, the lowest top in the path frame), so
  * nothing here reads pixels. A T number not in the table carves nothing and the key names the lines. A file
@@ -8,6 +8,9 @@
  */
 import { expect, test } from './fixtures.ts';
 import { chooseSpindleTool, ready } from './helpers.ts';
+import { ownTools } from './ownTools.ts';
+
+test.beforeEach(({ page }) => ownTools(page));
 
 // Lines: 1 units, 2 the V-bit, 3-4 rapids above the stock, 5 a plunge to 1 mm deep, 6-9 a rectangle, 10 up, 11 end.
 const V_FILE = ['G21 G90', 'T4 M6', 'G0 Z5', 'G0 X10 Y10', 'G1 Z-1 F300', 'G1 X40', 'G1 Y30', 'G1 X10', 'G1 Y10', 'G0 Z5', 'M30'].join('\n');

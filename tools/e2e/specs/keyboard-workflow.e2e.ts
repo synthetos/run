@@ -30,7 +30,7 @@ test('keyboard only from a new library to project, placement, Check and Analyze'
   await press('Enter');
   await enter('[data-action="save-tool"]');
   await expect(page.locator('[data-action="add-tool"]')).toBeFocused();
-  await expect(page.locator('[data-tool-row="7"]')).toBeVisible();
+  await expect(page.locator('[data-tool-row="1"]')).toBeVisible();
   await enter('#library-tab-materials', true);
   await enter('[data-action="new-material"]');
   const name = page.locator('#mform-pane-basics input').first();

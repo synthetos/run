@@ -8,6 +8,7 @@ import { expect, test } from './fixtures.ts';
 import { open, session, zigzag } from './jobFlow.ts';
 import { expectFullView, pageSize } from './layoutEvidence.ts';
 import { machineWorker } from './machineWorker.ts';
+import { ownTools } from './ownTools.ts';
 import { openPoweredBoard } from './poweredBoard.ts';
 
 /** How the text sits in its row: nothing cut at the side, and the lines each number takes. */
@@ -42,6 +43,7 @@ async function expectWhole(row: Locator, numbers: readonly string[]): Promise<vo
 
 test('the longer speed text fits its rows at 1280 x 720, every number whole', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
+  await ownTools(page);
   const worker = await machineWorker(page);
   await openPoweredBoard(worker, ['{"rt":{"sso":1.1}}'], {
     build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 },

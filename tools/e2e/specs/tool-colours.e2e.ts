@@ -6,6 +6,9 @@
  */
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
+import { ownTools } from './ownTools.ts';
+
+test.beforeEach(({ page }) => ownTools(page));
 
 const FILE = ['G21 G90', 'T4 M6', 'G0 Z5', 'G0 X20 Y20', 'G1 Z-1 F300', 'G1 X40', 'G0 Z5', 'T1 M6', 'G0 X20 Y40', 'G1 Z-1 F300', 'G1 X40', 'G0 Z5', 'T9 M6', 'G0 X20 Y60', 'G1 Z-1 F300', 'G1 X40', 'G0 Z5', 'T4 M6', 'G0 X20 Y80', 'G1 Z-1 F300', 'G1 X40', 'G0 Z5', 'M30'].join('\n');
 

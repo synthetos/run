@@ -13,6 +13,9 @@ for (const occupied of [false, true]) {
     if (occupied) {
       await page.locator('[data-action=wizard-catalog]').click();
       await page.locator('[data-catalog-part="52-240"] [data-action=catalog-add]').click();
+      // The first own tool is T1.
+      await expect(page.locator('.tool-modal [data-tool-field=number]')).toHaveValue('1');
+      await page.locator('.tool-modal [data-tool-field=number]').fill('7');
       await page.locator('.tool-modal [data-action=save-tool]').click();
       await expect(page.locator('[data-wizard=tool]')).toContainText('T7');
     }

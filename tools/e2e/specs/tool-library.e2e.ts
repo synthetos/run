@@ -3,12 +3,14 @@ import type { Page } from '@playwright/test';
 import { LEGACY_SEED_TOOLS } from '../../../apps/web/test/legacySeedTools.ts';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
+import { ownTools } from './ownTools.ts';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 test('tool drafts save atomically, cancel, fill gaps, convert units and delete inline', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   page.on('dialog', () => { throw new Error('a browser dialog was opened'); });
+  await ownTools(page);
   await page.goto('/'); await ready(page);
   await page.locator('[data-region="rail"] [data-view="library"]').click();
   await page.locator('#library-tab-tools').click();
@@ -49,7 +51,7 @@ test('tool drafts save atomically, cancel, fill gaps, convert units and delete i
 for (const theme of ['light', 'dark'] as const) {
   test(`each tool tab fits 1280x720 in ${theme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme }); await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/'); await ready(page);
+    await ownTools(page); await page.goto('/'); await ready(page);
     await page.locator('[data-region="rail"] [data-view="library"]').click(); await page.locator('#library-tab-tools').click();
     await page.locator('tr[data-tool-row="4"] .row-link').click();
     const modal = page.locator('.tool-modal');
@@ -73,7 +75,7 @@ for (const theme of ['light', 'dark'] as const) {
 for (const theme of ['light', 'dark'] as const) {
   test(`tool review states at 1280x720 in ${theme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme }); await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/'); await ready(page);
+    await ownTools(page); await page.goto('/'); await ready(page);
     await page.locator('[data-region="rail"] [data-view="library"]').click(); await page.locator('#library-tab-tools').click();
     await page.locator('[data-action="add-tool"]').click();
     const modal = page.locator('.tool-modal');
@@ -122,7 +124,8 @@ for (const theme of ['light', 'dark'] as const) {
 
 
 test('saved starter copies lose invented data while custom notes, rows and usage survive', async ({ page }) => {
-  const old = LEGACY_SEED_TOOLS[0]!;
+  // Renamed, so it is the person's: an untouched copy leaves My tools.
+  const old = { ...LEGACY_SEED_TOOLS[0]!, tool: { ...LEGACY_SEED_TOOLS[0]!.tool, name: 'My first mill' } };
   const used = { ...LEGACY_SEED_TOOLS[3]!, tool: { ...LEGACY_SEED_TOOLS[3]!.tool, notes: 'My workshop note', life: { minutes: 25, byMaterial: [] }, cuttingData: [{ materialRef: { id: 'builtin.mdf', version: 1 }, fz: 0.04, source: 'user', note: 'My measurement' }] } };
   await page.addInitScript(entries => {
     if (localStorage.getItem('run.ws.tools.v2') === null) localStorage.setItem('run.ws.tools.v2', JSON.stringify({ v: 1, value: entries }));
@@ -232,7 +235,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 async function copyCatalogCuttingRow(page: Page, theme: 'light' | 'dark') {
   await page.emulateMedia({ colorScheme: theme }); await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/'); await ready(page);
+  await ownTools(page); await page.goto('/'); await ready(page);
   await page.locator('[data-region="rail"] [data-view="library"]').click();
   await page.locator('#library-tab-catalog').click();
   const catalog = page.locator('.catalog-view');

@@ -9,10 +9,12 @@ import { pageSize } from './layoutEvidence.ts';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
+import { ownTools } from './ownTools.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
 
 async function tools(page: Page): Promise<void> {
+  await ownTools(page);
   await page.goto('/');
   await ready(page);
   await page.locator('[data-region="rail"] [data-view="library"]').click();
