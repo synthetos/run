@@ -103,6 +103,14 @@ describe('the demo project brings its own tools', () => {
     // Taking the bit off the list does not turn the demo into another project.
     expect(chips(project({ files: [file(7)] }))).toEqual(['T7 1/4" 2-flute end mill', ...CHIPS]);
   });
+  it('keeps a recorded sample visible when a personal cutter now has its number', () => {
+    toolStore.set([mine(1)]);
+    const { id, name, version } = SEED_TOOLS[0]!.tool;
+    const setup = { ...EMPTY_SETUP, tools: [{ id, name, version, number: 1 }] };
+    expect(chips(project({ setup }))).toEqual([
+      '* T1 3.175 mm 2-flute up-cut (recorded version unavailable)', 'T1 My end mill',
+    ]);
+  });
   it('lists My tools in every other project', () => {
     toolStore.set([mine(1)]);
     expect(chips(project({ name: 'Bracket' }))).toEqual(['T1 My end mill']);
