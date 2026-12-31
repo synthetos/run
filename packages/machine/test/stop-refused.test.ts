@@ -5,7 +5,7 @@ import { snapshotOf } from '../src/index.ts';
 import type { TinyGEdgeNextModel } from '@synthetos/testkit';
 import { jobHarness, runUntil, start, zigzag } from './jobHarness.ts';
 import { answers, connected, motionLines, num } from './motionHarness.ts';
-import { gcode } from './droppedPressHarness.ts';
+import { gcode, loseOne } from './droppedPressHarness.ts';
 import type { Driver } from './sessionDriver.ts';
 
 const MAY_BE_ON = "The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
@@ -61,6 +61,27 @@ it('Stop job while a work zero is being set, and the zero is refused: the stop g
   stopRefusing(d, ['G10 L20 P1 X0']);
   expect(motionLines(d)).toEqual(['G10 L20 P1 X0', 'M5', 'M9', 'G90']);
   expect(d.state.notices.motion).toMatchObject({ kind: 'stopped', text: STOP_TEXT.stopped });
+});
+
+// Status 13 (buffer full): a zero line is written again a moment later, but not once its press was stopped.
+it.each(['before', 'after'] as const)('Stop job pressed %s the answer "buffer full" to a work zero: the zero is not written again', async (when) => {
+  const h = await jobHarness();
+  (h.device as TinyGEdgeNextModel).injectRefusal(/^G10/, 13, 1);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['x'] })).toEqual({ allowed: true });
+  const answered = () => h.session.state.motion?.retryAt != null;
+  const written = () => h.session.state.expected.some((e) => e.line?.startsWith('G10'));
+  expect(await runUntil(h, when === 'after' ? answered : written, 2000, 1)).toBe(true);
+  // The board gets one poll of the stop 700 ms late, so the stop still waits for rest when the zero is due again (500 ms).
+  const send = h.endpoint.hostWrite.bind(h.endpoint);
+  const poll = loseOne(h, (line) => line === '{"hold":null}');
+  expect(h.session.stopJob()).toEqual({ allowed: true });
+  await h.run(700);
+  expect(poll.lost).toBe(true);
+  send(new TextEncoder().encode('{"hold":null}\n'));
+  expect(await runUntil(h, () => h.session.state.motion === null, 8000)).toBe(true);
+  await h.run(2000);
+  expect(gcode(h)).toEqual(['G10 L20 P1 X0', 'M5', 'M9', 'G90']);
+  expect(h.session.state.notices.motion).toMatchObject({ kind: 'stopped', text: STOP_TEXT.stopped });
 });
 
 it.each(['M5', 'M9'])('a running job, with %s refused: the job ends and does not say they are off', async (line) => {
