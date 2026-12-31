@@ -22,4 +22,12 @@ describe('ConnectNotice in the C1 step', () => {
     expect(html).toContain(`> ${lines[0] ?? ''}</label>`);
     expect(html).toContain('<div class="c1-actions"><button type="submit" class="button" data-action="confirm">Confirm and choose port</button><button type="button" class="button" data-action="cancel">Cancel</button></div>');
   });
+
+  it('after the list was accepted once, asks only for the port: no line that announces a list', () => {
+    const model = createWorkspaceModel();
+    model.live.value = { ...INITIAL_LIVE_VIEW, entry: { step: 'c1', form: 'none' } } as unknown as LiveView;
+    const html = renderToString(h(ConnectNotice, { model }));
+    expect(html).toContain('data-c1-form="none"><div class="c1-actions"><button type="submit" class="button" data-action="confirm">Choose port</button>');
+    expect(html).not.toContain('Before connecting, confirm:');
+  });
 });
