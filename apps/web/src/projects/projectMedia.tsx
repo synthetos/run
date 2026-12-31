@@ -104,7 +104,7 @@ export function Dropzone({ busy, add, overview }: Pick<ReturnType<typeof useProj
     Icon('upload', overview ? 44 : 22),
     h('div', { class: 'grow' }, h('strong', null, busy ? 'Adding…' : 'Drop files here'), h('span', null, `G-code up to ${formatBytes(LIMITS.gcode)}, other files up to ${formatBytes(LIMITS.other)}, photos up to ${formatBytes(LIMITS.imageBeforeEncode)}. Run removes location data from photos.`)),
     h('button', {
-      type: 'button', class: overview ? 'file-button primary' : 'file-button', disabled: busy, 'data-project': overview ? 'first-files' : 'choose-files',
+      type: 'button', class: 'file-button primary', disabled: busy, 'data-project': overview ? 'first-files' : 'choose-files',
       onClick: (event: Event) => (event.currentTarget as HTMLElement).closest('.project-detail')
         ?.querySelector<HTMLInputElement>('[data-project=file-input]')?.click(),
     }, Icon('plus', 14), 'Choose files'),
@@ -120,6 +120,7 @@ export interface ImportRequest {
 /** File actions share the central opener with the project header and Files drawer. */
 export function FileRow({ project, file, onView, onImport, openLabel = 'Open in Job' }: { readonly project: Project; readonly file: Project['files'][number]; readonly onView: (v: string) => void; readonly onImport: (r: ImportRequest) => void; readonly openLabel?: string }): ComponentChild {
   const [error, setError] = useState<string | null>(null);
+  const advanced = uiLevel.value.value === 'advanced';
   const [menu, setMenu] = useState(false);
   const open = (): void => {
     setError(null);
@@ -151,7 +152,8 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
       'div',
       { class: 'file-name' },
       h('strong', { title: file.name }, fileLabel(project, file)),
-      h('small', null, fileMetaText(formatBytes(file.size), dateText(file.addedAt), file.hash, uiLevel.value.value === 'advanced')),
+      h('small', null, fileMetaText(formatBytes(file.size), dateText(file.addedAt), file.hash, advanced)),
+      !advanced && file.note && h('small', { class: 'saved-file-note' }, file.note),
       error === null ? null : h('small', { class: 'tone-warn', role: 'alert' }, error),
     ),
     h(
@@ -172,7 +174,7 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
       ),
       h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': `Remove ${file.name}`, 'data-action': 'project-remove-file', onClick: () => void act((s) => s.removeFile(project.id, file.id, project)).catch(reportProjectError) }, Icon('trash', 15)),
     ),
-    h(
+    (advanced || file.role === 'other') && h(
       'div',
       { class: 'file-edit' },
       h(
@@ -188,7 +190,7 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
         },
         (Object.keys(ROLE_LABEL) as FileRole[]).map((r) => h('option', { key: r, value: r }, ROLE_LABEL[r])),
       ),
-      h(FileNote, { project, file }),
+      advanced && h(FileNote, { project, file }),
     ),
   );
 }

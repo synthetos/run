@@ -260,6 +260,7 @@ test('a new project takes a G-code file and opens it in Run', async ({ page }) =
   await page.locator('[data-project="file-input"]').setInputFiles({ name: 'plate-test.nc', mimeType: 'text/plain', buffer: Buffer.from(gcode) });
   const row = page.locator('[data-project-file="plate-test.nc"]');
   await expect(row).toBeVisible();
+  await page.locator('[data-action=ui-level-advanced]').click();
   await expect(row.locator('[data-project="file-role"]')).toHaveValue('gcode');
   await expect(page.locator('[data-project="usage"]')).toContainText('of 500 MB');
   const axe = await new AxeBuilder({ page }).include('[data-screen="projects"]').analyze();

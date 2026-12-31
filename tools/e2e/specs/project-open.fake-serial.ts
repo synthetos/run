@@ -81,6 +81,8 @@ test('a project opens over the demo, closes without deleting files, and reopens 
   await projects.locator('[data-action="project-new"]').click();
   await page.locator('[data-project-tab=files]').click();
   await projects.locator('[data-project="file-input"]').setInputFiles({ name: 'bracket.cnc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n') });
+  await expect(projects.locator('[data-project-file="bracket.cnc"] [data-action=project-open-in-run]')).toBeVisible();
+  await page.locator('[data-action=ui-level-advanced]').click();
   await expect(projects.locator('[data-project-file="bracket.cnc"] [data-project="file-role"]')).toHaveValue('gcode');
   await page.locator('[data-project-tab=overview]').click();
   const open = projects.locator('[data-action="project-open"]');

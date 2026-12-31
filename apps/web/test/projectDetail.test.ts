@@ -1,3 +1,4 @@
+import { uiLevel } from '../src/workspace/jobWorkflow.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { activateProjectStore, makeProjectStore, withProjects } from '../src/projects/browserStore.ts';
 import { ProjectDetail } from '../src/projects/ProjectDetail.tsx';
@@ -310,4 +311,26 @@ it.each(['plate.nc','drawing.svg'])('routes Overview drops of %s through the sin
     expect(text(panel())).toContain('plate.nc');
     expect(all(render(),byAttr('data-project','open-file'))).toHaveLength(0);
   }
+});
+
+it('keeps saved notes readable in Simple and offers a role for Other files only', async () => {
+  const { id } = await fixture();
+  await withProjects(store => store.add(id, [new File(['part'], 'part.nc'), new File(['info'], 'info.pdf')]));
+  const project = projectsState.peek().list[0]!;
+  const row = (name: string) => {
+    hooks.index = 0;
+    const file = { ...project.files.find(f => f.name === name)!, note: 'Saved note' };
+    return rootUntil(FileRow({ project, file, onView: vi.fn(), onImport: vi.fn() }), []);
+  };
+  const level = uiLevel.value.value;
+  try {
+    uiLevel.value.value = 'simple';
+    expect(all(row('part.nc'), byAttr('data-project','file-role'))).toHaveLength(0);
+    expect(all(row('part.nc'), byAttr('data-project','file-note'))).toHaveLength(0);
+    expect(text(row('part.nc'))).toContain('Saved note');
+    expect(all(row('info.pdf'), byAttr('data-project','file-role'))).toHaveLength(1);
+    uiLevel.value.value = 'advanced';
+    expect(all(row('part.nc'), byAttr('data-project','file-role'))).toHaveLength(1);
+    expect(all(row('part.nc'), byAttr('data-project','file-note'))).toHaveLength(1);
+  } finally { uiLevel.value.value = level; }
 });

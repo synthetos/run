@@ -1,3 +1,8 @@
+.projects-view {
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: -4px -18px;
+}
 @media (min-width: 901px) {
   .projects-view .projects-layout { grid-template-columns: 300px minmax(0, 1fr); gap: 14px; padding-bottom: 28px; }
 }
@@ -51,7 +56,24 @@ p.cut-meta { margin-top: 10px; }
 .first-drop .grow { flex: none; }
 .first-drop strong { font: 600 25px var(--cond); }
 .first-drop button svg { color: inherit; width: 16px; height: 16px; }
-.project-files .usage { margin-top: 12px; }
+.project-tabs > #project-panel-files { flex: 1; }
+.project-files { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
+.project-files > .file-list { margin: 0; overflow: auto; min-height: 72px; border-color: var(--rule); }
+.project-files .file-row { flex: none; min-height: 62px; padding: 9px 14px; }
+.project-files .file-row:nth-child(even) { background: var(--row-stripe); }
+.project-files .file-name strong { font: 600 14px var(--sans); }
+.saved-file-note { display: block; overflow-wrap: anywhere; }
+.project-files .dropzone { flex: 1 0 72px; min-height: 72px; padding: 10px 16px; }
+.project-files .dropzone .primary { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.project-files .primary svg { color: inherit; width: 16px; height: 16px; }
+.project-files .usage { padding: 8px 0 0; }
+.project-files .tan-label, .project-files .image-strip { margin: 0; }
+.project-files .image-strip { display: flex; overflow-x: auto; flex: none; }
+.project-files .image-tile { width: 144px; flex: none; }
+@media (max-width: 650px) {
+  .project-files { height: auto; }
+  .project-files .dropzone { flex: none; flex-direction: column; }
+}
 @media (max-width: 900px) {
   .project-tablist { padding-inline: 4px; gap: 0; flex-wrap: wrap; }
   .project-tablist button { padding-inline: 6px; font-size: 12px; }

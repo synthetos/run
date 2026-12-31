@@ -6,6 +6,7 @@ const action = (p: Page, name: string) => p.locator(`[data-action="project-${nam
 const note = (p: Page) => p.locator('[data-project=file-note]');
 async function open(p: Page) {
   await p.goto('/');
+  await p.locator('[data-action=ui-level-advanced]').click();
   await p.locator('[data-region=rail] [data-view=projects]').click();
   await expect(p.locator('[data-project-saved]')).toHaveText('Saved to your account');
 }
@@ -74,6 +75,7 @@ test('open G-code loses its project claim on removal, same-name replacement and 
   await action(page, 'open').click();
   await expect(job).toContainText('In project');
   await view('projects');
+  await page.getByRole('button', { name: 'Project menu' }).click();
   await action(page, 'delete').click();
   await action(page, 'confirm-delete').click();
   await expect(action(page, 'open')).toHaveCount(0);
