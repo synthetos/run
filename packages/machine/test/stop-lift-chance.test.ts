@@ -50,7 +50,10 @@ describe('at Start', () => {
     expect(lift(h)).toEqual({ state: 'closed', why: 'noTarget' });
   });
 
-  it.each<[string, LiftChoice]>([['Automatic', 'automatic'], ['Custom', { z: 2 }]])('there is none with %s while the Z switches are not read, and nothing is said', async (_name, choice) => {
+  it.each<[string, LiftChoice, unknown]>([
+    ['Automatic has none, and nothing is said', 'automatic', undefined],
+    ['Custom was enabled by the person, so the stop will say that there is no lift', { z: 2 }, { state: 'closed', why: 'noTarget' }],
+  ])('while the Z switches are not read, %s', async (_name, choice, unread) => {
     const h = await running({ choice });
     const read = h.session.state;
     const { z: _unread, ...values } = read.values;
@@ -59,7 +62,7 @@ describe('at Start', () => {
     const atStart = (s: SessionState) =>
       withLiftChance(config, inPhase(s, 'checking'), { type: 'pageSilent', at: 1 }, { state: inPhase(s, 'preparing'), effects: [] }).state.job?.lift;
     expect(atStart(read)?.state).toBe('armed');
-    expect(atStart({ ...read, values })).toBeUndefined();
+    expect(atStart({ ...read, values })).toEqual(unread);
   });
 
   it('a choice for another board counts as none', async () => {

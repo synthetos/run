@@ -11,6 +11,7 @@ export const SAFE_Z_TEXT = Object.freeze({
   automaticDetail: '1 mm below the top of Z travel after homing Z on this connection.',
   outside: 'Safe Z is outside Z travel.',
   offline: 'Connect to check Safe Z.',
+  needsSwitch: 'Needs a Z homing switch at the top.',
   lifting: 'Lifting to Safe Z…',
   atHeight: 'Z is at or above Safe Z.',
   unavailable: 'Safe Z lift unavailable.',

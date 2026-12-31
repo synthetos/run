@@ -123,11 +123,11 @@ describe('after the queue was cleared, before the lift', () => {
     expect(d.lift?.state).toBe('closed');
   });
 
-  it('a late answer to a line of the file ends the chance', async () => {
+  it.each([{ n: 4 }, {}])('a late answer to a line of the file ends the chance, with or without its number: %o', async (r) => {
     const d = await at('flush');
     const owed = { token: 'gc', purpose: 'job' as const, index: 3, late: true };
     d.state = { ...d.state, writing: null, expected: [owed] };
-    d.send(inbound(d, { kind: 'Response', r: { n: 4 }, footer: { rev: d.state.footerRev, status: 0, rx: 254 }, line: '{"r":{"n":4}}' }));
+    d.send(inbound(d, { kind: 'Response', r, footer: { rev: d.state.footerRev, status: 0, rx: 254 }, line: JSON.stringify({ r }) }));
     expect(d.state.expected).toEqual([]);
     expect(d.lift).toEqual({ state: 'closed', why: 'disturbed' });
   });
@@ -166,5 +166,35 @@ describe('after the queue was cleared, before the lift', () => {
     d.send(inbound(d, { kind: 'Response', r: {}, footer: { rev: d.state.footerRev, status: 0, rx: 254 }, line: '{"r":{}}' }, 251));
     expect(d.state.job?.lift?.state).toBe('closed');
     expect(d.state.motion).toBeNull();
+  });
+
+  it('the move is not written when its last fact came after such a gap', async () => {
+    const h = await lifting('confirm');
+    const last = () => {
+      const { queue, expected } = h.session.state;
+      return queue.length === 0 && expected.length === 1 && expected[0]?.token === 'z';
+    };
+    expect(await runUntil(h, last, 1000, 0.1)).toBe(true);
+    const after = (gap: number): LiftDriver => {
+      const d = new LiftDriver(h.session.state);
+      d.state = { ...d.state, writing: null, motion: { ...d.state.motion!, lift: { ...d.state.motion!.lift!, until: tickOf(d) + 10_000 } } };
+      const r = { z: d.state.values['z']!.value };
+      return d.send(inbound(d, { kind: 'Response', r, footer: { rev: d.state.footerRev, status: 0, rx: 254 }, line: JSON.stringify({ r }) }, gap));
+    };
+    expect(after(250).state.motion?.lift?.step).toBe('move');
+    const late = after(251);
+    expect(late.state.motion).toBeNull();
+    expect(late.lift?.state).toBe('closed');
+  });
+
+  it.each(['M5', 'M9', 'G90'])('one answer too many, here to %s, ends the job and lifts nothing', async (line) => {
+    const h = await liftBoard();
+    await cutting(h);
+    swap(h, { [line]: `${line}\n${line}` });
+    h.session.stopJob('page');
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'failed', 5000, 1)).toBe(true);
+    expect(liftOf(h)).toEqual({ state: 'closed', why: 'notClear' });
+    await h.run(5000);
+    expect(writes(h).filter((w) => w.startsWith('G53'))).toEqual([]);
   });
 });

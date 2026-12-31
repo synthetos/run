@@ -123,7 +123,7 @@ describe('the field', () => {
     const html = show(board({ lift: NOT_AT_TOP }));
     expect(html).toMatch(/<select[^>]*disabled/);
     expect(html).toMatch(/<option[^>]*selected[^>]*>Off/);
-    expect(html).toContain('Safe Z lift unavailable.');
+    expect(html).toContain('Needs a Z homing switch at the top.');
     expect(html).not.toContain('1 mm below');
     expect(html).not.toContain('Choose Off');
   });
@@ -134,12 +134,12 @@ describe('the field', () => {
     expect(html).not.toMatch(/<select[^>]*disabled/);
     expect(html).toMatch(/<option[^>]*disabled[^>]*>Automatic/);
     expect(html).toMatch(/<option[^>]*selected[^>]*>Custom/);
-    expect(html).toContain('Safe Z lift unavailable.');
+    expect(html).toContain('Needs a Z homing switch at the top.');
   });
 
   it('claims nothing about a machine whose Z switches are not read', () => {
     const html = show(board({ lift: { range: null, homesAtTop: null } }));
-    expect(html).not.toContain('unavailable');
+    expect(html).not.toContain('Needs a Z homing switch');
     expect(html).not.toMatch(/<select[^>]*disabled/);
   });
 

@@ -31,7 +31,7 @@ const isOutside = (z: number, range: LiftView['range']): boolean => range !== nu
 
 function note(choice: LiftChoice, { lift }: Shown, refused: boolean): string | null {
   if (lift === null) return SAFE_Z_TEXT.offline;
-  if (lift.homesAtTop === false) return SAFE_Z_TEXT.unavailable;
+  if (lift.homesAtTop === false) return SAFE_Z_TEXT.needsSwitch;
   if (choice === 'automatic') return SAFE_Z_TEXT.automaticDetail;
   if (choice === 'off') return null;
   return refused || isOutside(choice.z, lift.range) ? SAFE_Z_TEXT.outside : null;

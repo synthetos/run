@@ -120,7 +120,7 @@ test('a machine that homes Z at the bottom has the choice unavailable, gets no l
   await editMachine(page);
   await expect(field(page).locator('select')).toBeDisabled();
   await expect(field(page).locator('select')).toHaveValue('off');
-  await expect(field(page)).toContainText('Safe Z lift unavailable.');
+  await expect(field(page)).toContainText('Needs a Z homing switch at the top.');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/field-unavailable.png` });
   await page.locator('.my-machine').getByRole('button', { name: 'Done', exact: true }).click();
   await page.locator('[data-region=rail] [data-view=job]').first().click();
