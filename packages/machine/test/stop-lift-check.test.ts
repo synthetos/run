@@ -30,7 +30,7 @@ beforeAll(async () => {
   const answers = { mpo, hom: { x: 0, y: 0, z: 1, a: 0, e: 0 }, home: 1, z: z.value, unit: 1, dist: 0, spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
   for (const [token, value] of Object.entries(answers)) values[token] = { value, status: 0, at: SINCE + 1 };
   const live = { ...last.live, mpo, home: 1, stat: 3, hold: 0, vel: 0, qr: 32, spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
-  stopped = { ...last, values, live, dwellWait: null };
+  stopped = { ...last, values, live, dwellWait: null, queue: [], expected: [], writing: null };
 }, 30_000);
 
 const check = (s: SessionState, rests = 2) => liftCheck(s, SINCE, rests);
@@ -82,6 +82,14 @@ describe('Z stays put', () => {
     ['the board is not homed', { home: 0 }],
   ])('when a later report says %s', (_name, patch) => {
     expect(check(live(patch))).toEqual(NO);
+  });
+
+  it('while a line waits or an answer is owed', () => {
+    const line = { token: 'gc', purpose: 'motion' as const, intent: 'jog' as const, line: 'G0 X1' };
+    const owed = { token: 'gc', purpose: 'job' as const, index: 3, late: true };
+    expect(check({ ...stopped, queue: [line] })).toEqual(NO);
+    expect(check({ ...stopped, expected: [owed] })).toEqual(NO);
+    expect(check({ ...stopped, writing: { token: 'stat', purpose: 'request', seq: 1 } })).toEqual(NO);
   });
 
   it('during a dwell', () => {

@@ -32,7 +32,7 @@ const UNAVAILABLE: LiftCheck = Object.freeze({ kind: 'unavailable' });
 /** `since`: when the last closing answer came. `rests`: complete polls at rest since then. */
 export function liftCheck(s: SessionState, since: number, rests: number): LiftCheck {
   const lift = s.job?.lift;
-  if (lift?.state !== 'open' || s.base !== 'STOPPING_JOB' || s.overlays.length > 0) return UNAVAILABLE;
+  if (lift?.state !== 'open' || s.base !== 'STOPPING_JOB' || s.overlays.length > 0 || !settled(s)) return UNAVAILABLE;
   if (!LIFT_TOKENS.every((k) => s.values[k]?.status === 0 && s.values[k].at > since)) return UNAVAILABLE;
   if (rests < RESTS || !atRest(s) || !outputsOff(s) || !zAsBound(s, lift.bound)) return UNAVAILABLE;
   const from = freshZ(s);
@@ -42,6 +42,11 @@ export function liftCheck(s: SessionState, since: number, rests: number): LiftCh
   const target = Number(mm(lift.bound.target));
   if (target <= from + Z_UNSURE_MM) return { kind: 'atHeight' };
   return { kind: 'lift', line: safeZLine(target), target, ms: ((target - from) / speed) * 60_000, before: machineAt(s) };
+}
+
+/** Nothing waits to be written, and the board owes no answer. */
+function settled(s: SessionState): boolean {
+  return s.queue.length === 0 && s.expected.length === 0 && s.writing === null;
 }
 
 /** The board's own rapid speed for Z, mm/min. */

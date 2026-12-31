@@ -132,6 +132,18 @@ describe('after the queue was cleared, before the lift', () => {
     expect(d.lift).toEqual({ state: 'closed', why: 'disturbed' });
   });
 
+  it('a late answer to a line of the file ends the chance after the flush too, the answer to a closing line does not', async () => {
+    const answer = (d: LiftDriver, r: object): SessionEvent => inbound(d, { kind: 'Response', r, footer: { rev: d.state.footerRev, status: 0, rx: 254 }, line: JSON.stringify({ r }) });
+    const d = await at('finish');
+    const file = { token: 'gc', purpose: 'job' as const, index: 3, late: true };
+    const closing = { token: 'gc', purpose: 'motion' as const, intent: 'stopJob' as const, line: 'M5', late: false };
+    d.state = { ...d.state, writing: null, expected: [file, closing] };
+    const before = d.state;
+    expect(d.send(answer(d, {})).lift?.state).toBe('open');
+    d.state = before;
+    expect(d.send(answer(d, { n: 4 })).lift).toEqual({ state: 'closed', why: 'disturbed' });
+  });
+
   it.each(['flush', 'finish', 'lift'] as const)('a gap of more than 250 ms in the timer ends the chance (%s)', async (phase) => {
     const d = await at(phase);
     const timer = (later: number): SessionEvent => ({ type: 'timer', id: 'motion', seq: d.state.timers.motion!, at: tickOf(d) + later });
