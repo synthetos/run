@@ -136,4 +136,5 @@ export interface Expected extends PendingRead {
 export interface MotionRecovery {
   /** Only a confirmed flush can retire a missing travel answer. Never report success. */
   readonly lostAnswer?: true;
+  readonly stoppedReport?: boolean;
 }

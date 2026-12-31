@@ -1,3 +1,4 @@
+import { noteStopReport } from '../stopNotice.ts';
 import { spindleReport } from '../spindleGuard.ts';
 import { speedEndpoint } from '../settingWrite.ts';
 import { forgetHomed } from '../homedAxes.ts';
@@ -101,6 +102,7 @@ export function onStatusReport(t: Tx, message: { report: StatusReport; at: numbe
   const prior = t.s.live;
   interruptRange(t, report.sr, deps);
   mergeLive(t, report.sr);
+  noteStopReport(t, report.sr);
   observeHome(t, report);
   if (confirmsOff(t.s, report.sr, at)) t.set({ live: { ...t.s.live, outputsOff: true } });
   filteredPosition(t, report.sr, at, prior);

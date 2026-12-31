@@ -1,6 +1,8 @@
+import {w12} from '@synthetos/safety';
 import { expect, it } from 'vitest';
 import { answers, connected, motionLines, num, OK, realtimeNames } from './motionHarness.ts';
 
+const missing = 'The machine did not answer a command. Press Stop job, then acknowledge the fault.';
 const reply = answers({ x: '{"r":{"x":{"am":1,"fr":600}},"f":[3,0,10]}' });
 const held = answers({stat:num('stat',6),hold:num('hold',6)});
 const step = {intent:'jog',axes:{x:1},feed:500,owner:'workspace',holdId:'a',distanceMm:1} as const;
@@ -27,6 +29,42 @@ function barrier(d:D, polls=held) {
   expect(realtimeNames(d)).toContain('flush');
   d.answer(answers(),token=>token==='gc');
 }
+
+it.each([
+  [{hold:6,vel:0},missing],
+  [{stat:3,hold:0,vel:0},missing],
+  [{hold:4,vel:0},w12()],
+  [{hold:6,vel:1},w12()],
+  [{hold:6},w12()],
+  [{posx:1},w12()],
+  [{stat:5,hold:0,vel:0},w12()],
+  [{vel:0},w12()],
+] as const)('uses only fresh stop evidence at the travel timeout %j', (sr,text)=>{
+  const d=travel(1);
+  d.intent({intent:'stopJob'});
+  d.at=450;
+  d.line(JSON.stringify({sr}));
+  timeout(d);
+  expect(d.state.fault?.detail).toBe(text);
+  expect(d.state.notices.motion?.text).toBe(text);
+  expect(realtimeNames(d)).not.toContain('flush');
+});
+
+it('clears danger only after two complete polls while preserving the fault',()=>{
+  const d=travel(1);
+  d.intent({intent:'stopJob'});
+  d.line('{"sr":{"hold":6,"vel":0}}');
+  d.line('{"sr":{"vel":10}}');
+  timeout(d);
+  expect(d.state.fault?.detail).toBe(w12());
+  const start=d.lines().length;
+  d.answer(held,()=>d.lines().length>=start+4);
+  expect(d.state.fault?.detail).toBe(w12());
+  d.answer(held,()=>realtimeNames(d).includes('flush'));
+  expect(d.state.fault?.detail).toBe(missing);
+  expect(d.state.notices.motion?.text).toBe(missing);
+  expect(d.state.overlays).toContain('FAULT');
+});
 
 it.each([null,1])('lost travel reply, distance %s',distanceMm=>{
   const d=travel(distanceMm);
@@ -115,6 +153,7 @@ it('a missing M5 reply does not strand M9 or G90 or report success',()=>{
   d.fire('verify');
   d.answer(answers());
   expect(d.state.overlays).not.toContain('FAULT');
+  expect(d.state.notices.motion).toBeUndefined();
   expect(d.state.base).toBe('CONNECTED_UNKNOWN');
   expect(d.state.expected).toEqual([]);
   expect(d.intent(step).allowed).toBe(false);
@@ -178,6 +217,7 @@ it('never flushes a silent board and still allows Disconnect',()=>{
   d.fire('motion');
   expect(d.state.overlays).toContain('FAULT');
   expect(realtimeNames(d)).not.toContain('flush');
+  expect(d.state.fault?.detail).toBe(w12());
   expect(d.intent({intent:'disconnect'}).allowed).toBe(true);
 });
 

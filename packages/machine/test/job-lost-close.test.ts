@@ -1,6 +1,5 @@
 import {refreshPosition} from './refreshPosition.ts';
 import {expect,it,vi} from 'vitest';
-import {w12} from '@synthetos/safety';
 import {jobHarness,runUntil,start,writes,zigzag} from './jobHarness.ts';
 
 const closing=['M5','M9','G90'];
@@ -28,7 +27,7 @@ it.each(['M5','M9','G90','M5 M9','M5 G90','M9 G90','M5 M9 G90'])('continues afte
   expect(tail()).toEqual(['!','%',...closing]);
   expect(h.session.snapshot.job?.phase).toBe('stopped');
   expect(h.session.snapshot.overlays).toContain('FAULT');
-  expect(h.session.snapshot.job?.message).toBe(w12());
+  expect(h.session.snapshot.job?.message).toBe('The machine did not answer a command. Press Stop job, then acknowledge the fault.');
   expect(h.session.state.motion).toBeNull();
   expect(h.session.request({intent:'ackFault'})).toMatchObject({
     allowed:false, reason:'Stop not confirmed.',remedy:'Press Stop job, then acknowledge the fault.',

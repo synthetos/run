@@ -75,6 +75,10 @@ export function onVerifyAnswer(t: Tx, message: { token: string; value: number | 
     return;
   }
   // Verified twice: the fault is acknowledged. Identify the board again from `{sr:null}`; the position is not trusted.
+  if (t.s.fault?.cause === 'stopNotConfirmed') {
+    const { motion: _oldMotion, ...remaining } = t.s.notices;
+    t.set({ notices: remaining });
+  }
   t.set({ fault: null, ackVerify: null, base: 'IDENTIFYING', queue: [] });
   t.removeOverlay('FAULT');
   t.removeOverlay('READ_ONLY');

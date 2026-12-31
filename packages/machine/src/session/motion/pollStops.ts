@@ -1,3 +1,4 @@
+import { confirmedStopNotice } from '../stopNotice.ts';
 import { STOP_TEXT } from '@synthetos/safety';
 import { forgetJobLines } from '../jobState.ts';
 import { type MotionTx, type PollContext } from './contract.ts';
@@ -19,6 +20,7 @@ export function pollHold(t: MotionTx, at: number, { ctx, s, p, confirm }: PollCo
     requestPoll(t);
     return;
   }
+  if (ctx.lostAnswer) confirmedStopNotice(t, at);
   if (ctx.reason === 'pause') {
     pause(t, ctx, held, at);
     return;
