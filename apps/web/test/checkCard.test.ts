@@ -6,6 +6,8 @@ import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { spindleToolChoice } from '../src/workspace/advisorState.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { activeJobStore, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
+import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
+import { toolStore } from '../src/workspace/libraryStores.ts';
 import { SAMPLES } from '../src/workspace/samples.ts';
 import { CheckCard } from '../src/workspace/views/check/CheckCard.tsx';
 import { JobDetails } from '../src/workspace/views/run/fileDetails.tsx';
@@ -56,9 +58,18 @@ it('passes the board’s speed ranges on to the tool rows', () => {
   expect(row(null)).toMatch(/16 000 rpm$/);
 });
 
-it('To spare says the number, and that it is measured to the tool’s centre', () => {
-  const stat = all(card(), byAttr('class', 'check-stat')).map(text).find(t => t.startsWith('To spare'));
-  expect(stat).toMatch(/^To spareto the tool’s centre-?\d+\.\d mm (at the (left|right|front|back)|each side)$/);
+it('To spare gives a number only for a known cutter', () => {
+  const source = new TextEncoder().encode('G21 G90\nT8 M6\nS12000 M3\nG0 X20 Y20\nG1 X30 F150\nM5\nM30\n');
+  const file = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  currentFile.value = { name: 'eight.nc', bytes: source, preview: file };
+  const spare = () => all(card({ result: file }), byAttr('class', 'check-stat')).map(text).find(t => t.startsWith('To spare'));
+  const table = toolStore.value.peek();
+  // Without the cutter's size, a number would read as a checked clearance.
+  expect(spare()).toBe('To spare to the tool’s centre');
+  toolStore.value.value = [{ ...SEED_TOOLS.find(t => t.tool.geometry.diameter === 6)!, number: 8 }];
+  try {
+    expect(spare()).toBe('To spare 17.0 mm at the front');
+  } finally { toolStore.value.value = table; }
 });
 
 it('an empty Operations tab says so', () => {
