@@ -31,23 +31,43 @@ import { pendantRoute, type PendantNamespace } from './pendantRoute.ts';
 
 export const VERSION = '0.0.0';
 
+const associationPaths = new Set(['/.well-known/assetlinks.json', '/.well-known/apple-app-site-association', '/p/']);
+
 function phoneRoute(request: Request, env: Env, url: URL): Response | null {
   const { pathname } = url;
   if (pathname === '/auth/pendant/ios' || pathname === '/auth/pendant/android') {
     return new Response(null, { status: 404, headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
   }
-  if (env.RUN_ENV !== 'staging' || (pathname !== '/.well-known/apple-app-site-association' && pathname !== '/p/')) return null;
+  const android = pathname === '/.well-known/assetlinks.json';
+  if (android && env.RUN_ENV !== 'staging') return notFound();
+  if (env.RUN_ENV !== 'staging' || !associationPaths.has(pathname)) return null;
   if (url.protocol !== 'https:' || url.host !== STAGING_HOST ||
     (request.method !== 'GET' && request.method !== 'HEAD')) return notFound();
   if (pathname === '/p/') return new Response(request.method === 'HEAD' ? null : installPage(), {
     headers: {'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer'},
   });
+  const file = association(android);
+  return request.method === 'HEAD' ? withoutBody(file) : file;
+}
+
+function association(android: boolean): Response {
   const apps = ['YJ6Y72HALX.com.synthetos.pendant.staging'];
-  const file = json(200, {
+  const permission = 'delegate_permission/common.handle_all_urls';
+  return json(200, android ? [{
+    relation: [permission],
+    target: {
+      namespace: 'android_app', package_name: 'com.synthetos.pendant.staging',
+      sha256_cert_fingerprints: ['E9:DD:8B:29:A3:EB:57:F2:8F:00:94:DF:B1:81:78:8F:A9:94:ED:85:AF:44:E7:37:3A:71:10:F8:C8:F3:7D:24'],
+    },
+    relation_extensions: {
+      [permission]: {
+        dynamic_app_link_components: [{ '/': '/auth/pendant/android' }, { '/': '/p/' }, { '/': '*', exclude: true }],
+      },
+    },
+  }] : {
     applinks: { details: [{ appIDs: apps, components: [{ '/': '/p/' }] }] },
     webcredentials: { apps },
   });
-  return request.method === 'HEAD' ? withoutBody(file) : file;
 }
 
 /** The deployment environments. Set by `vars.RUN_ENV` in wrangler.jsonc. */

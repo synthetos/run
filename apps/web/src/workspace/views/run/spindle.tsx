@@ -1,7 +1,7 @@
 import { atToolChange } from '../../toolChangeControls.ts';
 import { speedField, type SpeedField } from './speedField.ts';
 import { c24 } from '@synthetos/safety';
-import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
+import { probeControlNote, probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
@@ -14,7 +14,7 @@ import { coolantIsOn, coolantReadout } from '../../coolant.ts';
 import { selectedCoolant } from '../../library.ts';
 import { COOLANT_TITLE, displayReadouts, NOT_REPORTED, SPINDLE_TITLE, UNKNOWN } from '../../status.ts';
 import { readsWait } from '../../pressWait.ts';
-import { spindleLimits,spindleState } from '../../spindleReadout.ts';
+import { spindleLimits, spindleRanges, spindleState, startRpm } from '../../spindleReadout.ts';
 import { CoolantToggle } from './coolantToggle.tsx';
 import { ConfirmCard } from '../../ui.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -26,12 +26,12 @@ import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './moti
  * send M3/M4 with S, M5, M7, M8 and M9; Spindle on asks C24 first once per browser.
  */
 function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): ComponentChild {
-  const { view, r, spindle, spindleLine, snapshot, coolant, kind, lost, outputStops, limits } = spindleReadouts({ model });
+  const { view, r, spindle, spindleLine, snapshot, coolant, kind, lost, outputStops, limits, ranges } = spindleReadouts({ model });
   const ui = motionUi(view);
   const toolChange = atToolChange(snapshot);
-  const blocked = toolChange ? 'Only allowed while the machine is idle.' : probeControlReason(probeSnapshotOf(snapshot), 'spindle');
+  const { blocked, shown } = spindleBlock(snapshot, toolChange);
   const send = model?.actions.value?.motion;
-  const speed = speedField(hk, { min: 1, max: 100000, default: 10000 }, 'Spindle speed must be 1 to 100000.', 'spindle-rpm-error');
+  const speed = speedField(hk, { min: 1, max: 100000, default: startRpm(ranges) }, 'Spindle speed must be 1 to 100000.', 'spindle-rpm-error');
   const [asking, setAsking] = hk.state<'cw' | 'ccw' | null>(null);
   const [note, setNote] = hk.state<string | null>(null);
   const on = ui.enabled && send !== undefined && blocked === null;
@@ -56,9 +56,18 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     compact ? null : spindleReadout({ spindle, spindleLine, snapshot, coolant }),
     spindleControls({ blocks: snapshot?.spindleBlocks, wait: readsWait(snapshot), ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost, limits }),
     speed.error,
-    motionNote(blocked ?? note),
+    motionNote(shown ?? note),
   );
 }
+
+/** Why Spindle on is off, and the line under the card: a plate still out is Position's to say, with its button. */
+function spindleBlock(snapshot: unknown, toolChange: boolean): { readonly blocked: string | null; readonly shown: string | null } {
+  if (toolChange) return { blocked: IDLE_ONLY, shown: IDLE_ONLY };
+  const probe = probeSnapshotOf(snapshot);
+  return { blocked: probeControlReason(probe, 'spindle'), shown: probeControlNote(probe, 'spindle') };
+}
+
+const IDLE_ONLY = 'Only allowed while the machine is idle.';
 
 type SpindleProps = { readonly model?: WorkspaceModel | null; readonly compact?: boolean };
 
@@ -71,8 +80,9 @@ function spindleReadouts({ model }: { readonly model: WorkspaceModel | null | un
   const kind = selectedCoolant.value;
   const coolant = coolantLine(snapshot === undefined ? null : live, kind);
   const limits = spindleLimits(view, snapshot);
+  const ranges = spindleRanges(view, snapshot);
   const outputStops = (view?.message?.outputStops ?? view?.message?.motion) === true;
-  return { view, r, spindle, spindleLine, snapshot, coolant, kind, lost, outputStops, limits };
+  return { view, r, spindle, spindleLine, snapshot, coolant, kind, lost, outputStops, limits, ranges };
 }
 
 /** The card's coolant line: "Flood on", "Coolant off", "Coolant: not reported"; none when nothing is wired and it is off. */
