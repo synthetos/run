@@ -6,7 +6,7 @@
  * flash view, never "not connected" (owner, bench 2, 2026-11-09):
  * - connected and identified: the live identity;
  * - an update running: "Updating 3Y2462-WWR: 450.02 → 450.02 (GitHub release)";
- * - an update done, the board not read back yet: "Updated …", with what the board reported if it did;
+ * - an update done: say "Updated" only after the board confirms the version;
  * - an update stopped: the board as last read, and that the update stopped;
  * - otherwise: not connected.
  */
@@ -62,16 +62,7 @@ export function shownBoard(on: boolean, live: LiveIdentity | null, flash: FlashV
   const id = board.id;
   const who = id === null ? 'the board' : text(id);
   const base = { fb: board.fb, hv: board.hv, id };
-  if (flash.phase === 'done') {
-    const reported = flash.versionCheck?.reported ?? null;
-    return {
-      ...base,
-      kind: 'updated',
-      heading: `Updated ${who}: ${fbWords(board.fb)} → ${targetWords(flash)}`,
-      detail: reported !== null ? `The board reports ${fbWords(reported)}.` : flash.message === null ? 'Reading the board again…' : 'Not read back yet: Reconnect to read the board.',
-      fb: reported ?? board.fb,
-    };
-  }
+  if (flash.phase === 'done') return completedBoard(flash, base, who);
   if (flash.phase === 'failed') {
     return { ...base, kind: 'stopped', heading: `Firmware ${fbWords(board.fb)} (last read)`, detail: `The update of ${who} stopped. ${hardware(board.hv, id, text)}` };
   }
@@ -83,4 +74,15 @@ function liveBoard(live: LiveIdentity, text: (s: string) => string): ShownBoard 
   const hv = num(live.hv);
   const id = str(live.id);
   return { kind: 'live', heading: fb === null ? 'Firmware not read' : `Firmware ${fbWords(fb)}`, detail: hardware(hv, id, text), fb, hv, id };
+}
+
+function completedBoard(flash: FlashView, base: Pick<ShownBoard, 'id' | 'fb' | 'hv'>, who: string): ShownBoard {
+  const reported = flash.versionCheck?.reported ?? null;
+  return {
+    ...base,
+    kind: flash.versionCheck === null ? 'updating' : flash.versionCheck.ok ? 'updated' : 'stopped',
+    heading: !flash.versionCheck?.ok ? `Firmware ${fbWords(reported ?? base.fb)} (last read)` : `Updated ${who}: ${fbWords(base.fb)} → ${targetWords(flash)}`,
+    detail: reported !== null ? `The board reports ${fbWords(reported)}.` : flash.message === null ? 'Reading the board again…' : 'Not read back yet: Reconnect to read the board.',
+    fb: reported ?? base.fb,
+  };
 }
