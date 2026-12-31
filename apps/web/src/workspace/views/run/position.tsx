@@ -2,7 +2,7 @@ import { SystemPicker } from './SystemPicker.tsx';
 import { sendWithPlan } from '../../zeroAdoption.ts';
 import { probeSnapshotOf } from '../../operationState.ts';
 import { positionReason } from '../../manualPosition.ts';
-import { viewWait } from '../../pressWait.ts';
+import { pressWait, viewWait } from '../../pressWait.ts';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
@@ -221,9 +221,10 @@ export function canReadPosition(s: SnapshotMessage['snapshot'] | undefined, epoc
 function systemPicker(wcs: DroWcs | null, state: { advanced: boolean; enabled: boolean; actions: boolean; snap: SessionSnapshot | null }, run: (command: MotionCommand) => Promise<void>, reason: string | null): ComponentChild {
   if (!state.advanced) return wcs?.code;
   const reported = wcs?.code ?? '';
-  const disabled = !state.enabled || !state.actions || atToolChange(state.snap) || !reported;
+  const blocked = atToolChange(state.snap) ? TC_OFFSET_REASON : pressWait(state.snap);
+  const disabled = !state.enabled || !state.actions || blocked !== null || !reported;
   return h(SystemPicker, {
-    reported, disabled, reason: atToolChange(state.snap) ? TC_OFFSET_REASON : reason,
+    reported, disabled, reason: blocked ?? reason,
     choose: (system: number) => run({ op: 'selectCoord', system }),
   });
 }

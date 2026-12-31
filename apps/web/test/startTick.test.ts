@@ -77,7 +77,7 @@ it('Start is off with a title only while the connection is read, and the tick st
   await page.report(adopted);
   const usual = page.words();
   expect(page.start()).toEqual({ disabled: undefined, title: 'Start the job' });
-  await page.report({ ...adopted, connectionReads: true });
+  await page.report({ ...adopted, connectionReads: 'setup' });
   expect(page.start()).toEqual({ disabled: true, title: 'Setting up the connection…' });
   expect(page.words()).toBe(usual);
   await page.report(adopted);

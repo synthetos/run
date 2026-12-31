@@ -1,0 +1,18 @@
+/** The board's work zero against the open job's plan, as Run's list and the step bar both show it. */
+import { positionEstablished } from '../preview/livePlacement.ts';
+import { activeJob } from './jobModel.ts';
+import { boardZero, type JobUi, type ZeroPoint } from './jobUi.ts';
+import { liveWorkZero } from './liveZero.ts';
+import { placementHome } from './switchEvidence.ts';
+import { plannedJob } from './zeroAdoption.ts';
+import { runZeroCheck, setupPlan } from './zeroPlan.ts';
+
+/** `saved` is the plan stored for the file. A zero set on the board in Run goes before it. */
+export function boardZeroCheck(s: JobUi['snapshot'], saved: ZeroPoint | null) {
+  const setup = plannedJob(activeJob.value);
+  const plan = setup !== activeJob.value ? null : saved;
+  const board = boardZero(s);
+  const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
+  const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
+  return { board, established, sp, zero: runZeroCheck(board, plan, sp, established) };
+}

@@ -15,6 +15,7 @@ import type { MotionAxis } from '../../machine-worker/rpc.ts';
 import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
 import { ConfirmCard } from '../ui.ts';
 import { panelFooter } from '../views/run/PanelShell.tsx';
+import { missingCutter, openMissingTool } from '../views/check/verdict.ts';
 import { offsetsView } from '../motion.ts';
 import { jobStep } from '../jobWorkflow.ts';
 import { c30ZeroNumbers, c30ZeroWords } from './c30Zero.ts';
@@ -40,8 +41,8 @@ function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
 }
 
 function home(panel: PanelState): void {
-  const { ready, homeable, hv } = panel;
-  const axes = ready.travelAsk?.kind === 'past' && homeable(ready.travelAsk.axis) ? [ready.travelAsk.axis.toLowerCase() as MotionAxis] : hv.configured;
+  const { ready, hv } = panel;
+  const axes = ready.travelAsk?.kind === 'past' && ready.travelAsk.homeable ? [ready.travelAsk.axis.toLowerCase() as MotionAxis] : hv.configured;
   homeFromRun(panel, axes);
 }
 
@@ -87,9 +88,10 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
         jobStep.value = 'zero';
         return;
       case 'analyze':
-      case 'tools':
         onView?.(id);
         return;
+      case 'tools':
+        return openMissingTool(panel.result && missingCutter(panel.result), onView);
       case 'edit-tool':
       case 'use-file-tool':
       case 'save-zero':

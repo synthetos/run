@@ -29,6 +29,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
   // H74 (2026-11-08): at a tool change only the Z re-zero (toolChangeControls.ts); a blocked button says why.
   const snap = view?.message?.snapshot ?? null;
   const tc = atToolChange(snap);
+  const blocked = tc ? TC_OFFSET_REASON : viewWait(view);
   const button = (label: string, aria: string, onClick: () => void, { control = 'zero', ok = true, blocked = null }: OffsetButtonOptions = {}): ComponentChild =>
     h('button', { type: 'button', class: 'small', 'aria-label': aria, 'data-machine-control': control, ...(blocked === null ? {} : { title: blocked, 'data-blocked': 'tool-change' }), ...(enabled && ok && blocked === null ? { onClick } : { disabled: true }) }, label);
   const { safe, setSafeZ, go: requestGo, card } = zeroMove(model, hk, ui.homed, run);
@@ -47,7 +48,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
     'section',
     { class: 'insp sec-zero', 'aria-labelledby': 'zero-title' },
     h('header', null, h('h2', { id: 'zero-title' }, 'Offsets'), h('span', { class: 'tag', 'data-offsets': 'system' }, off.system ?? 'G54–G59')),
-    coordinateSystems({ off, tc, enabled, choose }),
+    coordinateSystems({ off, blocked, enabled, choose }),
     // Plain headings (owner, 2026-11-09): the heading word itself opens its help, no round "?".
     h('h3', { class: 'tan-label' }, h(ContextHelp, { id: 'work-zero-help', label: 'Work zero: what Zero and Go do', trigger: 'Work zero', below: true }, `Zero sets the ${system} offset so the axis reads 0 here (G10 L20, saved on the controller). Go moves there, Z rising to Safe Z first.`)),
     offsetsTable({ view, system, work, off, button, choose, safe, snap, tc }),
@@ -60,7 +61,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
     ),
     h('h3', { class: 'tan-label' }, h(ContextHelp, { id: 'g92-help', label: 'Temporary offset: what it does', trigger: 'Temporary offset', below: true }, `G92 shifts work positions so the axes read 0 here without changing the saved ${system} offset. It is not saved: a reset or a program end clears it; Clear sends G92.1.`)),
     // One row per kind, in even columns: each axis, then All and Clear.
-    temporaryOffsets({ view, button, choose, tc, off }),
+    temporaryOffsets({ view, button, choose, blocked, off }),
     off.temporaryInForce ? h('p', { class: 'fine', 'data-offsets': 'temporary' }, `G92 ${offsetLine(off.temporary)} · in force, not saved`) : null,
     confirmCard,
     offsetsNote({ note, enabled, view }),
@@ -101,29 +102,29 @@ function safeZInput({ safe, enabled, setSafeZ }: { readonly safe: number; readon
   });
 }
 
-function coordinateSystems({ off, tc, enabled, choose }: { readonly off: OffsetsView; readonly tc: boolean; readonly enabled: boolean; readonly choose: (command: MotionCommand) => void }): ComponentChild {
+function coordinateSystems({ off, blocked, enabled, choose }: { readonly off: OffsetsView; readonly blocked: string | null; readonly enabled: boolean; readonly choose: (command: MotionCommand) => void }): ComponentChild {
   return h(
     'div',
     { class: 'seg full wcs-seg', role: 'group', 'aria-label': 'Work coordinate system' },
     [1, 2, 3, 4, 5, 6].map((n) => h(
       'button',
-      { type: 'button', key: n, class: off.system === `G${53 + n}` ? 'selected' : undefined, 'aria-pressed': off.system === `G${53 + n}` ? 'true' : 'false', 'data-machine-control': 'offset', ...(tc ? { title: TC_OFFSET_REASON } : {}), ...(enabled && !tc && off.system !== `G${53 + n}` ? { onClick: () => choose({ op: 'selectCoord', system: n }) } : { disabled: true }) },
+      { type: 'button', key: n, class: off.system === `G${53 + n}` ? 'selected' : undefined, 'aria-pressed': off.system === `G${53 + n}` ? 'true' : 'false', 'data-machine-control': 'offset', ...(blocked === null ? {} : { title: blocked }), ...(enabled && blocked === null && off.system !== `G${53 + n}` ? { onClick: () => choose({ op: 'selectCoord', system: n }) } : { disabled: true }) },
       `G${53 + n}`
     )
     )
   );
 }
 
-function temporaryOffsets({ view, button, choose, tc, off }: { readonly view: LiveView | null; readonly button: (label: string, aria: string, onClick: () => void, options?: OffsetButtonOptions) => ComponentChild; readonly choose: (command: MotionCommand) => void; readonly tc: boolean; readonly off: OffsetsView }): ComponentChild {
+function temporaryOffsets({ view, button, choose, blocked, off }: { readonly view: LiveView | null; readonly button: (label: string, aria: string, onClick: () => void, options?: OffsetButtonOptions) => ComponentChild; readonly choose: (command: MotionCommand) => void; readonly blocked: string | null; readonly off: OffsetsView }): ComponentChild {
   return h(
     'div',
     { class: 'temp-offset' },
-    h('div', { class: 'temp-axes' }, liveAxes(view).map((a) => button(`${a.toUpperCase()} = 0`, `Temporary offset: ${a.toUpperCase()} reads 0 here`, () => choose({ op: 'tempOffset', axes: [a] }), { control: 'offset', ok: true, blocked: tc ? TC_OFFSET_REASON : null }))),
+    h('div', { class: 'temp-axes' }, liveAxes(view).map((a) => button(`${a.toUpperCase()} = 0`, `Temporary offset: ${a.toUpperCase()} reads 0 here`, () => choose({ op: 'tempOffset', axes: [a] }), { control: 'offset', ok: true, blocked }))),
     h(
       'div',
       { class: 'temp-all' },
-      button('All = 0', 'Temporary offset: X, Y and Z read 0 here', () => choose({ op: 'tempOffset', axes: ['x', 'y', 'z'] }), { control: 'offset', ok: true, blocked: tc ? TC_OFFSET_REASON : null }),
-      button('Clear', 'Clear the temporary offset (G92.1)', () => choose({ op: 'clearTempOffset' }), { control: 'offset', ok: off.temporaryInForce, blocked: tc ? TC_OFFSET_REASON : null })
+      button('All = 0', 'Temporary offset: X, Y and Z read 0 here', () => choose({ op: 'tempOffset', axes: ['x', 'y', 'z'] }), { control: 'offset', ok: true, blocked }),
+      button('Clear', 'Clear the temporary offset (G92.1)', () => choose({ op: 'clearTempOffset' }), { control: 'offset', ok: off.temporaryInForce, blocked })
     )
   );
 }

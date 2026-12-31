@@ -15,6 +15,7 @@ import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from 
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import { POSITION_AXES, positionLabel } from './homeControls.ts';
+import { viewWait } from './pressWait.ts';
 import { displayReadouts } from './spindleReadout.ts';
 import { POSITION_NOT_VERIFIED, cutShort, positionQuestion } from './unknownQuestion.ts';
 
@@ -77,6 +78,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   if (deferred(view, s.epoch)) return null;
   const question = positionQuestion(s, view ?? {});
   const available = question.setPosition && hv.enabled;
+  const wait = viewWait(view);
   const history = historyLine(view);
   const { reading, status } = positionStatus(s, question.body, note);
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
@@ -90,7 +92,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
       'div',
       { class: 'notice-actions' },
       question.verify === null ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, question.verify),
-      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
+      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading || wait !== null, title: wait ?? undefined,'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
       spindleOff(s, () => run({ op: 'spindleOff' })),
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, question.later),
     ),

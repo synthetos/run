@@ -6,14 +6,16 @@ type Snapshot = SnapshotMessage['snapshot'];
 
 export const SETTING_UP = 'Setting up the connection…';
 export const CHECKING_FILE = 'Checking the file…';
+const READING = 'Wait a moment.';
 
 /**
- * Why Home, jog, Set zero, Go to zero and Start are off for a moment, or null (SAFETY §4.5b): a press now would be
- * refused, never kept for later. It is only ever a button's title: nothing appears or moves for it.
+ * Why Start and the presses that move the machine or change where zero is are off for a moment, or null (SAFETY
+ * §4.5b): a press now would be refused, never kept for later. It is only ever a button's title: nothing appears or
+ * moves for it.
  */
 export function pressWait(s: Snapshot | null | undefined): string | null {
   if (!s) return null;
-  if (s.connectionReads === true) return SETTING_UP;
+  if (s.connectionReads) return s.connectionReads === 'setup' ? SETTING_UP : READING;
   return s.job?.phase === 'loading' ? CHECKING_FILE : null;
 }
 

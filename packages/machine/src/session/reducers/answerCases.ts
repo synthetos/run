@@ -184,7 +184,7 @@ export function onAnswerMotion(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     features.onAlarmRestoreAnswered?.(t, e.line, r.footer.status, at);
     return;
   }
-  if (!features.onJobMotionAnswer?.(t, e.line, r.footer.status, at)) features.onMotionAnswer?.(t, e.line, r.footer.status, at);
+  if (!features.onJobMotionAnswer?.(t, e.line, r.footer.status, at)) features.onMotionAnswer?.(t, e, r.footer.status, at);
   return;
 }
 
