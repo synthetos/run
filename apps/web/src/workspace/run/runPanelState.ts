@@ -30,11 +30,12 @@ import { machineInput } from '../advisorState.ts';
 import { selectedMachine } from '../library.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { spindleSpeeds, zeroComparison } from './readyFacts.ts';
+import { fileSpeedRanges } from './boardSpeed.ts';
 
 function speedRange(session: Session): string {
   const bound = activeJob.value?.machine;
   const dial = bound && selectedMachine.value?.id === bound.id ? machineInput.value.machine?.spindle.dial : null;
-  return spindleSpeeds(session.job?.report?.speeds ?? [], session.result?.facts?.toolRuns ?? [], dial ?? []);
+  return spindleSpeeds(session.job?.report?.speeds ?? [], session.result?.facts?.toolRuns ?? [], dial ?? [], fileSpeedRanges(session.view));
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
@@ -230,8 +231,13 @@ function position({ s }: Session, { zero, established }: Facts) {
   };
 }
 
+/** What the board keeps from one job to the next. */
+function boardHolds({ s }: Session) {
+  return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing };
+}
+
 function checklist(session: Session, facts: Facts) {
-  const { ui, state, s, job } = session;
+  const { ui, state, job } = session;
   const { block, wait, canHome, report, homeable, zero, firstMismatch, mismatches } = facts;
   const input: ReadyInput = {
     connected: ui.connected,
@@ -245,7 +251,7 @@ function checklist(session: Session, facts: Facts) {
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
     travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
-    modes: s?.boardModes.text ?? null,
+    ...boardHolds(session),
     feeds: advisorSummary.value,
     unknownTool: session.result ? missingCutter(session.result)?.label ?? null : null,
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],

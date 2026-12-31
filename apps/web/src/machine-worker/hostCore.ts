@@ -47,6 +47,8 @@ import { FlashService, type FlashBackupsMessage } from './flashService.ts';
 import { RPC_VERSION, refusal, type FlashBackupsPost, type MachineReply, type MachineRequest } from './rpc.ts';
 import { realClock, workerPlatform } from './hostPlatform.ts';
 import { HomeRecords } from './homeRecords.ts';
+import { JobRecords } from './jobRecords.ts';
+import { JobStart } from './jobStart.ts';
 import { flashAttachment } from './transcriptRpc.ts';
 
 export { denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
@@ -74,10 +76,19 @@ function jobUnavailable(request: MachineRequest, release: Release): boolean {
   return request.kind === 'job' && request.command.op !== 'lineModeMemory' && release.jobs !== true;
 }
 
-type OpenRequest = Extract<MachineRequest, { kind: 'open' }>;
+/** What this tab, this release or a Start in progress refuses before anything else looks at it. */
+function refusedFirst(request: MachineRequest, observer: boolean, release: Release, start: JobStart): MachineReply | null {
+  if (observer && !observerRequest(request)) return refusal(request.kind, 'denied', STOP_TEXT.controlledElsewhere);
+  if (jobUnavailable(request, release)) return refusal('job', 'denied', 'Not available in this release.');
+  return start.refuse(request);
+}
+
+type OpenRequest =Extract<MachineRequest, { kind: 'open' }>;
 
 export class MachineWorkerCore {
   readonly #homes = new HomeRecords();
+  readonly #jobs = new JobRecords();
+  readonly #start: JobStart;
   readonly #source: TransportSource;
   readonly #clock: SessionClock;
   readonly #session: SessionExecutor;
@@ -119,6 +130,7 @@ export class MachineWorkerCore {
     this.#release = release;
     this.#approval = approval;
     this.#clock = clock;
+    this.#start = new JobStart(this.#jobs, clock);
     this.#platform = platform;
     // The connect-time report configuration can persist settings without a page request.
     const canConfigure = () => !this.#observer && release.reports === true;
@@ -159,7 +171,7 @@ export class MachineWorkerCore {
     // Push-driven state (SAFETY §4.2 as amended 2026-11-02): nothing here polls the board. The session reads the
     // full state once at connect, sets the status report list it needs, turns on the heartbeat, and from then on
     // the snapshot follows pushed reports.
-    this.#session.subscribe(() => { this.#homes.observe(this.#session.state); this.#schedule(); });
+    this.#session.subscribe(() => { this.#homes.observe(this.#session.state); this.#jobs.observe(this.#session.state); this.#schedule(); });
   }
 
   /** The release this worker enforces (tests). */
@@ -180,12 +192,8 @@ export class MachineWorkerCore {
     try {
       const request = this.#role.parse(data);
       if (request === null) return Promise.resolve(refusal('invalid', 'invalid-request', this.#role.invalidReason));
-      if (this.#observer && !observerRequest(request)) {
-        return Promise.resolve(refusal(request.kind, 'denied', STOP_TEXT.controlledElsewhere));
-      }
-      if (jobUnavailable(request, this.#release)) {
-        return Promise.resolve(refusal('job', 'denied', 'Not available in this release.'));
-      }
+      const refused = refusedFirst(request, this.#observer, this.#release, this.#start);
+      if (refused !== null) return Promise.resolve(refused);
       if (request.kind === 'motion' && request.command.op === 'home') {
         const check = this.#session.homeCheck;
         const decision = check.preview(request.command.axes);
@@ -195,7 +203,11 @@ export class MachineWorkerCore {
           () => this.#observer ? refusal('motion', 'denied', STOP_TEXT.controlledElsewhere) : this.#access.locked('motion'),
           () => this.#role.extra(request, this.#session, kind => this.#access.locked(kind)));
       }
-      const extra = this.#role.extra(request, this.#session, (kind) => this.#access.locked(kind));
+      const decide = () => this.#role.extra(request, this.#session, (kind) => this.#access.locked(kind));
+      if (request.kind === 'job' && request.command.op === 'start') {
+        return this.#start.run(this.#session, () => (this.#observer ? null : decide()) ?? refusal('job', 'denied', STOP_TEXT.controlledElsewhere));
+      }
+      const extra = decide();
       if (extra !== null) return Promise.resolve(extra);
       switch (request.kind) {
         case 'prepare': return this.#prepare(request.port);
@@ -254,9 +266,10 @@ export class MachineWorkerCore {
       const prepared = this.#prepared;
       const refusalReason = this.#confirmSelection(request, prepared);
       if (refusalReason !== null) return refusalReason;
-      let interruptedHomes;
+      let interruptedHomes, interruptedJobs;
       try {
         interruptedHomes = await this.#homes.load();
+        interruptedJobs = await this.#jobs.load();
         const raw = this.#approved?.transport ?? await this.#source.request(request.port);
         this.#approved = null;
         if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
@@ -270,7 +283,7 @@ export class MachineWorkerCore {
       await this.#loadApprovals();
       if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
       if (this.#approved !== null) this.#approved = { ...this.#approved, expires: this.#clock.now() + PREPARATION_MS };
-      const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded, interruptedHomes });
+      const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded, interruptedHomes, interruptedJobs });
       if (this.#approved === prepared) this.#approved = null;
       return openReply(outcome);
     } finally { this.#opening = false; }

@@ -58,6 +58,39 @@ it('keeps the single pending override while its transport write has not complete
   expect((reduceOverrides(CONFIG, state, noop).state as OverrideState).overrides?.pending).toBe(line);
 });
 
+// Bench 201, 2026-12-31 (P1-5): two +10% in the same moment counted as one.
+const ask = (s: OverrideState, channel: 'feed' | 'spindle', percent: number) => {
+  const request = { intent: 'jobRuntime' as const, override: { channel, percent } };
+  return reduceOverrides(CONFIG, s, { type: 'intent', request, at: 100 });
+};
+const answer = (s: OverrideState, status: number) => {
+  const line = s.overrides!.pending!;
+  const waiting = { ...s, queue: [], writing: null, expected: [{ token: 'rt', purpose: 'jobRuntime' as const, line, late: false }] };
+  return reduceOverrides(CONFIG, waiting, { type: 'inbound', epoch: 1, at: 110, event: classifyLine(JSON.stringify({ r: { rt: {} }, f: [3, status, 8] })) });
+};
+it('a press while another is in flight is sent after its answer, the newest value per control', () => {
+  let s = ask(quiet(), 'feed', 110).state as OverrideState;
+  for (const [channel, percent] of [['feed', 120], ['spindle', 90], ['feed', 130]] as const) {
+    const r = ask(s, channel, percent);
+    expect(r.effects).toEqual([expect.objectContaining({ kind: 'decision', decision: { allowed: true } })]);
+    s = r.state as OverrideState;
+  }
+  expect(s.overrides?.pending).toBe(overrideLine({ channel: 'feed', percent: 110 }));
+  s = answer(s, 0).state as OverrideState;
+  expect(s.overrides).toMatchObject({ pending: overrideLine({ channel: 'feed', percent: 130 }), next: { spindle: 90 } });
+  s = answer(s, 0).state as OverrideState;
+  expect(s.overrides).toMatchObject({ pending: overrideLine({ channel: 'spindle', percent: 90 }), next: undefined });
+  s = answer(s, 0).state as OverrideState;
+  expect(s.overrides).toMatchObject({ pending: null, error: null });
+});
+
+it.each(['refused', 'stopping'])('drops a waiting press when the answer is a refusal or the job is ending (%s)', why => {
+  const waiting = ask(ask(quiet(), 'feed', 110).state as OverrideState, 'feed', 120).state as OverrideState;
+  const s = why === 'stopping' ? { ...waiting, job: { ...waiting.job!, stopping: true } } : waiting;
+  const after = answer(s, why === 'refused' ? 110 : 0).state as OverrideState;
+  expect(after.overrides).toMatchObject({ pending: null, next: undefined });
+});
+
 it('does not inject background override reads into an operator action or poll an already refreshed idle board', () => {
   const s = overrideState();
   const idle = { ...s, job: null, base: 'IDLE_UNHOMED' as const, overrides: { ...s.overrides!, nextRead: 0 } };

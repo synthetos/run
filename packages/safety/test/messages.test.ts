@@ -22,6 +22,11 @@ const reconnectMessages = {
   w6QuestionBody: S.w6QuestionBody(),
   w6Verify: S.w6Verify(),
   w6Strip: S.w6Strip(),
+  w6CutJobQuestion: S.w6CutJobQuestion(),
+  w6CutJobBodySpindleOn: S.w6CutJobBodySpindleOn(),
+  w6CutJobBody: S.w6CutJobBody(),
+  w6CutJobStrip: S.w6CutJobStrip(),
+  w6SpindleOn: S.w6SpindleOn(),
 };
 
 describe('W and C strings', () => {

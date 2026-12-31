@@ -142,6 +142,27 @@ it.each([true, false])('keeps the failed search visible after a stop timeout and
   expect(card).toContain('The machine is not homed:');
 });
 
+it('never offers "It hasn\'t moved" after a job was cut off, and keeps Set position (bench 201, P1-1)', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap({}).live, interruptedJob: true } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).not.toContain('data-action="unknown-verify"');
+  expect(html).toContain('data-action="unknown-position"');
+  expect(html).toContain('data-action="unknown-later"');
+});
+
+it.each([1, 0])('says that the last job was cut off, and that the spindle is on while the board reports it (spe %i)', spe => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN', notices: { previousLiveSession: true },
+    live: { ...snap({}).live, spe, interruptedJob: true } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  // The cut-off job comes before how the link ended: a cable pull on this page changes nothing here.
+  expect(renderToString(h(UnknownModal, { model: model({ ...v, lostHere: true }) }))).toBe(html);
+  expect(html).toContain('>The last job was cut off.<');
+  expect(html).toContain(`>${spe ? 'The spindle is on. Stop job turns it off. ' : ''}The tool may still be in the work. Home the machine or set its position before the next job.<`);
+  expect(html).not.toContain('last session ended');
+  expect(html).not.toContain('Has the machine moved');
+});
+
 it('keeps a soft limit in the machine check without claiming a switch hit', async () => {
   const limitHit = 'The board refused part of this move because it exceeded a soft limit.';
   const board = await typedLimit();
@@ -250,7 +271,7 @@ it.each([false, true])('W6 distinguishes a reload from a cable pull on this page
 function updated(state: string, epoch = 5) {
   const v = withSettings(snap({ epoch, base: 'CONNECTED_UNKNOWN', primaryOverlay: 'UNKNOWN',
     overlays: state === 'review' ? ['UNKNOWN', 'NEEDS_REVIEW'] : ['UNKNOWN'],
-    live: { ...snap().live, ...(state === 'interrupted' ? { interruptedHome: ['x' as const] } : {}) },
+    live: { ...snap().live, ...(state === 'interrupted' ? { interruptedHome: ['x' as const] } : {}), ...(state === 'cut job' ? { interruptedJob: true as const } : {}) },
     notices: { ...snap().notices, positionCheckRequired: true, ...(state === 'lost' ? { previousLiveSession: true as const } : {}) },
   }), HOMING);
   return model({ ...v, message: { ...v.message,
@@ -259,7 +280,7 @@ function updated(state: string, epoch = 5) {
   } } as LiveView);
 }
 
-it.each(['verified', 'lost', 'restore', 'unchecked', 'review', 'interrupted', 'later'])('post-update position exits: %s', state => {
+it.each(['verified', 'lost', 'restore', 'unchecked', 'review', 'interrupted', 'cut job', 'later'])('post-update position exits: %s', state => {
   const m = updated(state);
   const card = renderToString(h(UnknownChip, { model: m }));
   expect(card.includes('Home all configured axes')).toBe(state === 'verified');

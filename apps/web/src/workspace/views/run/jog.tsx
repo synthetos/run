@@ -61,6 +61,13 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   );
   const contacts = hk.memo(() => jogContacts(controller), [controller]);
   hk.effect(contacts.listen, [contacts]);
+  // A press during a step is not taken, and says so; the note goes with the move.
+  hk.effect(() => { if (!ui.busy) setNote(null); }, [ui.busy]);
+  const notTaken = (): boolean => {
+    if (enabled) return false;
+    if (ui.busy && !controller.holding) setNote(ui.reason);
+    return true;
+  };
   const steps = units === 'mm' ? STEPS_MM : STEPS_IN;
   const settings = (): { stepMm: number | null; feed: number } => ({ stepMm: stepIndex === null ? null : (steps[stepIndex] as number) * (units === 'in' ? MM_PER_IN : 1), feed: feed.value });
   // A held jog keeps its buttons live so the release always arrives (a disabled button gets no pointer-up).
@@ -70,7 +77,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const reason = () => blocked ?? travel ?? (stepBlocked && enabled ? stale : note);
   const live = padLive(controller, ui, available, feed.valid && !stepBlocked);
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
-    if (!contacts.pointer(e) || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
+    if (!contacts.pointer(e) || notTaken() || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setNote(null);
     controller.press(axes, settings());
@@ -93,7 +100,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     const axes = jogKey(e.key);
     if (axes === null || !live || !document.hasFocus() || editing(e.target)) return;
     e.preventDefault();
-    if (!contacts.key(e) || e.repeat || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
+    if (!contacts.key(e) || e.repeat || notTaken() || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
     // The selected step button disables during motion. Keep focus inside the pad.
     (e.currentTarget as HTMLElement).focus({ preventScroll: true });
     setNote(null);
