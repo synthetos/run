@@ -88,7 +88,7 @@ describe('the demo project brings its own tools', () => {
     ({ v: 1, id: 'p', name: 'Name plate', description: '', cover: null, images: [], files: [], links: [], setup: EMPTY_SETUP, jobs: [], tags: [], createdAt: '', updatedAt: '', ...over });
   const file = (number: number) => {
     const f = demoFile(number);
-    return { id: 'f', name: f.name, size: f.size, role: 'gcode' as const, notes: '', addedAt: '' };
+    return { id: 'f', name: f.name, size: f.size, hash: '', role: 'gcode' as const, note: '', addedAt: '' };
   };
   const chips = (p: Project) => [...renderToString(h(SetupSection, { project: p, onView: () => undefined }))
     .matchAll(/aria-pressed="(true|false)" title="([^"]*)"/g)].map(m => `${m[1] === 'true' ? '* ' : ''}${m[2]!.replaceAll('&quot;', '"')}`);
@@ -97,11 +97,11 @@ describe('the demo project brings its own tools', () => {
   it('lists its end mill and the samples under Tools used, without the person’s tool', () => {
     toolStore.set([mine(1)]);
     const setup = demoSetup(null, demo(7), DEMO_STOCK);
-    expect(chips(project({ files: [file(7)], setup } as Partial<Project>))).toEqual(['* T7 1/4" 2-flute end mill', ...CHIPS]);
+    expect(chips(project({ files: [file(7)], setup }))).toEqual(['* T7 1/4" 2-flute end mill', ...CHIPS]);
     // An older demo project keeps the number in its file.
-    expect(chips(project({ files: [file(8)], setup: demoSetup(null, demo(8), DEMO_STOCK) } as Partial<Project>))[0]).toBe('* T8 1/4" 2-flute end mill');
+    expect(chips(project({ files: [file(8)], setup: demoSetup(null, demo(8), DEMO_STOCK) }))[0]).toBe('* T8 1/4" 2-flute end mill');
     // Taking the bit off the list does not turn the demo into another project.
-    expect(chips(project({ files: [file(7)] } as Partial<Project>))).toEqual(['T7 1/4" 2-flute end mill', ...CHIPS]);
+    expect(chips(project({ files: [file(7)] }))).toEqual(['T7 1/4" 2-flute end mill', ...CHIPS]);
   });
   it('lists My tools in every other project', () => {
     toolStore.set([mine(1)]);
