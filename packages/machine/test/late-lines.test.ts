@@ -103,6 +103,37 @@ describe.each([0, 1] as const)('rxm %i outside a job', (rxm) => {
   });
 });
 
+/**
+ * The recorded case, line by line (test board, 2026-12-31 19:20:08 to 19:20:59): its job file, Stop job pressed as the
+ * tool change's first modes read went out, and three jogs 7, 13 and 19 s apart. The board answered M5, M9 and G90 within
+ * 15 ms each; the answer to M5 did not reach Run. Recorded then: M9 2.0 s after M5, G90 2.0 s after M9, and for each jog
+ * only `G21`, then `!` 2.0 s later.
+ */
+it('as recorded on the board: M9 and G90 follow the one wait at once, and all three jogs move', async () => {
+  const h = await linked();
+  await start(h, ['G21 G90 G17', 'M3 S1000', 'G1 X2 F120', 'T1 M6', 'G0 X0', 'M5', 'M30'].join('\n'));
+  const lastMove = () => writes(h).findIndex((l) => l.endsWith('G1 X2 F120'));
+  expect(await runUntil(h, () => lastMove() >= 0 && writes(h).slice(lastMove()).includes('{"unit":null}'), 20_000, 1)).toBe(true);
+  h.loseAnswers('M5');
+  const from = writes(h).length;
+  expect(h.session.stopJob()).toEqual({ allowed: true });
+  const sentAt: number[] = [];
+  for (const line of ['M5', 'M9', 'G90']) {
+    expect(await runUntil(h, () => gcode(h).at(-1)?.split(' ')[0] === line, 5000, 1)).toBe(true);
+    sentAt.push(h.clock.now());
+  }
+  const [m5 = 0, m9 = 0, g90 = 0] = sentAt;
+  expect(m9 - m5).toBeGreaterThanOrEqual(ANSWER_MS);
+  expect(m9 - m5).toBeLessThan(ANSWER_MS + 500);
+  expect(g90 - m9).toBeLessThan(100);
+  const stop = writes(h).slice(from);
+  expect(stop.slice(stop.indexOf('M5'), stop.indexOf('M9') + 1)).toEqual(['M5', ...POLL, ...POLL, 'M9']);
+  for (const pause of [7000, 13_000, 19_000]) {
+    await h.run(pause);
+    await jogs(h);
+  }
+});
+
 it('the answer to M5 comes 2.3 s late: it is not taken for M9, and every line has its own answer', async () => {
   const h = await linked();
   expect(h.session.stopJob()).toEqual({ allowed: true });
