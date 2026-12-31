@@ -5,7 +5,7 @@
 import type { SnapshotMessage } from '../../machine-worker/rpc.ts';
 import { feedDiagnosis, type JobSnapshot } from '../jobUi.ts';
 import type { LiveView } from '../model.ts';
-import { fileSpeedRanges } from '../run/boardSpeed.ts';
+import { turningRange } from '../run/boardSpeed.ts';
 import { spindleState } from '../spindleReadout.ts';
 import { stripStatus } from '../status.ts';
 import type { Channel } from './overridePresses.ts';
@@ -65,8 +65,8 @@ export function blockedWords(view: LiveView, snapshot: Snapshot): string | null 
 export function heldWords(channel: Channel, view: LiveView, snapshot: Snapshot): string {
   if (channel === 'feed') return 'Held at an axis speed limit';
   const { live, spin } = spindleState(snapshot);
-  const ranges = fileSpeedRanges(view);
-  const range = spin === 1 ? ranges?.cw : spin === -1 ? ranges?.ccw : undefined;
+  // The turning direction's own range: a board can have only one of the two set.
+  const range = spin === 0 || spin === null ? null : turningRange(view, spin === 1 ? 'cw' : 'ccw');
   const at = (end: number | undefined) => typeof live?.sps === 'number' && end !== undefined && Math.abs(live.sps - end) < 1;
   if (at(range?.high)) return 'Held at its highest speed';
   return at(range?.low) ? 'Held at its lowest speed' : 'held at a speed limit';
