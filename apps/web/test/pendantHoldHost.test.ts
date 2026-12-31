@@ -1,0 +1,176 @@
+import {expect,it,vi} from 'vitest';
+import {harness} from '../../../packages/machine/test/sessionHarness.ts';
+import {JOBS_RELEASE_NO_FI,writes} from '../../../packages/machine/test/jobHarness.ts';
+import {PORT} from '../../../packages/machine/test/simTransport.ts';
+import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
+import {holdHost} from '../src/machine-worker/pendant/holdHost.ts';
+import {TickBook} from '../src/machine-worker/pendant/ticks.ts';
+
+const wire={from:'pc',channel:'cmd',axes:7,features:5} as const;
+async function setup(extraMs=0,known=true){
+  const fb=450.08;
+  const h=harness('en',{device:{start:'ready',rxm:0,build:{fb,fv:0.97,hv:8,layout:10003}},
+    session:{release:JOBS_RELEASE_NO_FI,manifest:{environment:'staging',builds:[
+      {channel:'bench',dialect:'tinyg-en',fb,fbs:null,commit:'e'.repeat(40),note:'test'},
+    ]}},faults:{faults:[{kind:'latency',direction:'toHost',fromMs:4500,toMs:5500,extraMs}]}});
+  if(known) for(const axis of ['x','y','z']) h.device.settings.setRam(axis+'jm',20);
+  const board={locked:true,safe:true,machine:42,axes:7,report:0,staging:true};
+  const indicator=vi.fn();
+  const now=()=>h.clock.now();
+  let refresh=()=>{};
+  const observe=(fn:()=>void)=>{refresh=fn;return ()=>{refresh=()=>{};};};
+  const host=holdHost(h.session,{observe,now,wall:now,read:()=>board,indicator,result:vi.fn()});
+  void h.session.connect(PORT);
+  await h.run(3500);
+  const pulse=h.session.watchPage();
+  pulse(h.session.snapshot.epoch,1,true);
+  const send=vi.fn(),event=vi.fn();
+  const ticks=new TickBook({release:vi.fn(),end:vi.fn()});
+  const phone=host.open({session:'session',pendantId:'a',n:1,kind:2,features:5,ticks,
+    admitted:()=>true,send,repeat:vi.fn(),event});
+  phone.path(1,true);
+  const tick=()=>ticks.tick(1,now(),now())!;
+  for(let i=0;i<20;i++){
+    const row=tick();
+    await h.run(20);
+    ticks.echo(1,row,now());
+    await h.run(30);
+  }
+  host.check();
+  const grant=send.mock.calls.at(-1)![0];
+  const arm=phone.arm({...tick(),cmdId:1,machine:42,grantGen:grant.gen},1);
+  await h.run(50);
+  const press=(gesture=1)=>phone.receive({...tick(),id:2,machine:42,gesture,dir:1,feed:432000},1);
+  return {h,host,refresh,grant,arm,indicator,press,phone,event,board,send,now,ticks};
+}
+
+it('takes the actual 450.08 jerk read through Grants into the machine queue',async()=>{
+  const {h,grant,arm,press,phone}=await setup();
+  expect(grant.capX).toBe(432000);
+  expect(arm?.result).toBe(1);
+  press();
+  await h.run(90);
+  const moves=writes(h).filter(w=>w.includes('G91 G1'));
+  expect(moves).toEqual(Array(5).fill('G21 G91 G1 X0.36 F432'));
+  phone.release(1);
+  await h.run(1500);
+  expect(writes(h)).toContain('!');
+  expect(writes(h).join(' ')).toContain('G90');
+});
+
+it('sends no jog request without a known jerk',async()=>{
+  const {h,grant,arm,press}=await setup(0,false);
+  expect(grant.capX).toBe(0);
+  expect(arm?.result).not.toBe(1);
+  const request=vi.spyOn(h.session,'request');
+  press();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('sends HoldRefused NeedsPc for slow serial preflight on the wire',async()=>{
+  const {h,press,event}=await setup(30);
+  press();
+  for(let i=0;i<7;i++){
+    await h.run(50);
+    press();
+  }
+  expect(writes(h).join(' ')).not.toContain('G91 G1');
+  expect(event).toHaveBeenCalledWith({id:70,code:10,arg:19});
+  const bytes=pack(wire,[{...event.mock.calls[0]![0],seq:1}]);
+  expect(bytes).toBeTruthy();
+  expect(unpack(wire,bytes!)).toMatchObject([{id:70,code:10,arg:19}]);
+});
+
+it.each([51,2000])('a timer %i ms late disarms before a burst of delayed frames',async late=>{
+  const {host,press,now,h,indicator}=await setup();
+  press();
+  const due=now()+20;
+  await h.run(20+late);
+  expect(host.check(due)).toBe(false);
+  expect(indicator).toHaveBeenLastCalledWith(null);
+  const mark=writes(h).length;
+  press(2);
+  await h.run(200);
+  expect(writes(h).slice(mark).join(' ')).not.toContain('G91 G1');
+});
+it.each(['safe','locked'] as const)('observes %s loss without waiting for another frame',async key=>{
+  const {press,h,indicator,refresh,board,send,grant}=await setup();
+  press();
+  await h.run(75);
+  board[key]=false;
+  refresh();
+  expect(send.mock.calls.at(-1)![0]).toMatchObject({caps:7,gen:grant.gen+1});
+  expect(indicator).toHaveBeenLastCalledWith(null);
+  await h.run(100);
+  expect(writes(h)).toContain('!');
+});
+
+it.each(['pageMotion','stop','freeze','alarm'] as const)('retires on %s even with continued phone input',async reason=>{
+  const {host,press,h,indicator}=await setup();
+  press();
+  await h.run(80);
+  host.lapse(reason);
+  expect(indicator).toHaveBeenLastCalledWith(null);
+  await h.run(70);
+  const mark=writes(h).length;
+  press();
+  await h.run(300);
+  expect(writes(h)).toContain('!');
+  expect(writes(h).slice(mark).join(' ')).not.toContain('G91');
+});
+
+it('refuses a late poll before the next record even with a silent worker timer',async()=>{
+  const {h,host,press,indicator,event}=await setup();
+  press();
+  await h.run(80);
+  const due=h.session.state.motion!.jog!.phone!.due;
+  vi.spyOn(h.clock,'now').mockReturnValue(due+51);
+  expect(host.check()).toBe(false);
+  expect(event).toHaveBeenCalledWith({id:70,code:10,arg:10});
+  expect(indicator).toHaveBeenLastCalledWith(null);
+});
+
+it('a second Arm releases A, then needs motion end and a later empty report for B',async()=>{
+  const {host,now,h,indicator,phone,press,board}=await setup();
+  const send=vi.fn();
+  const ticks=new TickBook({release:vi.fn(),end:vi.fn()});
+  const second=host.open({session:'second',pendantId:'b',n:2,kind:3,features:5,ticks,
+    admitted:()=>true,send,repeat:vi.fn(),event:vi.fn()});
+  second.path(1,true);
+  for(let i=0;i<20;i++){
+    const tick=ticks.tick(1,i,now())!;
+    press();
+    await h.run(50);
+    ticks.echo(1,tick,now());
+  }
+  host.check();
+  expect(h.session.state.motion?.phase).toBe('feed');
+  const tick=ticks.tick(1,20,now())!;
+  const answer=second.arm({...tick,cmdId:1,machine:42,grantGen:send.mock.calls.at(-1)![0].gen},1);
+  expect(answer?.result).toBe(5);
+  expect(indicator.mock.calls).toEqual([['session'],[null]]);
+  host.report({seq:++board.report,vel:0,qr:32});
+  await h.run(1000);
+  expect(writes(h)).toContain('!');
+  expect(h.session.state.motion).toBeNull();
+  expect(indicator).toHaveBeenLastCalledWith(null);
+  host.report({seq:++board.report,vel:0,qr:32});
+  expect(indicator).toHaveBeenLastCalledWith('second');
+  phone.close();
+  second.close();
+  expect(indicator).toHaveBeenLastCalledWith(null);
+});
+it('points to the computer when the preflight poll expires with no answer',async()=>{
+  const {h,host,press,event}=await setup(30);
+  press();
+  for(let i=0;i<30;i++){
+    await h.run(5);
+    if(Number.isFinite(h.session.state.motion?.jog?.phone?.due)) break;
+    if(i%10===9) press();
+  }
+  const due=h.session.state.motion!.jog!.phone!.due;
+  expect(Number.isFinite(due)).toBe(true);
+  vi.spyOn(h.clock,'now').mockReturnValue(due+51);
+  expect(host.check()).toBe(false);
+  expect(event).toHaveBeenCalledWith({id:70,code:10,arg:19});
+});

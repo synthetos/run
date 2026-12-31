@@ -4,6 +4,7 @@ import type {holdLimits} from './limits.ts';
 
 type Limits=ReturnType<typeof holdLimits>;
 type Conditions={
+  revision?:number;
   kind:number;features:number;axes:number;limits:Limits;percent:number;
   staging:boolean;admitted:boolean;locked:boolean;safe:boolean;direct:boolean;quality:boolean;
 };
@@ -40,8 +41,19 @@ export function holdGrant(c:Conditions){
 }
 
 type Grant=NonNullable<ReturnType<typeof holdGrant>>;
-type Source={session:string;ticks:TickBook;read():Conditions;send(row:Grant & {id:68;gen:number}):void};
+type Source={now?():number;repeat?:(row:Grant & {id:68;gen:number})=>void;session:string;ticks:TickBook;read():Conditions;send(row:Grant & {id:68;gen:number}):void};
 type ArmRow={cmdId:number;machine:number;grantGen:number;tickSeq:number;challenge:readonly number[]};
+
+function views(source:Source,up:()=>boolean,current:()=>Grant|null){
+  function sample(now:number){
+    const c=source.read();
+    return {...c,direct:c.direct && up(),quality:source.ticks.quality(now).hold && c.quality};
+  }
+  function matches(next:Grant|null,previous=current()){
+    return !!next && !!previous && (Object.keys(previous) as (keyof Grant)[]).every(key=>previous[key]===next[key]);
+  }
+  return {sample,matches};
+}
 
 // Isolated staging adapter. No sender is installed on the production port.
 // All paths for one session share the same gate, TickBook and grant generation.
@@ -49,13 +61,15 @@ export function controlPhone(gate:ArmGate,source:Source){
   const {ticks}=source;
   let path=0,up=false,gen=0,closed=false;
   let current:Grant|null=null;
-  function sample(now:number){
-    const c=source.read();
-    return {...c,direct:c.direct && up,quality:ticks.quality(now).hold && c.quality};
-  }
-  function matches(next:Grant|null,previous=current){
-    return !!next && !!previous && (Object.keys(previous) as (keyof Grant)[]).every(key=>previous[key]===next[key]);
-  }
+  let last=-Infinity,signature='',invalid=false;
+  let release=()=>{};
+  let busy=false;
+  const unsubscribe=ticks.onRelease(()=>{
+    invalid=true;
+    release();
+    if(source.now) refresh(source.now());
+  });
+  const {sample,matches}=views(source,()=>up,()=>current);
   // Published caps follow quality. Keep a separate identity for the permissions
   // behind them, so a transient quality loss cannot hide a real settings change.
   let policy:{grant:Grant|null;reset:number}|undefined;
@@ -68,22 +82,36 @@ export function controlPhone(gate:ArmGate,source:Source){
   },()=>ticks.advance());
 
   function refresh(now:number){
-    if(closed) return;
-    const next=holdGrant(sample(now));
+    if(closed || busy) return;
+    busy=true;
+    try {publish(now);} finally {busy=false;}
+  }
+  function publish(now:number){
+    const c=sample(now);
+    const next=holdGrant(c);
+    const key=JSON.stringify([c.locked,c.safe,c.admitted,c.percent,c.axes,c.limits,c.features,c.direct,c.revision]);
     if(!next){close();return;}
-    if(matches(next)){
+    if(matches(next) && key===signature && !invalid){
+      if(now-last>=2000){
+        last=now;
+        source.repeat?.({...next,id:68,gen});
+      }
       gate.check(now);
       return;
     }
     if(gen===0xffffffff){close();return;}
+    signature=key;
+    last=now;
     current=next;
     gen++;
-    ticks.raise();
+    if(!invalid) ticks.raise();
+    invalid=false;
     gate.check(now);
     source.send({...next,id:68,gen});
   }
   function close(){
-    closed=true;
+    closed=true; unsubscribe();
+    release();
     phone.close();
   }
   function change(next:number,direct:boolean,now:number){
@@ -101,5 +129,13 @@ export function controlPhone(gate:ArmGate,source:Source){
     return phone.arm({...row,channel:'cmd',path:generation,
       age:echo?.age??Infinity,current:echo?.current===true},now);
   }
-  return {path:change,refresh,arm,close,disarm:phone.disarm,frame:phone.frame,query:phone.query};
+  function live(now:number){
+    refresh(now);
+    if(closed || gate.owner(now)!==source.session || !current || !(current.caps&16)) return null;
+    const c=sample(now);
+    if(invalid || !matches(holdGrant(c))) return null;
+    return {...current,gen,percent:c.percent};
+  }
+  return {live,applied:phone.applied,echo:ticks.echo.bind(ticks),
+    onRelease(fn:()=>void){release=fn;},path:change,refresh,arm,close,disarm:phone.disarm,frame:phone.frame,query:phone.query};
 }

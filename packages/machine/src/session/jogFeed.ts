@@ -7,6 +7,7 @@ export interface PendantOwner {
 }
 
 export interface JogContext {
+  readonly phoneRefusal?: 'slowBoard' | 'late';
   readonly jogOwner?: PendantOwner | 'page';
   readonly jog: JogFeed | null;
   /** Shared only by a hold jog and its first piece, including while a stop awaits the answer. */
