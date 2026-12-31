@@ -6,6 +6,7 @@
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { pressResume } from './resumeJob.ts';
 
 test('paused with the spindle on: the strip says so and Resume is at the top of the Run card, in view', async ({ page }) => {
   test.setTimeout(120_000);
@@ -24,7 +25,7 @@ test('paused with the spindle on: the strip says so and Resume is at the top of 
   const resume = row.locator('[data-machine-control="resume"]');
   await expect(resume).toBeInViewport({ ratio: 1 });
   await expect(page.locator('[data-job="status"] [data-machine-control="resume"]')).toHaveCount(1);
-  await resume.click();
+  await pressResume(worker, page.locator('[data-job="status"]'));
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
   await expect(row).toHaveCount(0);
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });

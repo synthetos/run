@@ -30,7 +30,7 @@ export interface JogFeed {
   /** Distance still to feed per axis, mm; null for a hold jog (until released). */
   readonly remainingMm: number | null;
   readonly feed: number;
-  /** Length of one piece, mm. */
+  /** Length of one piece, mm; 0 while a hold jog waits for the `fr` it is sized from (motion/jogSpeed.ts). */
   readonly pieceMm: number;
   /** When the owner last renewed a hold jog. */
   readonly until: number;

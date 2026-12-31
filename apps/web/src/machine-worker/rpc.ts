@@ -82,6 +82,7 @@ export type MachineRequest =
       readonly preparation?: number;
       readonly boardId: string | null;
       readonly previousSessionEnded: boolean;
+      readonly previousBoards?: readonly string[];
       /** Custom builds the user trusted, each for one board (SAFETY H87; the page's device-safety records). */
       readonly trusted?: readonly TrustedBuild[];
     }
@@ -200,6 +201,9 @@ function isWindowIntent(value: unknown): value is WindowIntent {
 }
 
 const OPEN_KEYS: ReadonlySet<string> = new Set(['kind,port,v', 'boardId,kind,port,v', 'kind,port,previousSessionEnded,v', 'boardId,kind,port,previousSessionEnded,v']);
+const OPEN_EXTRAS: ReadonlySet<string> = new Set(['preparation', 'trusted', 'previousBoards']);
+/** More unfinished sessions than this are treated as unknown boards. */
+export const MAX_PREVIOUS_BOARDS = 256;
 
 function parseTrusted(value: unknown): readonly TrustedBuild[] | null {
   if (value === undefined) return Object.freeze([]);
@@ -241,15 +245,25 @@ function validPreparation(ticket: unknown): ticket is number {
   return typeof ticket === 'number' && Number.isSafeInteger(ticket) && ticket >= 1;
 }
 
+function validPrevious(ids: unknown): ids is string[] {
+  return Array.isArray(ids) && Object.getPrototypeOf(ids) === Array.prototype && ids.length > 0 &&
+    ids.length <= MAX_PREVIOUS_BOARDS && Array.from(ids).every(id => typeof id === 'string' && !!id.trim() && id.length <= MAX_BOARD_ID_LENGTH);
+}
+
+/** The boards of unfinished sessions come only with a session that did not end. */
+function validSessions({ previousSessionEnded: ended, previousBoards: boards }: Fields): boolean {
+  if (ended !== undefined && typeof ended !== 'boolean') return false;
+  return boards === undefined || (ended === true && validPrevious(boards));
+}
+
 function parseOpen(data: Fields): MachineRequest | null {
   const kind = 'open';
-  const { port, trusted, boardId, previousSessionEnded, preparation } = data;
-  if (!OPEN_KEYS.has(Object.keys(data).filter((key) => key !== 'preparation' && key !== 'trusted').sort().join(',')) || !isPortSelector(port)) return null;
+  const { port, trusted, boardId, previousSessionEnded, preparation, previousBoards } = data;
+  if (!OPEN_KEYS.has(Object.keys(data).filter((key) => !OPEN_EXTRAS.has(key)).sort().join(',')) || !isPortSelector(port)) return null;
   const trustedBuilds = parseTrusted(trusted);
-  if (trustedBuilds === null) return null;
+  if (trustedBuilds === null || !validSessions(data)) return null;
   const id = boardId ?? null;
   if (id !== null && (typeof id !== 'string' || id.length === 0 || id.length > MAX_BOARD_ID_LENGTH)) return null;
-  if (previousSessionEnded !== undefined && typeof previousSessionEnded !== 'boolean') return null;
   if ('preparation' in data && !validPreparation(preparation)) return null;
   const selector = copySelector(port);
   return Object.freeze({
@@ -259,6 +273,7 @@ function parseOpen(data: Fields): MachineRequest | null {
     ...(preparation === undefined ? {} : { preparation: preparation as number }),
     boardId: id,
     previousSessionEnded: previousSessionEnded === true,
+    ...(previousBoards === undefined ? {} : { previousBoards: Object.freeze([...previousBoards as string[]]) }),
     ...(trustedBuilds.length === 0 ? {} : { trusted: trustedBuilds }),
   });
 }

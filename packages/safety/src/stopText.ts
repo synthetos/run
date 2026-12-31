@@ -34,6 +34,16 @@ export const BOARD_PAUSED_WITH_MOVES = 'The board is paused with moves still wai
 export const RESET_AFTER_INTERRUPTED_HOME = 'Reset or power-cycle the controller, then reload this page and connect again.';
 export const FAILED_HOME_ADVICE = 'Homing failed. ' + RESET_AFTER_INTERRUPTED_HOME;
 
+/** W6 after a reload (owner, 2026-12-30): the question. */
+export const w6ReloadQuestion = (): string => 'Is the position still right?';
+
+/** Its sentence when this is the board of the unfinished session. */
+export const w6ReloadBody = (): string => 'Run closed while connected to this board. If the machine was bumped or moved by hand, choose Not sure.';
+
+/** Its two answers: `positionVerify`, and closing the question for this connection. */
+export const w6ReloadVerify = (): string => 'Position is right';
+export const w6ReloadLater = (): string => 'Not sure';
+
 /** W6 after a job that was cut off (amendment 2026-12-30): the title in place of the question. */
 export function w6CutJobQuestion(): string {
   return 'The last job was cut off.';

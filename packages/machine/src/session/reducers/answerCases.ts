@@ -100,6 +100,9 @@ export function onAnswerNormalize(t: Tx, message: AnswerMessage, deps: ReducerDe
 export function onAnswerReading(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
   const { e, r, value } = message;
   const { withNumber, finishReading } = deps;
+  if (t.s.previousBoards && r.footer.status === 0 && (e.token === 'home' || e.token === 'hom')) {
+    t.set({ reloadFlags: { ...t.s.reloadFlags, [e.token]: value } });
+  }
 
   if (r.footer.status === 0 && typeof value === 'number' && Number.isFinite(value)) {
     t.set({ live: withNumber(t, t.s.live, e.token, value) });
@@ -148,6 +151,16 @@ export function onAnswerPoll(t: Tx, message: AnswerMessage, deps: ReducerDeps): 
 
   const ok = r.footer.status === 0 && typeof value === 'number' && Number.isFinite(value);
   if (ok) t.set({ live: withNumber(t, t.s.live, e.token, value) });
+  if (e.jogStart) {
+    features.onPollDone?.(t, message.at, ok ? value as number : -1);
+    return;
+  }
+  recordPoll(t, message, deps, ok);
+}
+
+function recordPoll(t: Tx, message: AnswerMessage, deps: ReducerDeps, ok: boolean): void {
+  const { e, r, value } = message;
+  const { features } = deps;
   // The cycle's own record (independent review 2026-11-03, R5): a new one at its first read, each later read
   // added only when answered with status 0; a rejected answer fails the whole cycle. The motion and job layers
   // confirm from this record, never from the live view, and it is dropped once the cycle has been judged.
