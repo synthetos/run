@@ -9,6 +9,7 @@ import {
   type SessionState
 } from '../types.ts';
 import { onAnswerBootGate, onAnswerGate, onAnswerJob, onAnswerJobPrep, onAnswerJobRuntime, onAnswerLineMode, onAnswerLiveness, onAnswerModes, onAnswerMotion, onAnswerNormalize, onAnswerPoll, onAnswerProbe, onAnswerProbeZ, onAnswerReadback, onAnswerReading, onAnswerReport, onAnswerRequest, onAnswerSeed, onAnswerSetting, onAnswerSplice, onAnswerVerify, type AnswerMessage } from './answerCases.ts';
+import { dropCheckAnswer } from './checkAnswer.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
@@ -35,6 +36,7 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
     t.emit({ kind: 'log', text: `an answer to a job that was cut off, dropped: ${r.line.slice(0, 80)}` });
     return;
   }
+  if (dropCheckAnswer(t, r)) return;
   // The board answers lines in order; in line mode it serves control lines (`{...}`) before data lines (G-code),
   // so the answers come as two queues, each in order: data answers (no key but `gc`) match the oldest data line,
   // the rest the oldest control line. Late (timed-out) entries ahead of the match in its queue are lost. The line

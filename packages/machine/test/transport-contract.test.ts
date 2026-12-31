@@ -15,7 +15,7 @@ const TRANSPORT_MEMBERS = ['close', 'info', 'onDisconnect', 'open', 'readable', 
 
 describe('Transport interface', () => {
   it('has exactly the reviewed members', () => {
-    expectTypeOf<keyof Transport>().toEqualTypeOf<(typeof TRANSPORT_MEMBERS)[number] | 'readDiagnostics'>();
+    expectTypeOf<keyof Transport>().toEqualTypeOf<(typeof TRANSPORT_MEMBERS)[number] | 'readDiagnostics' | 'checkAnswerOwed'>();
   });
 
   it('GuardedTransport adds only read-only state and a tighten-only line cap to it', () => {

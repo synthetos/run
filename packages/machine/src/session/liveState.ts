@@ -107,6 +107,8 @@ export interface ConnectionMemory extends InterruptedRecords {
    * ended without a board type, `held` or `running` (after a `!` or not), or ruled out.
    */
   readonly secondTry?: 'open' | 'held' | 'running' | 'never';
+  /** The bootloader check on this port ended without the board's answer to its `S`: it may still come, once (checkAnswer.ts). */
+  readonly checkAnswerOwed?: boolean;
 }
 
 export interface ConnectionNotices {
