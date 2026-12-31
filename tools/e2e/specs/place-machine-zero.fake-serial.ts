@@ -37,7 +37,13 @@ async function placeJob(page: Page, program: string, switches = false) {
   await expect(place.locator('[data-place="zero-source"]')).toHaveCount(0);
   await page.locator('[data-job-step="run"]').click();
   if (switches) {
-    expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'home', axes: ['x', 'y', 'z'] } })).toMatchObject({ ok: true });
+    // Home is refused until the board's settings are read and while the file is checked.
+    await expect.poll(async () => {
+      const { job, values } = await session(worker) as unknown as { job: { phase: string } | null; values: Record<string, { status: number } | undefined> };
+      return [job?.phase, ...['x', 'y', 'z'].map(axis => values[axis]?.status)];
+    }, { timeout: 15_000 }).toEqual(['ready', 0, 0, 0]);
+    const reply = await request(worker, { v: 3, kind: 'motion', command: { op: 'home', axes: ['x', 'y', 'z'] } }) as { ok: boolean; message?: string };
+    expect(reply, reply.message).toMatchObject({ ok: true });
     await expect.poll(async () => (await session(worker)).base, { timeout: 15_000 }).toBe('IDLE_HOMED');
   } else {
     await page.getByRole('button', { name: /Set (the )?machine zero here, without homing/ }).first().click();

@@ -177,6 +177,34 @@ describe('StopControls', () => {
   });
 });
 
+// Walk of 2026-12-31: one Pause left both buttons loud on an idle machine after the job was done.
+it.each(['resumed and done', 'stopped while held', 'done before a hold was reported', 'a new connection'])('the loud colour of a Pause ends: %s', how => {
+  const { c, own } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('running', { epoch: 1 }));
+  c.pause();
+  if (!how.startsWith('done')) c.setSnapshot(at('held', { epoch: 1 }));
+  expect(c.view.value.prominent).toBe(true);
+  if (how.startsWith('resumed')) {
+    c.setSnapshot(at('running', { epoch: 1 }));
+    expect(c.view.value.prominent).toBe(true);
+  }
+  c.setSnapshot(at('idle', { epoch: how.startsWith('a new') ? 2 : 1 }));
+  expect(c.view.value.prominent).toBe(false);
+  expect(own).toHaveBeenCalledTimes(1);
+});
+
+it('a Pause with no answer yet stays loud, also on the way out of an earlier hold', async () => {
+  const { c } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('held'));
+  c.setSnapshot(at('running'));
+  c.pause();
+  await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
+  c.setSnapshot(at('starting'));
+  expect(c.view.value).toMatchObject({ band: 'pause-no-answer', prominent: true });
+});
+
 describe('StopControls: pause responses', () => {
   it('Pause in a LIVE tab goes to its own worker and to every worker, synchronously; "Pausing…" until a hold is reported, then W30', () => {
     const { c, sent, own } = controls();

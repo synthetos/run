@@ -6,14 +6,21 @@ import { blockedFileNote } from '../blockingFindings.ts';
 import { checkedText } from '../lineWords.ts';
 import { usePublishNotes } from '../notes/usePublishNotes.ts';
 import { zeroNote } from './zeroNote.ts';
+import { Z_ZERO_TOO_HIGH, zeroTooHigh } from './zeroTooHigh.ts';
 import type { Note } from '../notes/notes.ts';
+
+export function blockedNote(report: NonNullable<PanelState['report']>): Note {
+  const file = blockedFileNote(report.blocks)[0];
+  if (file === undefined) return { id: 'file-check', topic: 'File', title: 'This file cannot run.', body: 'Review the G-code findings.', tone: 'warn' };
+  return zeroTooHigh(report) ? { ...file, ...Z_ZERO_TOO_HIGH, link: { kind: 'step', step: 'zero', label: 'Go to Zero' } } : file;
+}
 
 function fileNotes({ report, mine, job, result }: PanelState, notes: Note[]): void {
   if (report !== null && mine && job !== null) {
     if (!report.blocked && sourceProblem(activeJob.value)) return;
     const checked = checkedText(job.total, result === null ? null : result.sourceLines.length, report.splits);
     notes.push(report.blocked
-      ? (blockedFileNote(report.blocks)[0] ?? { id: 'file-check', topic: 'File', title: 'This file cannot run.', body: 'Review the G-code findings.', tone: 'warn' })
+      ? blockedNote(report)
       : { id: 'file-check', topic: 'File', title: 'File checked.', body: `${(result?.fileLines ?? job.total).toLocaleString('en-US')} lines, about ${duration(report.seconds)}.`, detail: `${checked}.`, tone: 'info' });
   }
 }

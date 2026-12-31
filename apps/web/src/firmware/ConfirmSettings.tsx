@@ -11,7 +11,7 @@ export function ConfirmSettings({ changes, boardId: rawBoardId, blocked, restore
   const [ticks, setTicks] = useState<readonly string[]>([]);
   const [typed, setTyped] = useState('');
   const boardId = boardText(rawBoardId) || 'no board id';
-  const text = c5({ settings: changes.length, machineName: 'this board', boardId, changes: changes.map((c) => `${c.key} ${c.words}`).join('; '), highRisk: high.map((c) => c.label) });
+  const text = c5({ settings: changes.length, machineName: 'this board', boardId, changes: changes.map((c) => `${c.label} ${c.words}`).join('; '), highRisk: high.map((c) => c.label) });
   const ready = high.every((c) => ticks.includes(c.key)) && (high.length === 0 || typed.trim() === TYPED_WORDS.write);
   return h(
     DialogWrap,

@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import type { OperationDepth } from '../../../gcode-worker/fileFacts.ts';
 import { datumPoint, fixtureTop, type Job } from '../../jobModel.ts';
+import { bedIsPlaceholder } from '../../machineBeds.ts';
 
 export function depthBands(cuts: readonly OperationDepth[]) {
   if (cuts.length <= 6) return cuts;
@@ -21,7 +22,9 @@ export function SideView({ job, cuts, zeroZ, color }: { color?: (tool: number | 
   if (!cuts.length) return null;
   const stock = job.setup.stock.thickness;
   const top = fixtureTop(job) + stock;
-  const shift = top - (zeroZ === undefined ? datumPoint(job).z : zeroZ - job.setup.bed.toMachine.z);
+  const { bed } = job.setup;
+  // The board's zero says how deep the cut is only over a bed whose height was measured.
+  const shift = top - (zeroZ === undefined || bedIsPlaceholder(bed) ? datumPoint(job).z : zeroZ - bed.toMachine.z);
   const bands = depthBands(cuts);
   const depths = bands.map(c => Math.max(0, shift-c.z));
   const deepest = depths.reduce((a,b) => Math.max(a,b),0);

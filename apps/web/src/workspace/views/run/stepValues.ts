@@ -5,12 +5,13 @@ import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import type { PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { sourceProblem } from '../../../projects/jobSource.ts';
 import { activeJob, type Job } from '../../jobModel.ts';
-import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
+import { jobUi, loadPlan, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
 import { JOB_STEPS, type JobStep } from '../../jobWorkflow.ts';
 import type { WorkspaceModel } from '../../model.ts';
-import { currentFile } from '../../fileBridge.ts';
-import { fileZeroOf } from '../../fileZeroOf.ts';
-import { stepPassed } from '../../passedSteps.ts';
+import { fileKey } from '../../../preview/gcodeList.ts';
+import { boardZeroCheck } from '../../boardZeroCheck.ts';
+import { stockPassed } from '../../passedSteps.ts';
+import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
 
 export type StepState = 'todo' | 'current' | 'done' | 'needs' | 'blocked';
 
@@ -63,25 +64,21 @@ function statedStock({ setup: { stock } }: Job, result: PreviewResult | null): b
     stated.width === stock.width && stated.depth === stock.depth && stated.thickness === stock.thickness;
 }
 
-/** The file states this zero, point and height, and the job uses it. A point read from the cuts is only a guess. */
-function statedZero({ placement: { zeroFrom, datum } }: Job, result: PreviewResult | null): boolean {
-  const file = currentFile.value;
-  const stated = file?.preview === result ? fileZeroOf(file)?.stated : undefined;
-  return zeroFrom !== 'machine' && stated?.corner === datum.corner && stated.height === datum.height;
-}
-
-function zeroState(job: Job | null, result: PreviewResult | null): Indicator['state'] {
+/** Done only while Run's own list says the board's zero matches the plan. */
+function zeroState(job: Job | null, result: PreviewResult | null, name: string | null, board: JobUi['snapshot']): Indicator['state'] {
   if (!result || !job) return 'todo';
-  if (stockWarning(job)) return 'needs';
-  return stepPassed(job, 'zero') || statedZero(job, result) ? 'done' : 'todo';
+  if (stockWarning(job) || zeroTooHighFor(board?.job, result)) return 'needs';
+  if (board === null) return 'todo';
+  const saved = name === null ? null : loadPlan(fileKey(name, result.bytes, result.hash));
+  return boardZeroCheck(board, saved).zero.state === 'match' ? 'done' : 'todo';
 }
 
-function preparation(job: Job | null, result: PreviewResult | null, name: string | null): Record<'file' | 'stock' | 'zero', Indicator> {
-  const stock = job !== null && (stepPassed(job, 'stock') || statedStock(job, result));
+function preparation(job: Job | null, result: PreviewResult | null, name: string | null, board: JobUi['snapshot']): Record<'file' | 'stock' | 'zero', Indicator> {
+  const stock = job !== null && (stockPassed(job) || statedStock(job, result));
   return {
     file: { value: name ?? 'None open', state: result ? 'done' : 'todo' },
     stock: { value: job ? stockSize(job) : 'Define stock', state: stock ? 'done' : 'todo' },
-    zero: { value: job ? placement(job) : 'Choose datum', state: zeroState(job, result) },
+    zero: { value: job ? placement(job) : 'Choose datum', state: zeroState(job, result, name, board) },
   };
 }
 
@@ -92,7 +89,7 @@ export function stepValues(parts: PreviewParts, model: WorkspaceModel | null, cu
   const ui = jobUi(model?.live.value ?? null);
   const finished = ui.job?.phase === 'done' && result !== null && result.hash === ui.job.hash;
   const values = {
-    ...preparation(job, result, parts.state.fileName),
+    ...preparation(job, result, parts.state.fileName, ui.snapshot),
     check: checkStep(ui, result, job, current),
     run: execution(ui, current, finished),
   };
