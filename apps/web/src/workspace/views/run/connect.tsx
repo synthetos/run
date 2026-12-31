@@ -3,7 +3,7 @@ import { accountState, signInHref } from '../../../live/account.ts';
 import { ConnectPanel, refusedTitle } from '../../../live/ConnectPanel.tsx';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { DialogWrap } from '../../dialogs/DialogWrap.tsx';
-import { connected, type LiveActions, type LiveView, type WorkspaceModel } from '../../model.ts';
+import { connected, reconnectFor, type LiveActions, type LiveView, type WorkspaceModel } from '../../model.ts';
 import { reportsNotice } from '../../reportsNotice.ts';
 import { openFirmwareUpdate, viewRequest } from '../../boardNavigation.ts';
 import { belowStrip } from '../../ui.ts';
@@ -15,6 +15,10 @@ import { BannerWaitDialog, shownBannerWait } from './bannerWait.tsx';
 /** The Connect card: the existing LIVE entry flow (live/ConnectPanel.ts), restyled. C1 opens as a dialog. */
 export function ConnectNotice({ model, onView, compact = false }: { readonly model: WorkspaceModel | null; readonly onView?: (view: string) => void; readonly compact?: boolean }): ComponentChild {
   const { isConnected, step, view, actions, panel } = connectionState({ model });
+  const retry = reconnectFor(view, actions);
+  if (retry) {
+    return h('button', { type: 'button', class: 'button', 'data-action': 'reconnect', onClick: retry }, 'Reconnect');
+  }
   const heading = isConnected
     ? 'Connected'
     : step === 'refused'

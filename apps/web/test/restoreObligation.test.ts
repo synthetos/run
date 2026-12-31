@@ -13,12 +13,21 @@ function database(records: Map<string, unknown>): IDBFactory {
     const draft = new Map(records);
     let failed = false;
     const tx = { error: null as Error | null, oncomplete: null as (() => void) | null, onabort: null as (() => void) | null, objectStore: () => store };
+    const requests: (() => void)[] = [];
     const store = {
+      get: (key: string) => {
+        const request = { result: draft.get(key), onsuccess: null as (() => void) | null };
+        requests.push(() => request.onsuccess?.());
+        return request;
+      },
+      delete: (key: string) => draft.delete(key),
       add: (value: unknown, key: string) => { if (draft.has(key)) failed = true; else draft.set(key, value); },
       put: (value: unknown, key: string) => { draft.set(key, value); },
     };
     queueMicrotask(() => {
       if (failed) { tx.error = new Error('ConstraintError'); tx.onabort?.(); return; }
+      for (const request of requests) request();
+      records.clear();
       for (const [key, value] of draft) records.set(key, value);
       tx.oncomplete?.();
     });
@@ -56,4 +65,22 @@ it('saves the restore and the mark together when nothing is owed', async () => {
   expect(records.get(KEY)).toEqual(pending(0));
   expect([...records.values()]).toContainEqual(mark);
   expect(records.size).toBe(2);
+});
+
+it('keeps an interrupted write across a banner, reload and another tab until that exact write verifies', async () => {
+  const records = new Map<string, unknown>();
+  const open = () => browserBootloaderMarks(() => database(records));
+  const first = open();
+  await first.put(mark, pending(0), true);
+  await first.clear(mark);
+  const second = open();
+  expect(await second.unfinished?.('B1')).toBe(true);
+  expect(await second.unfinished?.('B2')).toBe(false);
+  const retry = { ...mark, nonce: 'retry' };
+  await second.put(retry, undefined, true);
+  await first.verified?.(mark);
+  expect(await open().unfinished?.('B1')).toBe(true);
+  await second.verified?.(retry);
+  expect(await open().unfinished?.('B1')).toBe(false);
+  expect(records.get(KEY)).toEqual(pending(0));
 });

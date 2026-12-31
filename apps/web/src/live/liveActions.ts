@@ -32,7 +32,7 @@ export async function saveTranscript(ctx: Pick<LiveContext, 'worker' | 'state' |
  * Only a close the worker confirmed removes the marker (W6). A refusal is shown in
  * the allow matrix's own words next to Disconnect, never swallowed.
  */
-export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'poller' | 'entry' | 'state' | 'publish' | 'options'>): Promise<void> {
+export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'poller' | 'entry' | 'state' | 'publish' | 'options'>): Promise<boolean> {
   const worker = ctx.worker;
   let refused: string | null = null;
   ctx.state.refusedByState = false;
@@ -61,6 +61,19 @@ export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'po
   }
   ctx.state.disconnectRefused = closed ? null : (refused ?? 'Disconnect failed.');
   ctx.publish();
+  return closed;
+}
+
+function reconnectAction(ctx: LiveContext) {
+  let pending = false;
+  return () => {
+    if (pending || !ctx.state.message?.snapshot.overlays.includes('LOST')) return;
+    pending = true;
+    ctx.alarm.unlock();
+    void disconnect(ctx).then(async closed => {
+      if (closed) await ctx.entry.begin();
+    }).finally(() => { pending = false; });
+  };
 }
 
 /** The frozen actions object the views read. */
@@ -71,6 +84,7 @@ export function liveActions(ctx: LiveContext): LiveActions {
   const firmware = state.firmwareHub === null || worker === null ? {} : { firmware: state.firmwareHub.actions };
   return Object.freeze({
     connect: () => void entry.begin(),
+    reconnectLost: reconnectAction(ctx),
     confirm: (ticked: readonly boolean[]) => void entry.confirm(ticked),
     cancel: () => entry.reset(),
     ...commands(worker),

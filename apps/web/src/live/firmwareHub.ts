@@ -1,3 +1,4 @@
+import { refusal } from '../firmware/backupImage.ts';
 import { backupTarget } from '../firmware/backupTarget.ts';
 /**
  * The Firmware and Backups tabs on the page (SAFETY §4.8 as amended 2026-11-03 and 2026-11-09): wires
@@ -12,7 +13,7 @@ import { restoreChanges, settingsReadGroups, type PlannedChange, type SettingVal
 import { openFirmwareCatalog } from './firmwareCatalog.ts';
 import { fetchFirmwareImage } from '../cloud/live.ts';
 import { FirmwareUpdater } from '../firmware/updater.ts';
-import { installedKey, memoryRepository, NOT_MILLIMETRES, openRepository, parseBackupImport, settingsRecord, trustRecords, type BackupRepository, type InstalledRecord, type SettingsBackupRecord } from '../firmware/store.ts';
+import { describeBackup, installedKey, memoryRepository, NOT_MILLIMETRES, openRepository, parseBackupImport, settingsRecord, trustRecords, type BackupRepository, type InstalledRecord, type SettingsBackupRecord } from '../firmware/store.ts';
 import { approvalEnvironment } from '../machine-worker/approval.ts';
 import type { FlashBackupsPost, FlashCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { FirmwareActions, FirmwareDownload, FirmwareHubView } from '../workspace/model.ts';
@@ -64,6 +65,15 @@ async function backupRepository(required: boolean): Promise<BackupRepository> {
   }
 }
 
+async function putBack(repo: BackupRepository, updater: FirmwareUpdater, id: string) {
+  const record = (await repo.listFirmware()).find((f) => f.id === id);
+  if (record === undefined || record.boardId === null) return 'That firmware backup is not on this computer.';
+  const facts = await describeBackup(record);
+  const blocked = refusal(facts.imageKind);
+  if (blocked) return blocked;
+  return updater.start({ source: { kind: 'backup', boardId: record.boardId, fb: facts.fb }, hex: record.hex, name: `firmware backup ${record.takenAt}` });
+}
+
 export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub> {
   const repo = await backupRepository(deps.requirePersistent === true);
   const catalog = await openFirmwareCatalog(approvalEnvironment(location.origin), deps.onChange);
@@ -106,7 +116,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
     loadedRevision = updater.revision;
     installedFor = boardId;
     settings = (await repo.listSettings()).map(({ file, ...rest }) => ({ ...rest, settingsCount: Object.keys(file.tokens).length }));
-    firmware = (await repo.listFirmware()).map(({ hex: _h, eeprom: _e, ...rest }) => rest);
+    firmware = await Promise.all((await repo.listFirmware()).map(describeBackup));
     trust = await trustRecords(deps.store);
     installed = boardId === null ? null : (((await deps.store.get(installedKey(boardId))) as InstalledRecord | undefined) ?? null);
     deps.onChange();
@@ -157,11 +167,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       setDownload(null);
       return updater.start({ source: { kind: 'release', hv: release.hv, fb: release.fb, file: release.file }, hex: image.hex, name: release.file });
     },
-    putBack: async (id) => {
-      const record = (await repo.listFirmware()).find((f) => f.id === id);
-      if (record === undefined || record.boardId === null) return 'That firmware backup is not on this computer.';
-      return updater.start({ source: { kind: 'backup', boardId: record.boardId, fb: record.fb }, hex: record.hex, name: `firmware backup ${record.takenAt}` });
-    },
+    putBack: id => putBack(repo, updater, id),
     flashCustom: (name, text) => updater.start({ source: { kind: 'custom', name, confirmed: true }, hex: text, name }),
     recover: () => updater.recover(),
     cancel: () => updater.cancel(),
@@ -211,7 +217,8 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
     downloadFirmware: async (id) => {
       const r = (await repo.listFirmware()).find((f) => f.id === id);
       if (r === undefined) return;
-      downloadTranscript(document, r.hex, `synthetos-firmware-${(r.boardId ?? 'no-board-id').replace(/[^A-Za-z0-9_-]+/g, '-')}-${typeof r.fb === 'number' ? r.fb.toFixed(2) : 'unknown'}-${r.takenAt.slice(0, 19).replace(/:/g, '')}.hex`, 'text/plain');
+      const { fb } = await describeBackup(r);
+      downloadTranscript(document, r.hex, `synthetos-firmware-${(r.boardId ?? 'no-board-id').replace(/[^A-Za-z0-9_-]+/g, '-')}-${typeof fb === 'number' ? fb.toFixed(2) : 'unknown'}-${r.takenAt.slice(0, 19).replace(/:/g, '')}.hex`, 'text/plain');
     },
     deleteFirmware: async (id) => {
       await repo.deleteFirmware(id);

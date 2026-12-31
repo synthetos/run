@@ -13,7 +13,7 @@ import { stripStatus } from '../src/workspace/status.ts';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
 import { positionLabel } from '../src/workspace/homeControls.ts';
 import { remember, restoreMotionAnswers } from '../src/live/motionAnswers.ts';
-import { UnknownChip, UnknownModal } from '../src/workspace/unknownModal.ts';
+import { UnknownChip, UnknownModal, askUnknownAgain } from '../src/workspace/unknownModal.ts';
 import { snap, view, type Snapshot } from './runMotionHarness.ts';
 
 const HOMING = { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2, yam: 1, ysn: 1, ysx: 0, ysv: 500, yam2: 0, zam: 1, zsn: 0, zsx: 0, zsv: 0, aam: 0, asn: 0, asx: 0, asv: 0 };
@@ -155,6 +155,8 @@ it.each([1, 0])('says that the last job was cut off, and that the spindle is on 
   const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN', notices: { previousLiveSession: true },
     live: { ...snap({}).live, spe, interruptedJob: true } }), HOMING);
   const html = renderToString(h(UnknownModal, { model: model(v) }));
+  // The cut-off job comes before how the link ended: a cable pull on this page changes nothing here.
+  expect(renderToString(h(UnknownModal, { model: model({ ...v, lostHere: true }) }))).toBe(html);
   expect(html).toContain('>The last job was cut off.<');
   expect(html).toContain(`>${spe ? 'The spindle is on. Stop job turns it off. ' : ''}The tool may still be in the work. Home the machine or set its position before the next job.<`);
   expect(html).not.toContain('last session ended');
@@ -251,4 +253,46 @@ it('names the axes set immediately after C26 has been accepted', async () => {
   } finally {
     await restoreMotionAnswers(memoryDeviceSafety());
   }
+});
+
+it.each([false, true])('W6 distinguishes a reload from a cable pull on this page (%s)', lostHere => {
+  const live = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    notices: { ...snap({}).notices, previousLiveSession: true } }), HOMING);
+  const v = { ...live, lostHere };
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  const strip = stripStatus(v, null);
+  expect(html.includes('The machine may have kept moving after the connection was lost.')).toBe(lostHere);
+  expect(html.includes('The machine may have kept moving after this page stopped.')).toBe(!lostHere);
+  expect(strip.text).toBe(lostHere ? 'Position not verified: this page lost its connection to the board.'
+    : 'Position not verified: the last session ended while connected.');
+});
+
+/** A board that needs its position checked after an update. `later`: a connection after the one the update checked. */
+function updated(state: string, epoch = 5) {
+  const v = withSettings(snap({ epoch, base: 'CONNECTED_UNKNOWN', primaryOverlay: 'UNKNOWN',
+    overlays: state === 'review' ? ['UNKNOWN', 'NEEDS_REVIEW'] : ['UNKNOWN'],
+    live: { ...snap().live, ...(state === 'interrupted' ? { interruptedHome: ['x' as const] } : {}), ...(state === 'cut job' ? { interruptedJob: true as const } : {}) },
+    notices: { ...snap().notices, positionCheckRequired: true, ...(state === 'lost' ? { previousLiveSession: true as const } : {}) },
+  }), HOMING);
+  return model({ ...v, message: { ...v.message,
+    flash: { phase: 'done', versionCheck: { ok: state !== 'unchecked' }, checkedEpoch: state === 'later' ? epoch - 1 : epoch },
+    postFlash: { phase: state === 'restore' ? 'restoreRequired' : 'clear' },
+  } } as LiveView);
+}
+
+it.each(['verified', 'lost', 'restore', 'unchecked', 'review', 'interrupted', 'cut job', 'later'])('post-update position exits: %s', state => {
+  const m = updated(state);
+  const card = renderToString(h(UnknownChip, { model: m }));
+  expect(card.includes('Home all configured axes')).toBe(state === 'verified');
+  expect(card.includes('Set machine zero here')).toBe(state === 'verified');
+  const question = renderToString(h(UnknownModal, { model: m }));
+  expect(question.includes('data-action="unknown-later"')).toBe(state !== 'verified');
+});
+
+it('asks the question after an update once something asks for it, on that connection only', () => {
+  const asked = (epoch: number) => renderToString(h(UnknownModal, { model: updated('verified', epoch) })).includes('data-action="unknown-later"');
+  expect(asked(71)).toBe(false);
+  askUnknownAgain(updated('verified', 71));
+  expect(asked(71)).toBe(true);
+  expect(asked(72)).toBe(false);
 });

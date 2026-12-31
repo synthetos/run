@@ -344,7 +344,7 @@ describe('Apply results', () => {
 describe('the settings controls gate (enabled only with the phase switch on and the machine idle)', () => {
   it('directs recoverable reconnects to the position check in Job', () => {
     const s = snap({ primaryOverlay: 'UNKNOWN', overlays: ['UNKNOWN'] });
-    expect(settingsWriteBlocked(view(s))).toBe('Position not verified. Job → Check…');
+    expect(settingsWriteBlocked(view(s))).toBe('Open Job and answer the position question.');
     expect(settingsWriteBlocked(view({ ...s, overlays: ['UNKNOWN', 'READ_ONLY'] }))).toContain('disconnect and connect again');
   });
 

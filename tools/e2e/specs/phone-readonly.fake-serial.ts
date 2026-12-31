@@ -57,6 +57,8 @@ for (const level of ['simple', 'advanced']) {
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       const release = page.locator('.release-list [data-release]');
+      // The phone pager renders one row after the media-query change event.
+      await expect(release).toHaveCount(1);
       const title = await reachable(release.locator('[data-release-title]'));
       expect(title.width, JSON.stringify({ title, width, height })).toBeGreaterThanOrEqual(120);
       await reachable(release.locator('[data-action=update-release]'));

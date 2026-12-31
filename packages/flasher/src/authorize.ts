@@ -19,6 +19,8 @@
  * - a listed release is for this board's hardware version (`hv`) and part,
  *   and an image for the simulated board is refused on a real port;
  * - a firmware image backup is this board's own (its board id);
+ * - a backup or a custom file is not a copy read during an unfinished update
+ *   (its first page is still the planner's jump to the bootloader);
  * - custom (unsigned) firmware was confirmed explicitly by the user;
  * - the settings backup was saved first (or the board's firmware cannot be
  *   read token by token, which the caller states, and the raw EEPROM read in
@@ -26,9 +28,13 @@
  */
 import type { FirmwareRelease } from '@synthetos/protocol';
 import { mintBootloaderCapability, type BootloaderCapability } from './bootloaderCapability.ts';
-import { parseIntelHex, type HexImage } from './targets/xboot-xmega/ihex.ts';
+import { parseIntelHex, type HexError, type HexImage } from './targets/xboot-xmega/ihex.ts';
 import type { Part } from './targets/xboot-xmega/part.ts';
+import { startsInBootloader } from './targets/xboot-xmega/plan.ts';
 import { isSha256, sha256Hex } from './core/sha256.ts';
+
+/** Why a copy read during an unfinished update is never written, whether it comes from the list or from a file. */
+export const INCOMPLETE_IMAGE = "Taken during an unfinished update. It can't be put back.";
 
 /** Port opens one authorization may cover (the first open plus recovery reopens). */
 export const MAX_OPENS = 32;
@@ -121,6 +127,10 @@ function refuse(code: FlashRefusal, message: string): Authorized {
   return { ok: false, code, message };
 }
 
+const parseRefusal = (error: HexError): string => `The image was refused: ${error.message}${error.line === undefined ? '' : ` (line ${error.line})`}`;
+
+const unfinishedCopy = (source: FlashSource, image: HexImage): boolean => source.kind !== 'release' && startsInBootloader(image.bytes, image.part);
+
 export async function authorizeFlash(check: FlashCheck): Promise<Authorized> {
   const { source, hexText, board, part } = check;
   if (check.settingsBackup === 'missing') return refuse('no-settings-backup', 'Back up the settings first: nothing is flashed without a settings backup.');
@@ -146,6 +156,7 @@ export async function authorizeFlash(check: FlashCheck): Promise<Authorized> {
       break;
   }
   const parsed = parseIntelHex(hexText, part);
-  if (!parsed.ok) return refuse('bad-image', `The image was refused: ${parsed.error.message}${parsed.error.line === undefined ? '' : ` (line ${parsed.error.line})`}`);
+  if (!parsed.ok) return refuse('bad-image', parseRefusal(parsed.error));
+  if (unfinishedCopy(source, parsed.image)) return refuse('bad-image', INCOMPLETE_IMAGE);
   return { ok: true, authorization: new FlashAuthorization(CONSTRUCT, parsed.image, actual, source, board) };
 }

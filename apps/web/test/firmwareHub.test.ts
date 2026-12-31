@@ -13,7 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releasesForHardware, type FirmwareRelease } from '@synthetos/protocol';
 import { mountFirmware, type FirmwareHub } from '../src/live/firmwareHub.ts';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
-import type { SnapshotMessage } from '../src/machine-worker/rpc.ts';
+import type { FlashBackupsPost, SnapshotMessage } from '../src/machine-worker/rpc.ts';
+import { INCOMPLETE_IMAGE } from '@synthetos/flasher';
 import type { FirmwareDownload } from '../src/workspace/model.ts';
 import type { BackupFile } from '../src/live/backup.ts';
 import { clearDraft, draftStore } from '../src/workspace/boardFacts.ts';
@@ -162,6 +163,16 @@ describe('firmware hub: downloading a listed release (OD-10)', () => {
       expect(await pending).toBeNull();
       expect(flashes.length).toBe(proceed ? 1 : 0);
     }
+  });
+
+  it('never sends a copy taken during an unfinished update to the worker', async () => {
+    const { hub: h, flashes } = await hub(served());
+    h.onBackups({ backups: { id: 1, boardId: 'B1', fb: 450.07, fv: 0.97, eeprom: new Uint8Array(4), hex: IMAGE.toString('latin1'), sha256: '', interrupted: true, crc: 0 } } as unknown as FlashBackupsPost);
+    await vi.waitFor(() => expect(h.view().firmware).toHaveLength(1));
+    const saved = [...flashes];
+    expect(await h.actions.putBack(h.view().firmware[0]!.id)).toBe(INCOMPLETE_IMAGE);
+    expect(flashes).toEqual(saved);
+    expect(h.updater.step).toEqual({ kind: 'idle' });
   });
 
   it('the committed staging list offers 440.21 for hardware version 8 from GitHub Releases, not recommended, not below the minimum', async () => {

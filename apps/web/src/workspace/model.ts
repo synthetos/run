@@ -47,6 +47,7 @@ export type BackupStatus =
   | { readonly kind: 'failed'; readonly message: string };
 
 export interface LiveView {
+  readonly lostHere?: boolean;
   readonly lostJob?: import('../live/linkHistory.ts').LostJob;
   readonly entry: EntryState;
   readonly advisoryBlocked: AdvisoryCheck | null;
@@ -151,6 +152,7 @@ export interface LiveActions {
   readonly ackFault?: () => Promise<string | null>;
   readonly bindRotary?: (epoch: number, board: string | null) => void;
   readonly disconnect: () => void;
+  readonly reconnectLost?: () => void;
   readonly saveTranscript: () => void;
   readonly keepBoardSettings: () => void;
   readonly backup: () => void;
@@ -225,4 +227,8 @@ export function portOpen(view: LiveView): boolean {
 export function connected(view: LiveView): boolean {
   const s = snapshotOf(view);
   return s !== null && s.base !== 'NOT_CONNECTED';
+}
+
+export function reconnectFor(view: LiveView | null, actions: LiveActions | null, gated = false) {
+  return !gated && view?.message?.snapshot.overlays.includes('LOST') ? actions?.reconnectLost : undefined;
 }

@@ -25,6 +25,7 @@ export type FirmwareHub = Awaited<ReturnType<typeof mountFirmware>>;
 
 /** Everything the views read that is not owned by one of the parts below. */
 export interface LiveState {
+  lostHere?: boolean;
   lostJob?: import('./linkHistory.ts').LostJob | undefined;
   advisoryBlocked: AdvisoryCheck | null;
   message: SnapshotMessage | null;
@@ -79,6 +80,7 @@ export function publishLive(ctx: Omit<LiveContext, 'publish'>, model: WorkspaceM
     entry: ctx.entry.state,
     advisoryBlocked: state.advisoryBlocked,
     message,
+    ...(state.lostHere && !message?.observer ? { lostHere: true } : {}),
     ...(state.lostJob ? { lostJob: state.lostJob } : {}),
     receivedAt: state.receivedAt,
     now: performance.now(),

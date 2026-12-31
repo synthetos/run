@@ -50,6 +50,22 @@ it.each([1, 0])('names the cut-off job, and the spindle only while the board rep
   expect(stripStatus(view(s), null).text).toBe('Position not verified: the last job was cut off.' + (spe ? ' The spindle is on.' : ''));
 });
 
+it.each([
+  { board: 'done', machineClass: 'end', overlays: ['UNKNOWN'], title: 'Connected · state unknown', text: 'Position not verified: the last job was cut off. The spindle is on.' },
+  { board: 'paused', machineClass: 'held', overlays: ['UNKNOWN'], title: 'Paused · spindle still on', text: null },
+  { board: 'paused with moves left', machineClass: 'held', overlays: ['ORPHANED_MOTION', 'UNKNOWN'], title: 'Job connection lost', text: 'Use Stop job to end the moves left in the board.' },
+  { board: 'offline', machineClass: 'end', overlays: ['LOST', 'UNKNOWN'], title: 'Connection lost', text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' },
+] as const)('after a cable pull on this page cut a job off, on a board that is $board', ({ machineClass, overlays, title, text }) => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', overlays, canStopOrphan: true, notices: { previousLiveSession: true },
+    live: { ...snap().live, machineClass, spe: 1, interruptedJob: true } });
+  const lostJob = { boardId: s.identity!.id!,reported: 24, sent: 32, total: 90 };
+  const status = stripStatus({ ...view(s), lostHere: true, lostJob }, null);
+  expect(status.title).toBe(title);
+  if (text === null) expect(status.text).toBeNull();
+  else expect(status.text).toContain(text);
+  expect(status.text ?? '').not.toContain('this page lost its connection');
+});
+
 it('without a record says only that the spindle is on, at rest and with no job running', () => {
   const live = { ...snap().live, spe: 1 };
   const text = (extra: Record<string, unknown>) => stripStatus(view(snap({ live, ...extra })), null).text;
