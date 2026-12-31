@@ -1,3 +1,8 @@
+import { PORT_STUCK_ADVICE } from '../src/machine-worker/bootloaderAdvice.ts';
+import { uiLevel } from '../src/workspace/jobWorkflow.ts';
+import { ConnectNotice } from '../src/workspace/views/run/connect.tsx';
+import { VersionDiffers } from '../src/workspace/views/firmware/VersionDiffers.tsx';
+import type { Choices } from '../src/workspace/views/firmware/OtherVersions.tsx';
 import { h, options, type VNode } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it, vi } from 'vitest';
@@ -227,4 +232,68 @@ it.each([true, false])('offers only allowed bootloader actions, startAllowed=%s'
   expect(buttons.has('start-firmware')).toBe(startAllowed);
   expect(buttons.has('update-release')).toBe(false);
   expect(buttons.has('flash-recover')).toBe(false);
+});
+
+it('shows the unplug step after Dismiss with a stuck port in Simple and Advanced', () => {
+  const before = uiLevel.value.value;
+  try {
+    for (const level of ['simple', 'advanced'] as const) {
+      uiLevel.value.value = level;
+      const { html } = firmware({ marked: true, message: PORT_STUCK_ADVICE });
+      expect(html).toContain(PORT_STUCK_ADVICE);
+      expect(html).not.toContain('To clear the mark: press Connect');
+      expect(html).toContain('flash-dismiss');
+    }
+  } finally { uiLevel.value.value = before; }
+});
+
+it.each([
+  { step: 'idle' },
+  { step: 'refused', refusal: { kind: 'open-failed', message: 'Port busy' } },
+] as const)('disables strip Connect in $step only while waiting for the cancelled update to restart', entry => {
+  const model = createWorkspaceModel();
+  const base = view(snap({ base: 'NOT_CONNECTED', identity: null, classification: null }));
+  for (const [phase, cancelling, restarting, disabled] of [
+    ['backup', true, false, true], ['failed', false, true, true], ['failed', false, false, false],
+    ['failed', true, false, false],
+  ] as const) {
+    const flash = { phase, cancelling, restarting } as FlashView;
+    model.live.value = { ...base, entry, message: { ...base.message!, flash } };
+    const button = renderButtons(h(ConnectNotice, { model, compact: true })).buttons.get('connect');
+    expect(button).toBeDefined();
+    expect(!!button?.disabled).toBe(disabled);
+  }
+});
+
+it('labels an older verified installation without claiming it is current', () => {
+  const { html } = firmware({ phase: 'done', board: { id: 'board', hv: 8, fb: 450.08, fv: 0.97 },
+    versionCheck: { expected: 450.07, reported: 450.07, ok: true } });
+  expect(html).toContain('Firmware installed');
+  expect(html).toContain('450.07');
+  expect(html).toContain('was 450.08');
+  expect(html).not.toContain('Your board is up to date');
+});
+
+it.each([
+  [450.07, 'a', undefined, true],
+  [450.06, 'a', undefined, false],
+  [450.07, 'b', undefined, false],
+  [450.07, 'a', 'withdrawn', false],
+  [450.08, 'a', undefined, false],
+] as const)('retry requires the allowed, available, identical image %s %s %s', (fb, hash, unavailable, allowed) => {
+  const target = { fb, sha256: hash.repeat(64), unavailable };
+  const expected = fb === 450.08 ? 450.07 : fb;
+  const flash = { target: { sha256: 'a'.repeat(64) }, versionCheck: { ok: false, expected, reported: 450.05 } } as FlashView;
+  const pick = vi.fn();
+  const list = { boards: [{ hv: 8, minimumFb: 450.07, releases: [target] }] };
+  const releases = { hub: { releases: { ok: true, list } }, shown: { hv: 8 }, enabled: true, running: false, fetching: false, pick } as unknown as Choices;
+  const { buttons, html } = renderButtons(h(VersionDiffers, { flash, releases }));
+  const button = buttons.get('update-release');
+  expect(!!button).toBe(allowed);
+  if (allowed) {
+    expect(html).toContain('Update to 450.07');
+    expect(button!.disabled).toBe(false);
+    button!.onClick();
+    expect(pick).toHaveBeenCalledWith(target);
+  }
 });

@@ -4,7 +4,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { uiLevel } from '../jobWorkflow.ts';
-import { BOOTLOADER_ADVICE } from '../../machine-worker/bootloaderAdvice.ts';
+import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE } from '../../machine-worker/bootloaderAdvice.ts';
 import { w28, w49 } from '@synthetos/safety';
 import type { FlashView } from '../../machine-worker/flashService.ts';
 import { signalText } from '../../shell/signal.tsx';
@@ -30,11 +30,12 @@ function saysBootloader(flash: FlashView): boolean {
 
 /** A failed update that offers no recovery: what stopped it, then Dismiss. */
 export function FlashFailedCard({ flash, actions }: { readonly flash: FlashView; readonly actions: Actions }): ComponentChild {
+  const advice = uiLevel.value.value === 'advanced' ? flash.message :
+    [PORT_STUCK_ADVICE, BOOTLOADER_ADVICE].find(text => flash.message?.includes(text));
   const fine = flash.wrote ? 'Pages were written: use recovery.' : saysBootloader(flash) ? null : 'The board may still be in its bootloader.';
   return h('section', { class: 'fw-sheet fw-body', 'data-region': 'flash-failed' },
     h('header', null, h('h2', null, 'Update stopped')),
-    flash.message && (uiLevel.value.value === 'advanced' || flash.message.includes(BOOTLOADER_ADVICE))
-      ? h('p', { role: 'alert' }, uiLevel.value.value === 'advanced' ? flash.message : BOOTLOADER_ADVICE) : null,
+    advice && h('p', { role: 'alert' }, advice),
     fine === null ? null : h('p', { class: 'fine' }, fine),
     h('button', { type: 'button', class: 'small', 'data-action': 'flash-dismiss', onClick: () => void actions?.firmware?.dismiss() }, 'Dismiss'));
 }

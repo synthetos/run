@@ -368,3 +368,18 @@ it.each(['banner', 'timeout', 'saving', 'posted'] as const)('cancel in xboot wai
   expect((await r.marks.find(PORT)) === null).toBe(mode !== 'timeout');
   if (mode === 'timeout') expect(service.view?.recoveryOffered).toBe(true);
 }, 30_000);
+
+it('a failed backup save without Cancel is a failure, never a cancellation', async () => {
+  const r = rig({});
+  await r.connect();
+  await beginUpdate(r);
+  expect(await r.until(() => !!r.backupsPost())).toBe(true);
+  const wrong = r.backupsPost()!.backups.sha256 === '0'.repeat(64) ? '1' : '0';
+  expect(r.host.flash.backupsSaved(wrong.repeat(64)).ok).toBe(false);
+  expect(await r.until(() => r.host.flash.view?.phase === 'failed')).toBe(true);
+  const result = r.host.flash.view;
+  expect(result?.cancelled).not.toBe(true);
+  expect(result?.message).toContain('The backups could not be saved');
+  expect(result?.message).not.toContain('Update cancelled');
+  expect(r.board.xboot.pageWrites).toEqual([]);
+}, 30_000);

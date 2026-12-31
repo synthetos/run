@@ -1,3 +1,5 @@
+import { releasesForHardware } from '@synthetos/protocol';
+import { offeredRelease } from './UpdateCard.tsx';
 import { signal } from '@preact/signals';
 import { h } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
@@ -82,6 +84,12 @@ const seen = signal<number | null>(null);
 
 export function alreadySeen(id: number) { return seen.value === id; }
 
+function resultTitle({ flash, hub }: Props, installed: number) {
+  const list = hub?.releases.ok ? releasesForHardware(hub.releases.list, flash.board?.hv) : null;
+  const latest = list && offeredRelease(list.releases.filter(r => r.fb >= (list.minimumFb ?? 0)), null);
+  return installed < Math.max(flash.board?.fb ?? 0, latest?.fb ?? 0) ? 'Firmware installed' : 'Your board is up to date';
+}
+
 export function UpdateDone(props: Props) {
   const { flash, advanced, post } = props;
   const visible = boardVisible.value && boardTab.value === 'firmware' && (!post || post.phase === 'clear');
@@ -95,7 +103,7 @@ export function UpdateDone(props: Props) {
     h('section', { class: 'fw-sheet' },
       h('div', { class: 'fw-body' },
         h('div', { class: 'fw-done-title' }, h('span', { class: 'fw-dial', 'aria-hidden': true }, h('svg', { viewBox: '0 0 58 58' },
-          h('circle', { cx: 29, cy: 29, r: 26, pathLength: 100, fill: 'none', stroke: 'currentColor', 'stroke-width': 5 })), h('b', null, '✓')), h('h2', null, 'Your board is up to date')),
+          h('circle', { cx: 29, cy: 29, r: 26, pathLength: 100, fill: 'none', stroke: 'currentColor', 'stroke-width': 5 })), h('b', null, '✓')), h('h2', null, resultTitle(props, check.reported))),
         h('div', { class: 'fw-done-version' }, h('strong', null, check.reported.toFixed(2)), old != null && ' was ' + old.toFixed(2)),
         h('div', { 'data-region': 'restore-summary' }, settings(props), offsetRows(post?.offsets))),
       h('div', { class: 'fw-foot' },

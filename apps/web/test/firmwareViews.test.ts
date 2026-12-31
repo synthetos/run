@@ -3,6 +3,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
 import type { LiveView } from '../src/workspace/model.ts';
+import { UpdateDone } from '../src/workspace/views/firmware/UpdateDone.tsx';
 import { FirmwareTab, flashBlocked } from '../src/workspace/views/FirmwareViews.ts';
 
 function board(message: Record<string, unknown>): LiveView {
@@ -101,4 +102,13 @@ it('a failed update still owns the page even when the version check belongs to a
   const out = renderToString(h(FirmwareTab, { view }));
   expect(out).toContain('data-region="flash-failed"');
   expect(out).not.toContain('data-region="firmware-releases"');
+});
+
+it('does not claim an intermediate version is current when a newer release is offered', () => {
+  const flash = { id: 76, phase: 'done', board: { fb: 450.06, hv: 8 }, target: { fb: 450.07 },
+    versionCheck: { ok: true, expected: 450.07, reported: 450.07 } };
+  const list = { boards: [{ hv: 8, minimumFb: 450.07, releases: [{ fb: 450.08, recommended: true, dialect: 'tinyg-en' }] }] };
+  const firmware = { releases: { ok: true, list }, step: { kind: 'idle' }, settings: [], firmware: [], trust: [] };
+  const props = { flash, hub: firmware, post: null, advanced: false, defaulted: false } as unknown as Parameters<typeof UpdateDone>[0];
+  expect(renderToString(h(UpdateDone, props))).toContain('Firmware installed');
 });
