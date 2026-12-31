@@ -11,7 +11,7 @@ export interface JogContext {
   readonly jog: JogFeed | null;
   /** Shared only by a jog and its first piece, including while a stop awaits the answer. */
   readonly firstJogPiece?: object;
-  /** A Stop job (of a jog or of anything else) whose M5 or M9 got no answer: it does not say they are off. */
+  /** A Stop job (of a jog or of anything else) whose M5 or M9 got no answer or was refused: it does not say they are off. */
   readonly outputsUnconfirmed?: true;
 }
 

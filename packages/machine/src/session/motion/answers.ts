@@ -33,7 +33,8 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
   }
   if (status !== 0) {
     const text = motionRefusal(t.s, line, status);
-    if (ctx !== null && (ctx.op === 'change' || (ctx.op === 'home' && ctx.phase === 'homing'))) {
+    // Once Stop job is pressed its sequence goes on to M5 and M9, whatever is refused.
+    if (ctx !== null && ((ctx.op === 'change' && ctx.reason !== 'stopJob') || (ctx.op === 'home' && ctx.phase === 'homing'))) {
       // Nothing was started: end without a hold, and say why.
       t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
       t.cancel('motion');
@@ -44,11 +45,16 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
     if (ctx === null) {
       message(t, 'refused', text, at);
     } else {
-      setMotion(t, { refusal: ctx.refusal ?? text });
+      setMotion(t, { refusal: ctx.refusal ?? text, ...stopOutputRefused(entry) });
       if (ctx.phase === 'feed' || ctx.phase === 'drain') beginHold(t, 'refused', at);
     }
   }
   continueAfterAnswer(t, status, at);
+}
+
+/** The full stop's own M5 or M9 was refused: the outputs may still be on, as when it gets no answer (dropped.ts). */
+function stopOutputRefused({ intent, line }: PendingRead): Pick<MotionCtx, 'outputsUnconfirmed'> {
+  return intent === 'stopJob' && (line === 'M5' || line === 'M9') ? { outputsUnconfirmed: true } : {};
 }
 
 function retryOffset(t: MotionTx, ctx: MotionCtx & { readonly attempts: number }, line: string | undefined, at: number): void {
