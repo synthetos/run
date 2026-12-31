@@ -43,6 +43,8 @@ function panel(stored: number | null) {
     /** Z moves while the field is idle: it then shows the newest value (numberDraft's ref). */
     zAt(machine: number) { at(machine); redraw(); input.value = String(field!.props['defaultValue']); },
     leave() { fire('onChange'); fire('onBlur'); },
+    /** After arrow keys alone the browser sends no change event. */
+    blur() { fire('onBlur'); },
   };
 }
 
@@ -80,7 +82,7 @@ describe('Safe Z', () => {
     expect([field.shown(), field.stored()]).toEqual(['-0.5', 0.5]);
     field.key('ArrowUp');
     field.key('ArrowUp');
-    field.leave();
+    field.blur();
     expect([field.shown(), field.stored()]).toEqual(['1.5', 1.5]);
     field.paste('-');
     field.key('ArrowUp');
