@@ -74,3 +74,19 @@ it('offers one recommended update and puts only eligible alternatives behind Adv
   expect(show(true, 450.08)).not.toContain('450.06');
   expect(show(true, 450.08)).toContain('data-release-note="downgrade"');
 });
+
+it('offers releases again only after the board confirms the update and the settings check clears', () => {
+  function show(ok: boolean | null, phase: 'clear' | 'awaitingRead') {
+    const view = board({
+      snapshot: { base: 'IDLE_UNHOMED', overlays: [], identity: { fb: 450.02, hv: 99 }, classification: { dialectId: 'tinyg-en' }, values: {} },
+      flash: { phase: 'done', result: null, message: null,
+        versionCheck: ok === null ? null : { expected: 450.02, reported: ok ? 450.02 : 450.01, ok } },
+      postFlash: { phase, differences: [] },
+    });
+    return renderToString(h(FirmwareTab, { view })).includes('data-region="firmware-releases"');
+  }
+  expect(show(null, 'clear')).toBe(false);
+  expect(show(false, 'clear')).toBe(false);
+  expect(show(true, 'awaitingRead')).toBe(false);
+  expect(show(true, 'clear')).toBe(true);
+});

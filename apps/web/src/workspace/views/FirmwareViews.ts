@@ -257,6 +257,6 @@ export function FirmwareTab({ model, view: viewProp }: { readonly model?: Worksp
 function showChoices(view: LiveView | null, panels: InspectorPanels) {
   const phase = view?.message?.postFlash?.phase;
   const flash = panels.progress.flash;
-  const offer = !flash || (knownBootloader(flash) && !flash.recoveryOffered);
+  const offer = !flash || (flash.phase === 'done' && flash.versionCheck?.ok) || (knownBootloader(flash) && !flash.recoveryOffered);
   return (!phase || phase === 'clear') && offer && !panels.hardware.chooseHardware;
 }
