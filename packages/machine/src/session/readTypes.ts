@@ -84,6 +84,8 @@ export interface ChangeReceipt {
 }
 
 export interface PendingRead {
+  /** One of the reads after a job (jobOffsets.ts): a press goes before it (afterJobReads.ts). */
+  readonly afterJob?: true;
   /** Shared only by a jog and its first piece, including while a stop awaits the answer. */
   readonly firstJogPiece?: object;
   /** Capacity only, never evidence of rest. */

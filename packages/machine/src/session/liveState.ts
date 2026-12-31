@@ -109,6 +109,12 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly secondTry?: 'open' | 'held' | 'running' | 'never';
   /** The bootloader check on this port ended without the board's answer to its `S`: it may still come, once (checkAnswer.ts). */
   readonly checkAnswerOwed?: boolean;
+  /** The end of the last job on this connection: work offsets read before it may be old (zeroReads.ts). */
+  readonly offsetsDue?: number;
+  /** How many of the reads after that job got no answer. */
+  readonly offsetsMissed?: number;
+  /** When the last of them was given up. */
+  readonly offsetsMissedAt?: number;
 }
 
 export interface ConnectionNotices {

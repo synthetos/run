@@ -2,6 +2,7 @@
 import type { Decision } from '@synthetos/safety';
 import { reduce as core } from '../reducer.ts';
 import type { SessionConfig, SessionEvent, SessionState, Transition } from '../types.ts';
+import { offsetsUnread } from '../zeroReads.ts';
 import { overrideDecision } from './policy.ts';
 import { OVERRIDE_TOKENS, overrideLine, supportsOverrides, validOverride, type OverrideMemory, type OverrideRequest, type OverrideState } from './model.ts';
 const idleEvent = (): SessionEvent => ({ type: 'lineModeMemory', epoch: -1, remembered: null });
@@ -69,7 +70,8 @@ export function reduceOverrides(config: SessionConfig, state: OverrideState, eve
 
 function needsRead(s: OverrideState, m: OverrideMemory): boolean {
   if (s.job && ['running', 'draining', 'ending', 'paused', 'breakpoint', 'programStop'].includes(s.job.phase)) return true;
-  return !OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
+  // Never in the middle of a motion, where they would hold up its next line, nor before the offsets after a job.
+  return s.motion === null && !offsetsUnread(s) &&!OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
 }
 function ended(before: OverrideState, result: Transition, at: number): Transition {
   const s: OverrideState = result.state;

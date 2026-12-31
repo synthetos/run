@@ -107,7 +107,7 @@ function missedWork(t: Tx, message: { missed: Expected; at: number; }, deps: Red
   // The stop's own M5 and M9 are the stop's (motion/dropped.ts), at a tool change too.
   if (missed.purpose === 'motion' && missed.intent !== 'stopJob') features.onJobMotionTimeout?.(t, missed.line, at);
   if (missed.purpose === 'probeZ') features.onProbeMissed?.(t, missed);
-
+  if (missed.afterJob) t.set({ offsetsMissed: (t.s.offsetsMissed as number) + 1, offsetsMissedAt: at });
 }
 
 function finishTimeout(t: Tx, message: { missed: Expected; at: number; }, deps: ReducerDeps): void {

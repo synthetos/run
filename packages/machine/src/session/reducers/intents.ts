@@ -1,6 +1,7 @@
 import type { Decision } from '@synthetos/safety';
 import { allowed } from '@synthetos/safety';
-import { waitsForReads } from '../connectionReads.ts';
+import { goBeforeReads } from '../afterJobReads.ts';
+import { waitsForReads, type ReadsRunning } from '../connectionReads.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import {
   type SessionIntent
@@ -8,6 +9,12 @@ import {
 import type { ReducerDeps } from './deps.ts';
 import { goOnAfterStop, noteStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
+
+const READS_REFUSAL: Readonly<Record<ReadsRunning, readonly [reason: string, remedy: string]>> = {
+  setup: ['The connection is still being set up.', 'Wait a moment.'],
+  read: ['Wait a moment.', ''],
+  silent: ['No status from the machine.', 'Wait for it to answer.'],
+};
 
 function startsMotionDuringLoad(request: SessionIntent): boolean {
   return request.intent === 'home' || request.intent === 'goToZero' || request.intent === 'jog' || request.intent === 'typedMove'
@@ -33,8 +40,7 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
   }
   const reads = waitsForReads(t.s, request);
   if (reads !== null) {
-    const [reason, remedy] = reads === 'setup' ? ['The connection is still being set up.', 'Wait a moment.'] : ['Wait a moment.', ''];
-    t.decide(intent, deps.deny(reason, remedy, 'SAFETY §4.5b'));
+    t.decide(intent, deps.deny(...READS_REFUSAL[reads], 'SAFETY §4.5b'));
     return;
   }
   // Probe Z (SAFETY §4.5c): nothing else moves the machine while it is open; no Start job or Spindle on with the plate out.
@@ -50,7 +56,11 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
 
 export function bindIntents(deps: ReducerDeps): Pick<ReducerDeps, 'onIntent'> {
   return {
-    onIntent: (t, request, at) => onIntent(t, { request: request, at: at }, deps),
+    onIntent: (t, request, at) => {
+      const wasMoving = t.s.motion !== null;
+      onIntent(t, { request: request, at: at }, deps);
+      goBeforeReads(t, request, wasMoving);
+    },
   };
 }
 
