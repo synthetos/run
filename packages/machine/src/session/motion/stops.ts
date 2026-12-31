@@ -1,3 +1,4 @@
+import { sameOwner } from '../jogFeed.ts';
 import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
 import { queueModeReads } from '../modes.ts';
 import { afterHold, piecesLeft } from '../typedPieces.ts';
@@ -67,8 +68,13 @@ export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): b
   return true;
 }
 
+function releaseApplies(ctx: MotionCtx | null, owner: Parameters<typeof sameOwner>[1]): boolean {
+  return owner === undefined || sameOwner(ctx?.jog?.owner, owner);
+}
+
 function feedholdRequest(t: MotionTx, request: Extract<SessionIntent, { readonly intent: 'feedhold' }>, at: number, ctx: MotionCtx | null): boolean {
   if ('release' in request) {
+    if (!releaseApplies(ctx, request.owner)) return true;
     if (ctx !== null && ctx.jog !== null && ctx.jog.remainingMm === null && ctx.phase === 'feed') beginHold(t, 'release', at); // a hold jog is fed until released
     return true;
   }
@@ -117,7 +123,7 @@ export function interruptHome(t: MotionTx, ctx: MotionCtx, at: number): MotionCt
 export function expireHold(t: MotionTx, at: number): boolean {
   const ctx = t.s.motion as MotionCtx;
   const jog = ctx.jog;
-  if (jog === null || jog.remainingMm !== null || ctx.phase !== 'feed' || at - jog.renewedAt < MOTION_LIMITS.keepAliveMs) return false;
+  if (jog === null || jog.remainingMm !== null || ctx.phase !== 'feed' || at < jog.until) return false;
   beginHold(t, 'keepalive', at);
   return true;
 }

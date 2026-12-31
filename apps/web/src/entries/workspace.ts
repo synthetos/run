@@ -129,7 +129,7 @@ renderGuarded(
         spawn: gcodeWorkerSpawner(trustedTypes),
         spawnCarve: carveWorkerSpawner(trustedTypes),
         pairTicket: mountPendant(stopControls.liveState, pairingSpawner(trustedTypes),
-          {view:model.live,locks:stopControls.role,machine:stripMachine}),
+          {view:model.live,locks:stopControls.role,machine:stripMachine,worker:()=>worker}),
         marker,
       }),
       root,

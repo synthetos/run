@@ -18,7 +18,14 @@ import { isSupportedPattern, matches, samplePath } from '../shared/glob.ts';
 export const SAFETY_OWNER = '@ril3y';
 
 /** Paths ROADMAP P0-03 adds to the SAFETY §8 list. */
-export const ADDITIONAL_REQUIRED_PATHS: readonly string[] = ['vendor/tinyg-hil-tables/**', 'pnpm-lock.yaml', 'packages/safety/src/matrixPolicy.ts', 'packages/safety/src/matrixStates.ts'];
+export const ADDITIONAL_REQUIRED_PATHS: readonly string[] = [
+  'vendor/tinyg-hil-tables/**', 'pnpm-lock.yaml',
+  'packages/safety/src/matrixPolicy.ts', 'packages/safety/src/matrixStates.ts',
+  'packages/machine/src/session/motion/',
+  'packages/machine/src/session/jogFeed.ts',
+  'packages/machine/src/session/missingSwitch.ts',
+  'packages/machine/src/session/reducers/events.ts',
+];
 
 export interface OwnerRule {
   readonly line: number;
