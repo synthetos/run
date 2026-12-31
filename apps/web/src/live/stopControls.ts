@@ -62,6 +62,11 @@ export function atRest(snapshot: SessionSnapshot | null): boolean {
   return snapshot.live.machineClass === 'idle' || snapshot.live.machineClass === 'end' || finishedCycle(snapshot);
 }
 
+/** A Pause holds a job that has nothing moving, as before its first line: the strip says so itself (stripState.ts). */
+function jobHeld(snapshot: SessionSnapshot | null): boolean {
+  return snapshot?.job?.phase === 'paused';
+}
+
 export interface StopControlsDeps {
   /** Broadcasts a stop request and resolves with each machine's outcome (TabStop.request). */
   readonly broadcast: (action: StopAction, press?: string) => Promise<StopOutcome>;
@@ -160,7 +165,7 @@ export class StopControls {
       const s = this.#snapshot;
       if (!disconnected(s)) {
         const idle = !this.#observer && atRest(s);
-        this.#idleAtPress = idle && s?.base !== 'STOPPING_JOB';
+        this.#idleAtPress = idle && !jobHeld(s) && s?.base !== 'STOPPING_JOB';
         this.#holdWanted = !idle;
         if (idle || this.#held()) this.#setPausePhase(this.#idleAtPress ? 'idle' : 'none');
         // Retrying still sends ! but cannot postpone the original deadline or hide its warning.
@@ -276,7 +281,7 @@ export class StopControls {
     const rest = atRest(snapshot);
     if (rest || holdOver(wasHeld, this.#held())) this.#holdWanted = false;
     if (awaitingHold(this.#pausePhase)) {
-      if (this.#held() || response.ended || (stopping && rest)) this.#setPausePhase('none');
+      if (this.#held() || response.ended || (rest && (stopping || jobHeld(snapshot)))) this.#setPausePhase('none');
       else if (rest) this.#setPausePhase('idle');
     }
     this.#draw();
