@@ -31,7 +31,7 @@ test('at an M0: one warning, the M0 line everywhere, Resume in the strip, never 
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('programStop');
 
   const strip = page.locator('[data-region="machine-strip"]');
-  const card = page.locator('[data-region="job"]');
+  const card = page.locator('.job-work-panel');
   await expect(card.locator('[data-safety="W17"]')).toBeVisible();
   const said = await page.evaluate(() => [...new Set((globalThis as unknown as { __said: string[] }).__said)]);
   expect.soft(said.filter((s) => s.includes('Machine idle')), `the strip said: ${said.join(' | ')}`).toEqual([]);

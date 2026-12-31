@@ -90,13 +90,15 @@ test.describe('A phone in control', () => {
     await start(page);
     await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('running');
     await expect(page.getByRole('button', { name: 'Feed plus 10%' })).toBeEnabled();
-    const before = await boxes(page);
-    // The indicator's own two states (phoneIndicator.ts; a unit test pins this markup).
-    await page.locator('.pendant-chip').evaluate((el) => {
-      el.setAttribute('data-control', 'held');
-      el.querySelector('span')!.textContent = 'A phone has control.';
-    });
-    expect(await boxes(page)).toEqual(before);
+    // A connected phone first watches, then takes control: PairChipV2.tsx's two states and pairWords.ts's words, set by hand.
+    const phone = (control: string, words: string): Promise<void> => page.locator('.pendant-chip').evaluate((el, [state, text]) => {
+      el.setAttribute('data-control', state);
+      el.querySelector('span')!.textContent = text;
+    }, [control, words] as const);
+    await phone('watch', 'Phones');
+    const watching = await boxes(page);
+    await phone('held', 'A phone has control.');
+    expect(await boxes(page)).toEqual(watching);
     for (const name of ['Feed plus 10%', 'Feed minus 10%', 'Spindle plus 10%', 'Spindle minus 10%']) await expect(page.getByRole('button', { name })).toBeEnabled();
   });
 });

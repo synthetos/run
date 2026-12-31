@@ -149,6 +149,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await limitSwitch(worker);
     await expect.poll(() => phase(worker), { timeout: 15_000 }).toMatch(/^(failed|stopped)$/);
     await expect(page.locator('[data-region="overrides"]')).toHaveCount(0);
-    expectAllSame(await everyLayout(page, FRAME), idle, 'ended by a limit switch');
+    expectAllSame(await everyLayout(page, { ...FRAME, ...FOOT }), idle, 'ended by a limit switch');
   });
 }

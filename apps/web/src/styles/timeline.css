@@ -30,7 +30,7 @@ button.tool-legend-entry[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(
 /* Play preview (OD-25): its controls at the start of the row, its notice whole and in view for the session. */
 .play-controls { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .play-controls .play-toggle { min-width: 64px; }
-.play-controls .play-speeds button { min-height: 24px; padding: 0 7px; }
+.play-controls .play-speeds button { min-height: 24px; padding: 0 5px; }
 .play-notice { margin: 0; justify-self: start; padding: 0 4px; border-radius: 3px; font: 500 11px/14px var(--cond); color: var(--ink); background: color-mix(in srgb, var(--warn) 18%, var(--sheet)); white-space: nowrap; }
 /* During a session "End preview" sits with the slider's line, so the notice has the width it needs. */
 @media (min-width: 651px) {
@@ -43,6 +43,5 @@ button.tool-legend-entry[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(
   .timeline { height: auto; min-height: 44px; flex-wrap: wrap; row-gap: 4px; padding-block: 5px; }
   .timeline-body { flex: 1 1 100%; }
   .scene-key-line, .tool-legend { flex-wrap: wrap; row-gap: 4px; }
-  .play-controls .play-speeds button { padding: 0 5px; }
   .play-notice { white-space: normal; }
 }
