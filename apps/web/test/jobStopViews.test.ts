@@ -6,6 +6,8 @@ import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { toolStore } from '../src/workspace/library.ts';
 import { view } from './jobFixtures.ts';
 import { captureRun, runTools, stripMachine } from '../src/workspace/run/reviewedRun.ts';
+import { machineStore, selectedMachineStore } from '../src/workspace/libraryStores.ts';
+import { machine } from './syncFixtures.ts';
 import { expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
@@ -59,6 +61,25 @@ it('keeps the job’s bound machine in the strip until it ends', () => {
   expect(stripMachine.value.name).toBe('Bench');
   model.live.value = view(snap({ job: job({ phase: 'done', endedAt: 5 }) }));
   expect(stripMachine.value.name).not.toBe('Bench');
+});
+
+it('a job with no bound machine keeps the chosen machine’s name and coolant in the strip', () => {
+  const old = machineStore.value.peek();
+  const selection = selectedMachineStore.value.peek();
+  const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 1 }) }));
+  try {
+    machineStore.value.value = [{ ...machine, id: 'm-chosen', name: 'My Shapeoko', coolant: 'flood' }, { ...machine, id: 'm-other', name: 'Bench' }];
+    selectedMachineStore.value.value = 'm-chosen';
+    captureRun(model, toolStore.value.value, null);
+    expect(stripMachine.value).toEqual({ name: 'My Shapeoko', coolant: 'flood' });
+    // A file from a project bound to another machine still shows its own machine.
+    captureRun(model, toolStore.value.value, { id: 'm-other', name: 'Bench', revision: 1 });
+    expect(stripMachine.value.name).toBe('Bench');
+  } finally {
+    model.live.value = view(snap({ job: job({ phase: 'done', endedAt: 5 }) }));
+    machineStore.value.value = old;
+    selectedMachineStore.value.value = selection;
+  }
 });
 
 it('the strip names a tool change before the first executing line report', () => {
