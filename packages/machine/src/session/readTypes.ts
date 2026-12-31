@@ -72,6 +72,8 @@ export interface ChangeReceipt {
 }
 
 export interface PendingRead {
+  /** Shared only by a hold jog and its first piece, including while a stop awaits the answer. */
+  readonly firstJogPiece?: object;
   /** Capacity only, never evidence of rest. */
   readonly jogStart?: true;
   readonly jogTravel?: boolean;

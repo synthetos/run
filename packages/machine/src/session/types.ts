@@ -1,5 +1,5 @@
 import type { SettingWriteState } from './settingWriteTypes.ts';
-import type { JogAxis, JogFeed, JogIntent, PendantOwner } from './jogFeed.ts';
+import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
@@ -616,11 +616,9 @@ export type MotionPhase = 'feed' | 'drain' | 'hold' | 'flush' | 'held' | 'finish
 /** `homeAbort`: Pause during homing ends the homing (hold, then flush); the machine is then not homed. */
 export type HoldReason = 'pause' | 'release' | 'keepalive' | 'stopJob' | 'refused' | 'homeAbort';
 
-export interface MotionCtx {
+export interface MotionCtx extends JogContext {
   readonly op: MotionOp | 'stop';
   readonly phase: MotionPhase;
-  readonly jogOwner?: PendantOwner | 'page';
-  readonly jog: JogFeed | null;
   /** Go-to-zero lines still to send; each waits for polled idle before the next. */
   readonly steps: readonly string[];
   readonly reason: HoldReason | null;
