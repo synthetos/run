@@ -37,6 +37,8 @@
 .job-step-bar strong { font: 600 14px/1.25 var(--sans); }
 .job-step-bar small { color: var(--muted); font: 400 11.5px/1.35 var(--sans); }
 .job-step-bar small[hidden] { display: none; }
+/* What the job is doing is never cut: two lines inside the bar's own height. */
+.job-step-bar [data-job-step="run"] small { white-space: normal; line-height: 1.2; }
 .step-number {
   flex: none;
   display: grid;
@@ -73,6 +75,10 @@
 .job-step-progress[data-progress="70"] { width: 70%; }
 .job-step-progress[data-progress="90"] { width: 90%; }
 
+@media (max-width: 1180px) {
+  .job-step-bar button { gap: 5px; padding-inline: 5px; }
+  .job-step-bar small { font-size: 11px; }
+}
 @media (max-width: 1099px), (max-height: 799px) {
   .job-step-bar { height: 48px; margin: 6px 0; }
   .job-step-bar button { gap: 5px; padding-inline: 5px; }

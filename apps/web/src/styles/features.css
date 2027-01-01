@@ -538,7 +538,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 @media (max-width: 760px) { .tool-modal table.cutting-table :is(th, td) { display: table-cell; } }
 
 @media (max-width: 650px) {
-  .cl-hint, .preview-light-chip { white-space: normal; }
+  .cl-hint { white-space: normal; }
   .board-view > .view-head { gap: 6px; }
   .board-tabs .tabs, .material-form .utabs, #board-pane-axes .utabs { flex-wrap: wrap; }
   #board-pane-axes .utabs { padding-inline: 4px; }

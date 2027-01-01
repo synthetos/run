@@ -79,6 +79,11 @@ export interface StopControlsDeps {
   readonly timers: Timers;
 }
 
+/** At rest in the hold of the job's own M0 or M1 (edge-next: program stop with hold 6). */
+function atProgramStop(s: SessionSnapshot | null): boolean {
+  return s?.job?.phase === 'programStop' && s.live.machineClass === 'programStop' && s.live.hold === 6 && s.live.vel === 0;
+}
+
 /** The stop goes out whether or not its press can be named. */
 function pressOrNone(newPress: StopControlsDeps['newPress']): string | undefined {
   try {
@@ -288,8 +293,7 @@ export class StopControls {
 
   #held(): boolean {
     const s = this.#snapshot;
-    const stopped = s?.job?.phase === 'programStop' && s.live.machineClass === 'programStop' && s.live.hold === 6 && s.live.vel === 0;
-    return this.#controls && !disconnected(s) && (s?.live.machineClass === 'held' || stopped);
+    return this.#controls && !disconnected(s) && (s?.live.machineClass === 'held' || atProgramStop(s));
   }
 
   #setPausePhase(phase: 'none' | 'pausing' | 'no-answer' | 'idle'): void {
@@ -345,6 +349,7 @@ export class StopControls {
       available: controls || role.observing || role.released.length > 0,
       prominent: (controls && (mayBeMoving(this.#snapshot) || this.#holdWanted)) || role.released.length > 0,
       ...(held && confirmedOff(this.#snapshot) ? { outputsOff: true } : {}),
+      ...(held && atProgramStop(this.#snapshot) ? { programStop: true } : {}),
       band: held ? 'held' : phase === 'pausing' ? 'pausing' : phase === 'no-answer' ? 'pause-no-answer' : phase === 'idle' ? 'paused-idle' : null,
       outcome: this.#outcome,
       ...onlyHolds(controls, this.#snapshot),

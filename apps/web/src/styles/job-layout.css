@@ -1,40 +1,16 @@
 /*
  * The Job view's layout fixes from the first-time walk (2026-11-08). Loaded after workspace.css.
  *
- * B4, C18: what sits over the 3D drawing is one stack (preview/ViewerOverlay.ts) in its lower left: the key's
- * notes, the key line and the live readout, each wrapping in its own box. The stack never grows over the
- * toolbar; it scrolls instead. The key can be hidden.
+ * Nothing is written over the 3D drawing (owner, 2026-12-31): only its toolbar is on it. A prompt takes the place of
+ * an empty picture.
  * B4: Expand gives the drawing the whole Job area (preview/expandPreview.ts); the machine pane and the strip stay.
  * B4, P4: at laptop heights (920 px and less) the job card and the steps are compact, the G-code list gives way
  * first, and nothing pushes the page into scrolling: the drawing keeps at least 280 px.
  */
 
-/* ---------- The overlay stack ---------- */
-/* In the Job view the viewer is a column over its drawing: the toolbar at the top, the stack at the bottom, in the
-   flow, so the stack can only take the height the toolbar leaves (however many rows it wraps to) and scrolls. */
+/* In the Job view the viewer is a column over its drawing: the toolbar, then the prompt of an empty picture. */
 .job-view .viewer { display: flex; flex-direction: column; padding: 10px 12px; box-sizing: border-box; }
 .job-view .viewer > .viewer-top { position: relative; inset: auto; flex: none; }
-.viewer-overlay { position: absolute; left: 12px; right: 48px; bottom: 10px; max-height: calc(100% - 64px); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; overflow: hidden; pointer-events: none; z-index: var(--z-raised); }
-.job-view .viewer > .viewer-overlay { position: relative; inset: auto; flex: 0 1 auto; min-height: 0; max-height: none; margin: auto 36px 0 0; padding-top: 6px; }
-/* Clicks and drags on the key's text go through to the drawing (a click on the stock under a note still opens
-   the stock's settings); controls and legend entries with hover tips take the pointer. */
-.viewer-overlay-scroll { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: 0 1 auto; min-height: 0; max-width: 100%; overflow-y: auto; overscroll-behavior: contain; pointer-events: none; }
-@media (any-hover: hover) {
-  .viewer-overlay span.tool-legend-entry[title] { pointer-events: auto; cursor: help; }
-}
-.viewer-overlay :is(button, a, select, input, summary) { pointer-events: auto; }
-.viewer-overlay > .pv-marker-readout { flex: none; }
-.viewer-overlay .scene-key { pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 100%; }
-.viewer-overlay .viewer-key,
-.viewer-overlay .viewer-key.scene-notes,
-.viewer-overlay .viewer-key.scene-key-line { position: static; inset: auto; top: auto; right: auto; bottom: auto; left: auto; max-width: min(560px, 100%); box-sizing: border-box; overflow-wrap: anywhere; }
-.viewer-overlay .viewer-key.scene-notes { width: max-content; max-width: min(560px, 100%); }
-.viewer-overlay .pv-marker-readout { margin: 0; white-space: normal; }
-.viewer-overlay-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.viewer-overlay-bar .key-toggle { min-height: 26px; padding: 0 9px; font-size: 11.5px; background: color-mix(in srgb, var(--sheet) 92%, transparent); }
-.viewer-overlay-bar .key-notes-count { min-height: 26px; padding: 0 9px; font-size: 11.5px; color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); background: color-mix(in srgb, var(--sheet) 92%, transparent); font-weight: 600; }
-/* With no file open, the prompt to open one leads the stack (in the flow, not placed on its own). */
-.viewer-overlay .empty-prompt, .job-view .viewer-overlay .scene-empty-prompt { position: static; inset: auto; transform: none; width: auto; max-width: min(560px, 100%); margin: 0; box-sizing: border-box; }
 
 /* ---------- Expand ---------- */
 .viewer-tools .expand-preview { min-height: 32px; padding: 0 11px; font-size: 12.5px; background: color-mix(in srgb, var(--sheet) 92%, transparent); pointer-events: auto; }
@@ -48,7 +24,6 @@
 
 /* ---------- Laptop heights: compact header, the drawing keeps its height, no page scroll ---------- */
 @media (min-width: 651px) {
-  .job-view .viewer:has(.preview-light-chip) > .viewer-overlay { margin-bottom: 36px; }
   .job-view .job-main { min-height: 0; overflow: hidden; }
   .job-view .job-grid { flex: 1 1 auto; min-height: 0; }
   .job-view .canvas-column { min-height: 0; overflow: hidden; }
@@ -59,7 +34,6 @@
 @media (min-width: 651px) and (max-height: 920px) {
   .job-view .dock-tabs { height: 32px; }
   .job-view .dock-panel { height: 130px; }
-  .job-view .timeline { height: 32px; }
 }
 @media (min-width: 651px) and (max-height: 800px) {
   .job-view .dock-panel { height: 96px; }
@@ -73,13 +47,11 @@
   .job-view .job-main { flex: none; min-height: auto; overflow: visible; }
   .job-view .job-grid { display: flex; flex-direction: column; flex: none; overflow: visible; gap: 10px; padding: 0 12px; }
   .job-view .job-grid .canvas-column { order: 0; flex: none; min-height: 0; }
-  /* The drawing keeps its 320 px clear: the key and the readout sit under it, in the flow, not over it. */
+  /* The drawing keeps its 320 px clear: the row with the key sits under it. */
   .job-view .job-grid .viewer { flex: none; height: auto; min-height: 0; }
   .job-view .viewer .preview-drawing { inset: 0 0 auto 0; height: 320px; }
   .job-view .viewer { display: block; padding: 320px 0 0; }
   .job-view .viewer > .viewer-top { position: absolute; top: 10px; left: 10px; right: 10px; }
-  .job-view .viewer > .viewer-overlay { position: static; max-height: none; overflow: visible; margin: 0; padding: 8px 12px 34px; }
-  .job-view .viewer-overlay-scroll { overflow: visible; }
   .job-view .viewer-tools { flex-wrap: wrap; }
   .job-view .job-work-panel { order: 1; flex: none; }
   .job-view .job-panel-scroll { max-height: none; overflow: visible; }
@@ -91,14 +63,10 @@
 .app[data-level="simple"] .raw-key,
 .app[data-level="simple"] [data-advanced-only] { display: none !important; }
 
-/* Reserve independent space for the empty-file prompt, above the viewer settings and below its toolbar. */
-.job-view .viewer > .viewer-overlay.has-prompt { flex: 1 1 auto; align-self: stretch; margin: 0 36px 40px 0; }
-.viewer-file-prompt { flex: 1; align-self: stretch; display: grid; place-items: center; min-height: 0; padding: 8px; }
+/* The prompt of an empty picture has the space below the toolbar. */
+.viewer-file-prompt { flex: 1; align-self: stretch; display: grid; place-items: center; min-height: 0; padding: 8px; position: relative; z-index: var(--z-raised); }
 .job-view .viewer-file-prompt .empty-prompt { position: static; transform: none; width: min(460px, 100%); box-sizing: border-box; padding: 16px; display: grid; gap: 10px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; }
 .viewer-file-prompt h2 { margin: 0; }
-/* Keep a note's close button anchored to that note, inside the overlay stack. */
-.viewer-overlay .viewer-key.dismissable { position: relative; }
-
 /* Keep the keyboard ring inside the clipped panel and around the visible picker. */
 .job-view .job-panel-scroll:focus-visible { outline-offset: -2px; }
 .job-view .file-button:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }

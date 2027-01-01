@@ -1,5 +1,5 @@
 /**
- * True once `on` has held for `ms` without a break (owner, 2026-11-10: the "Planner starved" chip shows only when
+ * True once `on` has held for `ms` without a break (owner, 2026-11-10: the "Planner starved" note shows only when
  * starving lasts longer than about half a second, so a passing dip does not flash it). Display only.
  */
 import { useEffect, useState } from 'preact/hooks';

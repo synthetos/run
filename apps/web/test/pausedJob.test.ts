@@ -132,8 +132,8 @@ describe('a stopped job holds where it stopped (S7)', () => {
   it('a job that finished is not marked stopped', () => {
     const { model } = liveModel(snap({ job: job({ phase: 'done', total: 2, startedAt: 0, endedAt: 1, acked: 2, executing: { n: 2, line: 2 } }) }));
     const tree = root(h(JobStatus, { model }));
-    expect(text(one(tree, byAttr('data-job', 'pct')))).toBe('100%');
-    expect(String(one(tree, byAttr('role', 'progressbar')).props['class'])).not.toContain('stopped');
+    expect(text(one(tree, byAttr('data-job', 'phase')))).toBe('Finished');
+    expect(text(tree)).not.toMatch(/stopped/i);
   });
 });
 

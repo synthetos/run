@@ -76,10 +76,11 @@ export async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchan
   });
   await Promise.race([cancelled,Promise.all(both)]);
   w.signal.throwIfAborted();
+  if(ui.local) w.saving();
   const name=pair.model??(pair.kind===2?'iPhone':'Android phone');
   const pending=await book.pair({...(ui.local?{computerApproved:true as const}:{}),pub:pair.pub,h:pair.h,kind:pair.kind,name},Date.now());
   try {
-    w.timeout(10000);
+    if(!ui.local) w.timeout(10000);
     await pair.send({id:81,pcName:ui.pcName,length:new TextEncoder().encode(ui.pcName).length});
     await pair.read(34);
     w.signal.throwIfAborted();

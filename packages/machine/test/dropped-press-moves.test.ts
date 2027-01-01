@@ -36,7 +36,7 @@ it.each(PRESSES)('%s with the read before it lost: no line of it is written, and
   expect(h.session.request(press)).toEqual({ allowed: true });
   await runHeld(h);
   expect(gcode(h)).toEqual([]);
-  expect(h.session.state.notices[notice]).toMatchObject({ kind: 'refused', text: NOT_SENT });
+  expect(h.session.state.notices[notice]).toMatchObject({ kind: 'refused', text: notice === 'change' ? 'Not sent: the board did not answer in time.' : NOT_SENT });
   expectIdle(h);
   expect(h.session.request(press)).toEqual({ allowed: true });
   expect(await runUntil(h, () => gcode(h).length > 0)).toBe(true);

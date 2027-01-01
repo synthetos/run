@@ -6,7 +6,7 @@
  * coarse layer, shared by both firmware models:
  * - a fixed pool of planner buffers; a block holds its buffer until the
  *   runtime frees it, as in `mpBufferPool_t` (@cite EN planner.h:83);
- * - moves run at their cruise velocity (no acceleration ramps); a feedhold
+ * - moves cruise except for a restart ramp on EN 450.09 and later; a feedhold
  *   decelerates linearly to zero over a fixed time, or sooner if the block
  *   ends first;
  * - dwells take their time; queued commands (spindle, coolant, program
@@ -27,6 +27,8 @@ export { AXES, zeroVec, pointAt, distance, type Axis, type Vec, type LinePath, t
 export class Motion extends MotionPlanner {
   readonly #hooks: MotionHooks;
   readonly #releaseDwellSlot: boolean;
+  readonly #restartMs: number;
+  #restart = false;
   #t = 0;
   /**
    * Motor space (finding: inhibited axis). `#steps` is the runtime's step
@@ -47,8 +49,9 @@ export class Motion extends MotionPlanner {
   #steps: Vec = zeroVec();
   #motor: Vec = zeroVec();
 
-  constructor(pool: number, hooks: MotionHooks, releaseDwellSlot = false) {
+  constructor(pool: number, hooks: MotionHooks, releaseDwellSlot = false, restartMs = 0) {
     super(pool);
+    this.#restartMs = restartMs;
     this.#hooks = hooks;
     this.#releaseDwellSlot = releaseDwellSlot;
   }
@@ -135,10 +138,11 @@ export class Motion extends MotionPlanner {
     if (r.block.kind !== 'move' || r.phase.kind !== 'cruise') return r.phase.kind === 'held' ? 'idle' : 'decel';
     const d = travelDistance(r, t);
     const remaining = r.block.path.length - d;
-    const vPerMs = r.block.feed / 60_000;
+    const entry = this.velocity(t);
+    const vPerMs = entry / 60_000;
     const full = (vPerMs * decelMs) / 2;
     const duration = vPerMs > 0 ? (remaining >= full ? decelMs : (2 * remaining) / vPerMs) : 0;
-    r.phase = { kind: 'decel', t0: t, d0: d, duration };
+    r.phase = { kind: 'decel', entry, t0: t, d0: d, duration };
     return 'decel';
   }
 
@@ -168,6 +172,7 @@ export class Motion extends MotionPlanner {
   flush(t: number): void {
     if (!this.runtimeIdle()) throw new Error('flush while the runtime moves');
     if (this.runtime.current !== null) this.runtime.position = this.position(t);
+    if (this.runtime.current?.block.kind === 'move') this.#restart = true;
     this.runtime.current = null;
     this.queue.length = 0;
     this.#resyncSteps();
@@ -189,7 +194,7 @@ export class Motion extends MotionPlanner {
   #start(block: Block, t: number): void {
     if (block.kind === 'command') {
       this.queue.shift();
-      this.runtime.lastLine = block.line;
+      this.runtime.lastLine = block.line ?? this.runtime.lastLine;
       this.#hooks.onStart(block, t);
       block.run();
       this.#hooks.onFree(block, this.queue.length === 0, t);
@@ -200,7 +205,12 @@ export class Motion extends MotionPlanner {
       // The first segment's kinematics run at once: an inhibited axis's step target goes to 0.
       this.#segment(this.runtime.position);
     }
-    this.runtime.current = { block, start: t, phase: { kind: 'cruise', t0: t, d0: 0 } };
+    // N119: a flushed hold or dwell leaves no entry velocity. Cap the
+    // linear ramp at one cruise transit so short pieces still finish exactly.
+    const rampMs = this.#restart && block.kind === 'move'
+      ? Math.min(this.#restartMs, block.path.length * 60_000 / block.feed) : 0;
+    this.#restart = block.kind === 'dwell';
+    this.runtime.current = { block, start: t, phase: { kind: 'cruise', t0: t, d0: 0, rampMs } };
     this.runtime.lastLine = block.line;
     this.#hooks.onStart(block, t);
     if (block.kind === 'dwell' && this.#releaseDwellSlot) {
@@ -219,13 +229,13 @@ export class Motion extends MotionPlanner {
     if (p.kind === 'decel') return p.t0 + p.duration;
     const vPerMs = b.feed / 60_000;
     if (vPerMs <= 0) return null;
-    return p.t0 + (b.path.length - p.d0) / vPerMs;
+    return p.t0 + (b.path.length - p.d0) / vPerMs + (p.rampMs ?? 0) / 2;
   }
 
   #finishPhase(r: Running, t: number): void {
     const b = r.block;
     if (b.kind === 'move' && r.phase.kind === 'decel') {
-      const d = Math.min(r.phase.d0 + (b.feed / 60_000) * (r.phase.duration / 2), b.path.length);
+      const d = Math.min(r.phase.d0 + (r.phase.entry / 60_000) * (r.phase.duration / 2), b.path.length);
       if (d >= b.path.length - 1e-9) {
         this.#free(r, t, b.path.to);
       } else {

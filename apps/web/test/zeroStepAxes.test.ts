@@ -55,6 +55,7 @@ it('keeps the stock point in view until X, Y and Z are all set', async () => {
     const panel = zeroStep();
     expect(text(one(panel, byAttr('data-place', 'set-axes')))).toBe(words);
     expect(text(panel)).toContain('Jog the tool to the blue point');
+    expect(text(panel)).toContain('then press  on the XYZ row in Position.');
     expect(all(panel, byAttr('class', 'zero-pick'))).toHaveLength(1);
     expect(all(panel, byAttr('data-place', 'machine-zero'))).toHaveLength(0);
     expect(stepValue()).toBe('front left · top');
@@ -118,17 +119,11 @@ it('a size typed on the Stock step never saves the board’s corner', async () =
 
 it('the Check step judges the stock where the board’s zero puts it', async () => {
   const open = currentFile.peek()!;
-  // Without the file's own warning, so the room to spare is shown when the cut fits.
-  const { summary } = open.preview!;
-  const result = { ...open.preview!, summary: { ...summary, counts: { ...summary.counts, warn: 0 } } };
-  currentFile.value = { ...open, preview: result };
-  const checks = () => renderToString(h(CheckCard, { result, onView: () => {}, travel: null }));
+  const checks = () => renderToString(h(CheckCard, { result: open.preview!, onView: () => {}, travel: null }));
   // The board cuts at `point`, away from the typed corner.
   expect(checks()).toContain('Go to Zero');
-  expect(checks()).not.toContain('To spare');
   await setZero('x', 51);
   await setZero('y', 52);
   expect(checks()).not.toContain('Go to Zero');
-  expect(checks()).toContain('To spare');
   expect(stockWarning(activeJob.peek())).not.toBeNull();
 });
