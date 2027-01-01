@@ -114,7 +114,46 @@ for (const level of ['simple', 'advanced'] as const) {
     await shot(page, `zero-a-${level}`);
     await zeroButton(page, 'A').click();
     await expect(again(page)).toHaveCount(0);
+    // It stays while the person is at the step that asked for it.
+    await expect(row).toHaveCount(1);
+    await step(page, 'run').click();
     await expect(row).toHaveCount(0);
+    await step(page, 'zero').click();
+    await expect(row).toHaveCount(0);
+  });
+}
+
+for (const [name, width, height] of [['usual', 1280, 800], ['small', 1280, 700], ['phone', 390, 844]] as const) {
+  test(`${name} window: the row of A takes its own height in Position and nothing else`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const worker = await restarted(page, 'simple');
+    /** What does not fit: of the page, sideways, in the Zero card, and in the panel Position is in. */
+    const hidden = async (file: string, rows: number) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openFile(page, worker, file);
+      await step(page, 'zero').click();
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('[data-position-axis]')).toHaveCount(rows);
+      await expect(again(page)).toBeVisible();
+      return page.evaluate(() => {
+        const over = (selector: string) => { const e = document.querySelector(selector); return e === null ? NaN : e.scrollHeight - e.clientHeight; };
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return { wide: scrollWidth - innerWidth, page: scrollHeight - innerHeight, card: over('[data-job-panel="zero"]'), panel: over('.run-inspector'), view: over('.job-view') };
+      });
+    };
+    const three = await hidden(SQUARE, 3);
+    const four = await hidden(SQUARE.replace('G0 X0 Y0', 'G0 X0 Y0 A90'), 4);
+    console.log(name, JSON.stringify({ three, four }));
+    const { height: row } = (await page.locator('[data-position-axis="a"]').boundingBox())!;
+    expect(four).toMatchObject({ wide: 0, page: 0, card: 0 });
+    // One box is inside the other, so the row can show in both.
+    expect(four.panel).toBeLessThanOrEqual(three.panel + row + 1);
+    expect(four.view).toBeLessThanOrEqual(three.view + row + 1);
+    await shot(page, `zero-xyza-${name}`);
+    await again(page).scrollIntoViewIfNeeded();
+    await shot(page, `zero-xyza-${name}-card`);
+    await page.locator('[data-position-axis="a"]').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await shot(page, `zero-xyza-${name}-position`);
   });
 }
 

@@ -11,7 +11,7 @@ import { fileZeroOf } from '../fileZeroOf.ts';
 import { POINT_NAMES } from '../placeFit.ts';
 import { axesText } from '../motion.ts';
 import { zeroTooHighText } from '../run/zeroTooHigh.ts';
-import { nextAxes, type ZeroBlock } from '../zeroAgain.ts';
+import { nextAxes, placedByTool, type ZeroBlock } from '../zeroAgain.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
 
 type Edit = (change: (job: Job) => Job) => boolean | void;
@@ -54,12 +54,6 @@ function rowsText(axes: ReturnType<typeof nextAxes>) {
   return axes.length === 3 ? 'XYZ row' : axesText(axes) + (axes.length === 1 ? ' row' : ' rows');
 }
 
-/** Set again what the file needs: where the tool stands first, then the turn of A. */
-function againLine(job: Job, again: ZeroBlock) {
-  const axes = nextAxes(again);
-  return pressLine(axes.includes('a') ? 'Turn A to its zero, then press ' : actLine(job), rowsText(axes));
-}
-
 /** What to do with the machine, naming the button in Position by its picture. */
 function pressLine(act: string, rows = 'XYZ row') {
   return h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
@@ -78,7 +72,8 @@ function setLine(onMachine: boolean) {
 /** The line that says what to do about zero, or that it is done. */
 function zeroLine(job: Job, onMachine: boolean, { tooHigh, again }: Pick<PlaceProps, 'tooHigh' | 'again'>) {
   // Every other line about the zero is about the one the board had before.
-  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), againLine(job, again)];
+  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text),
+    placedByTool(again) ? pressLine(actLine(job), rowsText(nextAxes(again))) : null];
   if (tooHigh) return h('p', { class: 'zero-act', ...(onMachine ? { 'data-place': 'machine-zero' } : {}) }, zeroTooHighText());
   return onMachine || zeroPress.value !== null ? setLine(onMachine) : pressLine(actLine(job));
 }

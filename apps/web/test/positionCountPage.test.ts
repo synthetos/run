@@ -15,7 +15,7 @@ import { JogSection, PositionPanel, ZeroSection } from '../src/workspace/views/R
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { PanelShell } from '../src/workspace/views/run/PanelShell.tsx';
 import { stepValues } from '../src/workspace/views/run/stepValues.ts';
-import { goWaits, openAxes, showZeroAgain, zeroAgain, zeroNext } from '../src/workspace/zeroAgain.ts';
+import { askedAxes, goWaits, openAxes, showZeroAgain, zeroAgain, zeroNext } from '../src/workspace/zeroAgain.ts';
 import { job, liveModel, snap, view } from './jobFixtures.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
@@ -117,10 +117,12 @@ describe('the Zero step', () => {
     expect(all(el, byAttr('data-place', 'machine-zero'))).toEqual([]);
   });
 
-  it('names A last, and the turn of A instead of the tool', () => {
+  it('the place of the tool is for X, Y and Z: for A alone the reason is all', () => {
     expect(text(one(card(block([...XYZ, 'a'])), byAttr('class', 'zero-act')))).toContain('then press  on the XYZ row in Position.');
     expect(text(one(card(block(['z', 'a'])), byAttr('class', 'zero-act')))).toContain('then press  on the Z row in Position.');
-    expect(text(one(card(block(['a'])), byAttr('class', 'zero-act')))).toBe('Turn A to its zero, then press  on the A row in Position.');
+    const last = card(block(['a'], 'The board restarted. Set A zero again.'));
+    expect(text(one(last, byAttr('data-place', 'zero-again')))).toBe('The board restarted. Set A zero again.');
+    expect(all(last, byAttr('class', 'zero-act'))).toEqual([]);
   });
 
   it('is as before without an open zero', () => {
@@ -202,6 +204,18 @@ describe('the buttons', () => {
     expect(button(last, 'Go to X, Y and Z zero')).not.toContain('again first');
     expect(button(html(opened([], at)), set)).toBe('');
     expect(openAxes(opened(['a']))).toEqual([]);
+  });
+
+  it('the row of A stays in the Zero step once it is set, and goes with the step', () => {
+    expect(askedAxes([], block([...XYZ, 'a']))).toEqual(['a']);
+    expect(askedAxes(['a'], null)).toEqual([]);
+    expect(askedAxes(['a'], block(XYZ))).toEqual([]);
+    jobStep.value = 'zero';
+    expect(askedAxes([], null)).toEqual([]);
+    expect(askedAxes([], block(['a']))).toEqual(['a']);
+    expect(askedAxes(['a'], block(['a']))).toEqual(['a']);
+    expect(askedAxes(['a'], block(XYZ))).toEqual(['a']);
+    expect(askedAxes(['a'], null)).toEqual(['a']);
   });
 
   it('none is blue while the board is in another system: a zero would go there', () => {

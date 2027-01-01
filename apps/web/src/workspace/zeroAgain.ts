@@ -41,15 +41,21 @@ export function goWaits(s: JobUi['snapshot'] | undefined, axes: readonly MotionA
   return open.length === 0 ? null : `Set ${axesText(open)} zero again first.`;
 }
 
-/** What is to be set now, by the place of the tool: X, Y and Z before A, which has nothing to do with it. */
+const byTool = (axis: MotionAxis): boolean => XYZ.some((a) => a === axis);
+
+/** What is to be set now: X, Y and Z by the place of the tool, before an axis that turns. */
 export function nextAxes({ axes }: ZeroBlock): readonly MotionAxis[] {
-  const byTool = axes.filter((axis) => axis !== 'a');
-  return byTool.length > 0 ? byTool : axes;
+  const placed = axes.filter(byTool);
+  return placed.length > 0 ? placed : axes;
 }
 
-/** The rows of Position: the machine's axes, and A while the open file waits for its zero. */
-export function positionRows(axes: readonly MotionAxis[], block: ZeroBlock | null): readonly MotionAxis[] {
-  return block?.axes.includes('a') && !axes.includes('a') ? [...axes, 'a'] : axes;
+/** An axis that is set by the place of the tool is still open. */
+export const placedByTool = ({ axes }: ZeroBlock): boolean => axes.some(byTool);
+
+/** The turning axes the open file waits for. In the Zero step those asked for before (`kept`) stay, set or not. */
+export function askedAxes(kept: readonly MotionAxis[], block: ZeroBlock | null): readonly MotionAxis[] {
+  const asked = block?.axes.filter((axis) => !byTool(axis)) ?? [];
+  return jobStep.value === 'zero' ? [...new Set([...kept, ...asked])] : asked;
 }
 
 /** This zero button is the next press in the Zero step: XYZ while all three are open, else each open axis. */

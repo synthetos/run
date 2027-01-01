@@ -127,6 +127,17 @@ it('Go to zero is refused for an open axis of the active system, and the other w
   expect(await h.session.request({ intent: 'typedMove', line: 'G1 X1 F600' })).toMatchObject({ allowed: true });
 });
 
+const A_AGAIN = 'The board restarted. Set A zero again.';
+it.each([[0, null], [1, A_AGAIN], [2, null], [3, A_AGAIN]])('Start asks for A only while the board moves it: in mode %i, %s', async (mode, words) => {
+  const h = await setAfterRestart();
+  await done(h, { intent: 'settingsWrite', key: 'aam', value: mode });
+  await setZero(h);
+  await load(h, 'G21 G90\nG0 A90\nG0 X1\nM30');
+  expect(count(h).start?.text ?? null).toBe(words);
+  // The zero stays open for the day the board moves it.
+  expect(count(h).zeros[1]).toEqual({ a: 'restart' });
+});
+
 describe('the refusal to trust the position', () => {
   it('outlives a lost connection without another restart', async () => {
     const { h } = await connected();
