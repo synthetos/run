@@ -256,5 +256,7 @@ it.each(['failed', 'recovery'])('shows the complete W28 once on the %s card', ph
   const warning = renderToString(h('p', { 'data-safety': 'W28' }, w28()));
   expect(out.replace(/<\/?strong[^>]*>/g, '')).toContain(warning);
   expect(out.match(/data-safety="W28"/g)).toHaveLength(1);
+  expect(out).toContain(phase === 'recovery' ? 'Keep USB connected.' : 'Follow the recovery instructions before trying again.');
+  expect(out).not.toContain('Keep spindle mains off.');
   if (phase === 'recovery') expect(out).toContain('data-safety="W49"');
 });

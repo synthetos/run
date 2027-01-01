@@ -67,6 +67,7 @@ function recoveryWait({ flash, act, controller }: UpdateView): ComponentChild {
     h(Progress, { flash }),
     flash.countdown !== null ? h('p', { role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown })) : null,
     h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
+    h('p', null, 'Keep USB connected.'),
     cancel);
 }
 
@@ -105,7 +106,8 @@ export function recoveryStep(view: UpdateView): ComponentChild {
       h('div', { class: 'fw-body' },
         h('h2', null, 'Update stopped'),
         h('p', { role: 'alert' }, flash.message),
-        h('p', { 'data-safety': 'W28' }, ...signalText(w28()))),
+        h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
+        h('p', null, 'Follow the recovery instructions before trying again.')),
       foot(
         flash.recoveryOffered ? h('button', { type: 'button', onClick: () => act(() => controller!.hub!.actions.recover()) }, 'Try the update again') : null,
         reconnect(view)))
