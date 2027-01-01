@@ -31,7 +31,7 @@
   .job-view .viewer { flex: 1 1 auto; min-height: 0; }
   .job-view:not([data-preview-expanded="true"]) .job-grid {
     grid-template-columns: 352px minmax(0, 1fr);
-    grid-template-rows: auto minmax(86px, 1fr);
+    grid-template-rows: minmax(0, auto) minmax(42px, 1fr);
     row-gap: 10px;
     .canvas-column { grid-area: 1 / 2 / 3 / 3; }
     .job-work-panel { grid-area: 1 / 1; min-height: 0; max-height: calc(100vh - 250px); }
@@ -89,3 +89,9 @@
 /* Keep the keyboard ring inside the clipped panel and around the visible picker. */
 .job-view .job-panel-scroll:focus-visible { outline-offset: -2px; }
 .job-view .file-button:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* In the narrow pane keep the breakpoint instruction and W41 whole. */
+.job-view .dock .gcode-bp-note { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.job-view .dock .gcode-tools:has(.warn) { flex-wrap: wrap; }
+.job-view .dock .gcode-bp-note.warn { display: block; flex-basis: 100%; }
+.job-view .dock .gcode-tools:has(.warn) .gcode-bp-note:not(.warn) { display: none; }
