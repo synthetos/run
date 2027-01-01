@@ -303,7 +303,7 @@ it('homing by the switches does not bring it back after a restart', () => {
   expect(t.s.positionCount.switchZeros).toEqual({ 1: { y: true } });
   countBroken(t);
   homedBySwitch(t, ['x', 'y', 'z']);
-  expect(t.s.positionCount.zeros[1]).toEqual({ x: 'restart', z: 'restart' });
+  expect(t.s.positionCount.zeros[1]).toEqual({ x: 'restart', z: 'restart', a: 'restart' });
 });
 
 it.each<[string, object, object]>([

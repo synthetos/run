@@ -17,10 +17,12 @@
  * The check is kept over connections of this page; the browser keeps the zeros and the last look per board
  * (zeroRecord). Pure functions over the reducer's transition.
  */
+import { foundAtRest } from './cutJob.ts';
 import { homeRecordKey } from './homedAxes.ts';
 import type { LiveState, OpenZeros, PositionCount, RunningTime, Shifted, ZeroRecord } from './liveState.ts';
 import type { JogAxis } from './jogFeed.ts';
 import { ZERO_AXES, afterHand, afterHoming, cleared, marked, opened } from './openZeros.ts';
+import { keptNote } from './restNote.ts';
 import { shiftedWith, underG92 } from './shiftedZeros.ts';
 import type { FaultCause, SessionState } from './types.ts';
 
@@ -42,6 +44,8 @@ const ALLOWANCE = Object.freeze({ seconds: 3, share: 0.01 });
 const WRAP_S = 2 ** 32 / 1024;
 /** A count this close to 0 before a restart is as good as unbroken, mm. */
 const NEAR_ZERO = 0.1;
+/** The axes whose position is verified at rest (`xyzAt`). */
+const XYZ = ['x', 'y', 'z'] as const;
 
 const patch = (t: CountTx, change: Partial<PositionCount>): void => t.set({ positionCount: { ...t.s.positionCount, ...change } });
 
@@ -146,6 +150,7 @@ export function runningTimeRead(t: CountTx, value: unknown, at: number): void {
     ...known, up, at, epoch: t.s.epoch, check, look: undefined, seen: undefined,
     ...since(t.s, { verdict, up, at }), frame: verdict === 'same' ? known.frame : [],
   } });
+  if (verdict === 'same' && check === undefined) foundAtRest(t);
 }
 
 /**
@@ -187,7 +192,9 @@ function compare(s: SessionState, up: number | undefined, at: number): Verdict {
   // Boards without an id cannot be told apart.
   const verdict = here || last.id?.trim() ? byRunningTime(looked(last), up, at) : 'unknown';
   if (verdict !== 'unknown') return verdict;
-  return here && s.live.xyzAt !== undefined && !atZero(s.live.mpo) ? 'same' : 'unknown';
+  if (here && s.live.xyzAt !== undefined && !atZero(s.live.mpo)) return 'same';
+  // A page that has not looked itself goes by the note an earlier one made of the board at rest (restNote.ts).
+  return last.up === undefined ? byRunningTime(keptNote(s), up, at) : 'unknown';
 }
 
 /** Seconds since the last look, and how far the two clocks may be apart after them. */
@@ -198,8 +205,8 @@ function passed(last: RunningTime, at: number): { readonly away: number; readonl
 }
 
 /** Did the board start at the moment it had started at by the last look? Later: it restarted. Earlier: a clock was set. */
-function byRunningTime(last: RunningTime | undefined, up: number | undefined, at: number): Verdict {
-  if (up === undefined || last === undefined) return 'unknown';
+function byRunningTime(last: RunningTime | null | undefined, up: number | undefined, at: number): Verdict {
+  if (up === undefined || !last) return 'unknown';
   const { away, slack, wraps } = passed(last, at);
   // No time passes backwards: a clock set back by as long as the board had been on would hide its restart.
   if (wraps || away < 0) return 'unknown';
@@ -220,7 +227,7 @@ export function heartbeatRestarted(t: CountTx, value: unknown, at: number): bool
 }
 
 function atZero(mpo: LiveState['mpo']): boolean {
-  return ZERO_AXES.every((axis) => mpo[axis] === 0);
+  return XYZ.every((axis) => mpo[axis] === 0);
 }
 
 /** After each line of the board. True when the verified position at rest is suddenly 0, 0, 0 without a move. */
@@ -232,7 +239,7 @@ export function jumpedToZero(t: CountTx): boolean {
   }
   const { mpo, xyzAt } = t.s.live;
   if (xyzAt === undefined || mpo === rest) return false;
-  if (rest !== undefined && atZero(mpo) && ZERO_AXES.some((axis) => Math.abs(rest[axis] as number) > NEAR_ZERO)) return true;
+  if (rest !== undefined && atZero(mpo) && XYZ.some((axis) => Math.abs(rest[axis] as number) > NEAR_ZERO)) return true;
   patch(t, { rest: mpo });
   return false;
 }

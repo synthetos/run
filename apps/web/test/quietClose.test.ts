@@ -99,6 +99,16 @@ it('a proof that was too old when the page ended is taken back', async () => {
   expect(revoked()).toBe(1);
 });
 
+it('a worker that lives on for 3 seconds: a link lost after that is a lost link again', async () => {
+  for (const [looks, line] of [[4, 'calm'], [13, 'W29']] as const) {
+    const { stops, look, lost, gone } = await besideRest();
+    stops.pageLeaving();
+    for (let i = 0; i < looks; i += 1) await look(250);
+    await lost();
+    expect([looks, await gone()]).toEqual([looks, line]);
+  }
+});
+
 it('a worker that does not end after all gives no calm line later', async () => {
   const { stops, look, lost, gone } = await besideRest();
   stops.pageLeaving();

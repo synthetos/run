@@ -4,11 +4,13 @@
  * go out more than a second after the press. A read the person asks for (the terminal, a backup) waits the same way.
  *
  * After a job, so do the three reads that say where zero is (zeroReads.ts), for about a tenth of a second, and after a
- * silence the one that says whether the board restarted in it (afterSilence.ts).
+ * silence the one that says whether the board restarted in it (afterSilence.ts). Nothing is read, and no press is taken,
+ * while the board saves the zeros of a job (offsetSave.ts).
  *
  * Pure.
  */
 import { settingsReadGroups } from '@synthetos/schema';
+import { savePending } from './offsetSave.ts';
 import { OVERRIDE_TOKENS } from './overrides/model.ts';
 import type { SessionIntent, SessionState } from './types.ts';
 import { zeroUnread } from './zeroReads.ts';
@@ -33,7 +35,7 @@ function firstRead(s: SessionState, token: string): boolean {
  */
 export function connectionReads(s: SessionState): ReadsRunning | null {
   if (s.reports.phase === 'seeding' || s.reports.phase === 'configuring') return 'setup';
-  if (s.positionCount.look !== undefined) return 'read';
+  if (s.positionCount.look !== undefined || savePending(s)) return 'read';
   const reads = s.queue.filter((q) => q.purpose === 'request' && !SHORT.has(q.token));
   if (reads.length === 0) return zeroUnread(s);
   return reads.some((q) => firstRead(s, q.token)) ? 'setup' : 'read';

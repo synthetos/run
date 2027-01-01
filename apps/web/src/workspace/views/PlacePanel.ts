@@ -11,7 +11,7 @@ import { fileZeroOf } from '../fileZeroOf.ts';
 import { POINT_NAMES } from '../placeFit.ts';
 import { axesText } from '../motion.ts';
 import { zeroTooHighText } from '../run/zeroTooHigh.ts';
-import type { ZeroBlock } from '../zeroAgain.ts';
+import { nextAxes, placedByTool, type ZeroBlock } from '../zeroAgain.ts';
 import { PRESS_HERE, systemsText, WRITE_SYSTEM_WHY, writeSystemText, type ZeroAsk } from '../zeroCard.ts';
 import { selectFirstLabel } from '../zeroSystem.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
@@ -52,7 +52,7 @@ function setAxes(job: Job) {
 }
 
 /** The rows in Position whose Zero is to be pressed: XYZ for all three, else each axis of its own. */
-function rowsText({ axes }: ZeroBlock) {
+function rowsText(axes: ReturnType<typeof nextAxes>) {
   return axes.length === 3 ? 'XYZ row' : axesText(axes) + (axes.length === 1 ? ' row' : ' rows');
 }
 
@@ -67,6 +67,11 @@ function jogLine(job: Job, { press, select, unnamed }: ZeroAsk, rows = 'XYZ row'
     h('span', null, select && h('strong', { 'data-place': 'zero-select' }, `${selectFirstLabel(select)}. `), actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ` on the ${rows} in Position.`));
 }
 
+/** The next press while zeros are open. An axis that turns is not set by the place of the tool: its row alone shows it. */
+function againLine(job: Job, again: ZeroBlock, ask: ZeroAsk) {
+  return placedByTool(again) || ask.press === 'check' ? jogLine(job, { ...ask, select: null, unnamed: null }, rowsText(nextAxes(again))) : null;
+}
+
 /** Zero is on the board: here, while the tool still stands at it. */
 function setLine(onMachine: boolean) {
   const here = zeroPress.value === 'here';
@@ -78,7 +83,7 @@ function setLine(onMachine: boolean) {
 /** The line that says what to do about zero, or that it is done. */
 function zeroLine(job: Job, onMachine: boolean, { travel, tooHigh, again, ask = PRESS_HERE }: Pick<PlaceProps, 'travel' | 'tooHigh' | 'again' | 'ask'>) {
   // Every other line about the zero is about the one the board had before.
-  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), jogLine(job, { ...ask, select: null, unnamed: null }, rowsText(again))];
+  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), againLine(job, again, ask)];
   if (tooHigh) return h('p', { class: 'zero-act', ...(onMachine ? { 'data-place': 'machine-zero' } : {}) }, zeroTooHighText());
   // With a second system to zero, the first one's zero is not the end of it. Nor is one that a cut goes past travel from.
   const set = ask.select === null && !ask.stops && ask.unnamed === null && (onMachine || zeroPress.value !== null);

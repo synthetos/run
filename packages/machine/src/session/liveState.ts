@@ -93,7 +93,7 @@ export interface Identity {
 /** What this browser kept per board id, handed to Connect: a search, a job or a session it never saw end. */
 export interface InterruptedRecords {
   readonly interruptedHomes?: ReadonlyMap<string, readonly ('x' | 'y' | 'z' | 'a')[]> | undefined;
-  readonly interruptedJobs?: ReadonlySet<string> | undefined;
+  readonly interruptedJobs?: InterruptedJobs | undefined;
   /** After a reload, when every unfinished session names its board (reloadCheck.ts). */
   readonly previousBoards?: readonly string[] | undefined;
   /** Pairs of a board in `previousBoards` and a board settled since: for the second one, the first one's markers count as absent. */
@@ -102,7 +102,15 @@ export interface InterruptedRecords {
   readonly zeroRecords?: ReadonlyMap<string, ZeroRecord> | undefined;
 }
 
-export type SettledBoards = readonly (readonly [marked: string, settled: string])[];
+/** With how the board rested, when the fault of that job was acknowledged and the question after it is still open. */
+export type InterruptedJobs = ReadonlyMap<string, RestNote | null>;
+
+/** A board at rest (restNote.ts): its machine position, and its running time then. */
+export interface RestNote extends RunningTime {
+  readonly mpo: LiveState['mpo'];
+}
+
+export type SettledBoards =readonly (readonly [marked: string, settled: string])[];
 
 /** Something about a saved work zero, by system (1 = G54 .. 6 = G59) and axis. */
 export type ByZero<T> = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, T>>>>>;
@@ -189,12 +197,23 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly offsetsMissedAt?: number;
   /** The M5 and M9 of a stop or a press that the board has not taken (outputsDropped.ts). For the words only. */
   readonly offOwed?: readonly OffLine[];
+  /** Zeros the board has yet to save (offsetSave.ts). Forgotten at a restart of the board. */
+  readonly offsetSave?: OffsetSave | undefined;
+}
+
+/** `phase`: waiting for the save to begin (`silence`), or to be over (`save`). Without it the board is not at rest. */
+export interface OffsetSave {
+  /** As `54x`. */
+  readonly values: readonly string[];
+  readonly phase?: 'silence' | 'save';
+  /** The one zero line Run has sent at rest, and the realtime bytes sent before it. */
+  readonly alone?: { readonly line: string; readonly realtime: number };
 }
 
 /** Spindle off and coolant off. */
 export type OffLine = 'M5' | 'M9';
 
-export type ZeroAxis = 'x' | 'y' | 'z';
+export type ZeroAxis = 'x' | 'y' | 'z' | 'a';
 export type WorkZeros = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, number>>>>>;
 
 export interface ConnectionNotices {

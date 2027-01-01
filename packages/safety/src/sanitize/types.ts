@@ -378,7 +378,7 @@ export interface ZeroLost {
 /** `system` null: the one the board was in, which was not read. */
 export interface UsedZeros {
   readonly system: Wcs | null;
-  readonly axes: readonly ('X' | 'Y' | 'Z')[];
+  readonly axes: readonly ('X' | 'Y' | 'Z' | 'A')[];
 }
 
 /** One moving file line's box in machine coordinates (mm on X/Y/Z, degrees on A/B/C); null axes are not known. */

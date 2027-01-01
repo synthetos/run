@@ -7,7 +7,8 @@
  */
 import type { ByZero, OpenZeros, ZeroAxis, ZeroRecord } from './liveState.ts';
 
-export const ZERO_AXES: readonly ZeroAxis[] = Object.freeze(['x', 'y', 'z']);
+/** A is asked for only by a file that moves it. */
+export const ZERO_AXES: readonly ZeroAxis[] = Object.freeze(['x', 'y', 'z', 'a']);
 /** G54 to G59. */
 export const SYSTEMS: readonly number[] = Object.freeze([1, 2, 3, 4, 5, 6]);
 

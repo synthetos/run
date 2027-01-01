@@ -4,7 +4,9 @@ import { pictureState } from '../picture/pictures.ts';
 import { pinRequest } from '../../../boardNavigation.ts';
 import { coolantPinRef } from '../../../boardFacts.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { LiveView } from '../../../model.ts';
+import { reviewOpen } from '../../../settings/reviewState.ts';
+import { ReviewList } from './ReviewList.tsx';
+import type { LiveView, WorkspaceModel } from '../../../model.ts';
 import { pendingPlan } from '../../../settings/pending.ts';
 import { OverviewTab } from '../overview.tsx';
 import { CoolantPanel } from './CoolantPanel.tsx';
@@ -23,24 +25,36 @@ import type { Input, Motor, Part } from './types.ts';
 import { freePlaces, items } from './parts.ts';
 import '../../../../styles/board-setup.css';
 
-export function SetupPage({view}: {view:LiveView|null}) {
+export function SetupPage({view,model=null}: {view:LiveView|null;model?:WorkspaceModel|null}) {
   const editor = setupFor(view);
-  if (!editor) {
+  if (view && (reviewOpen.value || view.apply.kind !== 'idle')) {
+    return <div class="configure-grid bs-grid bs-review">
+      {editor && <div class="bs-still" inert>
+        <Stage editor={editor} busy={()=>{}} icons={()=>{}} id="" select={()=>{}} choose={()=>{}} place={()=>{}} motor={undefined}/>
+      </div>}
+      <aside class="bs-panel"><ReviewList {...{editor,view,model}}/></aside>
+    </div>;
+  }
+  if (!editor) return <TableFallback view={view}/>;
+  return <Setup key={view?.message?.snapshot.epoch} editor={editor}/>;
+}
+
+function TableFallback({view}:{view:LiveView|null}) {
     const snapshot = view?.message?.snapshot;
     if (!snapshot?.identity || !view?.readout.dialectId || snapshot.base==='NOT_CONNECTED') return <OverviewTab view={view}/>;
     const info = pictureState(view.readout.dialectId,snapshot.identity);
     return <div class="bs-table scroll-region settings-tab" tabIndex={0}><p><strong>{info.heading}</strong><br/>{info.detail}</p>
       <AllSettings view={view} pagePerSetting/><SetupFoot view={view}/></div>;
-  }
-  return <Setup key={view?.message?.snapshot.epoch} editor={editor}/>;
 }
 
 function Problems({editor}: {editor:Editor}) {
   const plan = pendingPlan(editor.view);
   if (!plan || plan.ok) return null;
-  return <div class="bs-issue">{plan.refused.map(issue=>{
+  return <div class="bs-issue">{plan.refused.map((issue,index)=>{
     const fix = homingFix(editor.board,editor.read,editor.draft,issue);
-    return <div key={issue.key+issue.code}>{issue.message}
+    return <div key={issue.key+issue.code}>
+      {plan.refused.length>1 && <strong class="bs-issue-count">{index+1} of {plan.refused.length}</strong>}
+      {issue.message}
       {fix && <button type="button" class="primary" disabled={!!editor.blocked} onClick={()=>editor.change(fix.patch)}>{fix.label}</button>}</div>;
   })}</div>;
 }

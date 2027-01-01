@@ -6,6 +6,7 @@
  * Pure. The session refuses by it, and the page shows it.
  */
 import type { UsedZeros } from '@synthetos/safety';
+import { axisOff } from './homedAxes.ts';
 import type { OpenZeros, ZeroAxis } from './liveState.ts';
 import { activeSystem } from './motion/model.ts';
 import { SYSTEMS, ZERO_AXES } from './openZeros.ts';
@@ -46,9 +47,10 @@ function blockFor(s: SessionState, uses: readonly Use[]): ZeroBlock | null {
 /** A system that was not read can be any of them. */
 const systemsOf = (system: UsedZeros['system']): readonly number[] => (system === null ? SYSTEMS : [Number(system.slice(1)) - 53]);
 
-/** What keeps the checked file from starting, or null. */
+/** What keeps the checked file from starting, or null. A turning axis counts only while the board moves it. */
 export function startBlock(s: SessionState, report: JobReportSummary | null | undefined): ZeroBlock | null {
-  return blockFor(s, (report?.zeros ?? []).map(({ system, axes }) => ({ systems: systemsOf(system), axes: axes.map((axis) => axis.toLowerCase()) })));
+  const still = axisOff(s, 'a') ? 'a' : null;
+  return blockFor(s, (report?.zeros ?? []).map(({ system, axes }) => ({ systems: systemsOf(system), axes: axes.map((axis) => axis.toLowerCase()).filter((axis) => axis !== still) })));
 }
 
 /** What keeps the machine from going to the zero of these axes in the active system, or null. */
