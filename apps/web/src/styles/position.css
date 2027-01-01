@@ -116,7 +116,7 @@ button.icon-btn.with-text { width: auto; padding: 0 10px 0 8px; display: inline-
     .jog-feed input[data-machine-control=jog] { width: 57px; padding-inline: 3px; }
   }
   .job-view .run-inspector.simple {
-    .sec-position, .simple-pane > .insp { padding-block: 4px; }
+    .sec-position, .simple-pane > .insp { padding-block: 3px; }
     .pos-status-line { line-height: 1.15; row-gap: 2px; }
     .probe-z { margin-top: 3px; }
     .jog { column-gap: 4px; }

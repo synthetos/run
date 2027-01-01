@@ -36,7 +36,7 @@ it('does not repeat a resumed change while the board still reports the previous 
 it('does not equate a full send buffer with a finished cut', () => {
   const html = display({ phase: 'stopped', sent: 10, stoppedAt: { n: 4, line: 4 } });
   expect(html).toContain('Stopped at 40%');
-  expect(html).toContain('data-job="lines">4 of 10<');
+  expect(html).toContain('<dt>Commands</dt><dd data-job="lines">4 of 10<');
 });
 
 it('uses the first confirmed tool before a position report only when its M6 was sent', () => {
@@ -47,4 +47,13 @@ it('uses the first confirmed tool before a position report only when its M6 was 
   expect(sent).toContain('T1 ·');
   expect(sent).toContain('Tool change to T2');
   expect(sent).not.toContain('Pocket');
+});
+
+it('names the queued breakpoint as Next even before the first execution report', () => {
+  const stop = { kind: 'breakpoint' as const, line: 5 };
+  for (const executing of [null, { n: 3, line: 4 }]) {
+    const html = display({ phase: 'draining', stop, executing });
+    expect(html).toContain('Breakpoint, line 5');
+    expect(html).not.toContain('Tool change to T2');
+  }
 });

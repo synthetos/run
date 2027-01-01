@@ -22,7 +22,7 @@ export function spindleWord(ui: StatusFacts['ui']): string {
 /** A job that ended early. One that ran to its end has its own card (DoneCard.tsx). */
 export function FinishedPanel({job, ui, line, units}: StatusFacts) {
   return <div class="run-data">
-    <Wells first={['Took','elapsed',elapsed(ui)]} second={['Lines','lines',lineCount(job)]} />
+    <Wells first={['Took','elapsed',elapsed(ui)]} second={['Commands','lines',lineCount(job)]} />
     <dl class="job-facts">
       {line && <div><dt>Line</dt><dd data-job="line">{line}</dd></div>}
       <div><dt>{feedLabel(ui.snapshot)}</dt><dd data-job="feed">{feedText(ui.snapshot, units)}</dd></div>

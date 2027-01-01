@@ -158,4 +158,8 @@ test('Four axes fit Home and Offsets and keep Simple spindle Off steady', async 
   await expect(page.locator('[data-job=status]')).toBeVisible();
   await shot(page, 'live');
   expect.soft(await sizes()).toEqual(before);
+  for (const width of [1280, 1051]) {
+    await page.setViewportSize({ width, height: 700 });
+    expect.soft((await inspect(panel)).y, 'four live axes at '+width).toBe(0);
+  }
 });

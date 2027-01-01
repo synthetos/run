@@ -23,8 +23,10 @@ export interface StatusFacts {
   facts?: FileFacts | undefined;
 }
 
-/** The first line after `at` where the job waits for a person: a tool change or a program stop. */
-function nextStop(facts: FileFacts, at: number): string | null {
+/** A confirmed drain target takes priority over stops inferred from file text. */
+function nextStop(job: JobSnapshot, facts: FileFacts | undefined, at: number | undefined): string | null {
+  if (job.phase === 'draining' && job.stop?.kind === 'breakpoint') return 'Breakpoint, line '+job.stop.line;
+  if (at === undefined || !facts) return null;
   const change = facts.toolChanges.find(c => c.line > at);
   const stop = facts.programStops?.find(line => line > at);
   if (stop !== undefined && (!change || stop < change.line)) return 'Program stop, line '+stop;
@@ -49,7 +51,7 @@ function currentOperation(job: JobSnapshot, facts?: FileFacts) {
     if (heading.line > at) break;
     op = heading;
   }
-  const next = at === undefined || !facts ? null : nextStop(facts, at);
+  const next = nextStop(job, facts, at);
   const file = currentFile.value?.preview;
   const number = file && file.hash === job.hash && at !== undefined ? activeToolAt(file.tools, at) : null;
   return { op, next, tool: number ? toolLabel(number, runTools.value) : null };

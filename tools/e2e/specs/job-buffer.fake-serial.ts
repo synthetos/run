@@ -70,3 +70,40 @@ test('the File card holds its height until the sample readout arrives', async ({
   expect(Number(height)).toBeGreaterThan(0);
   await expect(card).toHaveAttribute('data-busy-height', height!);
 });
+
+for (const view of ['Job', 'update offer']) test('feedhold receipt exposes the E-stop instruction over '+view, async ({page}) => {
+  if (view === 'update offer') await page.removeLocatorHandler(page.locator('[data-action="firmware-offer-later"]'));
+  await connect(page);
+  if (view === 'Job') await open(page, zigzag(20));
+  else await expect(page.locator('[data-region=firmware-offer]')).toBeVisible();
+  for (const width of [360,390,651,700,768]) {
+    await page.setViewportSize({width,height:800});
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const clipped = await page.evaluate(() => {
+      const strip = document.querySelector('.statebar')!;
+      const cut: string[] = [];
+      for (const [kind, words] of [
+        ['feedhold', 'Stop job went out as Pause (feedhold) to TinyG v8 edge 450.08. Use your E-stop to remove power.'],
+        ['full', 'Stop job delivered to TinyG v8 edge 450.08.'],
+      ] as const) {
+        const receipt = document.createElement('p');
+        receipt.className = 'stop-outcome delivered';
+        receipt.dataset['delivery'] = kind;
+        receipt.textContent = words;
+        strip.after(receipt);
+        const range = document.createRange();
+        range.selectNodeContents(receipt);
+        const box = receipt.getBoundingClientRect();
+        if (receipt.scrollHeight > receipt.clientHeight || receipt.scrollWidth > receipt.clientWidth) cut.push(kind+' overflow');
+        for (const r of range.getClientRects()) {
+          const top = document.elementFromPoint(r.right - 2, r.top + r.height / 2);
+          if (r.bottom > box.bottom || r.left < 0 || r.right > innerWidth) cut.push(kind+' outside');
+          if (!receipt.contains(top)) cut.push(kind+' covered by '+top?.className);
+        }
+        receipt.remove();
+      }
+      return cut;
+    });
+    expect.soft(clipped, 'clipped receipt at '+width).toEqual([]);
+  }
+});
