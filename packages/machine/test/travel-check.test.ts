@@ -181,7 +181,7 @@ describe('the edges of the check', () => {
 function zeroedIn(s: SessionState, system: number, g92Z = 0): SessionState {
   const job = s.job as NonNullable<SessionState['job']>;
   const g92 = { value: { x: 0, y: 0, z: g92Z, a: 0, b: 0, c: 0 }, status: 0, at: (job.toolChange?.stoppedAt ?? 0) + 1 };
-  return { ...s, values: { ...s.values, g92 }, job: { ...job, toolChange: { ...(job.toolChange as NonNullable<typeof job.toolChange>), zeroed: system } } };
+  return { ...s, values: { ...s.values, g92 }, job: { ...job, toolChange: { ...(job.toolChange as NonNullable<typeof job.toolChange>), zeroed: system, zeroRead: true } } };
 }
 
 describe('Resume after a Z re-zero at a tool change', () => {
