@@ -178,6 +178,18 @@ it('never turns off the button that is being held, and takes no press while it w
   expect(sent).toEqual([]);
   await act(() => { window.dispatchEvent(Object.assign(new Event('pointerup'), contact)); });
 
+  // The same while the open file is checked, after a zero or a homing. Still held when the check ends, it stays still, and no message comes.
+  await show({});
+  model.live.value = view(snap({ job: { phase: 'loading' } } as never));
+  await down();
+  await draw();
+  expect(plus()['disabled']).toBe(true);
+  await show({});
+  await show({});
+  expect(sent).toEqual([]);
+  expect(all(tree!, byAttr('data-jog', 'note'))).toEqual([]);
+  await act(() => { window.dispatchEvent(Object.assign(new Event('pointerup'), contact)); });
+
   await show({});
   await down();
   expect(sent).toMatchObject([{ op: 'jog', distanceMm: null }]);

@@ -58,8 +58,8 @@ async function rig(text = PLAIN) {
       const { steps } = stepValues({ state: { status: 'ready', fileName: 'w.nc', result: preview } } as never, model, 'file');
       return [zeroPress.value, steps.find((s) => s.id === 'zero')?.state === 'done'];
     },
-    run: async () => {
-      await load(h, text);
+    run: async (job = text) => {
+      await load(h, job);
       expect(h.session.startJob([], confirmFor(h)).allowed).toBe(true);
       expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60_000)).toBe(true);
       await h.run(3000);
@@ -124,12 +124,67 @@ it('c. zeroed in G55 for a file that cuts in G55: set', async () => {
   expect(r.shown()).toEqual(SET);
 });
 
+const TWO = 'G21 G90 G54\nG0 X0 Y0\nG1 X20 Y10 F600\nG55\nG1 X0 F600\nM30\n';
+
+/** The file cuts in G54 and G55, and both were zeroed here. */
+async function bothSet() {
+  const r = await rig(TWO);
+  await r.press(...XYZ);
+  await r.h.run(2500);
+  expect(r.shown()).toEqual(OPEN);
+  await r.ask({ intent: 'selectCoordSystem', system: 2 });
+  expect(r.shown()).toEqual(OPEN);
+  await r.press(...XYZ);
+  expect(r.shown()).toEqual(OPEN);
+  await r.h.run(2500);
+  expect(r.shown()).toEqual(SET);
+  return r;
+}
+
+it('a file in G54 and G55: set only once both are zeroed and read back; a job that leaves the zeros keeps it', async () => {
+  const r = await bothSet();
+  await r.run('G21 G90\nG0 X1\nM30\n');
+  expect(r.shown()[1]).toBe(true);
+});
+
+it.each([['G54', 'P1'], ['G55', 'P2']])('a file in G54 and G55: a later change of %s alone takes it away', async (_system, p) => {
+  const r = await bothSet();
+  await r.run(`G21 G90\nG10 L2 ${p} Z-9\nG0 X1\nM30\n`);
+  expect(r.shown()).toEqual(OPEN);
+});
+
 it('d. a file that writes the offset itself takes the tick away', async () => {
   const r = await rig('G21 G90\nG10 L2 P1 Z-9\nG0 X1\nM30\n');
   await r.press(...XYZ);
   await r.h.run(2500);
   await r.run();
   expect(r.shown()).toEqual(OPEN);
+});
+
+const LENGTH = 'G21 G90\nG43.1 Z6\nG0 X0 Y0\nG1 X20 Y10 F600\nM30\n';
+
+it('a file with its own tool length (G43.1): set', async () => {
+  const r = await rig(LENGTH);
+  await r.press(...XYZ);
+  await r.h.run(2500);
+  expect(r.shown()).toEqual(SET);
+});
+
+it('the same file on a board that kept a length from an earlier job: it cuts from another height, so not set (ZW-1)', async () => {
+  const r = await rig(LENGTH);
+  await r.run('G21 G90\nG43.1 Z4\nG0 X1\nM30\n');
+  await r.press(...XYZ);
+  await r.h.run(2500);
+  expect(r.h.session.snapshot.notices.workZeros?.[1]).toBeDefined();
+  expect(r.shown()).toEqual(OPEN);
+});
+
+it('a kept length, and a file without one: the zero holds it, so set', async () => {
+  const r = await rig();
+  await r.run('G21 G90\nG43.1 Z4\nG0 X1\nM30\n');
+  await r.press(...XYZ);
+  await r.h.run(2500);
+  expect(r.shown()).toEqual(SET);
 });
 
 it('e. axes pressed one after the other: nothing is said before the last read-back', async () => {

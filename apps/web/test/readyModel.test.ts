@@ -302,7 +302,20 @@ it('a file with no single zero: "Can’t compare." stays, on a machine without s
     const model = readyModel({ ...READY, noSwitches, zero: { state: 'differs', comparable: false, several: true, hasPlan: false } });
     expect(model.items.find((i) => i.id === 'zero')).toMatchObject({ summary: 'Can’t compare.', actions: [{ id: 'place', label: 'Go to Zero' }] });
     expect(model.tick).toEqual(['workZero']);
+    // Once its zeros were set here there is nothing left to do in Zero; the tick still asks for them (WK-4).
+    const set = readyModel({ ...READY, noSwitches, zero: { state: 'differs', comparable: false, several: true, hasPlan: false, setHere: true } });
+    expect(set.items.find((i) => i.id === 'zero')).toMatchObject({ summary: 'Can’t compare.', actions: [] });
+    expect(set.tick).toEqual(['workZero']);
   }
+});
+
+it('a cut past travel in a file with several zeros names the system, and its button leads to Zero (WK-1)', () => {
+  const check = { state: 'blocked', line: 13, message: 'Z would reach machine -1 mm.', more: 0 } as const;
+  const row = (system: string | null) => readyModel({ ...READY, check: { ...check, system } }).items.find((i) => i.id === 'file');
+  expect(row('G55')?.summary).toMatch(/^Line 13 \(G55\): /);
+  expect(row('G55')?.actions).toEqual([{ id: 'place', label: 'Go to Zero' }]);
+  expect(row(null)?.summary).toMatch(/^Line 13: /);
+  expect(row(null)?.actions).toEqual([]);
 });
 
 it('puts an overhanging cut on the Run list without adding a Start condition', () => {

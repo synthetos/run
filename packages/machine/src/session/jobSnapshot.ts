@@ -38,7 +38,7 @@ export function jobView(state: SessionState, job: JobState): JobView {
     ...motionEstimates(job, exec, running),
     stop: job.stop === null ? null : { kind: job.stop.kind, line: fileLine(job.stop.index) as number },
     refused: job.refused === null ? null : { line: fileLine(job.refused.index) as number, status: job.refused.status, text: cap(job.refused.text) },
-    toolChange: tc === null ? null : { line: fileLine(tc.index) as number, tool: tc.tool, spindle: tc.spindle, speed: tc.speed, mist: tc.mist, flood: tc.flood, restartsSpindle: tc.restartsSpindle, moved, zero: toolZeroView(state) },
+    toolChange: tc === null ? null : { line: fileLine(tc.index) as number, tool: tc.tool, spindle: tc.spindle, speed: tc.speed, mist: tc.mist, flood: tc.flood, restartsSpindle: tc.restartsSpindle, moved, zero: toolZeroView(state), ...zeroedHere(tc) },
     retryCheck: job.retryCheck === true,
     message: job.message === null ? null : capLong(jobMessage(state, job.message)),
     events: job.events.map((e) => ({ ...e, text: capLong(e.text) })),
@@ -54,6 +54,8 @@ export function jobView(state: SessionState, job: JobState): JobView {
     startModes: startModesText(forecastStartModes(state, job.startModes?.needs ?? [])),
   };
 }
+
+const zeroedHere = ({ zeroRead }: NonNullable<JobState['toolChange']>): { readonly zeroed?: true } => (zeroRead === true ? { zeroed: true } : {});
 
 function jobMessage(state: SessionState, message: string) {
   return message === unanswered && state.motion?.outputsUnconfirmed && state.notices.motion?.outputWarning
