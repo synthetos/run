@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { AddHere } from '../tools/AddHere.tsx';
 /** Analyze → one operation: its own answers, then the result rows (docs/design/ANALYZE.md §3). */
 import type { ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
@@ -21,6 +22,10 @@ import { goodPlan } from './results.ts';
 
 function ToolQuestion({ id, chosen }: { readonly id: string; readonly chosen: string }) {
   const options = spindleTools(jobTools.value);
+  if (!options.length) return <Row label="Which tool is in the spindle?">
+    <AddHere pick={value => setOperationField(id, 'tool', value)}/>
+    <small>The file does not name it.</small>
+  </Row>;
   const known = options.some(([v]) => v === chosen);
   const field = `advisor-operation-tool-${id}`;
   return <div class="analyze-row">

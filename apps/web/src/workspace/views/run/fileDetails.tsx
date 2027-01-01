@@ -58,7 +58,7 @@ function toolRows(result: PreviewResult, onView: Board['onView'], leads: boolean
   const question = onView ? spindleQuestion(result) : null;
   const rows: ComponentChild[] = [];
   const attr = () => leads && !rows.length ? 'verdict' : 'missing-tool';
-  if (onView && question !== null) rows.push(h(SpindleTool, { key: 'tool', question, attr: attr(), onView }));
+  if (onView && question !== null) rows.push(h(SpindleTool, { key: 'tool', question, attr: attr() }));
   if (missing && (question === null || pickedTool() !== null)) {
     const way = onView && missing.way
       ? { action: h('button', { type: 'button', class: 'small', 'data-action': 'missing-tool', onClick: () => openMissingTool(missing, onView) }, missing.way.label) } : {};

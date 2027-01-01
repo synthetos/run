@@ -157,3 +157,14 @@ it('shows both warnings as sentences even when notes are folded',()=>{
   expect(output).toContain('a cutting move with the spindle off');
   expect(output).toContain('a rapid move ends below work Z0');
 });
+
+it('opens the tool form here when the spindle question has no library choices', () => {
+  const source = new TextEncoder().encode('G21 G90\nG1 X1 F200\nM30');
+  const file = analyseBytes(source, { dialect:'tinyg-en',mode:'full' }).result;
+  currentFile.value = { name:'unnamed.nc', bytes:source, preview:file };
+  const saved = toolStore.value.peek();
+  try {
+    toolStore.value.value = [];
+    expect(all(card({result:file}), byAttr('data-action','add-here'))).toHaveLength(1);
+  } finally { toolStore.value.value = saved; }
+});

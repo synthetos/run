@@ -136,7 +136,7 @@ test('disconnected, no inputs: a lower bound, what to fix with links, one operat
   const operation = view.locator('[data-advisor-operation]');
   await expect(operation.locator('h2')).toHaveText('1 · Pocket');
   await expect(operation.locator('[data-result="feed"]')).toContainText('1\u2009500');
-  await expect(operation.locator('[data-advisor-field="tool"]')).toHaveAccessibleName('Which tool is in the spindle?');
+  await expect(operation.locator('.analyze-row').filter({ hasText: 'Which tool is in the spindle?' }).getByRole('button', { name: 'Add a tool' })).toBeVisible();
   await expect(view.locator('.analyze-index')).toContainText('Needed first');
   await page.locator('[data-action="ui-level-advanced"]').click();
   await operation.locator('[data-value="details"]').click();

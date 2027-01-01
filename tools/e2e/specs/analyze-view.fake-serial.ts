@@ -55,7 +55,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.locator(`[data-action="ui-level-${level}"]`).click();
       await expect(view.locator('.analyze-index').getByRole('button', { name: 'Details' })).toHaveCount(level === 'advanced' ? 1 : 0);
       // The file names no tool: its operation asks first.
-      await expect(view.locator('[data-advisor-field="tool"]')).toHaveAccessibleName('Which tool is in the spindle?');
+      await expect(view.locator('.analyze-row').filter({ hasText: 'Which tool is in the spindle?' }).getByRole('button', { name: 'Add a tool' })).toBeVisible();
       await expect(view.locator('[data-analyze="connect"]')).toHaveText('Connect to get a closer time.');
       const dimensions = await pageSize(page);
       expect(dimensions.scrollWidth > dimensions.innerWidth || dimensions.scrollHeight > dimensions.innerHeight, JSON.stringify(dimensions)).toBe(false);

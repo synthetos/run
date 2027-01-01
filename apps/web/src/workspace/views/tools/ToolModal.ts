@@ -20,7 +20,7 @@ function canDelete(entry: ToolEntry | null, readOnly: boolean): entry is ToolEnt
   return !readOnly && entry !== null && toolUnchanged(entry);
 }
 
-export function ToolModal({ entry, onClose, catalog, preview, focusTarget, initialNumber }: { readonly initialNumber?: number; readonly focusTarget?: HTMLElement | null; readonly preview?: { readonly tool: Tool; readonly existing?: ToolEntry; readonly onAdd: () => void; readonly onOpen: (entry: ToolEntry) => void }; readonly catalog?: Tool; readonly entry: ToolEntry | null; readonly onClose: () => void }): ComponentChild {
+export function ToolModal({ entry, onClose, onSaved, catalog, preview, focusTarget, initialNumber }: { readonly onSaved?: (number: number) => void; readonly initialNumber?: number; readonly focusTarget?: HTMLElement | null; readonly preview?: { readonly tool: Tool; readonly existing?: ToolEntry; readonly onAdd: () => void; readonly onOpen: (entry: ToolEntry) => void }; readonly catalog?: Tool; readonly entry: ToolEntry | null; readonly onClose: () => void }): ComponentChild {
   const [number, setNumber] = useState(() => entry?.number ?? initialNumber ?? freeToolNumber(toolStore.value.value));
   const [tool, setTool] = useState<Tool>(() => preview?.tool ?? (entry === null ? (catalog === undefined ? newTool(number) : catalogDraft(catalog, toolStore.value.value).tool) : { ...entry.tool, name: customToolName(entry.tool.name) }));
   const [tab, setTab] = useState<Tab>('shape');
@@ -48,7 +48,7 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget, initi
     if (cuttingPending) { setTab('cutting'); return; }
     if (invalid.current.size > 0) { setError('Check the highlighted fields.'); setTab('shape'); return; }
     const result = saveToolDraft(entry, tool, number); setError(result);
-    if (result === null) onClose();
+    if (result === null) { onSaved?.(number); onClose(); }
   };
   return h('div', { class: 'dialog-wrap confirm-modal tool-modal-wrap', ref: root, onInput: () => { if (!readOnly) setTouched(true); } }, h('div', { class: 'dialog tool-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tool-modal-title', 'aria-label': 'Selected tool', 'data-tool': tool.id },
     h('header', { class: 'dialog-head' }, h('h2', { id: 'tool-modal-title' }, modalTitle(entry === null ? null : named, preview, tool, unit)), h('div', { class: 'seg', role: 'group', 'aria-label': 'Length units' }, ...(['mm', 'in'] as const).map(u => h('button', { type: 'button', 'data-action': `tool-units-${u}`, class: u === unit ? 'selected' : undefined, 'aria-pressed': u === unit ? 'true' : 'false', onClick: () => toolUnits.set(u) }, u)))),

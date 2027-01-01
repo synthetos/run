@@ -5,6 +5,7 @@
  *
  * Review only: nothing here changes the file, the machine or the Job checks, and Pause and Stop never wait on it.
  */
+import { AddHereDialog } from './tools/AddHere.tsx';
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 import { jobUi } from '../jobUi.ts';
@@ -42,6 +43,7 @@ export function AnalyzeView({ analysis, onView, onReady }: { onReady?: () => voi
   return h(
     'div',
     { class: 'analyze-view' },
+    h(AddHereDialog, null),
     h('div', { class: 'view-head' },
       h('div', { class: 'title-block' }, h('h1', null, 'Analyze'), file === null ? null : h('p', { title: file.name }, file.name)),
       onJob ? h('button', { type: 'button', class: 'small', 'data-action': 'analyze-back', onClick: onJob }, 'Back to Job') : null),

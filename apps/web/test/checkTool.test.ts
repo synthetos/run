@@ -132,13 +132,13 @@ it('shows in the card what was answered in Analyze', () => {
   expect(one(card(result), select).props['value']).toBe('3');
 });
 
-it('leads to the Library while it has no tool to pick', () => {
+it('opens the tool dialog without leaving Check when the Library is empty', () => {
   toolStore.value.value = [];
   const result = open(NONE);
   const views: string[] = [];
   const row = one(card(result, { onView: v => views.push(v) }), byAttr('data-check', 'verdict'));
-  expect(text(row)).toBe('Which tool is in the spindle?Library');
-  (one(row, byAttr('data-action', 'missing-tool')).props['onClick'] as () => void)();
-  expect(views).toEqual(['tools']);
+  expect(text(row)).toBe('Which tool is in the spindle?Add a tool');
+  expect(one(row, byAttr('data-action', 'add-here')).props['aria-haspopup']).toBe('dialog');
+  expect(views).toEqual([]);
   expect(all(card(result), select)).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { AddHereDialog } from '../tools/AddHere.tsx';
 import type { ViewPreset } from '@synthetos/gcode-view';
 import { w13 } from '@synthetos/safety';
 import { h, type ComponentChild } from 'preact';
@@ -66,6 +67,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
     'div',
     { ref: view, class: 'run-view job-view', 'data-region': 'preview', 'data-job-stage': step, 'data-preview-expanded': previewExpanded.value ? 'true' : 'false' },
     h(RunBridge, { parts }),
+    h(AddHereDialog, { check: true }),
     // The file's tools against the tool table (tool-mismatch): a note, its actions and their confirmation.
     h(ToolMismatchNotes, { fileTools: result?.fileTools ?? NO_FILE_TOOLS, onView }),
     // The machine pane is a rail beside everything (OD-13 §3): it gets the view's full height, so it fits 720 px without scrolling.

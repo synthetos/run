@@ -254,13 +254,15 @@ test('Check keeps Next above the phone navigation with two tools',async({page})=
   await expect(page.locator('[data-action="job-step-next"]')).toBeInViewport({ratio:1});
 });
 
-test('Check opens My tools directly when the spindle question has no choices', async ({ page }) => {
+test('Check opens My tools directly for a missing T8', async ({ page }) => {
   await board(page, false);
-  await openFile(page, 'unnamed.nc', square('', 12));
+  await openFile(page, 'eight.nc', square('T8 M6', 12));
   await step(page, 'check').click();
   const verdict = page.locator('[data-check="verdict"]');
-  await expect(verdict).toContainText('Which tool is in the spindle?');
+  await expect(verdict).toContainText('T8 is not in the Library');
   await verdict.getByRole('button', { name: 'Library' }).click();
+  await expect(page.locator('[data-tool-field="number"]')).toHaveValue('8');
+  await page.locator('[data-action="cancel-tool"]').click();
   await expect(page.getByRole('tab', { name: 'My tools' })).toHaveAttribute('aria-selected', 'true');
   const empty = page.getByText('No tools yet. Choose Add a tool.', { exact: true });
   await expect(empty).toBeVisible();
@@ -276,6 +278,8 @@ test('Check opens My tools directly when the spindle question has no choices', a
   await page.getByRole('tab', { name: 'Machines', exact: true }).click();
   await page.locator('[data-region="rail"] [data-view="job"]').click();
   await verdict.getByRole('button', { name: 'Library' }).click();
+  await expect(page.locator('[data-tool-field="number"]')).toHaveValue('8');
+  await page.locator('[data-action="cancel-tool"]').click();
   await expect(page.getByRole('tab', { name: 'My tools' })).toHaveAttribute('aria-selected', 'true');
   await expect(empty).toBeVisible();
 });
