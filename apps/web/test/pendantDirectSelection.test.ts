@@ -9,8 +9,8 @@ vi.mock('../src/pendant-worker/directPath.ts',()=>({
   directPath:()=>({up:()=>true,generation:()=>1,send:direct,close:vi.fn()}),
 }));
 
-it.each([[2,255,4],[3,5,4],[1,4,0]] as const)(
-  'kind %i offering %i selects only %i with direct enabled',async(kind,offer,expected)=>{
+it.each([[2,255,4,false],[3,5,4,false],[1,4,0,false],[2,5,5,true],[3,1,0,true],[1,5,0,true]] as const)(
+  'kind %i offering %i selects only %i with direct enabled',async(kind,offer,expected,control)=>{
     const local=await generate(),peer=await generate();
     const pc=await watchRoom(local,{kind,pub:peer.pub,h:new Uint8Array(32),name:'phone',
       state:'confirmed',n:1,id:'peer',createdAt:1,lastUsedAt:1});
@@ -18,7 +18,7 @@ it.each([[2,255,4],[3,5,4],[1,4,0]] as const)(
     const id=(await digest(new Uint8Array([...label,...pc.hash]))).slice(0,16);
     const room=btoa(String.fromCharCode(...id)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
     const remote=await start({pc:false,mode:'session',room,local:peer,remote:local.pub,kind});
-    const result=await pc.accept(await remote.write(new Uint8Array([2,2,kind,0,offer,0,0,0])),true);
+    const result=await pc.accept(await remote.write(new Uint8Array([2,2,kind,0,offer,0,0,0])),true,control);
     expect(result.features).toBe(expected);
     const selected=await remote.read(result.response);
     expect([...selected.slice(4,8)]).toEqual([expected,0,0,0]);

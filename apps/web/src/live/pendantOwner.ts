@@ -1,10 +1,11 @@
+import {PHONE_CONTROL} from '../machine-worker/pendant/controlSwitch.ts';
 import {directPage} from '../cloud/pendantV2/directPage.ts';
 import {machineLockName} from '../machine-worker/stopChannel.ts';
 import {watchFeed,type Feed} from '../pendant/watchFeed.ts';
 import {effect,signal,type ReadonlySignal} from '@preact/signals';
 import {accountIdentity} from './account.ts';
 import {retired} from '../memberScope.ts';
-import {livePage,pairOnce,pairAccount,type PageState,type PairTicket} from '../pendant/pairPage.ts';
+import {livePage,pairOnce,pairAccount,type PageState,type PairTicket,type PhoneControl} from '../pendant/pairPage.ts';
 
 // Only an instruction to open the local dialog. The lock owner rechecks
 // the signed-in session in its worker before showing any pairing material.
@@ -29,8 +30,9 @@ function hasBoard(feed?:Feed){
 }
 
 // Document lifetime. The chip can disappear while the machine is still LIVE.
-export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|null,feed?:Feed){
+export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|null,feed?:Feed,enabled:boolean=PHONE_CONTROL){
   if(!spawn || location.hostname!=='staging.run.synthetos.com') return null;
+  const control=enabled?signal<PhoneControl>({owner:null,needsFirmware:false}):undefined;
   const visible=signal(true);
   const hide=()=>{visible.value=false;};
   const show=()=>{visible.value=true;};
@@ -54,7 +56,7 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
     if(subject===next) return;
     host?.close();
     subject=next;
-    host=next?livePage(next,spawn,feed?watchFeed(feed,id=>machineLockName(id,''),directPage):undefined):undefined;
+    host=next?livePage(next,spawn,feed?watchFeed(feed,id=>machineLockName(id,''),directPage,state=>{if(control) control.value=state;}):undefined):undefined;
   });
   const pair:PairTicket=(id,change)=>{
     function show(state:PageState){
@@ -84,7 +86,7 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
     worker.postMessage({subject:id,summary:true});
     return stop;
   }
-  return Object.assign(pair,{listen,summary,dispose(){
+  return Object.assign(pair,{control,listen,summary,dispose(){
     channel?.close();
     stop();
     window.removeEventListener('pagehide',hide);

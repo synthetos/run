@@ -99,3 +99,11 @@ it('checks the live job again when a different one starts during confirmation',a
   expect(write.mock.calls).toEqual([['feedhold'],['feedhold']]);
   expect(send).toHaveBeenLastCalledWith({id:66,opId:2,phase:2,applied:2});
 });
+
+it.each([['not-needed',5],[false,4],[true,2]] as const)('maps scoped release %s to phase %i',async(value,phase)=>{
+  const {history,write,close,send}=setup();
+  const gate=new PendantStops(history,{nonce:'1234567890123456',machine:7,lockName:'synthetos-machine:A',
+    jobRun:()=>0,write,close,release:async()=>value});
+  await gate.stop({...pause,action:3,target:1},send);
+  expect(send).toHaveBeenLastCalledWith(expect.objectContaining({phase}));
+});

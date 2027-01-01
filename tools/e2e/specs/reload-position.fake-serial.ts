@@ -35,7 +35,7 @@ async function settled(worker: Worker): Promise<void> {
 
 test('the same board, still homed: one question, and "Position is right" ends it', async ({ page }) => {
   const { worker, board, question } = await reload(page);
-  await openPoweredBoard(worker, [], HOMED, [board]);
+  await openPoweredBoard(worker, [], HOMED, { previousBoards: [board] });
   await expect(question.locator('#unknown-question-title')).toHaveText(w6ReloadQuestion(), { timeout: 15_000 });
   await expect(question).toContainText(w6ReloadBody());
   await expect(question.getByRole('button')).toHaveText([w6ReloadVerify(), w6ReloadLater()]);
@@ -47,7 +47,7 @@ test('the same board, still homed: one question, and "Position is right" ends it
 
 test('the same board, still homed: "Not sure" keeps the position unverified, with the exits in the Position card', async ({ page }) => {
   const { worker, board, question, card } = await reload(page);
-  await openPoweredBoard(worker, [], HOMED, [board]);
+  await openPoweredBoard(worker, [], HOMED, { previousBoards: [board] });
   await question.getByRole('button', { name: w6ReloadLater() }).click({ timeout: 15_000 });
   await expect(question).toHaveCount(0);
   await expect(card).toContainText('Position not verified');
@@ -57,7 +57,7 @@ test('the same board, still homed: "Not sure" keeps the position unverified, wit
 
 test('the same board, not homed: no question, the position is simply not homed', async ({ page }) => {
   const { worker, board, question, card } = await reload(page);
-  await openPoweredBoard(worker, [], {}, [board]);
+  await openPoweredBoard(worker, [], {}, { previousBoards: [board] });
   await settled(worker);
   await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
   expect((await session(worker)).overlays).toEqual([]);
@@ -67,7 +67,7 @@ test('the same board, not homed: no question, the position is simply not homed',
 
 test('another board, homed: no question, and the position stays not verified', async ({ page }) => {
   const { worker, question, card } = await reload(page);
-  await openPoweredBoard(worker, [], HOMED, OTHER);
+  await openPoweredBoard(worker, [], HOMED, { previousBoards: OTHER });
   await settled(worker);
   await expect(card).toContainText('Position not verified');
   await expect(card.getByRole('button', { name: /^Set machine zero here/ })).toBeVisible();
@@ -80,13 +80,22 @@ test('another board, homed: no question, and the position stays not verified', a
   expect((await session(worker)).overlays).toEqual(['UNKNOWN']);
 });
 
+test('this board, homed, was settled since the other board was left open: nothing is asked and nothing is in doubt', async ({ page }) => {
+  const { worker, board, question, card } = await reload(page);
+  await openPoweredBoard(worker, [], HOMED, { previousBoards: OTHER, settledBoards: OTHER.map((other) => [other, board] as const) });
+  await settled(worker);
+  await expect.poll(async () => (await session(worker)).overlays).toEqual([]);
+  await expect(question).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+});
+
 for (const homed of [true, false]) test(`a job that was cut off wins over the question, ${homed ? 'homed' : 'not homed'}`, async ({ page }) => {
   const { worker, board, question } = await reload(page, async (first) => {
     await open(page, zigzag(120, ['M5'], ['M3 S1000']));
     await start(page);
     await expect.poll(async () => (await session(first)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(5);
   });
-  await openPoweredBoard(worker, [], homed ? HOMED : {}, [board]);
+  await openPoweredBoard(worker, [], homed ? HOMED : {}, { previousBoards: [board] });
   await expect(question.locator('#unknown-question-title')).toHaveText(w6CutJobQuestion(), { timeout: 15_000 });
   await settled(worker);
   await expect(question.locator('#unknown-question-title')).toHaveText(w6CutJobQuestion());

@@ -3,7 +3,7 @@
  * off, a link this page lost, then a reload. A discarded page keeps the question it had before (§4.6).
  */
 import {
-  RESET_AFTER_INTERRUPTED_HOME, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6LostBody, w6Question,
+  RESET_AND_RECONNECT, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6LostBody, w6Question,
   w6QuestionBody, w6ReloadBody, w6ReloadLater, w6ReloadQuestion, w6ReloadVerify, w6Verify,
 } from '@synthetos/safety';
 import { stalledHomeReport } from './interruptedSearch.ts';
@@ -42,8 +42,8 @@ export function positionQuestion(s: Snapshot, { lostHere = false, notReloaded = 
 }
 
 function questionDetail(s: Snapshot, alarm: boolean, lostHere: boolean): string {
-  if (stalledHomeReport(s)) return RESET_AFTER_INTERRUPTED_HOME;
-  if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
+  if (stalledHomeReport(s)) return RESET_AND_RECONNECT;
+  if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AND_RECONNECT].filter(Boolean).join(' ');
   return s.notices.limitHit ?? questionBody(s, lostHere);
 }
 

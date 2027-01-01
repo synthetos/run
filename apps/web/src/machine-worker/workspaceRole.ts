@@ -15,7 +15,7 @@ export const workspaceRole: HostRole = {
   settingReason: () => null,
   openReason: () => null,
   flashReason: () => null,
-  intent: (session, request) => intent(session as MachineSession, request),
+  intent: (session, request, press) => intent(session as MachineSession, request, press),
   extra: (request, session, checkLock) => {
     const s = session as MachineSession;
     switch(request.kind) {
@@ -24,7 +24,7 @@ export const workspaceRole: HostRole = {
           const locked = checkLock('motion');
           if (locked !== null) return locked;
         }
-        if(request.command.op!=='jogRelease' && request.command.op!=='jogRenew') pageGeneration.get(s)?.();
+        if(request.command.op!=='jogRelease' && request.command.op!=='jogRenew') pageGeneration.get(s)?.(!NEVER_LOCKED.has(request.command.op));
         return respond('motion', motion(s, request.command));
       }
       case 'job': {
@@ -32,20 +32,20 @@ export const workspaceRole: HostRole = {
           const locked = checkLock('job');
           if (locked !== null) return locked;
         }
-        if(request.command.op==='start' || request.command.op==='resume') pageGeneration.get(s)?.();
+        if(request.command.op==='start' || request.command.op==='resume') pageGeneration.get(s)?.(true);
         return respond('job', job(s, request.command));
       }
       default: return null;
     }
   },
 };
-function intent(session: MachineSession, intent: WindowIntent): Decision {
+function intent(session: MachineSession, intent: WindowIntent, press?: string): Decision {
     if(intent==='feedhold' || intent==='stopJob' || intent==='spindleOffNow') pageGeneration.get(session)?.();
     switch (intent) {
       case 'feedhold':
         return session.feedhold();
       case 'stopJob':
-        return session.stopJob();
+        return press === undefined ? session.stopJob() : session.stopJob('page', press);
       case 'spindleOffNow':
         return session.spindleOffNow();
       case 'ackFault':

@@ -1,3 +1,4 @@
+import type {Limits} from '../cloud/pendantV2/peerGrants.ts';
 import type {Route} from './relayStops.ts';
 import {JobDelivery,JobProjection} from '../../../../packages/pendant-wire/src/jobInfo.ts';
 import {InvalidFrame,traffic} from './watchTraffic.ts';
@@ -10,6 +11,11 @@ export type Owner=Parameters<Parameters<typeof hostRooms>[3]>[0];
 type Room=NonNullable<ReturnType<Owner['add']>>;
 type Report=WatchSample['status'] & Pick<WatchSample,'ended'> & {
   job:ReturnType<JobProjection['update']>;info:WatchSample['info']|null};
+function gestureStatus(status:WatchSample['status']){
+  const valid=status.gesture?status.valid|16:status.valid&~16;
+  return {...status,valid};
+}
+
 function disconnected(machine:number,seq:number){
   return {id:65,seq,machine,revision:0,state:0,probe:0,links:2,gate:1,
     trust:0,valid:0,posAge:0,x:0,y:0,z:0,feed:0,override:0,progress:0,jobRun:0,
@@ -78,6 +84,18 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
   const {send}=wire;
   const delivery=new JobDelivery();
   let observed=0;
+  let route:Endpoint|undefined;
+  function output(row:Row,repeat:boolean){
+    if(row.id===68){
+      // The room can narrow the machine's grant. It cannot mint a generation
+      // for this session: Arm names the exact one the machine published.
+      const grant=row as unknown as Limits;
+      room.setGrants(grant);
+      if(room.caps!==grant.caps && (grant.caps&16)) return;
+    }
+    const record=row.id===70?{...row,seq:++seq}:row;
+    void (repeat?wire.repeat(record):send(record)).catch(fail);
+  }
   let identified:(()=>void)|undefined;
   // Packing may reject a batch before sealing. Never retry a seal or delivery failure.
   async function packed(rows:unknown[]){
@@ -98,7 +116,7 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
     const ending=ended && ended.jobRun===observed;
     const next=ending || !info?0:status.jobRun || observed;
     if(ending) batch.push({id:70,seq:++seq,code:6,arg:ended.arg});
-    batch.push({...status,seq:++seq});
+    batch.push(gestureStatus({...status,...(info && route?.status()),seq:++seq}));
     if(!await packed(batch)){
       hub.rejected();
       if(!file || !await packed(batch.filter(row=>row.id!==72))){
@@ -109,17 +127,20 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
       }
     }
     observed=next;
-    if(info && identified){
-      const notify=identified;
-      identified=undefined;
-      notify();
-    }
+    if(info) machineDelivered();
+  }
+  function machineDelivered(){
+    const notify=identified;
+    identified=undefined;
+    notify?.();
   }
   return {
     hello,send,
     receive:wire.receive,relayLost:wire.relayLost,
     start(probe:number,endpoint?:Endpoint,onMachine?:()=>void){
       identified=onMachine;
+      route=endpoint;
+      if(route) route.direct.output=output;
       control.start(report,probe,endpoint);
       wire.start(endpoint);
     },

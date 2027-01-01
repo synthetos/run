@@ -5,6 +5,7 @@ import {
 import { allowed, type Decision } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { forgetBoardModes } from '../boardModes.ts';
+import { ackStage, clearStopNotice, stopRemedy } from '../stopNotice.ts';
 import { fullStopAfter } from '../faultStop.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import {
@@ -13,17 +14,23 @@ import {
 } from '../types.ts';
 import { clearQueue, endPresses, offsAfterFault } from './dropQueue.ts';
 import type { ReducerDeps } from './deps.ts';
+import { secondTryAfterFault } from './secondTry.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function onAckFault(t: Tx, matrix: Decision, deps: ReducerDeps): void {
   const { dialectOf, deny, VERIFY_TOKENS } = deps;
   const dialect = dialectOf(t.s);
-  if (t.s.motion !== null || t.s.job?.stopping) {
+  const stage = ackStage(t.s);
+  if (stage === 'stop') {
+    t.decide('ackFault', deny('Stop not confirmed.', stopRemedy(t.s), 'SAFETY §4.4'));
+    return;
+  }
+  if (stage === 'closing') {
     t.decide('ackFault', deny('Another move is still running.', 'Wait for it to finish, or use Pause or Stop job.', 'SAFETY §3 FAULT exits'));
     return;
   }
-  if (t.s.ackVerify !== null) {
+  if (stage === 'verify') {
     t.decide('ackFault', deny('The fault is already being verified.', 'Wait for the verification to finish.', 'SAFETY §3 FAULT exits'));
     return;
   }
@@ -73,6 +80,7 @@ export function onVerifyAnswer(t: Tx, message: { token: string; value: number | 
   }
   // Verified twice: the fault is acknowledged. Identify the board again from `{sr:null}`; the position is not trusted.
   clearQueue(t, deps);
+  clearStopNotice(t);
   t.set({ fault: null, ackVerify: null, base: 'IDENTIFYING' });
   t.removeOverlay('FAULT');
   t.removeOverlay('READ_ONLY');
@@ -96,7 +104,8 @@ export function enterFault(t: Tx, message: { cause: FaultCause; kind: FaultKind;
   forgetBoardModes(t); // N5: what a FAULT (or a reset) left is not known until read again
   forgetHomed(t); // S1: a reset behind the FAULT may have unhomed the board
   if (t.s.reports.phase === 'seeding' || t.s.reports.phase === 'configuring' || t.s.reports.phase === 'pending') failReports(t, 'a fault latched');
-  if (t.s.fault === null) t.set({ fault: { cause, kind, detail, at } });
+  const first = t.s.fault === null;
+  if (first) t.set({ fault: { cause, kind, detail, at } });
   // A stop sequence of this session is what failed, or the board reset: no new stop is started for the job.
   // An `er` during a job comes with a controller alarm on edge-next, which has already flushed and turned the
   // outputs off (SAFETY §3 effect 3): no flush sequence is sent into an alarm.
@@ -113,9 +122,11 @@ export function enterFault(t: Tx, message: { cause: FaultCause; kind: FaultKind;
   // Stop feeding (SAFETY §3 FAULT entry effect 1). Lines already written may still be answered.
   t.set({ queue: offs, ackVerify: null });
   // Effect 2: the machine was moving, so hold it.
-  if (moving && allowed(matrixSnapshot(t.s), 'feedhold', t.config.release).allowed) writeFeedhold(t);
+  const held = moving && allowed(matrixSnapshot(t.s), 'feedhold', t.config.release).allowed;
+  if (held) writeFeedhold(t);
   // Effects 3 and 4 for a job (Phase 3): end it with the flush sequence, at once or after the grace period.
   features.onJobFault?.(t, kind, detail, at, jobStopUsable);
+  secondTryAfterFault(t, { cause, first, held }, deps);
 }
 
 export function writeFeedhold(t: Tx, deps: ReducerDeps): void {

@@ -11,12 +11,14 @@ export interface OverrideReading {
 export interface OverrideView {
   readonly feed: OverrideReading;
   readonly spindle: OverrideReading;
-  /** The factors the board last said it holds, in %, however long ago. Null until read since the connect or the last job. */
+  /** The factors the board last said it holds, in %, however long ago. Feed stays null until read back after a feed write or job end. */
   readonly standing: Readonly<Record<OverrideChannel, number | null>>;
   readonly busy: boolean;
   readonly error: string | null;
 }
 export interface OverrideMemory {
+  /** Only a later read tagged with this exact object can confirm the feed. */
+  readonly feedCheck?: { readonly at: number };
   readonly epoch: number;
   readonly since: number;
   readonly nextRead: number;
@@ -61,13 +63,21 @@ function standing(s: OverrideState, key: string): number | null {
   const factor = value(s, key, Infinity);
   return factor === null ? null : Math.round(factor * 100);
 }
+// Time alone cannot distinguish an old request answered after the write.
+export function awaitingFeed(s: OverrideState): boolean {
+  const check = s.overrides?.feedCheck;
+  if (!check) return false;
+  const read = s.values.mfo;
+  return read?.feedCheck !== check || read.at <= check.at || standing(s, 'mfo') === null;
+}
 export function overrideView(s: OverrideState): OverrideView | null {
   if (!supportsOverrides(s)) return null;
+  const waiting = awaitingFeed(s);
   return Object.freeze({
     feed: reading(s, OVERRIDE_TOKENS.slice(0, 4)),
     spindle: reading(s, OVERRIDE_TOKENS.slice(4)),
-    standing: Object.freeze({ feed: standing(s, 'mfo'), spindle: standing(s, 'sso') }),
-    busy: s.overrides?.pending != null,
+    standing: Object.freeze({ feed: waiting ? null : standing(s, 'mfo'), spindle: standing(s, 'sso') }),
+    busy: waiting || s.overrides?.pending != null,
     error: s.overrides?.error ?? null,
   });
 }

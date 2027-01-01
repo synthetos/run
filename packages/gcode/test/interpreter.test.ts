@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TINYG_440, TINYG_EN } from '@synthetos/protocol';
 
-import { KIND, LINE_FLAG, interpretJob } from '../src/index.ts';
+import { EVENT_FLAG, KIND, LINE_FLAG, interpretJob } from '../src/index.ts';
 
 import { analyse, fixture, rules, start, unchecked } from './helpers.ts';
 import { BOTH } from './interpreterHarness.ts';
@@ -21,6 +21,15 @@ describe('barriers, optional stop and pauses', () => {
   it('EN `os`: M1 is a pause point only with optional stop on', () => {
     expect(analyse('G90 G21\nG0 X1\nM1\nG0 X2', TINYG_EN).analysis.pausePoints).toEqual([]);
     expect(analyse('G90 G21\nG0 X1\nM1\nG0 X2', TINYG_EN, { sanitize: { optionalStop: true } }).analysis.pausePoints).toEqual([3]);
+  });
+
+  it('EN `os`: with optional stop off the tool does not slow down at an M1, so the time estimate has no stop there', () => {
+    // The firmware does nothing at an M1 then (@cite EN cycle_feedhold.c cm_optional_program_stop).
+    const stops = (optionalStop: boolean): number => {
+      const { events } = analyse('G90 G21\nG1 X1 F600\nM1\nG1 X2', TINYG_EN, { sanitize: { optionalStop } }).analysis;
+      return Array.from(events.flags).filter((f, i) => events.source[i] === 3 && (f & EVENT_FLAG.SYNC) !== 0).length;
+    };
+    expect([stops(false), stops(true)]).toEqual([0, 1]);
   });
 
   it('a pause the stream does not honour (or a stop the dialect does not have) blocks', () => {

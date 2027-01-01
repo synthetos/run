@@ -58,10 +58,13 @@ function refusal(claim:Claim,state:ArmState,now:number,armed=false) {
   if(p.kind!==2 && p.kind!==3) return 12;
   if(!state.staging || (p.features&5)!==5) return 2;
   if(!p.direct || arm.channel!=='cmd' || !p.path || arm.path!==p.path) return 11;
+  // Unsafe board state also narrows the published grant. Report the cause.
+  const board=boardRefusal(claim,state);
+  if(board) return board;
   const reason=authorization(claim,p,armed);
   if(reason) return reason;
   if(!p.known) return 17;
-  return boardRefusal(claim,state);
+  return 0;
 }
 
 function receipt(cmdId:number,result:number,reason=0):Receipt {
@@ -218,6 +221,8 @@ export class ArmGate {
     if(!wait) return;
     if(now>=wait.deadline) return this.#cancel(4);
   }
+
+  get needsRest(){return typeof this.#after==='number';}
 
   // A report that also ends motion cannot serve as the later proof.
   // Both fields must be present on this report, never a merged snapshot.

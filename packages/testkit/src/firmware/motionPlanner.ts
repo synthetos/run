@@ -75,4 +75,14 @@ export abstract class MotionPlanner {
     const tau = Math.min(Math.max(now - r.phase.t0, 0), r.phase.duration);
     return v * (1 - tau / r.phase.duration);
   }
+
+  /** The speed a board with acceleration would report: lower within `rampMs` of either end of a move, never 0. */
+  reportedVelocity(now: number, rampMs = 0): number {
+    const r = this.#runtime.current;
+    const v = this.velocity(now);
+    if (rampMs <= 0 || r?.block.kind !== 'move' || r.phase.kind !== 'cruise') return v;
+    const done = travelDistance(r, now);
+    const toEnd = (Math.min(done, r.block.path.length - done) * 60_000) / v;
+    return v * Math.min(1, Math.max(0.05, toEnd / rampMs));
+  }
 }

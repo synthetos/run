@@ -50,7 +50,7 @@ describe('the real CODEOWNERS', () => {
     expect(checkCodeowners(removed, REQUIRED)).toContain(`missing: '${path}' (SAFETY §8) is not listed in CODEOWNERS`);
   });
 
-  it.each(['motion/', 'jogFeed.ts', 'missingSwitch.ts', 'reducers/events.ts'])(
+  it.each(['motion/', 'jogFeed.ts', 'holdDeadline.ts', 'missingSwitch.ts', 'reducers/events.ts'])(
     'requires independent ownership of session/%s', file => {
       const path = 'packages/machine/src/session/' + file;
       expect(ADDITIONAL_REQUIRED_PATHS).toContain(path);
