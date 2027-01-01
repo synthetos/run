@@ -8,7 +8,7 @@ import { afterHold, piecesLeft } from '../typedPieces.ts';
 import type { LiftRun } from '../stopLift/types.ts';
 import type { HoldReason, JobState, MotionCtx, SessionConfig, SessionIntent, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
-import { message, newCtx, queueLine, requestPoll, tick, writeRealtime } from './effects.ts';
+import { clearUnsent, message, newCtx, queueLine, requestPoll, tick, writeRealtime } from './effects.ts';
 import { ALLOWED, MOTION_LIMITS, STOPPABLE } from './limits.ts';
 import { deny, motionCapable } from './model.ts';
 
@@ -63,6 +63,7 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
  */
 export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): boolean {
   if (!motionStopApplies(t.s, t.config, request.intent)) return false;
+  stopPressed(t, request);
   const ctx = t.s.motion;
   if (ctx?.lift !== undefined && pressAfterLift(t, request, at, ctx)) return true;
   if (request.intent === 'feedhold') {
@@ -82,6 +83,11 @@ export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): b
   if (outputs !== 'coolant') queueLine(t, 'M5', 'spindleOffNow');
   if (outputs !== 'spindle') queueLine(t, 'M9', 'spindleOffNow');
   return true;
+}
+
+/** "Not sent" spoke of the press before this one. Letting go of a jog button is no press. */
+function stopPressed(t: MotionTx, request: SessionIntent): void {
+  if (!('release' in request)) clearUnsent(t);
 }
 
 /** Any press during the lift after Stop job: the whole stop again, at once. Pause leaves spindle and coolant alone. */

@@ -154,3 +154,16 @@ it('requires a fresh A search after changing the bound machine, even on the same
   session.bindRotary(epoch, id, 4);
   expect(session.snapshot.rotaryAvailable).toBe(false);
 });
+
+it('finishing Home Z retires only the Z part of a zero read back on this connection', async () => {
+  const h = await board();
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['x', 'z'] }).allowed).toBe(true);
+  await h.run(2500);
+  expect(h.session.snapshot.notices.workZeros?.[1]?.z).toBeDefined();
+  expect(h.session.read(['x', 'y', 'z', 'a']).allowed).toBe(true);
+  await h.run(400);
+  expect(h.session.request({ intent: 'home', axes: ['z'] }).allowed).toBe(true);
+  await h.run(10000);
+  expect(h.session.snapshot.notices.homedAxes).toContain('z');
+  expect(h.session.snapshot.notices.workZeros?.[1]).toEqual({ x: expect.any(Number) });
+});

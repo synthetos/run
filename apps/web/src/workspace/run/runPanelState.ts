@@ -1,6 +1,7 @@
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
-import { boardZeroCheck, zeroSetHere } from '../boardZeroCheck.ts';
+import { boardZeroCheck } from '../boardZeroCheck.ts';
+import { zeroedHere } from '../cutZero.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
@@ -183,7 +184,7 @@ function waitText({ s, idle, ui }: Session, block: ReturnType<typeof currentBloc
 function useFacts(session: Session, model: WorkspaceModel | null) {
   const { key, planTick, s, job, hash, view, motion, result } = session;
   const saved = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
-  const { board, established, sp, zero } = boardZeroCheck(s, saved);
+  const { board, cut, established, sp, zero } = boardZeroCheck(s, saved, result?.cutSystems);
   const mine = job !== null && job.hash === hash;
   const report = mine && job.phase !== 'loading' ? job.report : null;
   const hv = homingView(view, settingsOf(view));
@@ -195,7 +196,7 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
   // The file's tools against the tool table (ToolMismatchNotes.ts publishes the note and owns its two actions).
   const mismatches = useMemo(() => toolMismatches(result?.fileTools ?? [], runTools.value), [result, runTools.value]);
   const firstMismatch = mismatches[0];
-  return { board, established, sp, zero, mine, report, hv, canHome, canSetZero, help, block, wait, mismatches, firstMismatch };
+  return { board, cut, established, sp, zero, mine, report, hv, canHome, canSetZero, help, block, wait, mismatches, firstMismatch };
 }
 
 type Facts = ReturnType<typeof useFacts>;
@@ -222,9 +223,10 @@ function fileCheck(session: Session, { report, mine }: Facts): ReadyInput['check
         : { state: 'done', lines: result?.fileLines ?? job.total, toolChanges: report.toolChanges.length, seconds: report.seconds };
 }
 
-function position({ s }: Session, { zero, established }: Facts) {
+function position({ s, result }: Session, { zero, established }: Facts) {
+  const several = zero.comparable === false;
   return {
-    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', distance: zeroDistance(zero), comparison: zeroComparison(zero,uiLevel.value.value === 'advanced'), hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup', setHere: zeroSetHere(s) } as const,
+    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', distance: zeroDistance(zero), comparison: zeroComparison(zero,uiLevel.value.value === 'advanced'), hasPlan: zero.source !== 'none', comparable: !several && (established || zero.source !== 'setup'), several, setHere: zeroedHere(s, result?.cutSystems) } as const,
     homed: s === null || s.live.home === undefined ? null : s.missingSwitchAxes?.length === 0,
     homedBy: s?.missingSwitchAxes?.length === 0 ? 'homing' : s?.notices.position?.by,
   };
@@ -285,7 +287,7 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const tools = runTools.value;
   const bound = activeJob.value?.machine;
   const profile = bound && machineStore.value.value.find(m => m.id === bound.id);
-  const fingerprint = startFingerprint({ profile, file: session.key, job: plannedJob(activeJob.value), board: facts.board,
+  const fingerprint = startFingerprint({ profile, file: session.key, job: plannedJob(activeJob.value), board: facts.board, each: facts.cut.each,
     tools, report: facts.report, zero: facts.zero, tick: ready.tick });
   const travelText = useSessionEffects(session, fingerprint);
   const { ticked, modal } = session;

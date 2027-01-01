@@ -8,7 +8,9 @@ import type { Exception, JsonValue, ProbeReport, Response } from '@synthetos/pro
 import { activeSystem, atRestPolled, completedPoll, requestPoll } from '../motion.ts';
 import { UNITS_LINE } from '../motionLines.ts';
 import { queueModeReads } from '../modes.ts';
-import type { Identity, PendingRead } from '../types.ts';
+import { workZeroSet } from '../positionCount.ts';
+import type { Identity, PendingRead, ReadValue } from '../types.ts';
+import { noteWorkZero } from '../workZeros.ts';
 import { RUN_LIMITS, finish, probePending, probeWritten, queueLine, queueRead, restoreThen, runProbeLine, setProbe, setRun, stopOutcome, tick, writeStop, zeroWritten, type ProbeTx } from './common.ts';
 import { probeInput } from './gate.ts';
 import { PROBE_LIMITS } from './limits.ts';
@@ -125,7 +127,12 @@ export function onRead(t: ProbeTx, token: string, value: JsonValue | undefined, 
     if (token !== LAST_READBACK) return;
     const plan = p.plan as ProbePlan;
     // Pause or Stop job pressed while the zero was in flight: the zero may or may not be set, so none is claimed.
-    const confirmed = r.stopped === null && zeroConfirmed(run(t).readback, r.system as number, plan);
+    const system = r.system as number;
+    const confirmed = r.stopped === null && zeroConfirmed(run(t).readback, system, plan);
+    if (confirmed) {
+      workZeroSet(t, ['z']);
+      noteWorkZero(t, { system, axes: ['z'] }, t.s.values['ofs'] as ReadValue);
+    }
     restoreThen(t, confirmed ? { kind: 'contactZeroSet', zeroZ: plan.zeroZ, travelMm: travelMm(t, (r.report as NonNullable<ProbeRun['report']>).z) ?? 0, stopMm: plan.stopMm } : { kind: 'zeroUnconfirmed' }, at);
     return;
   }

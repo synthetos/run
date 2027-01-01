@@ -114,6 +114,9 @@ export interface PositionCount {
   readonly check?: 'pending' | 'refused' | undefined;
   /** The axes whose saved work zeros are from before a restart. */
   readonly zeros: readonly ('x' | 'y' | 'z')[];
+  /** The axes the board now counts from their switches, and those whose saved work zero was set against them. */
+  readonly frame: readonly ('x' | 'y' | 'z')[];
+  readonly switchZeros: readonly ('x' | 'y' | 'z')[];
 }
 
 /** What the session keeps for one connection. */
@@ -143,6 +146,9 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly offsetsMissedAt?: number;
 }
 
+export type ZeroAxis = 'x' | 'y' | 'z';
+export type WorkZeros = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, number>>>>>;
+
 export interface ConnectionNotices {
   readonly previousLiveSession?: true;
   readonly reloadBoard?: 'same' | 'different';
@@ -151,6 +157,8 @@ export interface ConnectionNotices {
   /** Independent of the interrupted search record, e.g. after a reset. */
   readonly positionCheckRequired?: true;
   readonly recoveredSearch?: { readonly at: number };
+  /** The work zeros this connection set and read back, by system and axis (workZeros.ts). For the words only. */
+  readonly workZeros?: WorkZeros;
   /** The last connect attempt failed before the port opened. */
   readonly connectFailed?: { readonly code: 'unavailable' | 'open-failed'; readonly reason: string };
 }

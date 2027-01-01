@@ -2,7 +2,7 @@
  * "It hasn't moved" trusts the position the board counts. A board that restarted counts from 0 again, wherever the
  * machine stands, so the answer is only taken while that count is unbroken (SAFETY §3, H19, H72).
  */
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { EN_APPROVED, JOBS_RELEASE, runUntil, start } from './jobHarness.ts';
 import { harness, type Harness } from './sessionHarness.ts';
 import { PORT } from './simTransport.ts';
@@ -168,29 +168,103 @@ it('an ordinary connection is trusted as before, also after a restart in between
   expect(count(h)).toEqual({ trusted: true, zeros: ['x', 'y', 'z'] });
 });
 
-it('homing by switches makes the saved zeros right again', async () => {
-  const eeprom = { __layout: 10002, xam: 1, yam: 1, zam: 1, aam: 0, xsn: 1, xsv: 1500, xtm: 150, ysn: 1, ysv: 1500, ytm: 150, zsn: 0, zsx: 1, zsv: 400, ztn: 0, ztm: 40 };
-  const h = harness('en', { device: { start: 'ready', rxm: 0, id: ID, eeprom }, session: { manifest: EN_APPROVED, release: JOBS_RELEASE } });
-  void h.session.connect(PORT);
-  await h.run(4000);
-  h.device.receive(RESET, false);
-  await h.run(6000);
-  await acknowledged(h);
-  expect(count(h).zeros).toEqual(['x', 'y', 'z']);
-  expect(h.session.read(['x', 'y', 'z', 'a']).allowed).toBe(true);
-  await h.run(400);
-  expect(h.session.request({ intent: 'home', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
-  expect(await runUntil(h, () => h.session.snapshot.overlays.length === 0, 120_000)).toBe(true);
-  expect(count(h)).toEqual({ trusted: true, zeros: [] });
+describe('homing by switches after a restart', () => {
+  async function withSwitches(): Promise<Harness> {
+    const eeprom = { __layout: 10002, xam: 1, yam: 1, zam: 1, aam: 0, xsn: 1, xsv: 1500, xtm: 150, ysn: 1, ysv: 1500, ytm: 150, zsn: 0, zsx: 1, zsv: 400, ztn: 0, ztm: 40 };
+    const h = harness('en', { device: { start: 'ready', rxm: 0, id: ID, eeprom }, session: { manifest: EN_APPROVED, release: JOBS_RELEASE } });
+    void h.session.connect(PORT);
+    await h.run(4000);
+    return h;
+  }
+  async function home(h: Harness): Promise<void> {
+    expect(h.session.read(['x', 'y', 'z', 'a']).allowed).toBe(true);
+    await h.run(400);
+    expect(h.session.request({ intent: 'home', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.snapshot.base === 'IDLE_HOMED', 120_000)).toBe(true);
+  }
+  async function restarted(h: Harness): Promise<void> {
+    h.device.receive(RESET, false);
+    await h.run(6000);
+    await acknowledged(h);
+    expect(count(h)).toEqual({ trusted: false, zeros: ['x', 'y', 'z'] });
+  }
+
+  it('the machine was homed before: the saved zeros are right again', async () => {
+    const h = await withSwitches();
+    await home(h);
+    await restarted(h);
+    await home(h);
+    expect(count(h)).toEqual({ trusted: true, zeros: [] });
+  });
+
+  it('it was not: the saved zeros stood on no switch, and stay open until they are set', async () => {
+    const h = await withSwitches();
+    await restarted(h);
+    await home(h);
+    expect(count(h)).toEqual({ trusted: true, zeros: ['x', 'y', 'z'] });
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    await h.run(4000);
+    expect(count(h).zeros).toEqual([]);
+    // These were set against the switches.
+    await restarted(h);
+    await home(h);
+    expect(count(h).zeros).toEqual([]);
+  });
 });
 
-it('after an update the check of the machine is still taken, with the saved zeros open', async () => {
-  const { h } = await connected();
-  await h.run(20_000);
-  await h.session.disconnect();
-  h.device.receive(RESET, false);
-  await h.run(3000);
-  await again(h, { unknown: 'update' });
+describe('a firmware update is a restart like any other', () => {
+  async function update(h: Harness): Promise<void> {
+    await h.session.disconnect();
+    h.device.receive(RESET, false);
+    await h.run(3000);
+    await again(h, { unknown: 'update' });
+  }
+
+  it('one press of Set position ends the question, and the saved zeros stay open', async () => {
+    const { h } = await connected();
+    expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 600 })).toEqual({ allowed: true });
+    await h.run(4000);
+    expect(at(h, 0)).toBe(2);
+    await update(h);
+    expect(at(h, 0)).toBe(0);
+    expect(h.session.snapshot.overlays).toEqual(['UNKNOWN']);
+    expect(count(h).zeros).toEqual(['x', 'y', 'z']);
+    expect(h.session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    await h.run(5000);
+    expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
+    expect(count(h)).toEqual({ trusted: true, zeros: ['x', 'y', 'z'] });
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    await h.run(4000);
+    expect(count(h).zeros).toEqual([]);
+  });
+
+  it('also on a page that never saw the board before, and when it was cut off and done again', async () => {
+    const { h } = await connected({ unknown: 'update' });
+    expect(count(h).zeros).toEqual(['x', 'y', 'z']);
+    await update(h);
+    expect(count(h).zeros).toEqual(['x', 'y', 'z']);
+  });
+
+  it('the check of the machine is still taken, for the restore, and the saved zeros stay open', async () => {
+    const { h } = await connected();
+    await update(h);
+    expect(h.session.request(VERIFY)).toEqual({ allowed: true });
+    expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
+    expect(count(h)).toEqual({ trusted: true, zeros: ['x', 'y', 'z'] });
+  });
+});
+
+it('Set position after a doubt that no restart explains opens the saved zeros too', async () => {
+  const { h } = await connected({ unknown: true });
+  expect(count(h)).toEqual({ trusted: false, zeros: [] });
+  expect(h.session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+  await h.run(5000);
   expect(count(h)).toEqual({ trusted: true, zeros: ['x', 'y', 'z'] });
-  expect(h.session.request(VERIFY)).toEqual({ allowed: true });
+});
+
+it('Set position with nothing in doubt opens none', async () => {
+  const { h } = await connected();
+  expect(h.session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+  await h.run(5000);
+  expect(count(h)).toEqual({ trusted: true, zeros: [] });
 });

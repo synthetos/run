@@ -8,9 +8,10 @@ import {
   homeLine,
   setPositionLine
 } from '../motionLines.ts';
-import { settleCount, zerosKnown } from '../positionCount.ts';
+import { homedBySwitch, settleCount } from '../positionCount.ts';
 import { sessionSettings } from '../settingWrite.ts';
 import type { FollowUp, JogAxis, SessionIntent, SessionState } from '../types.ts';
+import { forgetWorkZeros } from '../workZeros.ts';
 import { type MotionTx, type PollContext } from './contract.ts';
 import { changeNotice, clearMotionNotice, newCtx, queueLine, readBack, requestPoll, setMotion, startChange } from './effects.ts';
 import { ALARMED, ALLOWED, LETTER, MOTION_LIMITS, SETTLE_BASES } from './limits.ts';
@@ -106,7 +107,8 @@ export function onPositionRead(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'
   if (then === 'homed' && recordHomeFailure(t, at)) return;
   if (then === 'homed' && s.motion?.axes) {
     noteHomed(t, s.motion.axes);
-    zerosKnown(t, s.motion.axes);
+    homedBySwitch(t, s.motion.axes);
+    forgetWorkZeros(t, s.motion.axes);
   }
   const homed = verifiedHome(t, then, at);
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });

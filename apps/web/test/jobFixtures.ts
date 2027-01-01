@@ -56,6 +56,12 @@ export function job(extra: Partial<JobSnapshot> = {}): JobSnapshot {
   };
 }
 
+/** What a board in G54 without a G92 answers for its work zero, as the session keeps it. */
+export function zeroReads(point: { readonly x: number; readonly y: number; readonly z: number }, at = 0) {
+  const read = (value: unknown) => ({ value, status: 0, at });
+  return { coor: read(1), ofs: read(point), g54: read(point), g92: read({ x: 0, y: 0, z: 0 }) };
+}
+
 export function snap(extra: Record<string, unknown> = {}): Snapshot {
   return {
     base: 'IDLE_HOMED',
@@ -65,7 +71,7 @@ export function snap(extra: Record<string, unknown> = {}): Snapshot {
     classification: { dialectId: 'tinyg-en', mode: 'full', reason: 'en-approved', detail: '', upgradeOffer: false },
     footerRev: 3,
     live: { stat: 1, hold: 0, vel: 0, qr: 32, home: 1, pos: {}, mpo: {} },
-    values: { ofs: { value: { x: 10, y: 20, z: -5 }, status: 0, at: 0 } },
+    values: zeroReads({ x: 10, y: 20, z: -5 }),
     notices: { adviseEstop: false },
     positionCount: { trusted: true, zeros: [] },
     motion: null,

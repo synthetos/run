@@ -7,7 +7,7 @@ import {
 } from '../motionLines.ts';
 import type { SessionIntent } from '../types.ts';
 import { type MotionTx } from './contract.ts';
-import { queueLine, requestPoll } from './effects.ts';
+import { clearUnsent, queueLine, requestPoll } from './effects.ts';
 import { ALLOWED, MOTION_LIMITS } from './limits.ts';
 import { deny } from './model.ts';
 
@@ -20,11 +20,13 @@ export function onSpindleOn(t: MotionTx, request: Extract<SessionIntent, { reado
     }
     const reason = startBlocks(t.s)[direction];
     if (reason) return deny(reason, '');
+    clearUnsent(t);
     queueLine(t, spindleLine(direction, rpm), 'spindleOn', { directionBefore: t.s.live.manualDirection ?? null });
     t.set({ live: { ...t.s.live, manualDirection: direction } });
     return ALLOWED;
   }
   if (request.output !== 'mist' && request.output !== 'flood') return deny('Unknown output.', 'Choose spindle, mist or flood.');
+  clearUnsent(t);
   queueLine(t, request.output === 'mist' ? 'M7' : 'M8', 'spindleOn');
   return ALLOWED;
 }

@@ -35,7 +35,15 @@ export type RunZeroCheck = ZeroCheck & {
   readonly source: PlanSource;
   /** The plan as C31 names it. */
   readonly planText: string;
+  /** The file has no single zero to compare (cutZero.ts). */
+  readonly comparable?: false;
 };
+
+/** The same plan, without a comparison: never a match, no distance. C31 is still asked. */
+export function notCompared({ source, planText, ...check }: RunZeroCheck, board: ZeroPoint | null): RunZeroCheck {
+  if (board === null) return { state: 'unknown', text: check.text, source, planText };
+  return { state: 'differs', text: 'Can’t compare.', board, plan: check.state === 'unknown' ? null : check.plan, source, planText, comparable: false };
+}
 
 const CORNER_WORDS: Readonly<Record<StockCorner, string>> = {
   'front-left': 'front-left corner',

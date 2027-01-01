@@ -3,7 +3,8 @@ import { h, type ComponentChild } from 'preact';
 import { blockAction } from '../ControlBlockCard.tsx';
 import { confirmFor, requestHome } from '../homing.ts';
 import { POSITION_AXES } from '../homeControls.ts';
-import { savePlan, zeroText, type JobSnapshot } from '../jobUi.ts';
+import { cutZeroText } from '../cutZero.ts';
+import { savePlan, type JobSnapshot } from '../jobUi.ts';
 import { noteAction } from '../notes/noteActions.ts';
 import type { ReadyActionId } from './readyModel.ts';
 import type { BlockActionId } from '../controlBlock.ts';
@@ -64,7 +65,7 @@ function localAction(id: 'edit-tool' | 'use-file-tool' | 'save-zero', panel: Pan
       if (firstMismatch !== undefined) noteAction(useFileToolAction(firstMismatch.number))?.();
       return;
     case 'save-zero':
-      if (panel.zero.source === 'none' && board !== null && key !== null) {
+      if (panel.zero.source === 'none' && panel.cut.known && board !== null && key !== null) {
         savePlan(key, board);
         setPlanTick(planTick + 1);
       }
@@ -161,14 +162,16 @@ function travelDialog({ modal, ready, setModal, setTravelOk, travelText }: Panel
 }
 
 function startDialog(panel: PanelState): ComponentChild {
-  const { startsSpindle, job, board, zero, sp, established, modal, state, setModal, ready } = panel;
+  const { startsSpindle, job, board, cut, zero, sp, established, modal, state, setModal, ready } = panel;
   const spindleWords = startsSpindle ? `starts with ${speedsText(job, panel.view)}` : 'not used';
   // Plain words in C30 (where the job cuts from); the board's numbers under Details.
-  const { system, temporaryInForce } = offsetsView(panel.view);
-  const active = [system, temporaryInForce ? 'G92' : null].filter(Boolean).join(' with ');
+  // The system is the one the file cuts in, not the one the board is in (cutZero.ts).
+  const { temporaryInForce } = offsetsView(panel.view);
+  const active = [cut.systems.join(', '), temporaryInForce ? 'G92' : null].filter(Boolean).join(' with ');
   const where = c30ZeroWords(board, zero, sp, established);
   const workZeroWords = active ? where + ' (' + active + ')' : where;
-  const zeroNumbers = c30ZeroNumbers(board);
+  const numbers = cutZeroText(cut);
+  const zeroNumbers = c30ZeroNumbers(numbers);
   return modal === 'start' && job !== null && state.fileName !== null
     ? h(
         ConfirmCard,
@@ -182,7 +185,7 @@ function startDialog(panel: PanelState): ComponentChild {
         h(Details, {
           texts: [
             ...(zeroNumbers === null ? [] : [{ text: zeroNumbers }]),
-            ...(ready.tick.includes('workZero') && board !== null ? [{ safety: 'C31', text: c31({ board: zeroText(board), plan: zero.planText }) }] : []),
+            ...(ready.tick.includes('workZero') && numbers !== null ? [{ safety: 'C31', text: c31({ board: numbers, plan: zero.planText }) }] : []),
             ...(ready.tick.includes('unhomed') ? [{ safety: 'C36', text: c36() }] : []),
             ...(startsSpindle ? [{ safety: 'C32', text: c32({ speeds: speedsText(job, panel.view) }) }] : []),
           ],

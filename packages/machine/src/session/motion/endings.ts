@@ -12,6 +12,8 @@ import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeExpectation } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx, SessionState } from '../types.ts';
+import { setByHand } from '../positionCount.ts';
+import { forgetWorkZeros } from '../workZeros.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, message, queueLine, readBack, setMotion } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
@@ -69,12 +71,30 @@ const CHANGE_DONE: Readonly<Record<ChangeKind, (axes: string) => string>> = {
   selectCoord: () => 'Work coordinate system changed; offsets read back.',
 };
 
+/** A change the board took: read back what it changed. */
+function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
+  const change = ctx.change as ChangeKind;
+  const axes = ctx.axes as readonly JogAxis[];
+  if (change === 'setPosition') {
+    noteSetByHand(t, axes);
+    setByHand(t, axes);
+    forgetWorkZeros(t, axes);
+  }
+  const tokens = CHANGE_READBACK[change](t.s);
+  const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(axes)), at);
+  readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
+    ...receipt, settingTemporary: change === 'tempOffset',
+    ...(change === 'setZero' ? { settingWorkZero: { system: activeSystem(t.s) as number, axes } } : {}),
+    ...(ctx.changeUnanswered ? { expected: CHANGE_SHOWS[change](ctx) } : {}),
+  });
+}
+
 export function complete(t: MotionTx, at: number): void {
   if (beginLift(t, at)) return;
   const ctx = t.s.motion as MotionCtx;
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  readBackChange(t, ctx, at);
+  if (ctx.op === 'change' && ctx.reason === null && ctx.refusal === null) changeEnded(t, ctx, at);
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
     readBack(t, ['hom', 'pos', 'home']);
@@ -119,20 +139,6 @@ function releaseOrphan(t: MotionTx, ctx: MotionCtx, at: number): boolean {
   const overlays = OVERLAYS.filter(o => o !== 'ORPHANED_MOTION' && (o === 'UNKNOWN' || t.s.overlays.includes(o)));
   t.set({ base: 'CONNECTED_UNKNOWN', overlays, notices: { ...notices, homedAxes: [] } });
   return true;
-}
-
-function readBackChange(t: MotionTx, ctx: MotionCtx, at: number): void {
-  if (ctx.op === 'change' && ctx.reason === null && ctx.refusal === null) {
-    const change = ctx.change as ChangeKind;
-    if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
-    const tokens = CHANGE_READBACK[change](t.s);
-    const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
-    readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
-      ...receipt, settingWorkZero: change === 'setZero', settingTemporary: change === 'tempOffset',
-      ...(change === 'setZero' ? { zeroed: ctx.axes as readonly JogAxis[] } : {}),
-      ...(ctx.changeUnanswered ? { expected: CHANGE_SHOWS[change](ctx) } : {}),
-    });
-  }
 }
 
 function clearRetriedWarning(t: MotionTx, ctx: MotionCtx, at: number): void {

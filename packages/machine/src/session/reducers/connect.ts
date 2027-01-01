@@ -7,7 +7,7 @@ import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import {
   type ProbeProgress
 } from '../types.ts';
-import { acceptUpdate, carryCount, countBroken, lastLook } from '../positionCount.ts';
+import { carryCount, countBroken, lastLook, updated } from '../positionCount.ts';
 import type { ReducerDeps } from './deps.ts';
 import { clearQueue, endPresses } from './dropQueue.ts';
 import { endSecondTry, trying } from './secondTry.ts';
@@ -30,7 +30,7 @@ export function onOpened(t: Tx, deps: ReducerDeps): void {
   t.set({ base: 'IDENTIFYING', link: { heartbeatMs: null, silenceMs: timings.livenessIdleMs + timings.staleAfterMs } });
   if (t.s.unknownOnNextConnect) {
     t.requirePositionCheck();
-    if (t.s.unknownOnNextConnect === 'update') acceptUpdate(t);
+    if (t.s.unknownOnNextConnect === 'update') updated(t);
     else t.set({ notices: { ...t.s.notices, previousLiveSession: true } });
     t.set({ unknownOnNextConnect: false });
   }

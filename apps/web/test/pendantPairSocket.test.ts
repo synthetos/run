@@ -7,6 +7,7 @@ class Socket {
   static latest:Socket;
   protocol='run-pendant.v2';
   close=vi.fn();
+  send=vi.fn();
   onopen?:()=>void;
   onclose?:(evt:{code:number})=>void;
   onmessage?:(evt:{data:unknown})=>void;
@@ -144,4 +145,34 @@ it('preserves the second scan reason when the relay closes immediately afterward
   ws.onmessage!({data:'scanned-twice'});
   ws.onclose!({code:4002});
   expect(wire.signal.reason).toBe(scannedTwice);
+});
+
+it.each([0,60000])('finishes saving after a last-second approval, scan at %i ms',async at=>{
+  vi.useFakeTimers();
+  vi.stubGlobal('WebSocket',Socket);
+  const signal=new AbortController().signal;
+  const ui={local:true,origin:'https://run.example',signal,show:vi.fn(),pcName:'PC',
+    compare:()=>new Promise<boolean>(resolve=>setTimeout(()=>resolve(true),59500))};
+  const room=open(ui,{room:'room',hash:'hash',matrix:[[true]]});
+  const ws=Socket.latest;
+  ws.protocol='run-pendant.local.v2';
+  ws.onopen!();
+  vi.advanceTimersByTime(at);
+  ws.onmessage!({data:'peer-joined'});
+  const book={pair:async()=>({id:'one'}),abort:vi.fn(),confirm:async()=>({id:'one'})} as unknown as PairBook;
+  const pair={
+    kind:3 as const,code:'123456',pub:new Uint8Array(65),h:new Uint8Array(32),
+    async read(id:number){
+      if(id===34) await new Promise<void>(resolve=>setTimeout(resolve,900));
+      return {id,answer:1,ok:1};
+    },
+    async send(record:unknown){ws.send(record);},
+  };
+  const result=expect(confirm(room,ui,pair,book)).resolves.toEqual({id:'one'});
+  await vi.advanceTimersByTimeAsync(59499);
+  expect(ws.send).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1000);
+  await result;
+  expect(ws.send.mock.calls).toMatchObject([[{id:80}],['saving'],[{id:81}],[{id:83}]]);
+  room.close();
 });
