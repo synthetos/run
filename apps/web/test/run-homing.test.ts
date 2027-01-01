@@ -47,7 +47,8 @@ describe('amendment 2026-11-02: homing, offsets and the ways out of UNKNOWN (T-S
       [withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['READ_ONLY'], classification: { dialectId: 'tinyg-en', mode: 'readOnly' } }), HOMING), 'Read only: firmware 450.01 is not approved.'],
       [withSettings(snap({ overlays: ['STALE'] }), HOMING), 'No status'],
       [withSettings(snap({ base: 'ALARM' }), HOMING), 'alarm'],
-      [withSettings(snap({ motion: { op: 'change', phase: 'drain', hold: false, held: false, stopping: false } }), HOMING), 'A move is running'],
+      [withSettings(snap({ motion: { op: 'change', phase: 'drain', hold: false, held: false, stopping: false } }), HOMING), 'Wait a moment.'],
+      [withSettings(snap({ motion: { op: 'typed', phase: 'drain', hold: false, held: false, stopping: false } }), HOMING), 'A move is running'],
     ];
     for (const [v, text] of cases) expect(homingView(v, HOMING).reason, text).toContain(text);
     expect(homingView(withSettings(snap(), {}), {}).read).toBe(false);

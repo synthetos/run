@@ -4,6 +4,7 @@ import {
   type SentLine,
   type Wcs
 } from '@synthetos/safety';
+import { CutRecorder } from '../cutSystems.ts';
 import { EventRecorder } from '../events.ts';
 import { FrameRecorder } from '../frames.ts';
 import { type Finding, type InterpretOptions } from '../types.ts';
@@ -24,6 +25,9 @@ export class InterpreterState {
 
   /** The program-to-path offset table (frames.ts), filled as the lines are stepped. */
   readonly frameTable!: FrameRecorder;
+
+  /** The work systems its feed moves use (cutSystems.ts), filled as the lines are stepped. */
+  readonly cuts = new CutRecorder();
 
   machine!: Pos;
 

@@ -33,7 +33,7 @@ export interface RoomState {
 }
 
 export type Candidate = { id:string; deadline:number; step:number };
-export type LocalOwner = { room:string; pair:boolean; account:string; lease:string; origin:string; candidate?:Candidate };
+export type LocalOwner = { room:string; pair:boolean; account:string; lease:string; origin:string; saving?:true; candidate?:Candidate };
 
 export interface PcAttachment {
   readonly role: 'pc';

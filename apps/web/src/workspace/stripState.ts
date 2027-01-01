@@ -67,9 +67,10 @@ function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
 function stopStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
   const o = s.overlays;
   if (o.includes('LOST')) return { ...base, stopPriority: true, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
-  if (s.motion?.outputsUnconfirmed && !o.includes('FAULT')) return { ...base, stopPriority: true, title: 'Stopping', tone: 'warn', pill: null, text: idleNotice(s) };
-  if (s.notices.motion?.outputWarning && s.fault?.cause === 'stopNotConfirmed' && s.fault.detail !== w12()) {
-    return { ...base, stopPriority: true, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: s.notices.motion.text };
+  if (s.motion?.outputsUnconfirmed && !o.includes('FAULT')) return { ...base, stopPriority: true, title: 'Stopping', tone: 'warn', pill: null, text: s.outputsMayBeOn ?? idleNotice(s) };
+  // From what the board still owes, never from the last message: the window that says it too may be hidden (MW-4).
+  if (o.includes('FAULT') && s.outputsMayBeOn !== undefined && s.fault?.detail !== w12()) {
+    return { ...base, stopPriority: true, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: s.outputsMayBeOn };
   }
   if (o.includes('FAULT')) return { ...base, stopPriority: s.fault?.cause === 'stopNotConfirmed', title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
   if (o.includes('ORPHANED_MOTION')) return { ...orphanStatus(s, base, view), stopPriority: true };
@@ -130,8 +131,11 @@ function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus |
 
 /** At rest with no job running here, the board's own report that the spindle is on (W6 as amended 2026-12-30). */
 function spindleNote(s: Snapshot, base: Base): string | null {
-  const running = s.job?.startedAt != null && s.job.endedAt == null;
-  return base.spindleOn && !running && s.motion == null ? w6SpindleOn() : null;
+  return base.spindleOn && !jobRuns(s) && s.motion == null ? w6SpindleOn() : null;
+}
+
+function jobRuns(s: Snapshot): boolean {
+  return s.job?.startedAt != null && s.job.endedAt == null;
 }
 
 function updateStatus(view: LiveView, base: Base): StripStatus | null {
@@ -146,8 +150,17 @@ function updateStatus(view: LiveView, base: Base): StripStatus | null {
   return null;
 }
 
-/** "Resumed" is for the moment the hold is let go. At rest, or at the next stop, it is over (bench 201, P1-4). */
+/**
+ * At rest: what the board still owes comes before the last message, and no older message speaks for it (MW-5). While a
+ * job runs here, its own M3 decides about the spindle, not the M5 that was lost before it.
+ */
 function idleNotice(s: Snapshot): string | null {
+  const owed = jobRuns(s) ? undefined : s.outputsMayBeOn;
+  return owed ?? (s.notices.motion?.outputsPending ? null : lastNotice(s));
+}
+
+/** "Resumed" is for the moment the hold is let go. At rest, or at the next stop, it is over (bench 201, P1-4). */
+function lastNotice(s: Snapshot): string | null {
   const motion = s.notices.motion;
   const resuming = s.live.machineClass === 'held' && (s.job?.phase === 'running' || s.motion?.held === false);
   if (motion?.kind === 'resumed' && !resuming) return null;
@@ -159,10 +172,20 @@ function stoppingText(s: Snapshot): string {
   return s.lift?.outcome === 'lifting' ? SAFE_Z_TEXT.lifting : 'Clearing the queue, then spindle and coolant off.';
 }
 
-/** At rest with nothing of its own under way: a job held here (as before its first line) is paused, not idle. */
+/**
+ * At rest between two moves, or before the card of a stop comes, a job still owns the machine: never "Machine idle"
+ * (bench 201, 2026-12-31: 0.3 s of it before a program stop's card).
+ */
+const JOB_REST: Readonly<Record<string, Pick<StripStatus, 'title' | 'tone'>>> = {
+  running: { title: 'Running', tone: 'run' }, draining: { title: 'Running', tone: 'run' },
+  ending: { title: 'Running', tone: 'run' }, resuming: { title: 'Running', tone: 'run' },
+  outputsOff: { title: 'Tool change', tone: 'live' }, toolChange: { title: 'Tool change', tone: 'live' },
+};
+
+/** At rest: a job held here (as before its first line) is paused, not idle. */
 function restStatus(s: Snapshot, base: Base): Pick<StripStatus, 'title' | 'tone' | 'text'> {
   if (s.job?.phase === 'paused') return { title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', text: null };
-  return { title: s.job?.phase === 'toolChange' ? 'Tool change' : 'Machine idle', tone: 'live', text: idleNotice(s) ?? spindleNote(s, base) };
+  return { ...(JOB_REST[s.job?.phase ?? ''] ?? { title: 'Machine idle', tone: 'live' }), text: idleNotice(s) ?? spindleNote(s, base) };
 }
 
 function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
@@ -193,10 +216,9 @@ export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripS
   return status.text === STOP_TEXT.pauseNoAnswer || showsOutputsPending(s, status) ? { ...status, stopPriority: true } : status;
 }
 
-/** The words of a stop that ended with its M5 or M9 unconfirmed. */
+/** The words while the board still owes an M5 or M9. */
 function outputsPendingText(s: Snapshot): string | null {
-  const motion = s.notices.motion;
-  return motion?.outputsPending === true ? motion.text : null;
+  return s.outputsMayBeOn ?? null;
 }
 
 /** The strip shows those words. */

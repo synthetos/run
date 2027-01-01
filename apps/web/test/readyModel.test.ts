@@ -133,6 +133,10 @@ describe('the travel question when the work zero is not the plan\'s', () => {
     const plain = renderToString(h(TravelModal, { ask: PAST, onStart: () => undefined, onCancel: () => undefined }));
     expect(plain).not.toContain('travel-zero');
     expect(plain).toMatch(/class="small primary" data-action="travel-start"/);
+    // Cancel stands on the left and the main button on the right, as in C30.
+    const order = (s: string) => [...s.matchAll(/<button[^>]*data-action="([^"]+)"/g)].map(m => m[1]);
+    expect(order(html)).toEqual(['travel-cancel', 'travel-start', 'travel-zero']);
+    expect(order(plain)).toEqual(['travel-cancel', 'travel-start']);
   });
 });
 
@@ -281,4 +285,12 @@ it('a work zero just set in Run, before the position is set: Work zero is left o
   // Once the position is set, a zero set here is compared like any other.
   const compared = readyModel({ ...READY, zero: { state: 'differs', comparable: true, setHere: true, distance: '3 mm from your plan.' } });
   expect(compared.items.find((i) => i.id === 'zero')?.summary).toBe('3 mm from your plan.');
+});
+
+it('a file with no single zero: "Can’t compare." stays, on a machine without switches too, and no zero is offered as the plan', () => {
+  for (const noSwitches of [false, true]) {
+    const model = readyModel({ ...READY, noSwitches, zero: { state: 'differs', comparable: false, several: true, hasPlan: false } });
+    expect(model.items.find((i) => i.id === 'zero')).toMatchObject({ summary: 'Can’t compare.', actions: [{ id: 'place', label: 'Go to Zero' }] });
+    expect(model.tick).toEqual(['workZero']);
+  }
 });

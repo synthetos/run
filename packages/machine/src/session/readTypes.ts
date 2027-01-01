@@ -11,7 +11,7 @@ export interface ReadValue {
   readonly at: number;
 }
 
-export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
+export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; /** Nothing of the press was written. It goes with the next press. */ readonly unsent?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
 
 /** Why a read is in flight. */
 /** `liveness`: the watchdog's proof-of-life GET where ENQ is not available (SAFETY §4.2). */
@@ -75,7 +75,8 @@ export interface ChangeExpectation {
 export interface ChangeReceipt {
   /** Only when the change itself got no answer: it is done only if the read-back shows this. Null: no read can. */
   readonly expected?: ChangeExpectation | null;
-  readonly settingWorkZero?: boolean;
+  /** A Zero: the system it writes (1 = G54 .. 6 = G59) and its axes. */
+  readonly settingWorkZero?: { readonly system: number; readonly axes: readonly string[] };
   readonly settingTemporary?: boolean;
   readonly temporaryBefore?: ReadValue | undefined;
   readonly pending: ChangeNotice;
@@ -84,7 +85,12 @@ export interface ChangeReceipt {
   readonly epoch: number;
 }
 
-export interface PendingRead {
+/** Which poll cycle a read or a record belongs to (none: not a read of a cycle). Answers of two cycles never make up one. */
+export interface OfCycle {
+  readonly cycle?: number | undefined;
+}
+
+export interface PendingRead extends OfCycle {
   /** Local proof that this mfo request was queued after the last override answer or job end. */
   readonly feedCheck?: { readonly at: number };
   /** One of the reads after a job (jobOffsets.ts): a press goes before it (afterJobReads.ts). */
@@ -170,6 +176,10 @@ export interface Expected extends PendingRead {
   readonly late: boolean;
   /** A late G-code line: complete polls at rest since, in a row. The second one drops it as lost (owedLines.ts). */
   readonly restPolls?: number;
+  /** When it was written (a job line has none: it has no answer timer). */
+  readonly writtenAt?: number;
+  /** The next read of a Stop job may go out before this one is answered (stopReads.ts). Its answer still counts. */
+  readonly passed?: true;
   /** A timed-out move or closing line which needs a verified stop barrier. */
   readonly stopBarrier?: true;
 }

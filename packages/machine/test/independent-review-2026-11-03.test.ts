@@ -521,7 +521,7 @@ describe('R5: a poll cycle confirms nothing unless every read was answered with 
     d.inbound({ kind: 'Garbled', reason: 'invalid-json', line: '{"r":' } as never);
     expect(d.state.polled).toBeNull();
     answerWriting(d, (t) => ok(t, 0)); // hold: a record starts here, without stat
-    expect(d.state.polled).toEqual({ hold: 0, failed: false });
+    expect(d.state.polled).toEqual({ hold: 0, failed: false, cycle: expect.any(Number) });
     expect(completedPoll(d.state)).toBeNull();
     answerWriting(d, (t) => ok(t, 0));
     answerWriting(d, (t) => ok(t, 32));

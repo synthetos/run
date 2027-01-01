@@ -67,6 +67,7 @@ export function recordEnd(ctx: InterpreterContext, { codes, last, src, n }: Reco
 export function programEnd(ctx: InterpreterContext): void {
   ctx.g92 = { offsets: zero(), active: false };
   ctx.wcs = ctx.defaults.wcs;
+  ctx.cuts.end();
   ctx.plane = ctx.defaults.plane;
   ctx.units = ctx.defaults.units;
   ctx.distance = 'G90';

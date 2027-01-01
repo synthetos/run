@@ -19,7 +19,7 @@ it('450.08 returns the top slot before starting another line, including a split 
 
 // bench-201/pausecap/r2/test.txt: five G-code lines behind a full planner,
 // repeated status GETs, !, then ESC S LF and a query. Control: control.txt.
-it.each([450.06, 450.07, 450.08])('N117: %s line slots while data waits and across the reconnect probe', fb => {
+it.each([450.06, 450.07, 450.08, 450.09])('N117: %s line slots while data waits and across the reconnect probe', fb => {
   const sim = simFor(fb);
   sim.host.sendLine('G91');
   sim.clock.advance(30);

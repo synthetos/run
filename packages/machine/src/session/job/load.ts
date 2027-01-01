@@ -99,12 +99,8 @@ export function onJobPrepAnswer(t: JobLayerTx, e: PendingRead, r: Response | nul
 export function abandonLoad(t: JobLayerTx, at: number, why: string, retryCheck = false): void {
   const j = t.s.job;
   if (j === null || (j.phase !== 'loading' && j.phase !== 'checking')) return;
+  if (j.phase === 'checking') return abandonStart(t, at, `the file could not be checked again (${why})`);
   t.set({ queue: withoutPrep(t.s) });
-  if (j.phase === 'checking') {
-    patchJob(t, { check: undefined });
-    startFailed(t, at, `The job did not start: the file could not be checked again (${why}).`);
-    return;
-  }
   // Re-zero only refreshed the next review. The previous run's result
   // and receipt still belong to it if the refresh could not finish.
   if (j.previousEnd) {
@@ -114,6 +110,13 @@ export function abandonLoad(t: JobLayerTx, at: number, why: string, retryCheck =
   }
   patchJob(t, { phase: 'blocked', check: undefined, retryCheck, message: `The file could not be checked: ${why}.` });
   jobEvent(t, at, 'error', `The file could not be checked: ${why}.`);
+}
+
+/** Ends a Start whose check did not finish, before anything was sent, and says why. */
+export function abandonStart(t: JobLayerTx, at: number, why: string): void {
+  t.set({ queue: withoutPrep(t.s) });
+  patchJob(t, { check: undefined });
+  startFailed(t, at, `The job did not start: ${why}.`);
 }
 
 export function checkedText(result: Pick<SanitizeResult, 'lines'>, report: JobReportSummary): string {

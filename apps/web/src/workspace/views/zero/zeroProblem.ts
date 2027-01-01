@@ -17,6 +17,7 @@ export function zeroProblem(job: Job, m: Margins) {
   return { text, shift: { x, y } };
 }
 
+/** Where to jog. The Zero card ends the sentence with the button as it looks (PlacePanel). */
 export function actLine(job: Job) {
   const o = placementOffset(job), s = inwardSigns(job.placement.datum.corner);
   const dx = o.x*s.x, dy = o.y*s.y;
@@ -26,7 +27,7 @@ export function actLine(job: Job) {
   ].filter(Boolean);
   const origin = POINT_NAMES[job.placement.datum.corner];
   const where = parts.length ? ', '+parts.join(' and ')+' of the '+origin : '';
-  return 'Jog the tool to the blue point on your real stock'+where+', then press Zero on the XYZ row in Position.';
+  return 'Jog the tool to the blue point on your real stock'+where+', then press ';
 }
 
 // Snap only when both coordinates coincide, preserving the user's vertical shift.

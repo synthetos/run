@@ -14,9 +14,9 @@ const mayBeOn = { kind: 'failed', text: "The spindle and coolant may still be on
 it.each([
   ['a stop still going, its M5 or M9 failed', { base: 'STOPPING_JOB', notices: { adviseEstop: true, motion: mayBeOn },
     motion: { op: 'stop', phase: 'finish', hold: false, held: false, stopping: true, outputsUnconfirmed: true } }],
-  ['a stop that ended with M5 or M9 failed', { notices: { adviseEstop: true, motion: { ...mayBeOn, outputsPending: true } } }],
-  ['such a stop on a board that went silent', { overlays: ['STALE'], notices: { adviseEstop: true, motion: { ...mayBeOn, outputsPending: true } } }],
-  ['such a stop with the position unknown', { overlays: ['UNKNOWN'], notices: { adviseEstop: true, motion: { ...mayBeOn, outputsPending: true } } }],
+  ['a stop that ended with M5 or M9 failed', { notices: { adviseEstop: true }, outputsMayBeOn: mayBeOn.text }],
+  ['such a stop on a board that went silent', { overlays: ['STALE'], notices: { adviseEstop: true }, outputsMayBeOn: mayBeOn.text }],
+  ['such a stop with the position unknown', { overlays: ['UNKNOWN'], notices: { adviseEstop: true }, outputsMayBeOn: mayBeOn.text }],
   ['failed stop', { overlays: ['FAULT'], fault }],
   ['W12', { overlays: ['FAULT'], fault: { ...fault, detail: w12() } }],
   ['lost link', { overlays: ['LOST'] }],

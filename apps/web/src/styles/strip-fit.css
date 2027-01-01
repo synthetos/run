@@ -22,6 +22,12 @@
 @media (min-width: 651px) and (max-width: 1200px) {
   .statebar .ro-job { display: none; }
 }
+/* At a program stop the values stay beside Resume where the Job line shows; Resume keeps its size and the Job line
+   gives way. Narrower, Resume has the values' place, as in a Pause. */
+.statebar .state-band[data-stop="program"] { flex: 1 0 auto; }
+@media (max-width: 1200px) {
+  .statebar:has(.state-band[data-stop="program"]) .readouts { display: none; }
+}
 /* From 651 to 999 px one row has no room for the values beside the stops: Feed and Spindle were cut in every state
    at 651 px. The readouts take a band of their own at the strip's foot, at full width, so every value is whole. The
    first row does not wrap: a wrapping row breaks at each item's full size, so the stops would drop to a line of their
@@ -88,6 +94,9 @@
   .statebar .state-meta[data-state="not-connected"],
   .statebar .state-meta[data-state="previous-session"] { flex: none; }
   .statebar .strip-connection [data-action="connect"] { min-height: 44px; }
+  /* The values' row has room for a pause's three lines (3 × 16.2 px), and a pause's words or Resume take that same
+     row. So the stops under it do not move when a job pauses, stops or goes on. */
+  .statebar .readouts, .statebar > .state-band { order: 3; flex: none; box-sizing: border-box; width: 100%; min-height: 48.6px; align-items: center; }
   /* On a replaceable alarm the Pause band takes the place of both text and readouts.
      Keep the buttons ahead of those variable rows through the entire press. */
   .statebar[data-alarm-band] .stop-group { order: 1; }

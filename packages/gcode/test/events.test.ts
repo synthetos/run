@@ -24,10 +24,10 @@ describe('the event tape', () => {
     expect(kinds(a)).not.toContain(EVENT.BARRIER);
   });
 
-  it('reads F in the units of its own line, word order aside (G20 with F on one line)', () => {
+  it('reads F before G20 and the distance after it, regardless of word order', () => {
     const t = tape(['G90', 'F10 G20 G1 X1', 'G21', 'G1 X30 F600', 'M30'].join('\n'));
     const inch = moves(t).filter((i) => t.source[i] === 2);
-    for (const i of inch) expect(t.feed[i]).toBeCloseTo(254, 9);
+    for (const i of inch) expect(t.feed[i]).toBe(10);
     expect(inch.reduce((s, i) => s + (t.lengthMm[i] as number), 0)).toBeCloseTo(25.4, 9);
     const mm = moves(t).find((i) => t.source[i] === 4) as number;
     expect(t.feed[mm]).toBe(600);

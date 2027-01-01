@@ -33,6 +33,7 @@ import { openReport } from '../../report/state.ts';
 import { spindleToolChoice } from '../advisorState.ts';
 import { scrubRequest } from '../analysisState.ts';
 import { currentFile, setExecutionLock } from '../fileBridge.ts';
+import { cutShift, pathInSystem } from '../cutZero.ts';
 import { activeJob, effectiveZero } from '../jobModel.ts';
 import { jobUi, plannerRanges, starving, type JobUi } from '../jobUi.ts';
 import { materialColor, selectedMachine } from '../library.ts';
@@ -126,12 +127,14 @@ function usePreviewScene(live: import('../model.ts').LiveView | null, ui: JobUi)
   const snap = live !== null && connected(live) ? (live.message?.snapshot ?? null) : null;
   // The board's work zero while the position is established (OD-28): a job that uses it is planned there.
   const liveReport = snap === null ? null : { ...snap.live, overlays: snap.overlays, home: placementHome(snap) };
-  const path = useLivePathFrame(currentFile.value?.preview ?? null, ui.job);
-  const liveZero = useLiveWorkZero(liveReport, path);
+  const preview = currentFile.value?.preview ?? null;
+  const path = useLivePathFrame(preview, ui.job);
+  const shift = cutShift(snap, preview?.cutSystems, ui.active);
+  const liveZero = useLiveWorkZero(liveReport, path, shift);
   const zeroAt = active === null ? null : effectiveZero(active, active.placement.plannedZero ? liveZero : null);
   const planned = useMemo(() => (active === null || zeroAt === null ? null : jobScene(active, sceneColors(tokenReader()), materialColor(active.setup.stock.materialRef.id), zeroAt)), [active, zeroAt?.x, zeroAt?.y, zeroAt?.z]);
   useAutoZero(active);
-  const { scene, tool } = useLivePlacement(planned, liveReport, path);
+  const { scene, tool } = useLivePlacement(planned, liveReport, pathInSystem(path, shift));
   return { scene, tool, snap };
 }
 

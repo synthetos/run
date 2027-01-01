@@ -5,7 +5,12 @@
  */
 import { machineFields } from '../advisorState.ts';
 import type { LiveView } from '../model.ts';
-import { num, spindleRanges, type SpindleRanges } from '../spindleReadout.ts';
+import { num, spindleRange, spindleRanges, type SpindleRanges } from '../spindleReadout.ts';
+
+/** The range of the direction the spindle turns in; null as for `fileSpeedRanges`. */
+export function turningRange(view: LiveView, direction: keyof SpindleRanges): SpindleRanges['cw'] | null {
+  return machineFields.value['spindle'] === 'dial-router' ? null : spindleRange(view, view.message?.snapshot, direction);
+}
 
 /** The connected board's ranges, or null: unknown, or a router whose dial sets the speed and not the board. */
 export function fileSpeedRanges(view: LiveView | null): SpindleRanges | null {

@@ -36,8 +36,13 @@ describe('operations for cutting advice', () => {
       const file = advisorFile(preview(['G90 G17 G94', 'S18000 M3', '(01 Inch cut)', 'G0 X0', 'F10 G20 G1 X1', 'G1 X2', 'M5', 'M30', ''].join(ending)));
       expect(file.operations).toHaveLength(1);
       expect(file.operations[0]).toMatchObject({ name: 'Inch cut', rpm: 18000, line: 5 });
-      expect(file.operations[0]?.feed).toBeCloseTo(254, 6);
+      expect(file.operations[0]?.feed).toBe(10);
     }
+  });
+
+  it('converts an inch feed when G20 was on an earlier line', () => {
+    const file = advisorFile(preview('G90 G17 G94 G20\nS18000 M3\nG0 X0\nF10 G1 X1\nG1 X2\nM5\nM30'));
+    expect(file.operations[0]?.feed).toBeCloseTo(254, 6);
   });
 
   it('uses the sample’s headings and tool changes without assuming engagement', () => {
