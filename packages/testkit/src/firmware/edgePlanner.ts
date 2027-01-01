@@ -1,5 +1,6 @@
 /** Motion and probe callbacks for the edge-next model. */
 import '../marker.ts';
+import { DEFAULT_HOLD_DECEL_MS } from './common.ts';
 import { AXIS_INHIBITED } from './canonical.ts';
 import { AXES, Motion, distance, type Vec } from './motion.ts';
 import { fixed, serialize, type OutValue } from './output.ts';
@@ -62,6 +63,7 @@ export function newProbe(board: EdgeState): ProbeCycle {
 }
 
 export function newMotion(board: EdgeState): Motion {
+  const fb = board.options.build?.fb ?? FW_BUILD;
   return new Motion(PLANNER_POOL, {
     earliestStart: (block, t) => {
       // A program stop also blocks queued dwells and outputs (@cite EN plan_exec.c:58-62)
@@ -104,7 +106,7 @@ export function newMotion(board: EdgeState): Motion {
     },
     // @behaviour EN-INHIBITED-JOINT: an inhibited axis's joint is 0 on every segment (@cite EN kinematics.c:59)
     inhibited: (axis) => board.settings.num(`${AXES[axis] as string}am`) === AXIS_INHIBITED,
-  }, (board.options.build?.fb ?? FW_BUILD) >= 450.02);
+  }, fb >= 450.02, fb >= 450.09 ? DEFAULT_HOLD_DECEL_MS : 0);
 }
 
 // =====================================================================

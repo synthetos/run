@@ -5,7 +5,7 @@ import { verifyFirmwareReleases } from '@synthetos/protocol';
 import { OtherVersions, selectFile, type Choices } from '../src/workspace/views/firmware/OtherVersions.tsx';
 import { UpdateCard } from '../src/workspace/views/firmware/UpdateCard.tsx';
 import type { BoardSummary } from '../src/workspace/views/firmwareUpdate.ts';
-const row = { repo: 'synthetos/TinyG', tag: '450.09', file: 'tinyg-450.09.hex', date: '2026-11-15T00:00:00Z', notes: '# TinyG 450.09\nBuilt from `a9a71aff`\n**Known issue:** <img src=x onerror=alert(1)>', prerelease: true, sha256: null, size: 10, unavailable: 'GitHub did not provide a SHA-256 digest.' };
+const row = { repo: 'synthetos/TinyG', tag: '450.11', file: 'tinyg-450.11.hex', date: '2026-11-15T00:00:00Z', notes: '# TinyG 450.11\nBuilt from `a9a71aff`\n**Known issue:** <img src=x onerror=alert(1)>', prerelease: true, sha256: null, size: 10, unavailable: 'GitHub did not provide a SHA-256 digest.' };
 it('the release rows escape GitHub notes, label prereleases and unknown control support, and disable missing digests', async () => {
   const verdict = await verifyFirmwareReleases({ format: 'synthetos-run/github-releases@1', releases: [row] }, { environment: 'staging', now: new Date() });
   if (!verdict.ok) throw Error('bad fixture');
@@ -20,7 +20,7 @@ it('the release rows escape GitHub notes, label prereleases and unknown control 
     expect(html).toContain('2026-11-15');
     expect(html).toContain('Run will connect read-only to this version until Run is updated.');
     expect(html).toContain('&lt;img');
-    expect(html).toContain('TinyG 450.09');
+    expect(html).toContain('TinyG 450.11');
     expect(html).toContain('Built from a9a71aff');
     expect(html).toContain('Known issue:');
     expect(html).not.toMatch(/# TinyG|\*\*Known issue|`a9a71aff`/);
@@ -31,12 +31,12 @@ it('the release rows escape GitHub notes, label prereleases and unknown control 
 });
 
 it('an older release Run reads only as read-only still carries the downgrade note (safety text) in the compact rows', async () => {
-  const older = { ...row, tag: '450.09', file: 'tinyg-450.09.hex', notes: 'older build', sha256: 'a'.repeat(64), unavailable: null };
+  const older = { ...row, tag: '450.11', file: 'tinyg-450.11.hex', notes: 'older build', sha256: 'a'.repeat(64), unavailable: null };
   const verdict = await verifyFirmwareReleases({ format: 'synthetos-run/github-releases@1', releases: [older] }, { environment: 'staging', now: new Date() });
   if (!verdict.ok) throw Error('bad fixture');
   const hub = { releases: { ok: true as const, list: verdict.releases } } as Choices['hub'];
   const pick = () => undefined;
-  const html = renderToString(h(OtherVersions, { featured: null, current: 450.10, minimum: 450.07, rows: verdict.releases.boards[0]!.releases, releases: { hub, enabled: true, blocked: null, pick } as unknown as Choices }));
+  const html = renderToString(h(OtherVersions, { featured: null, current: 450.12, minimum: 450.07, rows: verdict.releases.boards[0]!.releases, releases: { hub, enabled: true, blocked: null, pick } as unknown as Choices }));
   expect(html).toContain('data-release-note="downgrade"');
   expect(html).toContain('Run will connect read-only to this version until Run is updated.');
 });
