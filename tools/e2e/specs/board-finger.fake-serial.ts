@@ -10,8 +10,8 @@ async function centre(el:Locator) {
   return {x:b.x+b.width/2,y:b.y+b.height/2};
 }
 
-for(const mesh of [false,true]) for(const width of [1280,390]){
-  test('touch moves a free motor only on the visible board '+width+' mesh '+mesh,async({page})=>{
+for(const mesh of [false,true]) for(const [width,height] of [[1280,800],[390,844],[390,667],[375,600]] as const){
+  test('touch moves a free motor only on the visible board '+width+'x'+height+' mesh '+mesh,async({page})=>{
     await page.addInitScript(active=>{
       if(active){
         const original=WebGL2RenderingContext.prototype.getParameter;
@@ -27,7 +27,7 @@ for(const mesh of [false,true]) for(const width of [1280,390]){
       }
     },mesh);
     await connect(page,{eeprom:{__layout:10003,'4pm':0,'3pm':0}});
-    await page.setViewportSize({width,height:width===390?844:800});
+    await page.setViewportSize({width,height});
     const stage=page.locator('.bs-stage');
     await expect(stage).toHaveAttribute('data-3d',String(mesh));
     const icon=page.locator('[data-part=motor]').locator('img,span').first();
@@ -36,6 +36,8 @@ for(const mesh of [false,true]) for(const width of [1280,390]){
     const touch=(type:'touchStart'|'touchMove'|'touchEnd',...points:{x:number;y:number}[])=>
       c.send('Input.dispatchTouchEvent',{type,touchPoints:points});
     await icon.scrollIntoViewIfNeeded();
+    const scroller=page.locator(height<=740?'.board-view':'.bs-grid');
+    const before=await scroller.evaluate(el=>el.scrollTop);
     const from=await centre(icon);
     const to=await centre(target);
     const begin=async()=>{
@@ -43,6 +45,7 @@ for(const mesh of [false,true]) for(const width of [1280,390]){
       await touch('touchMove',{x:from.x,y:from.y-15});
       await touch('touchMove',to);
       await expect(target).toHaveAttribute('data-over','true');
+      expect(await scroller.evaluate(el=>el.scrollTop)).toBe(before);
       if(!mesh) {
         const held=await centre(stage.locator('.bs-held'));
         expect(Math.abs(held.x-to.x)).toBeLessThan(2);
@@ -63,16 +66,19 @@ for(const mesh of [false,true]) for(const width of [1280,390]){
     await touch('touchEnd');
     await expect(page.locator('.bs-write')).toBeVisible();
     await expect(page.locator('.bs-body h2')).toContainText('Motor 4');
-    if(width===390){
+    if(width<=390){
       const body=page.locator('.bs-body');
-      const grid=page.locator('.bs-grid');
+      const grid=scroller;
       await grid.evaluate(el=>{el.scrollTop=0;});
+      if(height<=740) await body.evaluate(el=>el.scrollIntoView({block:'start'}));
+      const offset=await grid.evaluate(el=>el.scrollTop);
       const box=(await body.boundingBox())!;
       const x=box.x+5,y=box.y+108;
+      expect(await body.evaluate((el,p)=>el.contains(document.elementFromPoint(p.x,p.y)),{x,y})).toBe(true);
       await touch('touchStart',{x,y});
       for(const dy of [18,40,66,84]) await touch('touchMove',{x,y:y-dy});
       await touch('touchEnd');
-      await expect.poll(()=>grid.evaluate(el=>el.scrollTop+el.querySelector('.bs-body')!.scrollTop)).toBeGreaterThan(0);
+      await expect.poll(()=>grid.evaluate(el=>el.scrollTop+el.querySelector('.bs-body')!.scrollTop)).toBeGreaterThan(offset);
     }
     if(mesh){
       await page.locator('[data-region=rail] [data-view=job]').click();

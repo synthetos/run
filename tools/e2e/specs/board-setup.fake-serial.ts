@@ -20,8 +20,8 @@ async function capture(page:Page,state:string) {
       if(dir) {
         const path=dir+'/'+state+'-'+width+'x'+height+'-'+colorScheme;
         await page.screenshot({animations:'disabled',path:path+'.png'});
-        if(state==='motor' && width<=390 && height<=740) {
-          const grid=page.locator('.bs-grid');
+        if(['motor','pair','refused'].includes(state) && width<=390 && height<=740) {
+          const grid=page.locator('.board-view');
           await grid.evaluate(el=>{el.scrollTop=el.scrollHeight;});
           await page.screenshot({animations:'disabled',path:path+'-end.png'});
           await grid.evaluate(el=>{el.scrollTop=0;});
@@ -364,7 +364,7 @@ async function checkRoom(page:Page,state:string,width:number,height:number) {
     expect.soft(metrics.spare,state).toBeGreaterThanOrEqual(20);
   }
   if(width<=390 && height<=740) {
-    const grid=page.locator('.bs-grid');
+    const grid=page.locator('.board-view');
     const fit=await grid.evaluate(el=>{
       const foot=el.querySelector('.bs-foot')!;
       const body=el.querySelector('.bs-body')!;
@@ -375,7 +375,9 @@ async function checkRoom(page:Page,state:string,width:number,height:number) {
       el.scrollTop=el.scrollHeight;
       const end=foot.getBoundingClientRect();
       const last=body.lastElementChild!.getBoundingClientRect();
-      const result={top:bounds.top,available:start.top-bounds.top,first:start.bottom,last:end.bottom,clearance:end.top-last.bottom,
+      const issue=el.querySelector('.bs-issue')?.getBoundingClientRect();
+      const room=Math.min(end.top,issue?.top??end.top)-Math.max(bounds.top,body.getBoundingClientRect().top);
+      const result={top:bounds.top,room,available:start.top-bounds.top,first:start.bottom,last:end.bottom,clearance:end.top-last.bottom,
         buttons:Array.from(foot.querySelectorAll('button'),button=>button.getBoundingClientRect().top),
         hidden:body.scrollHeight-body.clientHeight,actions:foot.childElementCount};
       el.scrollTop=saved;
@@ -385,6 +387,7 @@ async function checkRoom(page:Page,state:string,width:number,height:number) {
     expect.soft(fit.hidden,where).toBeLessThanOrEqual(1);
     expect.soft(fit.clearance,where).toBeGreaterThanOrEqual(0);
     expect.soft(fit.last,where).toBeLessThanOrEqual(metrics.nav);
+    if(state==='refused'||state==='pair')expect.soft(fit.room,where).toBeGreaterThanOrEqual(120);
     if(fit.actions) {
       expect.soft(Math.abs(fit.first-fit.last),where).toBeLessThanOrEqual(1);
       for(const y of fit.buttons)expect.soft(y,where).toBeGreaterThanOrEqual(fit.top);
