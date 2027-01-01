@@ -213,11 +213,21 @@ it('a G92 for a rotary axis only leaves the comparison as it is', async () => {
   expect(r.against(OLD_G54).state).toBe('match');
 });
 
+type Three = readonly [number, number, number];
+
 /** What the board of 2026-12-31 answered: G54 at 3, 11, G55 at -4.978, -6.606, in mm or in inches. */
-function readings(coor: number, ofs: readonly [number, number, number], g92: readonly [number, number, number] | null, inch = false) {
-  const group = ([x, y, z]: readonly [number, number, number], k = 1) => ({ status: 0, value: { x: Number((x / k).toFixed(3)), y: Number((y / k).toFixed(3)), z: Number((z / k).toFixed(3)) } });
+function readings(coor: number, ofs: Three, g92: Three | null, inch = false) {
+  const group = ([x, y, z]: Three, k = 1) => ({ status: 0, value: { x: Number((x / k).toFixed(3)), y: Number((y / k).toFixed(3)), z: Number((z / k).toFixed(3)) } });
   const k = inch ? 25.4 : 1;
-  return { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
+  const s = { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
+  return counting(s, ofs, inch);
+}
+
+/** The same board at machine 40, 30, 20, counting its work position from `from`; `mpo` is mm, `pos` in the reports' units. */
+function counting(s: Snapshot, from: Three, inch = false): Snapshot {
+  const at = [40, 30, 20] as const;
+  const [x, y, z] = at.map((m, i) => Number(((m - from[i]!) / (inch ? 25.4 : 1)).toFixed(3)));
+  return { ...s, live: { ...s.live, unit: inch ? 0 : 1, mpo: { x: at[0], y: at[1], z: at[2] }, pos: { x, y, z } } } as unknown as Snapshot;
 }
 const IN_G54 = { x: 3, y: 11, z: 0 };
 const IN_G55 = { x: -4.978, y: -6.606, z: 0 };
@@ -274,10 +284,40 @@ describe('a tool length of 2 mm kept from the last job (WZ-4)', () => {
     ['another system was', kept({ 2: KEPT })],
     ['the total is no longer the one read back', kept({ 1: KEPT }, [0, 0, 0], [3, 11, 4])],
     ['a G92 is in force that the total leaves out', kept({ 1: KEPT }, [5, 0, 0])],
+    // A job with G49 and G92 X0 Y0 Z0 at that zero: the total stays the same, and its M30 takes the G92 away.
+    ['a job took the length away and the total is old (WZ-8)', counting(kept({ 1: KEPT }), [3, 11, 0])],
   ])('still nothing to compare when %s', (_name, s) => {
     expect(cutZero(s, g54).known).toBe(false);
     expect(zeroedHere(s, g54)).toBe(false);
   });
+});
+
+it('zeroed while a temporary offset was in force: after the M30 of a job nothing is compared (WZ-8)', async () => {
+  const r = await rig(G54);
+  await r.ask({ intent: 'tempOffset', axes: ['x'] });
+  await r.zero('x', 'y', 'z');
+  expect(r.setHere()).toBe(true);
+  await r.run();
+  // The M30 took the temporary offset away: X zero is at -3 again, and `ofs` still prints 50.
+  expect(r.setHere()).toBe(false);
+  expect(r.from().known).toBe(false);
+  expect(r.against(HERE)).toMatchObject({ state: 'differs', comparable: false });
+});
+
+it('readings that add up are not enough: G43.1 Z5 and G92 X0 Y0 Z0 in one job leave a length that none of them shows', () => {
+  const plain = readings(1, [3, 11, 0], [0, 0, 0]);
+  const g54 = { systems: ['G54'], known: true } as const;
+  expect(cutZero(plain, g54).known).toBe(true);
+  expect(cutZero(counting(plain, [3, 11, 5]), g54).known).toBe(false);
+  // Nor without a position.
+  expect(cutZero({ ...plain, live: { ...plain.live, pos: {} } }, g54).known).toBe(false);
+});
+
+it('a board read in mm while a file in inches runs: the work position is in the units of the reports', () => {
+  const s = counting(readings(1, [3, 11, 0], [0, 0, 0]), [3, 11, 0], true);
+  const inMm = { ...s, values: { ...s.values, unit: { status: 0, value: 1, at: 1 } } } as Snapshot;
+  expect(inMm.live.unit).toBe(0);
+  expect(cutZero(inMm, { systems: ['G54'], known: true }).known).toBe(true);
 });
 
 it('a G92 that was not read leaves nothing to compare, and the numbers stay', () => {

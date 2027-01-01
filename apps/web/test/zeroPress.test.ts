@@ -20,7 +20,7 @@ const SET = 'Work zero set here. X 0.000 · Y 0.000 · Z 0.000';
 type Axis = keyof typeof point;
 
 /** A board that was never homed: the walk's board, where nothing can be compared with the plan. */
-const unhomed = (extra: Record<string, unknown> = {}) => snap({ base: 'IDLE_UNHOMED', missingSwitchAxes: ['x', 'y'], live: { stat: 1, hold: 0, vel: 0, qr: 32, home: 0, pos: {}, mpo: {} }, ...extra });
+const unhomed = (extra: Record<string, unknown> = {}) => snap({ base: 'IDLE_UNHOMED', missingSwitchAxes: ['x', 'y'], live: { stat: 1, hold: 0, vel: 0, qr: 32, home: 0, pos: { x: 0, y: 0, z: 0 }, mpo: point }, ...extra });
 function shown(s: ReturnType<typeof snap>, work: Partial<Record<Axis, number>> = { x: 0, y: 0, z: 0 }) {
   const v = view(s);
   const axes = (['x', 'y', 'z'] as const).map(axis => ({ axis, work: work[axis] ?? null, machine: null, homed: null }));

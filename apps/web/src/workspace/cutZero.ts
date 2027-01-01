@@ -5,7 +5,7 @@
  * (G92) stays in it, as on the board. A file that names no system cuts in the board's own.
  *
  * `ofs` alone is not proof: after a job it can be that job's. It counts only while it adds up (schema offsetAddsUp),
- * or while it still is what a zero of X, Y and Z set here read back.
+ * or while it still is what a zero of X, Y and Z set here read back; and only while the position agrees with it.
  *
  * `known` is false when there is no single zero to compare: more than one system, a zero the file moves itself, an
  * offset on the board that the file takes away, or offsets not read or not in agreement. Nothing may then say
@@ -90,9 +90,23 @@ function settled(s: Snapshot): boolean {
   return total !== null && active !== null && g92 !== null && same(g92, { x: 0, y: 0, z: 0 }) && same(zeroed(s, active), total);
 }
 
+/**
+ * `ofs` is what the board counts its position with now: machine minus work position. That is new right after an M30,
+ * which takes a G92 away and leaves `ofs` as it was (450.08 cm_coords.c:165 against :124; WZ-8). `pos` comes in the
+ * units of the reports, which a running file can change; `mpo` is always mm.
+ */
+function inForce(s: Snapshot): boolean {
+  const total = boardZero(s);
+  const { mpo, pos } = s.live;
+  const inch = (s.live.unit ?? value(s, 'unit')) === 0;
+  const [x, y, z] = XYZ.map((a) => (mpo[a] ?? NaN) - (pos[a] ?? NaN) * (inch ? 25.4 : 1)) as [number, number, number];
+  return total !== null && Number.isFinite(x + y + z) && offsetAddsUp(total, [{ x, y, z }], inch);
+}
+
+/** The readings explain `ofs`, and it is in force. Null when they were not read. */
 function agrees(s: Snapshot): boolean | null {
   const sum = adds(s, saved(s, 'g92'));
-  return sum === false ? settled(s) : sum;
+  return sum === null ? null : (sum || settled(s)) && inForce(s);
 }
 
 /** The board has neither a G92 nor a tool length in force. */
