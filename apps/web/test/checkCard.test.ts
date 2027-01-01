@@ -1,7 +1,7 @@
 /** Check's rows for a file that names no tool and no operations (bench 201: rows that led nowhere or said nothing). */
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { scrubRequest } from '../src/workspace/analysisState.ts';
 import { spindleToolChoice } from '../src/workspace/advisorState.ts';
@@ -156,4 +156,16 @@ it('shows both warnings as sentences even when notes are folded',()=>{
   const output = text(card({result}));
   expect(output).toContain('a cutting move with the spindle off');
   expect(output).toContain('a rapid move ends below work Z0');
+});
+
+it('opens the tool form here when the spindle question has no library choices on staging', () => {
+  const source = new TextEncoder().encode('G21 G90\nG1 X1 F200\nM30');
+  const file = analyseBytes(source, { dialect:'tinyg-en',mode:'full' }).result;
+  currentFile.value = { name:'unnamed.nc', bytes:source, preview:file };
+  const saved = toolStore.value.peek();
+  vi.stubGlobal('location', { hostname:'staging.run.synthetos.com' });
+  try {
+    toolStore.value.value = [];
+    expect(all(card({result:file}), byAttr('data-action','add-here'))).toHaveLength(1);
+  } finally { toolStore.value.value = saved; vi.unstubAllGlobals(); }
 });

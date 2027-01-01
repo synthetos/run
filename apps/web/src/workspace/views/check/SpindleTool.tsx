@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { AddHere, canAddHere } from '../tools/AddHere.tsx';
 import { chooseSpindleTool, spindleToolChoice } from '../../advisorState.ts';
 import { spindleTools } from '../../cuttingQuestions.ts';
 import { jobTools } from '../../demoTools.ts';
@@ -23,7 +24,7 @@ export function SpindleTool({ question, attr, onView }: Props) {
   // An empty Library has nothing to pick from: the way to a first tool stands in place of the list.
   if (options.length === 0) {
     return <CheckRow tone="todo" label={question} attr={attr}
-      action={<button type="button" class="small" data-action="missing-tool" onClick={() => onView('tools')}>Library</button>}/>;
+      action={canAddHere() ? <AddHere check pick={chooseSpindleTool}/> : <button type="button" class="small" data-action="missing-tool" onClick={() => onView('tools')}>Library</button>}/>;
   }
   return <>
     <CheckRow tone={picked === null ? 'todo' : 'ok'} label={picked === null ? question : 'Tool in the spindle'} attr={attr}/>
