@@ -1,3 +1,4 @@
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { lineText } from '../../gcode-worker/lines.ts';
 import { currentFile } from '../fileBridge.ts';
 import type { FileFacts } from '../../gcode-worker/fileFacts.ts';
@@ -119,25 +120,27 @@ function movedText(moved: boolean | null) {
 }
 
 function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRestart, resume, note }: ToolStop): ComponentChild {
-  const reported = s?.live.tool;
+  const name = toolName(tc.tool, true);
+  const spindle = s?.live.spe === 0 ? (onZeroZ ? 'Stopped (Run sent M5 and M9)' : 'Stopped') : 'Run sent M5 and M9: wait until it has stopped';
+  const details = compact ? name : h(ContextHelp, { id: 'change-facts', label: name, trigger: name },
+    toolFact('Current tool', 'tool-current', reportedTool(s?.live.tool)),
+    toolFact('Next line', 'line', source),
+    toolFact('Spindle', 'tool-spindle', spindle),
+    toolFact('Moved', 'tool-moved', movedText(tc.moved)));
   return h(
     'section',
     { class: 'job-stop tool-change', 'data-job': 'tool-change', 'aria-label': 'Tool change' },
-    h('h2', null, 'Put in ', h('span', { 'data-job':'tool-next' }, toolName(tc.tool,true)), '.'),
+    h('h2', null, 'Put in ', h('span', { 'data-job':'tool-next' }, details), '.'),
     h('p', { class: 'motion-warning', 'data-safety': 'W37', role: 'alert' }, ...signalText(w37())),
     compact ? null : h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined, zeroOff: tc.zero?.refusal ?? null, zeroed: tc.zeroed === true }),
-    compact ? null : h(
-      'dl',
-      { class: 'job-facts' },
-      h('div', null, h('dt', null, 'Current tool'), h('dd', { 'data-job': 'tool-current' }, reportedTool(reported))),
-      h('div', null, h('dt', null, 'Next line'), h('dd', { 'data-job':'line' }, source)),
-      h('div', null, h('dt', null, 'Spindle'), h('dd', { 'data-job': 'tool-spindle' }, s?.live.spe === 0 ? (onZeroZ ? 'Stopped (Run sent M5 and M9)' : 'Stopped') : 'Run sent M5 and M9: wait until it has stopped')),
-      h('div', null, h('dt', null, 'Moved'), h('dd', { 'data-job': 'tool-moved' }, movedText(tc.moved))),
-    ),
     toolControls(compact, tc.zero?.refusal ? undefined : onZeroZ),
     toolResumeAsked.value ? resumeConfirm(tc, { restart, setRestart, resume }) : null,
     h('p', { class: 'unavailable tool-reason', role: 'status' }, note),
   );
+}
+
+function toolFact(label: string, id: string, value: ComponentChild) {
+  return h('span', { class: 'tool-fact' }, h('span', null, label), h('span', { 'data-job': id }, value));
 }
 
 /** Re-zero Z… (Advanced, where Z can be zeroed). On the Run step Resume… is in the panel's fixed footer (toolResume.ts); the compact card keeps its own. */

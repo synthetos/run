@@ -180,7 +180,6 @@
       .refused .job-line { padding-block:3px; margin-bottom:3px; }
       :is(.refused,.tool-change) h2 { margin-bottom:3px; }
       :is(.refused,.tool-change) .motion-warning { padding-block:4px; margin-bottom:2px; line-height:1.3; }
-      .tool-change .job-facts { margin-bottom:2px; }
       .tool-change .tool-steps { margin-block:2px; line-height:1.25; }
       .job-status .run-wells > div { padding-block:3px; }
       .job-status .job-facts > div { padding-block:1px; }
