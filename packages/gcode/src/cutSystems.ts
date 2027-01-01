@@ -5,10 +5,17 @@
  */
 import type { Wcs } from '@synthetos/safety';
 
+export interface FrameChange {
+  readonly line: number;
+  readonly code: 'G92' | 'G92.1' | 'G92.2' | 'G92.3' | 'G43.1';
+}
+
 export interface CutSystems {
+  /** First change of the modelled temporary zero or tool offset, by file line. */
+  readonly shift?: FrameChange;
   /** In the order the file first cuts in them. Empty when it never cuts. */
   readonly systems: readonly (Wcs | 'board')[];
-  /** False when the zero of a cut cannot be the board's of now: the file writes that system's offset before it (G10), or cuts after a program end, in the board's default system. */
+  /** False for cuts after a temporary frame or tool change, a write to their system, or an unknown program-end default. */
   readonly known: boolean;
 }
 
@@ -18,6 +25,15 @@ export class CutRecorder {
   readonly #systems = new Set<Wcs | 'board'>();
   readonly #written = new Set<Wcs>();
   #known = true;
+  #touched = false;
+  #shift?: FrameChange;
+
+  /** A preview cannot establish that the real board began with the same offsets.
+   * Even an apparent no-op invalidates comparison for a subsequent cut. */
+  touch(code: FrameChange['code'], line: number, changed: boolean): void {
+    this.#touched = true;
+    if (changed) this.#shift ??= { code, line };
+  }
 
   /** The file names a system. */
   select(system: Wcs): void {
@@ -38,10 +54,10 @@ export class CutRecorder {
   cut(): void {
     const system = this.#current;
     if (system !== null) this.#systems.add(system);
-    if (system === null || (system === 'board' ? this.#written.size > 0 : this.#written.has(system))) this.#known = false;
+    if (this.#touched || system === null || (system === 'board' ? this.#written.size > 0 : this.#written.has(system))) this.#known = false;
   }
 
   finish(): CutSystems {
-    return { systems: [...this.#systems], known: this.#known };
+    return { systems: [...this.#systems], known: this.#known, ...(this.#shift && { shift: this.#shift }) };
   }
 }

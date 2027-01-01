@@ -31,3 +31,14 @@ it('an analysis that never ran knows nothing', () => {
   const { sanitized } = analyse('G21 G90\nG1 X1 F100\n', TINYG_440, { start: start() });
   expect(interpretJob(sanitized, TINYG_EN, { start: start() }).cutSystems).toEqual({ systems: [], known: false });
 });
+
+it.each(['G92 Z10', 'G92.1', 'G92.2', 'G92.3', 'G43.1 Z4'])('does not compare the board zero after %s', word => {
+  expect(cuts('G54', word, 'G1 Z-1 F100')).toMatchObject({ known: false });
+  expect(cuts('G54', 'G1 Z-1 F100', word).known).toBe(true);
+});
+
+it('records the first actual frame change with its source line', () => {
+  expect(cuts('G54', 'G92 Z0').shift).toBeUndefined();
+  expect(cuts('G54', 'G92 Z10', 'G92.1').shift).toEqual({ code: 'G92', line: 3 });
+  expect(cuts('G43.1 Z8').shift).toEqual({ code: 'G43.1', line: 2 });
+});

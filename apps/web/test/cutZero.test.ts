@@ -3,6 +3,7 @@
  * The real session on the simulated board; the page's own functions on its snapshots.
  */
 import { afterEach, expect, it } from 'vitest';
+import { startFingerprint } from '../src/workspace/run/startConfirmation.ts';
 import { confirmFor, EN_APPROVED, JOBS_RELEASE, load, runUntil } from '../../../packages/machine/test/jobHarness.ts';
 import { harness } from '../../../packages/machine/test/sessionHarness.ts';
 import { PORT } from '../../../packages/machine/test/simTransport.ts';
@@ -176,4 +177,24 @@ it('a plan from the stock is not compared either', async () => {
   activeJobStore.value.value = reviseJob(SEED_JOB, {});
   const cuts = { systems: ['G54', 'G55'], known: true } as const;
   expect(boardZeroCheck(r.h.session.snapshot as unknown as Snapshot, null, cuts).zero).toMatchObject({ source: 'setup', state: 'differs', comparable: false });
+});
+
+it.each(['G92 Z10', 'G43.1 Z10'])('a plan matching the original G54 cannot match after %s', async word => {
+  const r = await rig(G54.replace('G1 Z-1', word + '\nG1 Z-1'));
+  expect(r.from().known).toBe(false);
+  expect(r.against(OLD_G54)).toMatchObject({ state: 'differs', comparable: false });
+});
+
+it('converts the difference of two saved zeros from inches into mm', () => {
+  const group = (z: number) => ({ status: 0, value: { x: 0, y: 0, z } });
+  const s = { live: { coor: 1, unit: 0 }, values: { ofs: group(3), g54: group(1), g55: group(1.5) } } as unknown as Snapshot;
+  expect(cutZero(s, { known: true, systems: ['G55'] }).zero?.z).toBeCloseTo(15.7);
+});
+
+it('changing just the second system invalidates the confirmation to start', () => {
+  const fingerprint = (z: number) => startFingerprint({
+    file: 'two.nc', job: null, tools: [], report: null, board: OLD_G54,
+    each: [{ system: 'G54', zero: OLD_G54 }, { system: 'G55', zero: { ...OLD_G55, z } }],
+  });
+  expect(fingerprint(1)).not.toBe(fingerprint(2));
 });
