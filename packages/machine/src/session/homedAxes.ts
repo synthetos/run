@@ -89,14 +89,20 @@ export function rotaryConfigured(s: SessionState): boolean {
   return r?.epoch === s.epoch && !!r.board && r.board === s.identity?.id;
 }
 
-export function rotaryAvailable(s: SessionState): boolean {
+/** `$aam` by the newest read of it, or null while it is not known. */
+export function rotaryMode(s: SessionState): number | null {
   const mode = axisMode(s, 'a');
+  return typeof mode === 'number' ? mode : null;
+}
+
+export function rotaryAvailable(s: SessionState): boolean {
+  const mode = rotaryMode(s);
   return rotaryConfigured(s) && (mode === 1 || mode === 3);
 }
 
 /** The board counts A as a length over its radius (`$aam` 3), not in degrees. */
 export function rotaryLength(s: SessionState): boolean {
-  return axisMode(s, 'a') === 3;
+  return rotaryMode(s) === 3;
 }
 
 export function bindRotary(t: NoticeTx, { epoch, board, sequence }: NonNullable<SessionState['rotary']>): void {

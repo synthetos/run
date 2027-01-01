@@ -24,8 +24,9 @@ afterEach(() => { selectedMachineStore.value.value = selected; machineStore.valu
 
 function row(extra: Record<string, unknown> = {}, aam: number | null = 1) {
   const model = createWorkspaceModel();
-  const live = view(snap({ rotaryAvailable: aam === 1 || aam === 3, ...extra }));
-  model.live.value = { ...live, readout: { ...live.readout, settings: aam === null ? {} : { aam } } };
+  // The page's own list of settings can be older than the mode the session goes by: it never counts here.
+  const live = view(snap({ rotaryAvailable: aam === 1 || aam === 3, rotaryMode: aam, ...extra }));
+  model.live.value = { ...live, readout: { ...live.readout, settings: { aam: aam === 1 ? 3 : 1 } } };
   model.actions.value = { motion: async () => null } as unknown as LiveActions;
   const html = renderToString(h(JogSection, { model }));
   const group = /<div class="jog-a".*$/.exec(html)?.[0] ?? '';

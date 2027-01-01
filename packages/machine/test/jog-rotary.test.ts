@@ -1,5 +1,8 @@
 /** A jog of A (owner, 2027-01-01): steps in degrees only, and never while the board counts A as a length. */
 import { expect, it } from 'vitest';
+import { rotaryMode } from '../src/session/homedAxes.ts';
+import { rotaryRefusal } from '../src/session/motion/jogRotary.ts';
+import type { ReadValue } from '../src/session/types.ts';
 import { JOBS_RELEASE_NO_FI, writes } from './jobHarness.ts';
 import { BUILD_450_02, EN_450_02_APPROVED, probeHarness } from './probeHarness.ts';
 
@@ -34,6 +37,35 @@ it.each([{ a: 1 }, { x: 1, a: -1 }] as const)('refuses %j while the board counts
   await h.run(500);
   expect(writes(h).some(line => line.includes(' A'))).toBe(false);
   expect(h.session.request({ ...step, axes: { x: 1 }, distanceMm: 1 })).toEqual({ allowed: true });
+});
+
+it.each([0, 2])('says that A is off while $aam is %i, not that a machine is missing', async aam => {
+  const h = await board(aam);
+  expect(h.session.snapshot).toMatchObject({ rotaryAvailable: false, rotaryMode: aam });
+  expect(h.session.request(step)).toMatchObject({ allowed: false, reason: 'A is off on the board.', remedy: 'Set A to Standard on the Board page.' });
+});
+
+it('says that the mode is missing while it is not read, and asks for a machine only when none is bound', async () => {
+  const h = await board(1);
+  const { rotary, ...state } = h.session.state;
+  const { a: _a, aam: _aam, ...values } = state.values;
+  const unbound = { ...state, values };
+  const unread = { ...unbound, rotary: rotary as NonNullable<typeof rotary> };
+  expect(rotaryMode(unread)).toBeNull();
+  expect(rotaryRefusal(unread, step.axes, 90)).toMatchObject({ reason: 'The board has not reported its A axis yet.' });
+  expect(rotaryRefusal(unbound, step.axes, 90)).toMatchObject({ reason: 'Choose a machine on the Job page first.' });
+});
+
+it('the newest read of the mode counts, in the snapshot as for a press', async () => {
+  const h = await board(3);
+  const s = h.session.state;
+  expect(h.session.snapshot.rotaryMode).toBe(3);
+  expect(rotaryRefusal(s, step.axes, 90)).toMatchObject({ reason: 'The board counts A as a length.' });
+  // The read-back of a change on the Board page: `aam` alone, newer than the group `a`.
+  const group = s.values['a'] as ReadValue;
+  const changed = { ...s, values: { ...s.values, aam: { value: 1, status: 0, at: group.at + 1 } } };
+  expect(rotaryMode(changed)).toBe(1);
+  expect(rotaryRefusal(changed, step.axes, 90)).toBeUndefined();
 });
 
 it('has no Hold on A', async () => {

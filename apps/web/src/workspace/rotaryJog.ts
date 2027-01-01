@@ -31,7 +31,8 @@ export function rotaryOff(view: LiveView | null): string | null {
   const change = jogBlocked(s, { a: 1 });
   if (change !== null) return change;
   if (rotaryBoard(s, selectedMachine.value) === null) return A_OTHER_BOARD;
-  const mode = view.readout.settings['aam'];
+  // The mode the session decides a press by. The page's list of settings can be older.
+  const mode = s.rotaryMode;
   if (mode === 3) return A_LENGTH;
   if (mode === 0 || mode === 2) return A_OFF;
   return s.rotaryAvailable === true ? null : A_UNREAD;
