@@ -12,7 +12,7 @@ import { afterHold } from '../typedPieces.ts';
 import { PLAIN_UNSENT, unsentText, type UnsentWords } from '../unanswered.ts';
 import type { MotionCtx, PendingRead, TypedMoveCtx } from '../types.ts';
 import type { MotionTx } from './contract.ts';
-import { message, readBack, setMotion, tick } from './effects.ts';
+import { readBack, setMotion, tick, unsentMessage } from './effects.ts';
 import { complete } from './endings.ts';
 import { onFollowUp } from './followUp.ts';
 import { motionLinesSettled, returnBase } from './model.ts';
@@ -92,8 +92,8 @@ function homeUnread(t: MotionTx, at: number): void {
 function endUnsent(t: MotionTx, ctx: MotionCtx, at: number, text: string): void {
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  if (ctx.op === 'typed') return typedNotice(t, { kind: 'refused', line: (ctx.typed as TypedMoveCtx).line, text, at });
-  if (ctx.op === 'jog' || ctx.op === 'goToZero') return message(t, 'refused', text, at);
+  if (ctx.op === 'typed') return typedNotice(t, { kind: 'refused', unsent: true, line: (ctx.typed as TypedMoveCtx).line, text, at });
+  if (ctx.op === 'jog' || ctx.op === 'goToZero') return unsentMessage(t, text, at);
   t.set({ notices: { ...t.s.notices, change: { kind: 'refused', unsent: true, text, at } } });
   if (ctx.op === 'home') readBack(t, ['hom', 'home']);
 }

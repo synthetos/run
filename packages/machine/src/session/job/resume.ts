@@ -7,7 +7,7 @@ import { forgetBoardModes } from '../boardModes.ts';
 import { jobEvent, patchJob } from '../jobState.ts';
 import { zerosGoneOnWith } from '../jobTravel.ts';
 import { receipt, resumeSteps } from './resumeCheck.ts';
-import { POLL_TOKENS, requestPoll } from '../motion.ts';
+import { clearUnsent, POLL_TOKENS, requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
 import { OVERRIDE_TOKENS, type OverrideState } from '../overrides/model.ts';
 import { lineGivenUp, settlingPolls } from '../owedLines.ts';
@@ -84,6 +84,12 @@ function boardRefusal(t: JobLayerTx, j: JobState, held: boolean): Decision | nul
 
 /** Resume a paused or stopped job (the matrix has allowed `resume`: HELD or PROGRAM_PAUSED, no overlay). */
 export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
+  const decision = resume(t, request, at);
+  if (decision.allowed) clearUnsent(t); // it spoke of the press before this one
+  return decision;
+}
+
+function resume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
   const s = t.s;
   const j = s.job;
   /* c8 ignore next -- the reducer calls this only for an active job */

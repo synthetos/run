@@ -155,7 +155,7 @@ export interface ClassificationInfo {
  * Pause, Stop job or an alarm.
  */
 export interface TypedMoveNotice {
-  readonly kind: 'done' | 'refused' | 'confirm' | 'lowZ' | 'stopped';
+  readonly kind: 'done' | 'refused' | 'confirm' | 'lowZ' | 'stopped'; readonly unsent?: true;
   readonly line: string;
   readonly text: string;
   readonly at: number;
@@ -190,7 +190,7 @@ export interface SessionNotices extends FaultNotices, ConnectionNotices {
    * Phase 2 (SAFETY §4.4, §4.5b): the last motion result in plain words, decided from polled state only
    * ("Paused", "Stopped: queue cleared, spindle and coolant off", "Resumed", or why a move ended).
    */
-  readonly motion?: { readonly outputWarning?: true; readonly outputsPending?: true; readonly kind: 'paused' | 'stopped' | 'resumed' | 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
+  readonly motion?: { readonly unsent?: true; readonly outputWarning?: true; readonly outputsPending?: true; readonly kind: 'paused' | 'stopped' | 'resumed' | 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
   /**
    * How this link's machine position was last established, for the words only (first-time walk 2026-11-08, S2):
    * `homing` after a homing cycle read back with X, Y and Z homed, `hand` after a G28.3 (set machine position)

@@ -23,7 +23,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { screenLock } from '../machine-worker/wakeLock.ts';
-import { STOP_TEXT, w10, w2Label, w2Tooltip, w30, w7 } from '@synthetos/safety';
+import { PAUSED_AT_REST, STOP_TEXT, w10, w2Label, w2Tooltip, w30, w7 } from '@synthetos/safety';
 import { machineLabel, STOP_UNAVAILABLE, type StopBarView } from '../shell/SafetyBar.tsx';
 import { ContextHelp } from '../shell/ContextHelp.tsx';
 import { signalText } from '../shell/signal.tsx';
@@ -88,7 +88,7 @@ function band(props: MachineStripProps): ComponentChild {
     return h('div', { class: 'state-meta state-band warn', 'data-state': 'pause-no-answer', role: 'alert' }, h('span', { class: 'band-text' }, h('strong', null, STOP_TEXT.pauseNoAnswer)));
   }
   if (view?.band === 'paused-idle') {
-    return h('div', { class: 'state-meta state-band', 'data-state': 'paused-idle', role: 'status' }, h('span', { class: 'band-text' }, h('strong', null, STOP_TEXT.pausedIdle)));
+    return h('div', { class: 'state-meta state-band', 'data-state': 'paused-idle', role: 'status' }, h('span', { class: 'band-text' }, h('strong', null, idleText(view))));
   }
   if (!status.connected) {
     // Owner, 2026-11-04: W6 is asked once, after connecting (the "state unknown" choice), not printed here first.
@@ -123,10 +123,14 @@ function connectedMeta(status: StripStatus, stopsOnly?: boolean): ComponentChild
   );
 }
 
+/** A Pause at rest: "nothing changed" only while no change was on its way to the board. */
+const idleText = (view: StopBarView | null): string => view?.changeOut === true ? PAUSED_AT_REST : STOP_TEXT.pausedIdle;
+
 /** The last stop request's result, in plain words (SAFETY §4.3; OD-6). */
 export function outcomeText(view: StopBarView | null, motion = false): { readonly kind: 'delivered' | 'not-delivered'; readonly text: string } | null {
   const outcome = view?.outcome;
   if (outcome === null || outcome === undefined) return null;
+  if (outcome.kind === 'delivered' && outcome.action === 'pause' && outcome.idle === true && outcome.machines.length === 1) return { kind: 'delivered', text: idleText(view) };
   if (outcome.kind === 'not-delivered') {
     const missing = outcome.machines.filter((m) => !m.delivered).map((m) => machineLabel(m.machine));
     const failure = missing.length > 0 ? `${STOP_TEXT.notDelivered} (${missing.join(', ')})` : STOP_TEXT.notDelivered;
@@ -138,7 +142,7 @@ export function outcomeText(view: StopBarView | null, motion = false): { readonl
 }
 
 function delivery(outcome: NonNullable<StopBarView['outcome']>, machines: string, motion: boolean): { kind: 'delivered'; text: string } {
-  if (outcome.action === 'pause') return { kind: 'delivered', text: outcome.idle === true && outcome.machines.length === 1 ? STOP_TEXT.pausedIdle : `${w2Label()} went out to ${machines}` };
+  if (outcome.action === 'pause') return { kind: 'delivered', text: `${w2Label()} went out to ${machines}` };
   // Phase 2: the session runs the flush sequence and reports "Stopped: …" in the strip from polled state.
   if (motion && outcome.holdOnly !== true) return { kind: 'delivered', text: `${outcome.action === 'stopJob' ? STOP_TEXT.stopJob : 'Spindle off'} delivered to ${machines}.` };
   // Phase 1, and any board in a state without the full stop: only `!` went out (machine reducer, SAFETY §4.4), so
@@ -213,7 +217,7 @@ function stopDisplay(props: MachineStripProps) {
   const priority = status.stopPriority === true;
   const reported = outcomeText(stop, motion);
   // Never repeat or revive "Paused: the machine was idle, nothing changed".
-  const outcome = (priority || stop?.band === 'paused-idle') && reported?.text === STOP_TEXT.pausedIdle ? null : reported;
+  const outcome = (priority || stop?.band === 'paused-idle') && reported?.text === idleText(stop) ? null : reported;
   return { stop: priority && stop?.band ? { ...stop, band: null } : stop, outcome };
 }
 
