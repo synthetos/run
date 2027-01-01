@@ -8,7 +8,8 @@
  * lock while it is still `opening`. In those states the tab's own worker
  * holds the lock while the tab is not LIVE. That is not another tab: no
  * observer bar, and no W29 when the lock goes. A real second tab still
- * observes and still gets W29.
+ * observes and is told when the lock goes: quietly here, after a Disconnect
+ * at rest (tab-stop.fake-serial.ts has W29).
  */
 import type { Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
@@ -24,7 +25,7 @@ async function connectedOutsideLiveEntry(worker: Worker): Promise<void> {
     .toBe('IDLE_UNHOMED');
 }
 
-test("a tab's own worker lock is never 'another tab'; a real second tab still observes it and gets W29", async ({ page }) => {
+test("a tab's own worker lock is never 'another tab'; a real second tab still observes it and is told when it goes", async ({ page }) => {
   // The fixture also fails the test on a W29 on this page; this spec watches the observer bar as well.
   const worker = await machineWorker(page);
   await page.evaluate(() => {
@@ -45,7 +46,7 @@ test("a tab's own worker lock is never 'another tab'; a real second tab still ob
   await expect(page.locator('[data-observer="controlled"]')).toHaveCount(0);
 
   expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: true });
-  await expect(tabB.locator('[data-safety="W29"]')).toBeVisible();
+  await expect(tabB.locator('[data-action="dismiss-w29"]')).toBeVisible();
   await page.waitForTimeout(1000);
   expect(await page.evaluate(() => [...(globalThis as unknown as { __seen: Set<string> }).__seen])).toEqual([]);
 });

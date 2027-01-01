@@ -11,6 +11,15 @@ export function confirmedRest(s: SessionSnapshot): boolean {
     && l.vel === 0 && l.hold === 0 && l.qr === capacity && ['idle','end','programStop'].includes(l.machineClass ?? '');
 }
 
+/**
+ * An ordinary Disconnect ends the connection, not the rest: until then every step away from rest has retired the
+ * proof. It goes with the machine lock, let go just before (an update keeps that one), and the other tabs keep what
+ * they saw.
+ */
+function disconnected(lock: LockState, s: SessionSnapshot): boolean {
+  return lock.kind === 'none' && s.base === 'NOT_CONNECTED' && s.overlays.length === 0;
+}
+
 /** Only a matching Web Lock holder can establish rest. A channel message
  * can only revoke it (motion and tab close may fall in the same poll). */
 export class RestWitness {
@@ -30,12 +39,17 @@ export class RestWitness {
     return this.#at;
   }
 
-  retire(): void {
-    if (!this.#name) return;
+  #letGo(): string {
     this.#release?.();
     this.#release = undefined;
     const name = this.#name;
     this.#name = '';
+    return name;
+  }
+
+  retire(): void {
+    const name = this.#letGo();
+    if (!name) return;
     try { this.#options.channel?.postMessage({ kind: 'rest-revoked', name }); }
     catch { /* A closed channel cannot delay any machine command. */ }
   }
@@ -48,9 +62,8 @@ export class RestWitness {
     const name = lock.kind === 'held' && !flashing?.() && s.identity?.id && confirmedRest(s)
       ? `synthetos_rest:${owner}:${s.epoch}:${at}:${lock.name}` : '';
     if (name === this.#name) return;
-    if (!name) return this.retire();
-    this.#release?.();
-    this.#release = undefined;
+    if (!name) return disconnected(lock, s) ? void this.#letGo() : this.retire();
+    this.#letGo();
     this.#name = name;
     void locks.request(name, { ifAvailable: true }, grant =>
       grant && this.#name === name ? new Promise<void>(done => { this.#release = done; }) : Promise.resolve(),
