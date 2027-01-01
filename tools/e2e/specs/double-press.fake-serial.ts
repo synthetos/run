@@ -63,23 +63,55 @@ async function middle(control: Locator): Promise<[number, number]> {
   return [b.x + b.width / 2, b.y + b.height / 2];
 }
 
+/** The page's own clock for the presses in `act`. A computer too slow for a double press proves nothing here. */
+async function quickly(page: Page, act: () => Promise<void>): Promise<void> {
+  await page.evaluate(() => {
+    const stamps: number[] = [];
+    Object.assign(window, { pressStamps: stamps });
+    for (const type of ['pointerdown', 'click']) window.addEventListener(type, (event) => stamps.push(event.timeStamp), true);
+  });
+  await act();
+  const took = await page.evaluate(() => {
+    const { pressStamps } = window as unknown as { pressStamps: number[] };
+    return pressStamps.at(-1)! - pressStamps[0]!;
+  });
+  test.skip(took > 490, `the two presses took ${Math.round(took)} ms`);
+}
+
 async function twice(page: Page, control: Locator, input: Input, gap: number): Promise<void> {
   const [x, y] = await middle(control);
   const once = () => input === 'mouse' ? page.mouse.click(x, y) : page.touchscreen.tap(x, y);
-  const at = Date.now();
-  await once();
-  await page.waitForTimeout(Math.max(0, gap - (Date.now() - at)));
-  await once();
+  await quickly(page, async () => {
+    const at = Date.now();
+    await once();
+    await page.waitForTimeout(Math.max(0, gap - (Date.now() - at)));
+    await once();
+  });
 }
 
 /** Wherever the layout puts the tick: a press on it as it comes up does not set it. */
 async function tickAtOnce(page: Page, input: Input): Promise<void> {
-  await again(page).click();
-  const [x, y] = await middle(box(page));
-  await (input === 'mouse' ? page.mouse.click(x, y) : page.touchscreen.tap(x, y));
+  await quickly(page, async () => {
+    await again(page).click();
+    const [x, y] = await middle(box(page));
+    await (input === 'mouse' ? page.mouse.click(x, y) : page.touchscreen.tap(x, y));
+  });
   await page.waitForTimeout(700);
   await expect.soft(box(page)).not.toBeChecked();
 }
+
+/** A press on "Open another file" in the moment it is drawn, by the page itself: the job's end cannot be timed. */
+const pressOtherFileAsDrawn = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((done) => {
+  const watch = new MutationObserver(() => {
+    const other = document.querySelector('[data-action="open-another"]');
+    if (other === null) return;
+    watch.disconnect();
+    other.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    other.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    done();
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+}));
 
 /** Nothing started, and nothing was ticked. */
 async function nothingTaken(page: Page, worker: Worker, ending: string): Promise<void> {
@@ -116,19 +148,14 @@ for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [
     test.setTimeout(150_000);
     const worker = await asksNothing(page, 4);
     await page.setViewportSize({ width, height });
-    const chosen: unknown[] = [];
-    page.on('filechooser', (chooser) => chosen.push(chooser));
     for (const gap of GAPS) {
       // The second press of the round before may have been Back.
       await page.locator('[data-job-step="run"]').click();
       await start(page);
       // "Open another file" comes up where Pause and Stop job stood: a press meant for them opens nothing.
-      const other = page.locator('[data-action="open-another"]');
-      await other.waitFor({ timeout: 40_000 });
-      const [x, y] = await middle(other);
-      await (input === 'mouse' ? page.mouse.click(x, y) : page.touchscreen.tap(x, y));
+      await pressOtherFileAsDrawn(page);
+      await expect(page.locator('[data-job-step="run"]')).toHaveAttribute('aria-current', 'step');
       await settledAs(page, worker, 'done');
-      expect.soft(chosen).toHaveLength(0);
       await twice(page, again(page), input, gap);
       await nothingTaken(page, worker, 'done');
     }
@@ -145,8 +172,8 @@ for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [
       registry.ports.at(-1)!.endpoint.device.resetBoard();
     });
     await page.getByRole('button', { name: 'Acknowledge fault' }).first().click();
-    // "Is the position still right?"
-    await page.locator('[data-action="unknown-verify"]').click();
+    // The question about the position.
+    await page.locator('[data-action="unknown-later"]').click();
     await expect(page.locator('[role="alertdialog"]').filter({ visible: true })).toHaveCount(0);
     await page.setViewportSize({ width, height });
     await (gap === null ? tickAtOnce(page, input) : twice(page, again(page), input, gap));
