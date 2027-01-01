@@ -111,6 +111,8 @@ describe('T-S117: the Phase 3 controls', () => {
     const { model, job: jobFn } = live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'toolChange', startedAt: 0, toolChange: tc, message: 'x' }), live: { tool: 1, spe: 0, pos: {}, mpo: {} } }));
     const html = renderToString(h(JobStopCard, { model }));
     expect(html).toContain('data-safety="W37"');
+    expect(html).not.toContain("Change the bit.");
+    expect(html).toContain('aria-describedby="change-facts"');
     expect(html).toContain('Tool change at line 5');
     expect(html).toContain('T2, 6 mm 3-flute ZrN');
     expect(html).not.toContain('ZrN (6 mm)');
@@ -119,8 +121,8 @@ describe('T-S117: the Phase 3 controls', () => {
     expect(advanced).toContain('Stopped (Run sent M5 and M9)');
     expect(html).toContain('Resume returns at a safe height first');
     const moved = (value: boolean | null) => renderToString(h(JobStopCard, { model: live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'toolChange', startedAt: 0, toolChange: { ...tc, moved: value } }) })).model }));
-    expect(moved(false)).toContain('data-job="tool-moved">No</dd>');
-    expect(moved(null)).toContain('data-job="tool-moved">Not reported</dd>');
+    expect(moved(false)).toContain('data-job="tool-moved">No</span>');
+    expect(moved(null)).toContain('data-job="tool-moved">Not reported</span>');
     expect(jobFn).not.toHaveBeenCalled();
     expect(motionUi(model.live.value).enabled).toBe(true);
   });

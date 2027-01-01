@@ -23,7 +23,6 @@ function dialFor(rpm: number | undefined) {
 export function ToolChangePanel({tool, facts, advanced, zeroOff, zeroed}: {tool:number|null; facts:FileFacts|undefined; advanced:boolean; zeroOff:string|null; zeroed:boolean}) {
   const dial = dialSetting(tool, facts);
   return <ol class="tool-steps">
-    <li>Change the bit.</li>
     {dial && <li>Set the router dial to {dial}.</li>}
     <li data-done={zeroed}>{zeroOff ?? (advanced ? 'Zero Z on the new bit.' : 'Zero Z: press Zero on the Z row.')}{zeroed && Icon('check', 16)}</li>
   </ol>;

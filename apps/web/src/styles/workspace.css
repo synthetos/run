@@ -1406,7 +1406,6 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .pos-status-row [data-machine-control="zero"]:focus { outline: 2px solid var(--blue); outline-offset: 2px; }
 .job-stop h2 { font: 600 14px/1.3 var(--cond); margin: 0 0 8px; }
 .job-stop .job-facts { margin: 0 0 8px; }
-.job-stop.tool-change .job-facts { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .job-stop.tool-change dd { margin: 0; overflow-wrap: anywhere; }
 .job-stop .fine { margin: 0 0 8px; }
 .job-stop.refused { border-left-color: var(--danger); }
