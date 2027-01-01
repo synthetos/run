@@ -1,17 +1,44 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 
+async function loadFile(page: Page) {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-region=job] [data-preview=file]').setInputFiles({
+    name:'slot.nc', mimeType:'text/plain', buffer: Buffer.from('G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG1 X100 F1500\nG0 Z5\nM30\n'),
+  });
+  await expect(page.locator('[data-preview=file-name]')).toHaveText('slot.nc');
+}
+
+test('Check and Analyze open the same size form with a single-line title', async ({ page }) => {
+  await loadFile(page);
+  async function measure() {
+    await page.locator('[data-action=add-here]:visible').click();
+    const title = page.locator('#tool-modal-title');
+    await expect(title).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await title.evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(40);
+    const size = await page.locator('.tool-modal').evaluate(el => [el.clientWidth, el.clientHeight]);
+    await page.locator('[data-action=cancel-tool]').click();
+    return size;
+  }
+  for (const [width, height] of [[1280, 800], [1280, 700], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.locator('[data-region=rail] [data-view=job]').click();
+    await page.locator('[data-job-step=check]').click();
+    const check = await measure();
+    await page.locator('[data-region=rail] [data-view=analyze]').click();
+    expect(await measure()).toEqual(check);
+  }
+});
+
 for (const origin of ['check','analyze']) {
   test(`Add the first tool from ${origin}, cancel or use the saved number`, async ({ page }) => {
-    await page.goto('/');
-    await ready(page);
-    await page.locator('[data-region=job] [data-preview=file]').setInputFiles({
-      name:'slot.nc', mimeType:'text/plain', buffer: Buffer.from('G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG1 X100 F1500\nG0 Z5\nM30\n'),
-    });
-    await expect(page.locator('[data-preview=file-name]')).toHaveText('slot.nc');
+    await loadFile(page);
     await page.locator(origin === 'check' ? '[data-job-step=check]' : '[data-region=rail] [data-view=analyze]').click();
     const add = page.locator('[data-action=add-here]:visible');
-    await expect(add).toHaveText(origin === 'check' ? 'Library' : 'Add a tool');
+    await expect(add).toHaveText('Add a tool');
     async function pictures(state: string) {
       const dir = process.env['RUN_VIEW_SHOTS'];
       if (!dir) return;

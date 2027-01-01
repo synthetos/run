@@ -137,7 +137,7 @@ it('opens the tool dialog without leaving Check when the Library is empty', () =
   const result = open(NONE);
   const views: string[] = [];
   const row = one(card(result, { onView: v => views.push(v) }), byAttr('data-check', 'verdict'));
-  expect(text(row)).toBe('Which tool is in the spindle?Library');
+  expect(text(row)).toBe('Which tool is in the spindle?Add a tool');
   expect(one(row, byAttr('data-action', 'add-here')).props['aria-haspopup']).toBe('dialog');
   expect(views).toEqual([]);
   expect(all(card(result), select)).toEqual([]);
