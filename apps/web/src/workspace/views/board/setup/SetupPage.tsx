@@ -48,7 +48,7 @@ function Problems({editor}: {editor:Editor}) {
 function Portrait({part,icons}: {part:Part|undefined;icons:Partial<Record<Part['kind'],string>>}) {
   if (!part || part.kind==='motor') return null;
   const src = icons[part.kind];
-  return <div class="bs-portrait" aria-hidden="true">
+  return <div class="bs-portrait" data-kind={part.kind} aria-hidden="true">
     {src ? <img src={src} alt="" draggable={false}/> : <span class={'bs-'+part.kind}/>}
   </div>;
 }
@@ -115,8 +115,10 @@ function Setup({editor}: {editor:Editor}) {
         {(id==='switch'||id==='probe') && <PlacePanel editor={editor} kind={id} choose={i=>id==='probe'?moveProbe(i):select(i.id)}/>}
         {parts && <PartsPanel picking={id==='motor'} icons={icons} editor={editor} choose={chooseKind}/>}
       </div>
-      <Problems editor={editor}/>
-      <SetupFoot view={editor.view} dragging={dragging} inlineIssues/>
+      <div class="bs-actions">
+        <Problems editor={editor}/>
+        <SetupFoot view={editor.view} dragging={dragging} inlineIssues/>
+      </div>
     </aside>
   </div>;
 }

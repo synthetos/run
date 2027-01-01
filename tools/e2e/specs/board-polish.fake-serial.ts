@@ -125,6 +125,7 @@ for(const width of [1280,390]) {
     expect(await top()).toBe(y);
     await expect(panel.locator('.bs-issue')).toBeInViewport({ratio:1});
     await shot(page,'refused');
+    if(width===1280) await pinnedReason(page);
     const conflicts=page.locator('.bs-room [data-refused=true]');
     await expect(conflicts).toHaveCount(2);
     await expect.poll(()=>conflicts.evaluateAll(nodes=>{
@@ -148,4 +149,36 @@ for(const width of [1280,390]) {
       await shot(page,kind);
     }
   });
+}
+
+async function pinnedReason(page:Page) {
+  const board=page.locator('.board-view');
+  const issue=board.locator('.bs-issue');
+  const write=board.locator('.bs-write');
+  await expect(issue).toHaveCount(1);
+  await expect(board.locator('.bs-stage')).toHaveAttribute('data-3d','true');
+  for(const [width,height] of [[375,600],[390,667],[1280,700]] as const) {
+    await page.setViewportSize({width,height});
+    await board.evaluate(el=>el.scrollTop=0);
+    const y=(await write.boundingBox())!.y;
+    if(width===1280) {
+      await expect.soft(board.getByRole('button',{name:'Take away'})).toBeInViewport({ratio:1,timeout:1500});
+    } else {
+      for(const end of [false,true]){
+        await board.evaluate((el,end)=>el.scrollTop=end?el.scrollHeight:0,end);
+        const box=(await issue.boundingBox())!;
+        expect.soft(box.y+box.height).toBeLessThanOrEqual(y);
+        expect.soft(box.y).toBeGreaterThanOrEqual((await board.boundingBox())!.y);
+        expect.soft((await write.boundingBox())!.y).toBe(y);
+      }
+      await board.locator('.bs-stage').evaluate(el=>el.scrollIntoView({block:'start'}));
+      await expect(issue.getByRole('button',{name:'Stop homing at X min'})).toBeInViewport({ratio:1});
+      expect((await write.boundingBox())!.y).toBe(y);
+    }
+    if(process.env['BOARD_PROOF'])for(const colorScheme of ['dark','light'] as const) {
+      await page.emulateMedia({colorScheme});
+      await page.screenshot({path:process.env['BOARD_PROOF']+'/issue-'+width+'x'+height+'-'+colorScheme+'.png',animations:'disabled'});
+    }
+  }
+  await page.setViewportSize({width:1280,height:800});
 }

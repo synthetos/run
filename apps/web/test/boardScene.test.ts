@@ -98,3 +98,22 @@ it('adds wires only when the switch has a connector in the drawing',()=>{
   const missing = assemble(v8,[{kind:'switch',item:{...input,pin:'absent'}}]);
   expect(wired.length).toBeGreaterThan(missing.length);
 });
+
+it('keeps short-phone input places far enough apart for their names', () => {
+  const board = v8Setup(settingsDefsFor('tinyg-en')!)!;
+  for (const [width, height] of [[334,118],[349,138],[364,138],[364,198],[574,138]] as const) {
+    for (const kind of ['switch','probe'] as const) {
+      const view = dragView(width, height, kind);
+      let previous = -Infinity;
+      for (const {spot:[x,z]} of board.inputs) {
+        const [left,top] = project(view,[x,floor,z]);
+        expect(left-previous).toBeGreaterThanOrEqual(21);
+        expect(left).toBeGreaterThan(12);
+        expect(left).toBeLessThan(width-12);
+        expect(top).toBeGreaterThan(34);
+        expect(top).toBeLessThan(height-10);
+        previous = left;
+      }
+    }
+  }
+});

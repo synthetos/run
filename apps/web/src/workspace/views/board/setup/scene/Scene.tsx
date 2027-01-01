@@ -44,8 +44,11 @@ export function Scene(props: StageProps & { ready: () => void; fail: () => void 
     const projection = dragView(rect.width, rect.height, k);
     const pixel = [x - rect.left, y - rect.top] as const;
     const point = room(projection, ...pixel);
-    const inside = canvas.current!.parentElement!.contains(document.elementFromPoint(x, y));
-    const over = inside ? nearest(k, freePlaces(board, values, k), point) : undefined;
+    const hit = document.elementFromPoint(x, y);
+    const inside = canvas.current!.parentElement!.contains(hit);
+    const named = hit?.closest<HTMLElement>('[data-free=true] b')?.parentElement?.dataset.place;
+    const available = freePlaces(board, values, k);
+    const over = inside ? available.find((item) => item.id === named) ?? nearest(k, available, point) : undefined;
     if (drop) {
       if (over) place(k, over.id);
       return;
@@ -128,17 +131,20 @@ function Coils({ editor, view }: { editor: StageProps['editor']; view: ReturnTyp
   );
 }
 
-// Anchor axis letters below the projected front edge, including at phone zoom.
-function motorFrame(view: ReturnType<typeof setupView>, x: number, z: number) {
-  const r = shapes.motor.halfWidth * shapes.motor.scale;
+// Project the full height of a placed part, including at phone zoom.
+function partFrame(view: ReturnType<typeof setupView>, x: number, z: number, kind: Kind) {
+  if (kind !== 'motor' && kind !== 'coolant') return {};
+  const shape = shapes[kind];
+  const r = shape.halfWidth * shape.scale;
+  const pad = kind === 'coolant' ? 4 : 0;
   const [left, bottom] = project(view, [x - r, floor, z + r]);
   const [right] = project(view, [x + r, floor, z + r]);
-  const [, top] = project(view, [x, floor + shapes.motor.height * shapes.motor.scale, z - r]);
+  const [, top] = project(view, [x, floor + shape.height * shape.scale, z - r]);
   return {
     left: (left + right) / 2 + 'px',
-    top: bottom + 'px',
-    width: right - left + 'px',
-    height: bottom - top + 'px',
+    top: bottom + pad + 'px',
+    width: right - left + 2 * pad + 'px',
+    height: bottom - top + 2 * pad + 'px',
     transform: 'translate(-50%,-100%)',
   };
 }
@@ -163,7 +169,7 @@ function Labels({
   const plan = pendingPlan(editor.view);
   const conflicts = new Set(plan && !plan.ok ? plan.refused.map((issue) => issue.key) : []);
   const shared = motor ? partners(board, values, motor) : [];
-  // Space adjacent input labels without moving the projected hit targets.
+  // Only spread labels in the overview. While dragging each name is a drop target.
   const offset = new Map<string, number>();
   function button(k: Kind, item: Place, empty: boolean) {
     const [x, z] = item.spot;
@@ -171,7 +177,7 @@ function Labels({
     const axis = isMotor && board.axes.find((a) => a.value === values[item.keys.axis]);
     const [left, top] = project(view, [x, floor, z]);
     const partner = isMotor && shared.some((m) => m.id === item.id);
-    const frame = isMotor && !empty ? motorFrame(view, x, z) : {};
+    const frame = empty ? {} : partFrame(view, x, z, k);
     const refused = 'key' in item && board.inputs.some((i) => i.axis === item.axis && conflicts.has(i.key));
     return (
       <button
@@ -200,7 +206,7 @@ function Labels({
   ];
   buttons.sort((a,b)=>a.item.spot[0]-b.item.spot[0]);
   let right = Infinity;
-  for (const {item,kind} of [...buttons].reverse()) {
+  for (const {item,kind} of drag ? [] : [...buttons].reverse()) {
     if (kind !== 'switch' && kind !== 'probe') continue;
     const [x,z] = item.spot;
     const [left] = project(view,[x,floor,z]);

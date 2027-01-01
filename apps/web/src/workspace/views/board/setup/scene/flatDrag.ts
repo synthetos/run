@@ -14,7 +14,7 @@ export function useFlatDrag(place: StageProps['place'], busy: StageProps['busy']
       grid,
       (next, x, y, drop) => {
         const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-flat-place]');
-        const id = hit && face.current?.contains(hit) ? hit.dataset.flatPlace : undefined;
+        const id = hit?.dataset.flatKind === next && face.current?.contains(hit) ? hit.dataset.flatPlace : undefined;
         if (drop) {
           if (id) current.current(next, id);
         } else {
