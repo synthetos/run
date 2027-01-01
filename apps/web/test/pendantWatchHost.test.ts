@@ -372,7 +372,7 @@ it('requires both peer-joined and a real Keep(0) exchange, then revokes on sign-
   try{
     await host.restore(await book.load(Date.now()));
     const socket=sockets[0]!;
-    const client=await phone(socket,mobile,pc.pub,5);
+    const client=await phone(socket,mobile,pc.pub,{features:5});
     expect(await client.read()).toMatchObject([{id:82}]);
     const rt=new Socket('https://run.example/rt'),cmd=new Socket('https://run.example/cmd');
     const channels=[rt,cmd,new Socket('https://run.example/bulk')].map((s,i)=>Object.assign(s,{

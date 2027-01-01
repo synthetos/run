@@ -49,6 +49,16 @@ function admissions(){
   };
 }
 
+function joinedNotice(gate:ReturnType<typeof localAdmission>|undefined,admission:ReturnType<typeof admissions>,
+  restricted:()=>void,grant:()=>void){
+  return (value:string)=>{
+    if(value!=='peer-joined') return;
+    gate?.joined();
+    if(admission.restricted) restricted();
+    admission.join(value,grant);
+  };
+}
+
 function watchPeer(ctx:Context,local:Local,peer:Pair){
   let closed=false,busy=false,confirmed=false,controlled=false;
   let epoch=0,number=peer.n;
@@ -63,11 +73,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     retainDirect:()=>!!confirmed && !!link?.relayLost(),
     frame,ended:()=>reset(false),signedOut:close,
     disarm:admission.revoke,
-    notice(value){
-      if(value==='peer-joined') gate?.joined();
-      if(value==='peer-joined' && admission.restricted) publish(link);
-      admission.join(value,()=>room?.setGrants(available));
-    },
+    notice:joinedNotice(gate,admission,()=>publish(link),()=>room?.setGrants(available)),
     grants(row){grants=row;publish(link);},
   });
   function publish(target:Link|undefined){
@@ -95,9 +101,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     if(!closed && (force || number!==peer.n)) void dial().catch(close);
   }
   function close(){
-    if(closed) return;
-    closed=true;
-    reset(false);
+    if(!closed){closed=true;reset(false);}
   }
   async function run(bytes:Bytes,token:number){
     const {active,features,session,hello}=await room!.handshake(()=>openLink({ctx,local,peer,room:room!},bytes,{
