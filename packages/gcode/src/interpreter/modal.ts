@@ -22,14 +22,23 @@ export function unitsAndPlane(ctx: InterpreterContext, { has, src, n }: UnitsAnd
   }
 }
 
+function toolLength(ctx: InterpreterContext, axisWords: ReadonlyMap<Axis, number>, src: number): void {
+  for (const [a, v] of axisWords) {
+    if (ROTARY.has(a)) continue;
+    const value = v * unitScale(ctx);
+    if (value !== ctx.tool[a]) ctx.cuts.shifted('G43.1', src);
+    ctx.tool[a] = value;
+    ctx.cuts.set('tool');
+  }
+}
+
 export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords, src }: OffsetsAndModesInput): void {
 
-  if (has('G49')) ctx.tool = zero();
-  if (has('G43.1')) for (const [a, v] of axisWords) if (!ROTARY.has(a)) {
-    const value = v * unitScale(ctx);
-    ctx.cuts.touch('G43.1', src, value !== ctx.tool[a]);
-    ctx.tool[a] = value;
+  if (has('G49')) {
+    ctx.tool = zero();
+    ctx.cuts.clear('tool');
   }
+  if (has('G43.1')) toolLength(ctx, axisWords, src);
   for (const w of WCS_CODES) {
     if (!has(w)) continue;
     ctx.wcs = w;

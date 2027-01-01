@@ -7,7 +7,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
-import { connect, open, PORT, session, zigzag } from './jobFlow.ts';
+import { connect, open, phase, PORT, session, start, zigzag } from './jobFlow.ts';
 
 test('Run names Place job’s planned zero and the difference from the board’s work zero', async ({ page }) => {
   test.setTimeout(90_000);
@@ -97,4 +97,35 @@ test('a file that cuts in G54 and in G55 has no single zero: "Can’t compare.",
   await expect(two).toContainText('(G54, G55)');
   await expect(two.locator('[data-full="C31"]')).toContainText(/G54 X 0\.000 .*G55 X 5\.000/);
   await two.locator('[data-action="motion-cancel"]').click();
+});
+
+for (const [name, head, rows] of [
+  ['moves its zero with G92: the row stays after a Zero', ['G54', 'G92 Z10'], 1],
+  ['only clears offsets the board does not have: the Zero counts', ['G54', 'G49', 'G92.1'], 0],
+] as const) test(`a file that ${name}`, async ({ page }) => {
+  const worker = await connect(page);
+  expect(await motion(worker, { op: 'setZero', axes: ['x', 'y', 'z'] })).toMatchObject({ ok: true });
+  await expect.poll(() => session(worker)).toMatchObject({ base: 'IDLE_UNHOMED', motion: null, live: { xyzAt: expect.any(Number) } });
+  await open(page, zigzag(4, [], head), 'offset.nc');
+  const row = page.locator('[data-ready-item="zero"]');
+  await expect(row).toHaveCount(rows);
+  if (rows > 0) await expect(row).toContainText('Can’t compare.');
+});
+
+test('after a job in G55 the board still prints its offset: a G54 file is not compared with it, and a Zero settles it', async ({ page }) => {
+  test.setTimeout(90_000);
+  await zeroedInG55(page);
+  const worker = await machineWorker(page);
+  await open(page, zigzag(4, [], ['G55']), 'g55.nc');
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 60_000 }).toBe('done');
+  await open(page, zigzag(4, [], ['G54']), 'g54.nc');
+  const row = page.locator('[data-ready-item="zero"]');
+  await expect(row).toContainText('Can’t compare.');
+  const question = await startQuestion(page);
+  await expect(question.locator('[data-full="C31"]')).toContainText('G54 not read');
+  await expect(question.locator('[data-full="C31"]')).not.toContainText('X 5.000');
+  await question.locator('[data-action="motion-cancel"]').click();
+  expect(await motion(worker, { op: 'setZero', axes: ['x', 'y', 'z'] })).toMatchObject({ ok: true });
+  await expect(row).toHaveCount(0);
 });
