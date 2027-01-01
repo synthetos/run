@@ -11,6 +11,7 @@
  *
  * Pure functions over the reducer's transition.
  */
+import { axisMode } from './inhibitedAxes.ts';
 import type { JogAxis, SessionState } from './types.ts';
 
 interface NoticeTx {
@@ -74,15 +75,6 @@ export function axisHomedHere(s: SessionState, axis: string): boolean {
 }
 
 const axes = ['x', 'y', 'z', 'a'] as const;
-
-function axisMode(s: SessionState, a: JogAxis): unknown {
-  const group = s.values[a];
-  const single = s.values[a + 'am'];
-  if (single && (!group || single.at >= group.at)) return single.status === 0 ? single.value : undefined;
-  if (group?.status !== 0 || !group.value || typeof group.value !== 'object') return undefined;
-  const fields = group.value as Record<string, unknown>;
-  return fields['am'] ?? fields[a + 'am'];
-}
 
 /** The board says that it does not move this axis: it is disabled or inhibited there. Not read is not off. */
 export function axisOff(s: SessionState, a: JogAxis): boolean {

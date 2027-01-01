@@ -193,6 +193,13 @@ it('what one page could not write and what the store holds: a zero open in eithe
   expect(mergedRecords(own, { ...stored, look: undefined }).look).toEqual(own.look);
 });
 
+it('an axis that was inhibited in either record was inhibited', () => {
+  const record = { zeros: {}, switchZeros: {}, frame: [] };
+  expect(mergedRecords({ ...record, inhibited: ['a', 'z'] }, { ...record, inhibited: ['z', 'y'] }).inhibited).toEqual(['a', 'z', 'y']);
+  expect(mergedRecords({ ...record, inhibited: ['a'] }, record).inhibited).toEqual(['a']);
+  expect(mergedRecords(record, { ...record, inhibited: ['y'] }).inhibited).toEqual(['y']);
+});
+
 it('a heartbeat on this connection proves it, and one with less running time is a restart', () => {
   const beat = (up: unknown, count: Partial<PositionCount> = {}) => {
     const t = tx({ ...SEEN, epoch: 2, ...count });

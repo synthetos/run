@@ -229,18 +229,18 @@ describe('verify', () => {
 });
 
 describe('the e2e-fake-serial job (P0-14)', () => {
-  const HEAD = '  e2e-fake-serial-shard:\n    name: e2e-fake-serial-shard (${{ matrix.shard }}/6)\n    needs: [build]\n';
+  const HEAD = '  e2e-fake-serial-shard:\n    name: e2e-fake-serial-shard (${{ matrix.shard }}/8)\n    needs: [build]\n';
   const BUILD = '      - name: Build the fake-serial test artifact\n        run: pnpm build:fake-serial\n';
   const DIFF = '        run: node tools/gates/src/artifact/diff-cli.ts site apps/web/dist-fake-serial\n';
-  const SUITE = '        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/6"\n';
+  const SUITE = '        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/8"\n';
 
   it('must exist (deploy needs it) and be unconditional and need build', () => {
     const start = CI.indexOf('  e2e-fake-serial:\n');
     const end = CI.indexOf('  attest:\n');
     expect(rules(CI.slice(0, start) + CI.slice(end))).toEqual(['fake-serial-job', 'deploy-gate']);
-    expect(rules(mutate(CI, HEAD, "  e2e-fake-serial-shard:\n    name: e2e-fake-serial-shard (${{ matrix.shard }}/6)\n    if: github.event_name == 'push'\n    needs: [build]\n"))).toEqual(['fake-serial-job']);
+    expect(rules(mutate(CI, HEAD, "  e2e-fake-serial-shard:\n    name: e2e-fake-serial-shard (${{ matrix.shard }}/8)\n    if: github.event_name == 'push'\n    needs: [build]\n"))).toEqual(['fake-serial-job']);
     // Without needs: build it also cannot read the build digests.
-    expect(rules(mutate(CI, HEAD, '  e2e-fake-serial-shard:\n    name: e2e-fake-serial-shard (${{ matrix.shard }}/6)\n'))).toEqual(['fake-serial-job', 'artifact-digest']);
+    expect(rules(mutate(CI, HEAD, '  e2e-fake-serial-shard:\n    name: e2e-fake-serial-shard (${{ matrix.shard }}/8)\n'))).toEqual(['fake-serial-job', 'artifact-digest']);
   });
 
   it('must build, verify, diff and run the suite, in that order', () => {
