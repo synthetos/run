@@ -1,4 +1,5 @@
 import { unitsReady } from '../../gcode-worker/fileUnits.ts';
+import { motorHelp, zeroRemedy } from './motorHelp.ts';
 import { stockWarning } from '../views/placementCut.ts';
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
@@ -246,8 +247,22 @@ function position({ s, result }: Session, { zero, established }: Facts) {
 }
 
 /** What the board keeps from one job to the next. */
-function boardHolds({ s }: Session) {
-  return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing };
+function boardHolds({ s, ui }: Session, { report, canHome, hv }: Facts) {
+  const reasons = ui.active ? undefined : s?.positionCount.inhibitedReasons;
+  // The file check can have found the same risk on every move. Show the first line of each distinct cause.
+  const blocks = report?.blocks ?? [];
+  const distinct = blocks.filter((b, i) => blocks.findIndex(first => first.rule === b.rule) === i);
+  const line = distinct.find(b => b.rule === 'inhibited-axis')?.line;
+  const prefix = line === undefined ? '' : `Line ${line.toLocaleString('en-US')}: `;
+  const configured = canHome ? hv.configured : [];
+  const modeBlock = reasons?.length ? {
+    summary: prefix + motorHelp(reasons, configured),
+    moreAboutModes: [...reasons.flatMap(r => [prefix + r.cause, r.until]), ...zeroRemedy(reasons, configured)],
+    // A refused move cannot pass on its F. Defer downstream feed errors until the automatic recheck.
+    findings: distinct.filter(b => b.rule !== 'inhibited-axis' &&
+      !(b.rule === 'feed-not-set' && line !== undefined && b.line > line)),
+  } : null;
+  return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing, modeBlock };
 }
 
 function checklist(session: Session, facts: Facts) {
@@ -271,7 +286,7 @@ function checklist(session: Session, facts: Facts) {
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after (zeroLead.ts).
     travel: report === null ? null : (travelAskOf(session, help, where.zero) ?? { kind: 'fits' }),
-    ...boardHolds(session),
+    ...boardHolds(session, facts),
     feeds: advisorSummary.value,
     unknownTool: session.result && missingCutter(session.result),
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],

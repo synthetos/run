@@ -22,8 +22,11 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { boardTab, openFirmwareUpdate, type BoardTab as Tab } from '../boardNavigation.ts';
-import { type WorkspaceModel } from '../model.ts';
+import { SetupPage } from './board/setup/SetupPage.tsx';
+import { uiLevel } from '../jobWorkflow.ts';
+import { draftStore } from '../boardFacts.ts';
+import { boardTab, visitTables, openFirmwareUpdate, type BoardTab as Tab } from '../boardNavigation.ts';
+import { type LiveView, type WorkspaceModel } from '../model.ts';
 import { BoardNotices } from '../settings/BoardNotices.tsx';
 import { PendingBar } from '../settings/PendingBar.tsx';
 import { pendingByTab } from '../settings/pendingTabs.ts';
@@ -38,45 +41,66 @@ import { BackupsSection } from './board/backups.tsx';
 import { SettingsTab } from './board/settings.tsx';
 import { FirmwareSection } from './board/firmwareTabs.tsx';
 
-export function BoardView({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
-  const view = model?.live.value ?? null;
-  // The old-firmware gate: a board below the signed list's minimum opens straight into the Update panel.
-  const old = view?.message?.oldFirmware ?? null;
-  const tab = boardTab.value;
-  const setTab = (next: Tab): void => { boardTab.value = next; };
-  const [oldSeen, setOldSeen] = useState<string | null>(null);
-  const oldKey = old === null ? null : `${view?.message?.snapshot.epoch ?? 0}`;
-  if (oldKey !== null && oldKey !== oldSeen) {
-    setOldSeen(oldKey);
-    openFirmwareUpdate();
-  }
+function currentTab(simple: boolean): Tab {
+  const requested = boardTab.value;
+  if (requested === 'firmware' || requested === 'backups') return requested;
+  if (simple) return 'setup';
+  return requested === 'setup' ? 'overview' : requested;
+}
+
+function boardTabs(view: LiveView | null, simple:boolean, update:boolean): readonly { id: Tab; label: string; badge?: string }[] {
   const pending = pendingByTab(view);
   const badge = (id: Tab): { badge?: string } => (pending[id] === undefined ? {} : { badge: String(pending[id]) });
-  const tabs: readonly { id: Tab; label: string; badge?: string }[] = [
+  const count = Object.keys(draftStore.value.value).length;
+  return [
+    ...(simple ? [{ id: 'setup' as const, label: 'Setup', ...(count ? {badge:String(count)} : {}) }] : [
     { id: 'overview', label: 'Overview', ...badge('overview') },
     { id: 'motors', label: 'Motors', ...badge('motors') },
     { id: 'axes', label: 'Axes', ...badge('axes') },
     { id: 'inputs', label: 'Inputs', ...badge('inputs') },
     { id: 'io', label: 'Spindle and coolant', ...badge('io') },
     { id: 'settings', label: 'All settings', ...badge('settings') },
-    { id: 'firmware', label: 'Firmware', ...(old === null ? {} : { badge: 'Update' }) },
+    ] as const),
+    { id: 'firmware', label: 'Firmware', ...(!update ? {} : { badge: 'Update' }) },
     { id: 'backups', label: 'Backups' },
   ];
+}
+
+function useUpdateOffer(view: LiveView | null, update:boolean) {
+  const [oldSeen, setOldSeen] = useState<string | null>(null);
+  const oldKey = !update ? null : `${view?.message?.snapshot.epoch ?? 0}`;
+  if (oldKey !== null && oldKey !== oldSeen) {
+    setOldSeen(oldKey);
+    openFirmwareUpdate();
+  }
+}
+
+export function BoardView({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
+  const view = model?.live.value ?? null;
+  // The old-firmware gate: a board below the signed list's minimum opens straight into the Update panel.
+  const old = view?.message?.oldFirmware ?? null;
+  const simple = uiLevel.value.value === 'simple' && !visitTables.value;
+  const tab = currentTab(simple);
+  const setTab = (next: Tab): void => { boardTab.value = next; };
+  useUpdateOffer(view, old !== null);
+  const tabs = boardTabs(view,simple,old !== null);
   const pane = (id: Tab, child: ComponentChild): ComponentChild => h(TabPane, { prefix: 'board', id, current: tab, class: 'cpane' }, child);
   return h(
     'div',
     { class: 'board-view' },
     h('div', { class: 'view-head' }, h('div', { class: 'title-block' }, h('h1', null, 'Board')), h('div', { class: 'view-actions board-tabs' }, h(TabBar<Tab>, { label: 'Board', prefix: 'board', attr: 'data-board-tab', current: tab, onSelect: setTab, tabs }))),
     h(BoardNotices, { model }),
+    simple ? pane('setup', tab === 'setup' && h(SetupPage, { view, model })) : [
     pane('overview', h(OverviewTab, { view })),
     pane('motors', h(MotorsTab, { view })),
     pane('axes', h(AxesTab, { view })),
     pane('inputs', h(InputsTab, { view })),
     pane('io', h(OutputsTab, { view })),
     pane('settings', h(SettingsTab, { model })),
+    ],
     pane('firmware', h(FirmwareSection, { model })),
     pane('backups', h(BackupsSection, { model })),
-    h('div', { class: 'pending-dock' }, h(ReviewPanel, { model }), h(PendingBar, { model })),
+    tab === 'setup' ? null : h('div', { class: 'pending-dock' }, h(ReviewPanel, { model }), h(PendingBar, { model })),
   );
 }
 

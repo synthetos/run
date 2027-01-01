@@ -13,10 +13,11 @@ test('Simple hides firmware keys and internal codes; the log and the start confi
   await page.locator('[data-action="ui-level-simple"]').click();
   await showWorkspace(page, 'board');
   const facts = page.locator('.board-facts');
-  await expect(facts.locator('[data-board-fact="fb"]')).toBeVisible();
+  await expect(page.locator('#board-pane-setup')).toBeVisible();
   await expect(facts.locator('.raw-key').first()).toBeHidden();
   await expect(page.locator('[data-screen="board"]')).not.toContainText('OD-5');
   await page.locator('[data-action="ui-level-advanced"]').click();
+  await expect(facts.locator('[data-board-fact="fb"]')).toBeVisible();
   await expect(facts.locator('.raw-key').first()).toBeVisible();
   await page.locator('[data-action="ui-level-simple"]').click();
   await showWorkspace(page, 'job');

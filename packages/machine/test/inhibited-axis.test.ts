@@ -82,6 +82,7 @@ describe('while an axis is inhibited away from 0', () => {
   it('a file does not start', async () => {
     const h = await inhibited();
     await load(h, 'G21 G90\nG1 X5 F600\nM30');
+    expect(h.session.snapshot.job?.report?.blocks[0]?.rule).toBe('inhibited-axis');
     expect(h.session.startJob([], confirmFor(h)).allowed).toBe(false);
     await h.run(3000);
     expect(motor(h, A)).toBeCloseTo(5, 3);
@@ -144,9 +145,11 @@ describe('after an axis was inhibited', () => {
     await write(h, 'xam', 2);
     await write(h, 'xam', 1);
     expect(h.session.request(JOG_Y).allowed).toBe(false);
+    expect(h.session.snapshot.positionCount.inhibitedReasons).toMatchObject([{ axis: 'x', needsZero: false }]);
     expect(h.session.request({ intent: 'home', axes: ['x'] })).toEqual({ allowed: true });
     expect(await runUntil(h, () => h.session.state.notices.homedAxes?.includes('x') === true, 60_000)).toBe(true);
     await h.run(500);
+    expect(h.session.snapshot.positionCount.inhibitedReasons).toBeUndefined();
     expect(h.session.request(JOG_Y)).toEqual({ allowed: true });
   });
 
@@ -316,4 +319,83 @@ it('Z is no different', async () => {
   await typed(h, 'G1 Z0.5 F100');
   await write(h, 'zam', 2);
   expect(h.session.request(JOG)).toMatchObject(refusal('Z is inhibited (zam=2) and it reads 0.5. Motion stays blocked until Z reads 0.'));
+});
+
+it('reports every Start refusal and retires each one with its cause', async () => {
+  const h = await board();
+  await typed(h, 'G1 X5 A5 F500');
+  await write(h, 'xam', 2);
+  await write(h, 'aam', 2);
+  await write(h, 'xam', 1);
+  const reasons = () => h.session.snapshot.positionCount.inhibitedReasons?.map(r => r.cause + ' ' + r.until) ?? [];
+  expect(reasons()).toEqual([
+    'The motor of X may not be where its position says. Motion stays blocked until X is re-homed or its position is set.',
+    AWAY,
+  ]);
+  await done(h, { intent: 'setMachinePosition', axes: ['x'] });
+  expect(reasons()).toEqual([AWAY]);
+  await write(h, 'aam', 1);
+  expect(reasons()).toEqual([LEFT]);
+  await done(h, SET_A);
+  expect(reasons()).toEqual([]);
+});
+
+const MOVE_FILE = 'G21 G90\nG1 X5 F600\nM30';
+
+it('reports both a work zero set under G92 and an inhibited motor away from zero', async () => {
+  const h = await inhibited();
+  const { id } = h.session.state.positionCount;
+  const record = zeroRecord(h.session.state.positionCount);
+  h.session.disconnect();
+  await h.run(500);
+  await again(h, { zeroRecords: new Map([[id as string, { ...record, shifted: { 1: { x: true } } }]]) });
+  await load(h, MOVE_FILE);
+  const view = h.session.snapshot.positionCount;
+  expect(view.inhibitedReasons).toMatchObject([{ axis: 'a', needsZero: true }]);
+  expect(view.zeros).toMatchObject({ 1: { x: 'g92' } });
+  await done(h, SET_A);
+  expect(h.session.snapshot.positionCount.inhibitedReasons).toBeUndefined();
+  expect(h.session.snapshot.positionCount.start).toMatchObject({ systems: [1], axes: ['x'], text: 'Set X zero again.' });
+  expect(h.session.startJob([], confirmFor(h))).toMatchObject(refusal('Set X zero again.'));
+});
+
+it('keeps a later unrelated rule after thousands of inhibited moves in a bounded report', async () => {
+  const h = await inhibited();
+  await load(h, 'G21 G90\n' + 'G1 X5 F600\n'.repeat(2000) + 'G38.2\nM30');
+  const report = h.session.snapshot.job?.report;
+  expect(report?.counts.block).toBeGreaterThan(2000);
+  expect(report?.blocks.length).toBeLessThanOrEqual(8);
+  expect(report?.blocks.find(b => b.line === 2002)?.rule).toBeTruthy();
+  expect(report?.blocks.every(b => b.rule)).toBe(true);
+});
+
+it.each(['file first', 'position first'])('%s: the check before Start uses the new position', async order => {
+  const h = await inhibited();
+  if (order === 'file first') {
+    await load(h, MOVE_FILE);
+    expect(h.session.snapshot.job?.phase).toBe('blocked');
+  }
+  await done(h, SET_A);
+  if (order === 'position first') await load(h, MOVE_FILE);
+  expect(h.session.snapshot.positionCount.inhibitedReasons).toBeUndefined();
+  expect(h.session.snapshot.job).toMatchObject({ phase: 'ready', report: { blocked: false, blocks: [] } });
+  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
+});
+
+it.each(['file first', 'home first'])('%s: homing after restoring the mode uses a fresh check', async order => {
+  const h = await board();
+  await typed(h, 'G1 X5 F500');
+  await write(h, 'xam', 2);
+  await write(h, 'xam', 1);
+  if (order === 'file first') {
+    await load(h, MOVE_FILE);
+    expect(h.session.startJob([], confirmFor(h)).allowed).toBe(false);
+    expect(h.session.writeSetting('xam', 2)).toMatchObject({ allowed: false });
+  }
+  const before = h.session.state.job?.report;
+  await done(h, { intent: 'home', axes: ['x'] }, 60_000);
+  if (order === 'home first') await load(h, MOVE_FILE);
+  expect(h.session.state.job?.report).not.toBe(before);
+  expect(h.session.snapshot.job?.phase).toBe('ready');
+  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
 });

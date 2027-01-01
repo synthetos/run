@@ -11,7 +11,7 @@
 import { h, type ComponentChild } from 'preact';
 import { changeRisk, type SettingsFile } from '@synthetos/schema';
 import { connectorPins, settingMeta, settingsOf } from '../../boardFacts.ts';
-import { boardTab, followBoardLink } from '../../boardNavigation.ts';
+import { openBoard, followBoardLink } from '../../boardNavigation.ts';
 import type { LiveView } from '../../model.ts';
 import { Dismissable } from '../../notes/Dismissable.tsx';
 import { defsFor } from '../../settings/defs.ts';
@@ -88,7 +88,7 @@ function HomingSection({ defs, settings, planned, pending }: { readonly defs: Se
     h('div', { class: 'sec-head' }, h('h3', { class: 'tan-label' }, pending ? 'Homing, with the pending changes' : 'Homing')),
     homingSummary(defs, planned, axes).map((x) =>
       h('div', { key: x.axis, class: 'homing-row', 'data-region': 'homing-row' },
-        h('a', { class: 'chip', href: `#board-axis-${x.axis}-homing`, 'data-axis-link': x.axis, title: 'Homing speeds and backoffs are on Axes', onClick: (event: MouseEvent) => { followBoardLink(event); subTabChoice.axes.value = x.axis; boardTab.value = 'axes'; } }, x.text),
+        h('a', { class: 'chip', href: `#board-axis-${x.axis}-homing`, 'data-axis-link': x.axis, title: 'Homing speeds and backoffs are on Axes', onClick: (event: MouseEvent) => { followBoardLink(event); subTabChoice.axes.value = x.axis; openBoard('axes'); } }, x.text),
         forAxis(x.axis).map((l) => h('span', { key: l, class: 'note', 'data-region': 'input-consequences' }, l))),
     ),
     rest.length === 0 ? null : h('div', { class: 'consequences', 'data-region': 'input-consequences' }, rest.map((l) => h('p', { key: l, class: 'note' }, l))),

@@ -3,7 +3,6 @@ import { expect, test } from './fixtures.ts';
 import { selectRotaryProfile } from './rotaryProfile.ts';
 import { connect, useMesh } from './boardSetup.ts';
 
-test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
 
 const empty = { __layout:10003, '1pm':0,'2pm':0,'3pm':0,'4pm':0,
   xsn:0,xsx:0,ysn:0,ysx:0,zsn:0,zsx:0,asn:0,asx:0 };

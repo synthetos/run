@@ -32,3 +32,13 @@ export async function useMesh(page:Page) {
     };
   });
 }
+
+export const SIMPLE_TABS = ['setup','firmware','backups'] as const;
+
+/** Exercise the table-only visit without changing the saved Simple level. */
+export async function visitSettings(page:Page) {
+  await page.locator('[data-region=rail] [data-view=library]').click();
+  await page.locator('[data-screen=library] [data-tab=settings]').click();
+  await page.locator('[data-action=machine-review-settings]').click();
+  await expect(page.locator('#board-pane-settings')).toBeVisible();
+}

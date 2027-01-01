@@ -28,6 +28,7 @@ const desktop = {width:1280,height:800};
 
 test('each terminal selects its own card without a machine command', async ({page}) => {
   const worker = await connect(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   const pins = page.locator('[data-pin]');
   await expect(pins).toHaveCount(36);
   const before = await writes(worker);
@@ -69,6 +70,7 @@ test('each terminal selects its own card without a machine command', async ({pag
 for (const size of [desktop,mobile]) {
   test('select and return, '+size.width, async ({page}) => {
     await connect(page);
+    await page.locator('[data-action=ui-level-advanced]').click();
     await page.setViewportSize(size);
     await capture(page,'ready');
     if (size === mobile) {
@@ -98,6 +100,7 @@ for (const size of [desktop,mobile]) {
 
 test('the disconnected example uses no machine settings', async ({page})=>{
   await machineWorker(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-region=rail] [data-view=board]').click();
   await expect(page.getByText('No board connected',{exact:true}).first()).toBeVisible();
   for(const size of [desktop,mobile]) {
@@ -129,6 +132,7 @@ test('the disconnected example uses no machine settings', async ({page})=>{
 
 test('v7 never shows a v8', async ({page})=>{
   await connect(page,{build:{fb:450.07,fv:0.97,hv:7,layout:10003}});
+  await page.locator('[data-action=ui-level-advanced]').click();
   await expect(page.locator('.bp-empty')).toContainText('TinyG v7');
   await expect(page.locator('[data-pin]')).toHaveCount(0);
   for(const size of [desktop,mobile]) {
@@ -140,6 +144,7 @@ test('v7 never shows a v8', async ({page})=>{
 test('without the image all terminals still work',async ({page})=>{
   await page.route('**/*tinyg-v8h-top*.webp*',route=>route.abort());
   await connect(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await expect(page.locator('[data-picture=fallback] [data-pin]')).toHaveCount(36);
   for(const size of [desktop,mobile]) {
     await page.setViewportSize(size);
@@ -151,6 +156,7 @@ test('without the image all terminals still work',async ({page})=>{
 
 test('while identifying there is no guess at a picture',async ({page})=>{
   const worker=await machineWorker(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-region=rail] [data-view=board]').click();
   await worker.evaluate(()=>{
     const scope=globalThis as unknown as {__RUN_FAKE_SERIAL__?: {ports: unknown[]; next?:unknown}};
@@ -169,6 +175,7 @@ test('while identifying there is no guess at a picture',async ({page})=>{
 for (const width of [390,768,820,1000]) {
   test(`zoom and return focus to the terminal at ${width}`,async ({ page }) => {
     await connect(page);
+    await page.locator('[data-action=ui-level-advanced]').click();
     await page.setViewportSize({width,height:900});
     const pin = page.locator('[data-pin="M2.1"]');
     await pin.press('Enter');
@@ -191,6 +198,7 @@ for (const exerciseMesh of [false,true]) test('turning the picture keeps the ter
   });
   await page.setViewportSize(desktop);
   await connect(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-pin="M2.1"]').click();
   await page.getByRole('button',{name:'Turn in 3D'}).click();
   const unavailable = page.getByText("The 3D board can't be shown in this browser.");
@@ -226,6 +234,7 @@ for (const width of [1280,390]) test('power heads at low tilt and fallback clear
     };
   });
   await connect(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.setViewportSize({width,height:width===390?844:800});
   await page.locator('.bp-turn').click();
   const canvas = page.locator('.bp-space canvas');
@@ -268,6 +277,7 @@ test('the 3D module waits for the press and a failed load keeps one flat board',
     await route.abort('internetdisconnected');
   });
   await connect(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   const pin = page.locator('[data-pin="M2.1"]');
   await pin.click();
   expect(requests).toBe(0);
@@ -287,6 +297,7 @@ test('a slow 3D load leaves the flat board usable', async ({ page }) => {
   });
   await page.setViewportSize(desktop);
   await connect(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   const pin = page.locator('[data-pin="M2.1"]');
   await page.getByRole('button',{name:'Turn in 3D'}).click();
   const loading = page.getByText('Loading the 3D board…');
@@ -308,6 +319,7 @@ test('a delayed board leaves focus on the details button',async({page})=>{
   });
   await page.setViewportSize(desktop);
   await connect(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-pin="M2.1"]').click();
   const change=page.locator('#board-details [data-action="open-motors"]');
   await page.route('**/Board3D-*.js',async route=>{

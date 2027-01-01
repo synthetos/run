@@ -26,6 +26,7 @@ export interface ReadyItem {
   readonly mark: Mark;
   /** A few words. */
   readonly summary: string;
+  readonly moreAboutModes?: readonly string[];
   readonly actions: readonly { readonly id: ReadyActionId; readonly label: string }[];
   /** The note in the Notes tab that says more, if any. */
   readonly note?: string;
@@ -67,6 +68,7 @@ export interface ReadyInput {
   /** The travel check: null until the file is checked; `fits` when nothing is asked. */
   readonly travel: null | { readonly kind: 'fits' } | TravelAsk;
   readonly modes: string | null;
+  readonly modeBlock?: { readonly summary: string; readonly moreAboutModes: readonly string[]; readonly findings: readonly { readonly line: number; readonly message: string }[] } | null;
   /** The Analyze summary ("Feeds: within range", "Feeds: needs review in Analyze"). */
   readonly feeds: string;
   readonly toolSequence?: readonly number[];
@@ -127,15 +129,25 @@ function fileItem(input: ReadyInput): ReadyItem {
     return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   }
   if (c.state === 'blocked' && c.lowerZero) return { id: 'file', label: 'File', mark: 'blocked', summary: zeroTooHighText(), actions: [GO_TO_ZERO], note: 'file-check' };
-  if (c.state === 'blocked') return blockedItem(c);
+  if (c.state === 'blocked') return blockedItem(c, input.modeBlock);
   if (c.state !== 'done') return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
 }
 
-function blockedItem(c: Extract<ReadyInput['check'], { state: 'blocked' }>): ReadyItem {
+function blockedItem(c: Extract<ReadyInput['check'], { state: 'blocked' }>, modes: ReadyInput['modeBlock']): ReadyItem {
   const where = c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}${c.system ? ` (${c.system})` : ''}: `;
   const actions = [...(c.recheck ? [{ id: 'recheck', label: 'Check again' } as const] : []), ...(c.system || c.atZero ? [GO_TO_ZERO] : [])];
-  return { id: 'file', label: 'File', mark: 'blocked', summary: `${where}${findingReason(c.message)}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions, note: 'file-check' };
+  const item = { id: 'file', label: 'File', mark: 'blocked', actions, note: 'file-check' } as const;
+  if (!modes) return { ...item, summary: where + findingReason(c.message) + (c.more > 0 ? ` (+${c.more} more)` : '') };
+  const other = modes.findings.map(b => {
+    const prefix = b.line === c.line ? where : `Line ${b.line.toLocaleString('en-US')}: `;
+    return prefix + findingReason(b.message);
+  });
+  // A failed load has a message but no report or source line.
+  if (c.line === null) other.push(c.message);
+  const count = other.length;
+  const summary = modes.summary + (count ? ` +${count} other problem${count === 1 ? '' : 's'}` : '');
+  return { ...item, summary, moreAboutModes: [...modes.moreAboutModes, ...other] };
 }
 
 /** `zeroRows`: what the list says of the zero. One Go to Zero is enough. */
@@ -252,16 +264,22 @@ function fileItems(input: ReadyInput): { readonly first: ReadyItem[]; readonly z
   return { first: check.state === 'blocked' && check.lowerZero ? [again] : [again, fileItem(input)], zero: [] };
 }
 
+function boardModeItems({ modes, modeBlock, check }: ReadyInput): ReadyItem[] {
+  if (modeBlock && check.state === 'blocked' && !check.lowerZero) return [];
+  if (modeBlock) return [{ id: 'modes', label: 'Board modes', mark: 'blocked', summary: modeBlock.summary, moreAboutModes: modeBlock.moreAboutModes, actions: [] }];
+  return modes === null ? [] : [{ id: 'modes', label: 'Board modes', mark: 'done', summary: `${modes}.`, actions: [], note: 'modes' }];
+}
+
 /** The list and what Start needs, from what the page knows now. */
 export function readyModel(input: ReadyInput): ReadyModel {
   const machine = machineItem(input);
-  const tick = input.check.state !== 'done' || machine !== null || input.zeroAgain ? [] : tickParts(input);
+  const tick = input.check.state !== 'done' || machine !== null || input.zeroAgain || input.modeBlock ? [] : tickParts(input);
   const inSpindle = tick.includes('tool');
   const { first, zero } = fileItems(input);
   const items: ReadyItem[] = [
     ...(machine === null ? [] : [machine]),
     ...first,
-    ...(input.modes === null ? [] : [{ id: 'modes' as const, label: 'Board modes', mark: 'done' as const, summary: `${input.modes}.`, actions: [], note: 'modes' }]),
+    ...boardModeItems(input),
     ...toolItems(input, inSpindle),
     feedsItem(input),
     positionItem(input),

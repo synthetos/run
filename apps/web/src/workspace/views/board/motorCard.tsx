@@ -6,7 +6,7 @@
 import { h, type ComponentChild } from 'preact';
 import type { SettingValue, SettingsFile } from '@synthetos/schema';
 import { AXIS_NAMES, stepsPerUnit } from '../../boardFacts.ts';
-import { boardTab } from '../../boardNavigation.ts';
+import { openBoard } from '../../boardNavigation.ts';
 import type { LiveView } from '../../model.ts';
 import { defsFor } from '../../settings/defs.ts';
 import { plannedDrafts } from '../../settings/editGate.ts';
@@ -51,7 +51,7 @@ export function MotorFacts({ m, view, axisKey }: { readonly axisKey?: string | u
     'section',
     { class: 'insp', 'data-motor-facts': String(m) },
     h('dl', { class: 'facts' }, rows.map((d) => h('div', { key: d.key }, h('dt', null, d.short), h('dd', null, boardValueWords(d.key, view) ?? 'Not read')))),
-    h('button', { type: 'button', class: 'small', 'data-action': 'open-motors', onClick: () => { boardTab.value = 'motors'; } }, 'Change on Motors'),
+    h('button', { type: 'button', class: 'small', 'data-action': 'open-motors', onClick: () => { openBoard('motors', 'motor'+m); } }, 'Change on Motors'),
   );
 }
 

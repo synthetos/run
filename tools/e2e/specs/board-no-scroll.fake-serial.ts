@@ -6,7 +6,7 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, READ_ONLY, TABS } from './boardSetup.ts';
+import { connect, READ_ONLY, SIMPLE_TABS, TABS } from './boardSetup.ts';
 
 /** The page itself and every element that scrolls, with how far it overflows. */
 function scrolling(page: Page): Promise<string[]> {
@@ -55,10 +55,11 @@ for (const board of ['approved', 'read-only'] as const) {
     test(`${board} board, ${level}: no tab or sub-tab scrolls at 1280 × 800`, async ({ page }) => {
       test.setTimeout(120_000);
       await connect(page, board === 'read-only' ? READ_ONLY : undefined);
+      await page.locator('[data-action=ui-level-advanced]').click();
       await expect.poll(() => page.locator('[data-setting-control]').count(), { timeout: 20_000 }).toBeGreaterThan(0);
       await page.locator(`[data-action="ui-level-${level}"]`).click();
       const found: string[] = [];
-      for (const id of TABS) found.push(...(await measureTab(page, id)));
+      for (const id of level === 'simple' ? SIMPLE_TABS : TABS) found.push(...(await measureTab(page, id)));
       expect(found).toEqual([]);
     });
   }

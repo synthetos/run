@@ -67,7 +67,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(confirm).toHaveCount(0);
     await expect(update).toBeVisible();
     // From another Board tab it goes to the same place.
-    await page.locator('[data-board-tab="overview"]').click();
+    await page.locator('[data-board-tab="setup"]').click();
     await update.click();
     await expect(page.locator('[data-board-tab="firmware"]')).toHaveAttribute('aria-selected', 'true');
     await expect(confirm.locator('[data-safety="W11"]')).toBeInViewport({ timeout: 20_000 });

@@ -10,7 +10,7 @@ import type { MachineCoolant } from '@synthetos/library';
 import type { MotionCommand } from '../../../machine-worker/rpc.ts';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { coolantPinRef } from '../../boardFacts.ts';
-import { boardTab, pinRequest, viewRequest } from '../../boardNavigation.ts';
+import { openBoard, pinRequest, viewRequest } from '../../boardNavigation.ts';
 import { coolantHelp, coolantLabel, coolantOnCommand } from '../../coolant.ts';
 
 export const SET_WIRING = 'Set what is wired';
@@ -28,7 +28,7 @@ export interface CoolantToggleProps {
 }
 
 function openWiring(): void {
-  boardTab.value = 'overview';
+  openBoard('overview');
   pinRequest.value = coolantPinRef();
   viewRequest.value = 'board';
 }

@@ -173,7 +173,7 @@ test('a marked board: press Reset during the countdown; the wait runs out, Try a
   // The verified result owns this visit. Returning to Firmware restores the release choices.
   await expect(update.locator('[data-region="flash-done"][data-version-check="ok"]')).toContainText('450.02');
   await expect(update.locator('[data-region="firmware-releases"]')).toHaveCount(0);
-  await page.locator('[data-board-tab="overview"]').click();
+  await page.locator('[data-board-tab="setup"]').click();
   await expect(update).toBeHidden();
   await page.locator('[data-board-tab="firmware"]').click();
   await expect(update.locator('[data-region="flash-done"]')).toHaveCount(0);
