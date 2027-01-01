@@ -75,7 +75,7 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   const index = t.s.expected.findIndex((e) => !e.late && e.purpose !== 'job');
   if (index < 0) return;
   const missed = t.s.expected[index] as Expected;
-  if (missed.receipt) failReadback(t, missed, at);
+  failReadback(t, missed, at);
   noteOffMissed(t, [missed]);
   // A read that went past it (stopReads.ts) is given up with it: the link has been silent for the whole time. So are
   // both phone pieces: one timer covers them, the travel deadline has passed by now, and neither lost reply may
