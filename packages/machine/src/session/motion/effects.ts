@@ -5,7 +5,7 @@ import {
   CLEAR_LINE
 } from '../motionLines.ts';
 import { added } from '../stopFirst.ts';
-import type { ChangeKind, FollowUp, JogAxis, MotionCtx, PendingRead, SessionBase, SessionState } from '../types.ts';
+import type { ChangeKind, FollowUp, JogAxis, MotionCtx, PendingRead, SessionBase, SessionNotices, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { ALLOWED, MOTION_LIMITS, POLL_TOKENS } from './limits.ts';
 import { dialect } from './model.ts';
@@ -32,6 +32,11 @@ export function writeRealtime(t: MotionTx, name: 'feedhold' | 'flush' | 'resume'
 
 export function message(t: MotionTx, kind: NonNullable<SessionState['notices']['motion']>['kind'], text: string, at: number): void {
   t.set({ notices: { ...t.s.notices, motion: { kind, text, at } } });
+}
+
+/** Nothing of the press was written: its words go with the next press (`clearUnsent`). */
+export function unsentMessage(t: MotionTx, text: string, at: number): void {
+  t.set({ notices: { ...t.s.notices, motion: { kind: 'refused', unsent: true, text, at } } });
 }
 
 /** The single read-back after run changed a value (amendment 2026-11-02), through the read allowlist. */
@@ -69,10 +74,15 @@ export function setMotion(t: MotionTx, patch: Partial<MotionCtx>): void {
 
 type NoticeTx = { s: SessionState; set(patch: Partial<SessionState>): void };
 
-/** "Not sent" is about the last press only: the next one takes it away. Any other result of a change stays. */
+const PRESS_NOTICES = ['change', 'motion', 'typed'] as const;
+
+/** "Not sent" is about the last press only: the next one takes it away. Any other result of a press stays. */
 export function clearUnsent(t: NoticeTx): void {
-  const { change, ...rest } = t.s.notices;
-  if (change?.unsent) t.set({ notices: rest });
+  const unsent = PRESS_NOTICES.filter((kind) => t.s.notices[kind]?.unsent);
+  if (unsent.length === 0) return;
+  const notices: { -readonly [K in keyof SessionNotices]: SessionNotices[K] } = { ...t.s.notices };
+  for (const kind of unsent) delete notices[kind];
+  t.set({ notices });
 }
 
 /**
@@ -101,7 +111,7 @@ export function newCtx(s: SessionState, op: MotionCtx['op']): MotionCtx {
 export function startChange(t: MotionTx, ...[change, line, intent, axes = []]: [change: ChangeKind, line: string, intent: Intent, axes?: readonly JogAxis[]]): Decision {
   const retried = change === 'setZero' || change === 'selectCoord' ? { line, attempts: 1, retryAt: null } : {};
   const known = t.s.live.xyzAt === undefined ? {} : { positionKnown: true as const };
-  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, ...retried, ...known } });
+  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, temporaryBefore: t.s.values['g92'], ...retried, ...known } });
   clearMotionNotice(t);
   queueLine(t, line, intent);
   requestPoll(t);

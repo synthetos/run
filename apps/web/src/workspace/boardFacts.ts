@@ -12,6 +12,7 @@ import { BOARD_DEFINITIONS, type BoardConnector, type BoardDefinition, type Sett
 import { pictureFor } from './views/board/picture/pictures.ts';
 import { boardElectrical } from '@synthetos/wiring';
 import { connected, type LiveView } from './model.ts';
+import { carryOrigins } from './settings/axisOrigin.ts';
 import { isObject, stored } from './storage.ts';
 
 export { plainValue, settingMeta, type SettingMeta } from './settings/meta.ts';
@@ -58,6 +59,7 @@ export function setDraft(key: string, value: number | null): void {
   const next: Record<string, number> = { ...draftStore.value.value };
   if (value === null || !Number.isFinite(value)) delete next[key];
   else next[key] = value;
+  carryOrigins(draftStore.value.value,next,[key]);
   draftStore.set(next);
 }
 
@@ -68,6 +70,7 @@ export function clearDraft(keys?: readonly string[]): void {
   }
   const next: Record<string, number> = { ...draftStore.value.value };
   for (const k of keys) delete next[k];
+  carryOrigins(draftStore.value.value,next,keys);
   draftStore.set(next);
 }
 

@@ -23,8 +23,8 @@ export function linearModeFinding(ctx: ModelContext, axis: Axis): Finding | null
   const mode = modeOf(ctx, axis);
   const name = `${axis.toLowerCase()}am`;
   if (mode === undefined) return block('unknown-state', `the axis mode (${name}) of ${axis} is not known, so a move on ${axis} cannot be modelled`);
-  if (mode === AXIS_MODE_DISABLED) return block('axis-mode', `${axis} is disabled (${name}=0): TinyG ignores ${axis} words, so this move would not run as written`);
-  if (mode === AXIS_MODE_RADIUS) return block('axis-mode', `${axis} reads radius mode (${name}=3), which TinyG refuses on a linear axis; it ignores ${axis} words in that mode`);
+  if (mode === AXIS_MODE_DISABLED) return block('axis-mode', `${axis} is disabled (${name}=0): ${ctx._job.controllerName} ignores ${axis} words, so this move would not run as written`);
+  if (mode === AXIS_MODE_RADIUS) return block('axis-mode', `${axis} reads radius mode (${name}=3), which ${ctx._job.controllerName} refuses on a linear axis; it ignores ${axis} words in that mode`);
   return null;
 }
 
@@ -39,7 +39,7 @@ export function jointRiskFinding(ctx: ModelContext): Finding | null {
   });
   return block(
     'inhibited-axis',
-    `TinyG drives an inhibited axis's motor to step 0 on the next move of any axis, by an amount no overrun bound covers: ${parts.join(', ')}. Motion stays blocked until every such axis reads 0`,
+    `${ctx._job.controllerName} drives an inhibited axis's motor to step 0 on the next move of any axis, by an amount no overrun bound covers: ${parts.join(', ')}. Motion stays blocked until every such axis reads 0`,
   );
 }
 

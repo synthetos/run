@@ -15,7 +15,7 @@ const XYZ = ['x', 'y', 'z'] as const;
 export type ZeroBlock = NonNullable<NonNullable<JobUi['snapshot']>['positionCount']['start']>;
 
 /** Why the open file cannot start, or null. A check of another file says nothing about it, and a job that runs is past it. */
-export function zeroAgain(ui: JobUi, file: { readonly hash: string } | null | undefined): ZeroBlock | null {
+export function zeroAgain(ui: Pick<JobUi, 'snapshot' | 'job' | 'active'>, file: { readonly hash: string } | null | undefined): ZeroBlock | null {
   const { snapshot, job } = ui;
   return snapshot === null || ui.active || job === null || job.hash !== file?.hash ? null : snapshot.positionCount.start;
 }

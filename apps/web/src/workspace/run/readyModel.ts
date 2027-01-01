@@ -32,7 +32,7 @@ export interface ReadyItem {
 
 /** A move past the travel of an axis that is not homed (C41), or a travel that could not be checked (C40). */
 export type TravelAsk =
-  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; /** Only another work zero can help (travelHelp.ts). */ readonly toZero?: boolean; readonly zeroFirst?: boolean }
+  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; /** Only another work zero can help (travelHelp.ts). */ readonly toZero?: boolean; readonly zeroFirst?: boolean; /** The file's system, when the board is in another: it comes before the zero. */ readonly select?: string | null }
   | { readonly kind: 'unchecked'; readonly why: string; readonly text: string };
 
 export interface ReadyInput {
@@ -129,10 +129,10 @@ function fileItem(input: ReadyInput): ReadyItem {
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
 }
 
-/** `zero`: the work zero's own rows. One way to the Zero step is enough. */
-function cutItem(input: ReadyInput, zero: readonly ReadyItem[]): ReadyItem[] {
+/** `zeroRows`: what the list says of the zero. One Go to Zero is enough. */
+function cutItem(input: ReadyInput, zeroRows: readonly ReadyItem[]): ReadyItem[] {
   if (!input.stockWarning) return [];
-  const leadsToZero = Boolean(input.zeroAgain) || zero.some(row => row.actions.includes(GO_TO_ZERO));
+  const leadsToZero = zeroRows.some(row => row.actions.includes(GO_TO_ZERO));
   return [{
     id: 'cut', label: 'Cut', mark: 'needs', summary: input.stockWarning.replace(/^The cut goes /, 'Goes '),
     actions: leadsToZero ? [] : [GO_TO_ZERO],
@@ -224,11 +224,14 @@ function tickParts(input: ReadyInput): TickPart[] {
 
 /**
  * The file and its zero. With a zero to set again that comes first, in place of the plan's comparison, and what was
- * worked out with the old zero (the travel, a Z zero that is too high) waits for the new one.
+ * worked out with the old zero (the travel, a Z zero that is too high, a cut past the edge) waits for the new one.
  */
 function fileItems(input: ReadyInput): { readonly first: ReadyItem[]; readonly zero: ReadyItem[] } {
   const { zeroAgain, check } = input;
-  if (!zeroAgain) return { first: [fileItem(input), travelItem(input)], zero: zeroItem(input) };
+  if (!zeroAgain) {
+    const rows = zeroItem(input);
+    return { first: [fileItem(input), travelItem(input)], zero: [...rows, ...cutItem(input, rows)] };
+  }
   const again: ReadyItem = { id: 'zero', label: 'Work zero', mark: 'blocked', summary: zeroAgain, actions: [GO_TO_ZERO] };
   return { first: check.state === 'blocked' && check.lowerZero ? [again] : [again, fileItem(input)], zero: [] };
 }
@@ -247,7 +250,6 @@ export function readyModel(input: ReadyInput): ReadyModel {
     feedsItem(input),
     positionItem(input),
     ...zero,
-    ...cutItem(input, zero),
     ...spindleItem(input),
   ];
   const blocked = items.some((i) => i.mark === 'blocked' || i.mark === 'waiting');

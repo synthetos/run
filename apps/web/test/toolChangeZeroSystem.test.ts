@@ -69,9 +69,12 @@ describe('otherwise the active system stays', () => {
   });
 });
 
-it('more than one system: the Z zero button is off and says why; the card stays as it is', () => {
-  const s = at({ system: null, work: null, offset: null, refusal: REFUSAL });
-  expect(zeroBlocked(s, ['z'])).toBe(REFUSAL);
+it.each([
+  { label: 'more than one system', refusal: REFUSAL },
+  { label: 'the file sets Z itself', refusal: "The file sets Z itself after this tool change (G43.1, line 20), so Z can't be zeroed here." },
+])('$label: the Z zero button is off and says why; the card stays as it is', ({ refusal }) => {
+  const s = at({ system: null, work: null, offset: null, refusal });
+  expect(zeroBlocked(s, ['z'])).toBe(refusal);
   expect(toolZero(s)).toBeNull();
-  expect(shown(PositionPanel, s)).toContain(REFUSAL);
+  expect(shown(PositionPanel, s)).toContain(refusal);
 });

@@ -2,7 +2,7 @@ import { stockWarning } from '../views/placementCut.ts';
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
 import { boardZeroCheck } from '../boardZeroCheck.ts';
-import { zeroedHere } from '../cutZero.ts';
+import { systemToSelect, zeroedHere } from '../cutZero.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
@@ -44,12 +44,12 @@ function speedRange(session: Session): string {
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
-function travelAskOf(view: Session['view'], job: JobSnapshot | null, help: (axis: string) => TravelHelp, zeroFirst: boolean): TravelAsk | null {
+function travelAskOf({ view, job, s, result }: Session, help: (axis: string) => TravelHelp, zeroFirst: boolean): TravelAsk | null {
   const f = job?.report?.travel?.confirm ?? null;
   if (f === null) return null;
   if (f.kind === 'outside' && f.past !== undefined && f.line !== null) {
     const p = f.past;
-    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, ...help(p.axis), zeroFirst };
+    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, ...help(p.axis), zeroFirst, select: systemToSelect(s, result?.cutSystems) };
   }
   return { kind: 'unchecked', why: f.text, text: f.text };
 }
@@ -240,7 +240,7 @@ function boardHolds({ s }: Session) {
 }
 
 function checklist(session: Session, facts: Facts) {
-  const { ui, state, job } = session;
+  const { ui, state } = session;
   const { block, wait, canHome, canSetZero, report, help, zero, firstMismatch, mismatches } = facts;
   const input: ReadyInput = {
     connected: ui.connected,
@@ -257,7 +257,7 @@ function checklist(session: Session, facts: Facts) {
     canSetZero,
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
-    travel: report === null ? null : (travelAskOf(session.view, job, help,zero.state !== 'match') ?? { kind: 'fits' }),
+    travel: report === null ? null : (travelAskOf(session, help, zero.state !== 'match') ?? { kind: 'fits' }),
     ...boardHolds(session),
     feeds: advisorSummary.value,
     unknownTool: session.result && missingCutter(session.result),

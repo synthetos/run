@@ -96,6 +96,12 @@ describe('the Run list', () => {
     expect(after.blocked).toBe(false);
   });
 
+  it('says nothing of a cut past the edge until the zero is set again: that was worked out with the old one', () => {
+    const cut = (zeroAgain: string | null) => readyModel({ ...READY, stockWarning: 'The cut goes 2 mm past the left edge.', zeroAgain }).items.find((i) => i.id === 'cut');
+    expect(cut(WORDS)).toBeUndefined();
+    expect(cut(null)).toMatchObject({ mark: 'needs', summary: 'Goes 2 mm past the left edge.', actions: [] });
+  });
+
   it('leaves out a Z zero that is too high: that was the old one', () => {
     const check = { state: 'blocked', line: 2, message: 'Z', more: 0, lowerZero: true } as const;
     expect(readyModel({ ...READY, check, zeroAgain: WORDS }).items.map((i) => i.id)).not.toContain('file');

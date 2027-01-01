@@ -93,7 +93,7 @@ export interface Identity {
 /** What this browser kept per board id, handed to Connect: a search, a job or a session it never saw end. */
 export interface InterruptedRecords {
   readonly interruptedHomes?: ReadonlyMap<string, readonly ('x' | 'y' | 'z' | 'a')[]> | undefined;
-  readonly interruptedJobs?: ReadonlySet<string> | undefined;
+  readonly interruptedJobs?: InterruptedJobs | undefined;
   /** After a reload, when every unfinished session names its board (reloadCheck.ts). */
   readonly previousBoards?: readonly string[] | undefined;
   /** Pairs of a board in `previousBoards` and a board settled since: for the second one, the first one's markers count as absent. */
@@ -102,7 +102,15 @@ export interface InterruptedRecords {
   readonly zeroRecords?: ReadonlyMap<string, ZeroRecord> | undefined;
 }
 
-export type SettledBoards = readonly (readonly [marked: string, settled: string])[];
+/** With how the board rested, when the fault of that job was acknowledged and the question after it is still open. */
+export type InterruptedJobs = ReadonlyMap<string, RestNote | null>;
+
+/** A board at rest (restNote.ts): its machine position, and its running time then. */
+export interface RestNote extends RunningTime {
+  readonly mpo: LiveState['mpo'];
+}
+
+export type SettledBoards =readonly (readonly [marked: string, settled: string])[];
 
 /** Something about a saved work zero, by system (1 = G54 .. 6 = G59) and axis. */
 export type ByZero<T> = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, T>>>>>;
@@ -152,8 +160,8 @@ export interface PositionCount extends ZeroState {
   readonly rest?: LiveState['mpo'] | undefined;
   /** `pending`: a position check began and the count is not proven yet; `refused`: it is not, or cannot be. */
   readonly check?: 'pending' | 'refused' | undefined;
-  /** A silence has ended: the running time is read before anything starts (afterSilence.ts). */
-  readonly look?: true | undefined;
+  /** A silence has ended: the running time is read before anything starts (afterSilence.ts). `again`: refused once. */
+  readonly look?: true | 'again' | undefined;
 }
 
 /** What the session keeps for one connection. */

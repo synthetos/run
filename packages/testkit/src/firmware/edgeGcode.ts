@@ -91,7 +91,7 @@ function parseMotionMode(code: string, g: GcodeInput, setModal: SetModal): numbe
 }
 
 function parseCoordinates(code: string, g: GcodeInput, setModal: SetModal): number {
-  if (['40', '49', '61', '61.1', '64', '94'].includes(code)) {
+  if (['40', '61', '61.1', '64', '94'].includes(code)) {
     // modal state the coarse model does not act on (cutter comp off, path control, feed mode G94)
   } else if (code === '53') {
     g.absoluteOverride = true;
@@ -135,7 +135,10 @@ function parseStored(code: string, g: GcodeInput): number {
   if (code === '28' || code === '28.1' || code === '30' || code === '30.1') {
     if (g.nextAction !== undefined) return ST('GCODE_MODAL_GROUP_VIOLATION');
     g.nextAction = code;
-  } else if (['28.4', '43.1', '92.2', '92.3', '93'].includes(code)) {
+  } else if (code === '43.1' || code === '49') {
+    if (g.toolLength !== undefined) return ST('GCODE_MODAL_GROUP_VIOLATION');
+    g.toolLength = code === '49' ? 'cancel' : 'set';
+  } else if (['28.4', '92.2', '92.3', '93'].includes(code)) {
     throw new ModelGapError(`edge-next G${code}`);
   } else {
     return ST('GCODE_COMMAND_UNSUPPORTED');

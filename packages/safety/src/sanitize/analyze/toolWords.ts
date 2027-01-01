@@ -25,7 +25,7 @@ export function checkToolWords(ctx: ModelContext, { params, findings, job, has }
     // Phase 3 (SAFETY §4.4a, H74): M6 does not pause on TinyG (it only stores the tool number), so run stops the
     // stream before the line, turns the spindle and coolant off, and walks the user through the change.
     if (ctx._manualToolChange) findings.push({ severity: 'info', rule: 'tool-change-stop', message: `Tool change${tool}: Run stops here for a manual tool change.` });
-    else findings.push(block('m6-without-c14', `Tool change${tool}: TinyG doesn't stop for M6, and Run streams jobs only to edge-next, which it stops before each tool change.`));
+    else findings.push(block('m6-without-c14', `Tool change${tool}: ${job.controllerName} doesn't stop for M6, and Run streams jobs only to edge-next, which it stops before each tool change.`));
   }
   return { F, toolChange, S, T };
 }

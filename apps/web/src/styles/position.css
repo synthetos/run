@@ -38,6 +38,8 @@
 .sec-zero { container-type: inline-size; }
 .seg.wcs-seg { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .seg.wcs-seg button { min-width: 0; padding: 0 2px; }
+/* The system Start asks for (zeroFirst.ts), until it is selected. */
+.seg.wcs-seg button[data-next]:not([aria-pressed="true"]) { outline: 3px solid var(--blue); outline-offset: -3px; }
 @container (max-width: 240px) { .seg.wcs-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* Zero and Go keep a little room from the table's right edge. */
 .zero-table td.zero-actions { padding-left: 10px; padding-right: 6px; }

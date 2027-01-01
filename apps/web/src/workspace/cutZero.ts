@@ -117,7 +117,7 @@ const keepsZero = (s: Snapshot, cuts: CutSystems): boolean => cuts.known && (cut
 
 const tidy = (n: number): number => Math.round(n * 1e4) / 1e4;
 
-function zeroOf(s: Snapshot, system: string): ZeroPoint | null {
+export function zeroOf(s: Snapshot, system: string): ZeroPoint | null {
   const board = agrees(s) === false ? null : boardZero(s);
   const shift = shiftTo(s, system);
   return board === null || shift === null ? null : { x: tidy(board.x + shift.x), y: tidy(board.y + shift.y), z: tidy(board.z + shift.z) };
@@ -162,6 +162,13 @@ export function cutZeroText({ zero, each }: CutZero): string | null {
   if (zero === null) return null;
   if (each.length === 0 || (each.length === 1 && each[0]?.zero !== null)) return zeroText(zero);
   return each.map((e) => `${e.system} ${e.zero === null ? 'not known' : zeroText(e.zero)}`).join(', ');
+}
+
+/** The one system the file cuts in while the board is in another: a zero set now would go into the board's (SY-4). */
+export function systemToSelect(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_OWN): string | null {
+  const [system, ...more] = cuts.systems;
+  const active = s === null ? null : activeCode(s);
+  return active === null || system === undefined || system === 'board' || more.length > 0 || system === active ? null : system;
 }
 
 /**

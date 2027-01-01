@@ -1,9 +1,12 @@
+import { DIALECTS } from '@synthetos/protocol';
 import { describe, expect, it } from 'vitest';
 import { BLOCK_FIXES, blockFindingText, programEndBlockText, findingReason } from '../src/sanitize/blockText.ts';
+const rules = DIALECTS.flatMap(d => d.gcode.blocked);
+const ids = [...new Set([...Object.keys(BLOCK_FIXES), ...rules.map(r => r.id)])];
 describe('plain blocking findings', () => {
-  for (const rule of Object.keys(BLOCK_FIXES)) {
+  for (const rule of ids) {
     it(`${rule}: preserves the specific problem and supplies a repair`, () => {
-      expect(blockFindingText(rule, 'specific offending command (E154, PN §9.3).', 96)).toMatchSnapshot();
+      expect(blockFindingText(rule, 'specific offending command (E154, PN §9.3).', 96, rules)).toMatchSnapshot();
     });
   }
   it('shares the H35 explanation without exposing its reference in Simple', () => {
@@ -17,15 +20,15 @@ describe('plain blocking findings', () => {
 });
 
 it('every blocking rule keeps an existing repair without appending a second one', () => {
-  for (const rule of [...Object.keys(BLOCK_FIXES), 'future-rule']) {
+  for (const rule of [...ids, 'future-rule']) {
     for (const remedy of ['Remove the line, or export the file with a TinyG post-processor.', 'set G90 first.', 'write the rotary move on its own line.', 'Check the file around line 96.', 'Fix: Correct this line.']) {
       const detail = `Specific problem; ${remedy}`;
-      const message = blockFindingText(rule, detail, 96);
+      const message = blockFindingText(rule, detail, 96, rules);
       expect(message).toBe(detail);
       expect(message.match(/Fix:/g) ?? []).toHaveLength(remedy.startsWith('Fix:') ? 1 : 0);
       expect(blockFindingText(rule, message, 96)).toBe(message);
     }
-    const generated = blockFindingText(rule, 'specific problem', 96);
+    const generated = blockFindingText(rule, 'specific problem', 96, rules);
     expect(blockFindingText(rule, generated, 96)).toBe(generated);
     expect(generated.match(/Fix:/g)).toHaveLength(1);
   }
@@ -40,7 +43,7 @@ it.each([
   ['unsupported-word', 'rotary axis words on an arc are not modelled; write the rotary move on its own line'],
   ['end-state', 'the last line turns the spindle or coolant on together with the program end; move the M3/M4/M7/M8 off that line'],
 ])('%s: audited checker remedy remains the only repair', (rule, detail) => {
-  expect(blockFindingText(rule, detail, 96)).toBe(detail.charAt(0).toUpperCase() + detail.slice(1) + '.');
+  expect(blockFindingText(rule, detail, 96, rules)).toBe(detail.charAt(0).toUpperCase() + detail.slice(1) + '.');
 });
 
 it.each([

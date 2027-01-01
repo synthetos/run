@@ -13,7 +13,7 @@ import { MoreRow, moreOpen } from '../run/MoreRow.tsx';
 import { SideView } from './SideView.tsx';
 import { checkTime, feedStatus, spare } from './checkFacts.ts';
 
-type Props = { ranges?: import('../../spindleReadout.ts').SpindleRanges | null; job?: import('../../jobUi.ts').JobSnapshot | null; tools?: ToolColorView; result: PreviewResult; onView: (view: string) => void; travel: string | null };
+type Props = { snapshot?: import('../../jobUi.ts').JobUi['snapshot']; ranges?: import('../../spindleReadout.ts').SpindleRanges | null; job?: import('../../jobUi.ts').JobSnapshot | null; tools?: ToolColorView; result: PreviewResult; onView: (view: string) => void; travel: string | null };
 const pages = ['Summary','Operations','Details'] as const;
 const mm = (n: number) => Number(n.toFixed(2));
 
@@ -31,9 +31,9 @@ function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) 
 }
 
 type ToolColor = (n: number | null) => string;
-function Summary({ result, onView, color, job, ranges }: Props & {color: ToolColor}) {
+function Summary({ snapshot=null, result, onView, color, job, ranges }: Props & {color: ToolColor}) {
   const active = ACTIVE_JOB_PHASES.has(job?.phase ?? '');
-  const rows = jobChecks(result, result.facts, null, { job: job ?? null, ranges: ranges ?? null, onView: active ? undefined : onView });
+  const rows = jobChecks(result, result.facts, null, { snapshot, job: job ?? null, ranges: ranges ?? null, onView: active ? undefined : onView });
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>
     <Geometry color={color} result={result}/>

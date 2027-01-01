@@ -18,6 +18,7 @@
  * is awaited first.
  */
 
+import { changeFlag, changeOut } from './changeOut.ts';
 import { finishedCycle } from '../pendant/finishedCycle.ts';
 import { confirmedOff } from '../machine-worker/outputState.ts';
 import { signal, type Signal } from '@preact/signals';
@@ -136,6 +137,8 @@ export class StopControls {
   #pauseGeneration = 0;
   /** The machine was at rest when the latest Pause was pressed (the message then says nothing changed). */
   #idleAtPress = false;
+  /** A change was on its way at the latest Pause or since (changeOut.ts). */
+  #changeOut = false;
   /** The latest Stop job or Spindle off found this tab's board in a state where only `!` goes out. */
   #holdOnly = false;
   /**
@@ -166,6 +169,7 @@ export class StopControls {
   pause(): void {
     this.#homingAnswer = false;
     this.#idleAtPress = false;
+    this.#changeOut = changeOut(this.#snapshot);
     if (this.#controls) {
       const s = this.#snapshot;
       if (!disconnected(s)) {
@@ -282,6 +286,7 @@ export class StopControls {
     this.#updateReceipts(snapshot);
     const stopping = crossesStop(this.#snapshot, snapshot);
     this.#snapshot = snapshot;
+    this.#changeOut ||= changeOut(snapshot);
     const rest = atRest(snapshot);
     if (rest || holdOver(wasHeld, this.#held())) this.#holdWanted = false;
     if (awaitingHold(this.#pausePhase)) {
@@ -352,6 +357,7 @@ export class StopControls {
       ...(held && atProgramStop(this.#snapshot) ? { programStop: true } : {}),
       band: held ? 'held' : phase === 'pausing' ? 'pausing' : phase === 'no-answer' ? 'pause-no-answer' : phase === 'idle' ? 'paused-idle' : null,
       outcome: this.#outcome,
+      ...changeFlag(this.#changeOut),
       ...onlyHolds(controls, this.#snapshot),
     });
   }

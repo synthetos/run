@@ -259,7 +259,8 @@ it.each(['feedhold', 'failed check'] as const)('an ended job keeps its receipt t
   const recheck = (s: typeof original) => {
     const { t } = tx(s);
     const receipt = beginReceipt(t, ['g54'], 'Offsets read back.', 900);
-    acceptReadback(t, { receipt, token: 'g54', purpose: 'request' }, { at: 901, value: { x: 0, y: 0, z: 1 }, status: 0 });
+    // As `ofs` has it: otherwise the full prep reads would come before the check (restOffset.ts loadCheck).
+    acceptReadback(t, { receipt, token: 'g54', purpose: 'request' }, { at: 901, value: { x: 0, y: 0, z: 0 }, status: 0 });
     return { t, ticket: t.s.job!.check!, plan: complete(checkFile(t.s)) };
   };
   const { t, ticket, plan } = recheck(original);

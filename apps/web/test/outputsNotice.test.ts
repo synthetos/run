@@ -178,9 +178,92 @@ describe('the line at the top', () => {
     expect(line(h).text ?? '').not.toContain(MAY_BE_ON);
   });
 
-  it('a job that runs since: its own M3 decides, and it is not said', () => {
-    const s = { base: 'IDLE_HOMED', overlays: [], live: {}, notices: {}, motion: null, outputsMayBeOn: MAY_BE_ON, job: { phase: 'running', startedAt: 1, endedAt: null } };
-    expect(connectedStatus({ message: { snapshot: s } } as never, s as never, { connected: true, name: '', readouts: [], spindleOn: true } as never)).toMatchObject({ title: 'Running', text: null });
+  it.each([
+    ['between two moves', 'running', {}, 'Running'],
+    ['in a dwell', 'running', { machineClass: 'running', vel: 0 }, 'Running'],
+    ['in a move', 'running', { machineClass: 'running', vel: 600 }, 'Moving'],
+    ['held before its first line', 'paused', {}, 'Paused'],
+    ['held in a move', 'running', { machineClass: 'held' }, 'Paused'],
+  ])('a job %s: said while it is owed, and not otherwise (MW-6)', (_name, phase, live, title) => {
+    const at = (owed: object) => {
+      const s = { base: 'IDLE_HOMED', overlays: [], live, notices: {}, motion: null, job: { phase, startedAt: 1, endedAt: null }, ...owed };
+      return connectedStatus({ message: { snapshot: s } } as never, s as never, { connected: true, name: '', readouts: [], spindleOn: false } as never);
+    };
+    expect(at({ outputsMayBeOn: MAY_BE_ON })).toMatchObject({ title, text: MAY_BE_ON });
+    expect(at({})).toMatchObject({ title, text: null });
+  });
+});
+
+/** An M5 or M9 lost without a fault, both outputs on, and then a job: only the job's own word for that output settles it. */
+describe('a job after a lost off line (MW-6)', () => {
+  const END = ['G1 X5 F600', 'G1 X1'];
+  const status = (h: Harness) => connectedStatus({ message: { snapshot: h.session.snapshot } } as never, h.session.snapshot as never, { connected: true, name: '', readouts: [], spindleOn: false } as never);
+  async function owing(lost: 'M5' | 'M9'): Promise<Harness> {
+    const h = await jobHarness({ rxm: 1 });
+    expect(h.session.request({ intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 1000 })).toEqual({ allowed: true });
+    await h.run(1000);
+    expect(h.session.request({ intent: 'spindleOn', output: 'flood' })).toEqual({ allowed: true });
+    await h.run(1000);
+    lose(h, lost);
+    expect(h.session.request({ intent: 'spindleOffNow', outputs: lost === 'M5' ? 'spindle' : 'coolant' })).toEqual({ allowed: true });
+    await h.run(3000);
+    expect(status(h).text).toBe(MAY_BE_ON);
+    return h;
+  }
+  const phase = (h: Harness, ...any: string[]) => runUntil(h, () => any.includes(h.session.snapshot.job?.phase ?? ''), 20_000);
+
+  it.each([
+    ['M5', ['M8'], true], ['M5', ['M9'], true], ['M5', ['M3 S1000'], false], ['M5', ['M5'], false], ['M5', ['G4 P0.1'], true],
+    ['M9', ['M3 S1000'], true], ['M9', ['M5'], true], ['M9', ['M8'], false], ['M9', ['M9'], false], ['M9', ['G4 P0.1'], true],
+  ] as const)('%s lost, the file says %j and stops at M0: still said %s', async (lost, words, said) => {
+    const h = await owing(lost);
+    await start(h, ['G21 G90', ...words, ...END, 'M0', 'G1 X3', 'M30'].join('\n'));
+    expect(await phase(h, 'programStop')).toBe(true);
+    await h.run(500);
+    expect(status(h).text === MAY_BE_ON).toBe(said);
+    expect(await h.session.resumeChecked({ intent: 'resume' })).toEqual({ allowed: true });
+    expect(await phase(h, 'done')).toBe(true);
+    // The board turns both off at M30.
+    expect(h.session.snapshot.outputsMayBeOn).toBeUndefined();
+  });
+
+  it.each([
+    ['M5', [], 'Job finished.', true],
+    ['M9', [], 'Job finished.', true],
+    ['M9', ['M3 S1000', ...END, 'M5'], 'Job finished: spindle off (commanded).', true],
+    ['M5', ['M3 S1000', ...END, 'M5'], 'Job finished: spindle off (commanded).', false],
+    ['M5', ['M8', ...END, 'M9'], 'Job finished: coolant off (commanded).', true],
+    ['M9', ['M3 S1000', 'M8', ...END, 'M5', 'M9'], 'Job finished: spindle and coolant commanded off.', false],
+    ['M9', ['M2'], 'Job finished: spindle and coolant commanded off.', false],
+  ] as const)('%s lost, a file without M30 that says %j: the card says "%s"', async (lost, words, message, said) => {
+    const h = await owing(lost);
+    await start(h, ['G21 G90', ...END, ...words].join('\n'));
+    expect(await phase(h, 'done')).toBe(true);
+    expect(h.session.snapshot.job?.message).toBe(message);
+    await h.run(500);
+    expect(h.session.snapshot.outputsMayBeOn).toBe(said ? MAY_BE_ON : undefined);
+  });
+
+  it('ends with the M3 itself, not with the next stop: a Pause behind it does not say it, one before it does', async () => {
+    const long = ['G21 G90', 'G1 X20 F300', 'G1 X1', 'M3 S1000', 'G1 X20', 'G1 X1', 'M30'].join('\n');
+    const h = await owing('M5');
+    await start(h, long);
+    await h.run(1500);
+    expect(status(h)).toMatchObject({ title: 'Moving', text: MAY_BE_ON });
+    expect(h.session.request({ intent: 'feedhold' })).toEqual({ allowed: true });
+    await h.run(1500);
+    expect(status(h).text).toBe(MAY_BE_ON);
+    expect(await h.session.resumeChecked({ intent: 'resume' })).toEqual({ allowed: true });
+    // The check splits the long moves, so the M3 is not the board's line 4.
+    const m3 = h.session.state.job!.lines.find((l) => l.body.startsWith('M3'))!.n;
+    const at = () => h.session.snapshot.job?.executing?.n ?? 0;
+    expect(await runUntil(h, () => at() === m3 - 1, 20_000)).toBe(true);
+    expect(h.session.state.job!.acked).toBeGreaterThan(m3);
+    expect(status(h).text).toBe(MAY_BE_ON);
+    expect(await runUntil(h, () => at() > m3, 20_000)).toBe(true);
+    expect(h.session.request({ intent: 'feedhold' })).toEqual({ allowed: true });
+    await h.run(1500);
+    expect(status(h).text).not.toBe(MAY_BE_ON);
   });
 });
 

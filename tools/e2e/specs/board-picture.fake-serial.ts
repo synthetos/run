@@ -42,6 +42,8 @@ test('each terminal selects its own card without a machine command', async ({pag
   await page.mouse.move(1,1);
   await page.locator('.bp-label').focus();
   await page.keyboard.press('Tab');
+  await expect(page.getByRole("button",{name:"Turn in 3D"})).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(pins.first()).toBeFocused();
   await expect(page.getByRole('tooltip')).toContainText('Amax');
   await capture(page,'focus');
@@ -151,10 +153,140 @@ test('while identifying there is no guess at a picture',async ({page})=>{
     scope.__RUN_FAKE_SERIAL__.next={start:'boot',bootMs:10000};
   });
   expect(await request(worker,{v:3,kind:'open',port:PORT})).toMatchObject({ok:true});
-  await expect(page.locator('.bp-empty')).toContainText('Board version not read');
+  await expect(page.locator('.board-canvas[role=status]')).toHaveText('Reading the board…');
   await expect(page.locator('[data-pin]')).toHaveCount(0);
   for(const size of [desktop,mobile]) {
     await page.setViewportSize(size);
     await capture(page,'unknown');
   }
+});
+
+for (const width of [390,768,820,1000]) {
+  test(`zoom and return focus to the terminal at ${width}`,async ({ page }) => {
+    await connect(page);
+    await page.setViewportSize({width,height:900});
+    const pin = page.locator('[data-pin="M2.1"]');
+    await pin.press('Enter');
+    await expect(page.locator('.bp-near')).toBeVisible();
+    await page.getByRole('button',{name:'Whole board'}).press('Enter');
+    await expect(pin).toBeFocused();
+    await expect(page.locator('[data-pin]')).toHaveCount(36);
+  });
+}
+
+for (const exerciseMesh of [false,true]) test('turning the picture keeps the terminal, exercise mesh: '+String(exerciseMesh),async ({page})=>{
+  // Chromium CI normally uses SwiftShader. Cover the real shader separately
+  // from the unmodified browser's fallback, without a switch in the app.
+  if (exerciseMesh) await page.addInitScript(()=>{
+    const original = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function(key:number) {
+      if (key===this.RENDERER || key===0x9246) return 'Test GPU';
+      return original.call(this,key);
+    };
+  });
+  await page.setViewportSize(desktop);
+  await connect(page);
+  await page.locator('[data-pin="M2.1"]').click();
+  await page.getByRole('button',{name:'Turn in 3D'}).click();
+  const unavailable = page.getByText("The 3D board can't be shown in this browser.");
+  const canvas = page.locator('.bp-space canvas');
+  await expect(unavailable.or(page.locator('.bp-space svg'))).toBeVisible();
+  if (exerciseMesh) await expect(canvas).toBeVisible();
+  if (await unavailable.isVisible()) {
+    await expect(canvas).toHaveCount(0);
+    await capture(page,'fallback-3d');
+  } else {
+    await capture(page,'turned');
+    const mark = page.locator('.bp-space circle[r="10"]');
+    const before = await mark.getAttribute('cx');
+    await canvas.press('ArrowLeft');
+    await expect(mark).not.toHaveAttribute('cx',before!);
+    const context = await canvas.evaluateHandle(el=>(el as HTMLCanvasElement).getContext('webgl2')!);
+    await page.getByRole('button',{name:'From above'}).click();
+    await expect.poll(()=>context.evaluate(gl=>gl.isContextLost())).toBe(true);
+    await context.dispose();
+    await expect(page.locator('.bp-unavailable')).toHaveCount(0);
+  }
+  await expect(page.locator('[data-pin="M2.1"]')).toHaveAttribute('aria-pressed','true');
+});
+
+for (const width of [1280,390]) test('power heads at low tilt and fallback clearance '+width,async({page})=>{
+  await page.addInitScript(()=>{
+    const original = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function(key:number) {
+      return key===this.RENDERER || key===0x9246 ? 'Test GPU' : original.call(this,key);
+    };
+  });
+  await connect(page);
+  await page.setViewportSize({width,height:width===390?844:800});
+  await page.locator('.bp-turn').click();
+  const canvas = page.locator('.bp-space canvas');
+  await expect(canvas).toBeFocused();
+  // Batch the keys so the software renderer needs only one frame at the target angle.
+  await canvas.evaluate(el=>{
+    for (let i=0;i<3;i++) el.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp'}));
+  });
+  const rect = (await canvas.boundingBox())!;
+  // Centre of each power screw on the rendered v8h, independent of the picking data.
+  const {project,startView} = await import('../../../apps/web/src/workspace/views/board/picture/scene3d.ts');
+  const view = {...startView,width:rect.width,height:rect.height,tilt:.59};
+  for (const [z,name] of [[550,'GND'],[627,'+Vmot']] as const) {
+    const [x,y] = project(view,[720/15.37,13.9,z/15.37]);
+    await page.mouse.move(rect.x+x,rect.y+y);
+    await expect(page.locator('.bp-space text')).toHaveText(name);
+    await page.mouse.click(rect.x+x,rect.y+y);
+    await page.mouse.move(1,1);
+    await expect(page.locator('.bp-space text')).toHaveText(name);
+  }
+  await page.mouse.click(rect.x+6,rect.y+rect.height-7);
+  await expect(page.locator('.bp-space text')).toHaveText('+Vmot');
+  await canvas.press('Shift');
+  await capture(page,'power-low');
+  await canvas.evaluate(el=>el.dispatchEvent(new Event('webglcontextlost')));
+  const notice = page.locator('.bp-unavailable');
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveText("The 3D board didn't load.");
+  const face = (await page.locator('.bp-face').boundingBox())!;
+  expect((await notice.boundingBox())!.y).toBeGreaterThanOrEqual(face.y+face.height-1);
+  await capture(page,'unavailable');
+});
+
+test('the 3D module waits for the press and a failed load keeps one flat board',async({page})=>{
+  const errors: string[] = [];
+  page.on('pageerror',error=>errors.push(error.message));
+  let requests = 0;
+  await page.route('**/Board3D-*.js',async route=>{
+    requests++;
+    await route.abort('internetdisconnected');
+  });
+  await connect(page);
+  const pin = page.locator('[data-pin="M2.1"]');
+  await pin.click();
+  expect(requests).toBe(0);
+  await page.getByRole('button',{name:'Turn in 3D'}).click();
+  await expect(page.locator('.bp-unavailable')).toBeVisible();
+  expect(requests).toBe(1);
+  await expect(page.locator('.configure-grid')).toHaveCount(1);
+  await expect(pin).toHaveAttribute('aria-pressed','true');
+  expect(errors).toEqual([]);
+  await expect(page.locator('.bp-unavailable')).toHaveText("The 3D board didn't load.");
+});
+
+test('a slow 3D load leaves the flat board usable', async ({ page }) => {
+  await page.route('**/Board3D-*.js', async route => {
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    await route.continue();
+  });
+  await page.setViewportSize(desktop);
+  await connect(page);
+  const pin = page.locator('[data-pin="M2.1"]');
+  await page.getByRole('button',{name:'Turn in 3D'}).click();
+  const loading = page.getByText('Loading the 3D board…');
+  expect(await loading.isVisible()).toBe(false);
+  await pin.click({ timeout: 1500 });
+  await expect(pin).toHaveAttribute('aria-pressed','true');
+  await expect(loading).toBeVisible();
+  await expect(pin).toBeVisible();
+  await expect(loading).toBeHidden();
+  await expect(page.locator('.bp-space svg, .bp-unavailable')).toBeVisible();
 });

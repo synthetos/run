@@ -15,10 +15,11 @@ import { askedAxes, goWaits, zeroAgain, zeroNext } from '../../zeroAgain.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../../model.ts';
 import { axesText, liveAxes, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
 import { PositionStatus } from '../../positionStatus.tsx';
-import { ProbeZ } from '../../probe/ProbeZ.ts';
 import { ageText } from '../../reportAge.ts';
 import { coord } from '../../status.ts';
-import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero, zeroBlocked } from '../../toolChangeControls.ts';
+import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero } from '../../toolChangeControls.ts';
+import { zeroWaits } from '../../zeroSystem.ts';
+import { belowPosition, selectFirstNote } from './belowPosition.ts';
 import { IconButton } from '../../ui.ts';
 import { UnknownChip } from '../../unknownModal.ts';
 import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -70,12 +71,13 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const block = currentBlock(model);
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
-  return positionSection({ m, age, block, model, actions, advanced, units, axes: rows, row, act, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run, ui.reason), homed, tool, view, xyz, card, note: positionNote(snap, note) });
+  const below = actions ? belowPosition({ model: model ?? null, view, enabled, reason: ui.reason ?? null, run }) : null;
+  return positionSection({ below, m, age, block, model, actions, advanced, units, axes: rows, row, act, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run, ui.reason), homed, tool, view, xyz, card, note: positionNote(snap, note) });
 }
 
 type PositionProps = { readonly model?: WorkspaceModel | null };
 
-function positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, snap, wcs, homed, tool, view, xyz, card, note }: { readonly m: SnapshotMessage | null; readonly age: { readonly text: string; readonly lag: string; }; readonly block: ControlBlock | null; readonly model: WorkspaceModel | null | undefined; readonly actions: boolean; readonly advanced: boolean; readonly units: string | null; readonly axes: readonly ("a" | "x" | "y" | "z")[]; readonly row: (a: MotionAxis) => PositionRow; readonly act: ZeroButton;readonly snap: SessionSnapshot | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly view: LiveView | null; readonly xyz: readonly ("a" | "x" | "y" | "z")[]; readonly card: ComponentChild | ComponentChild | null; readonly note: string | null }): ComponentChild {
+function positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, snap, wcs, homed, tool, view, xyz, below, card, note }: { readonly below: ComponentChild; readonly m: SnapshotMessage | null; readonly age: { readonly text: string; readonly lag: string; }; readonly block: ControlBlock | null; readonly model: WorkspaceModel | null | undefined; readonly actions: boolean; readonly advanced: boolean; readonly units: string | null; readonly axes: readonly ("a" | "x" | "y" | "z")[]; readonly row: (a: MotionAxis) => PositionRow; readonly act: ZeroButton;readonly snap: SessionSnapshot | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly view: LiveView | null; readonly xyz: readonly ("a" | "x" | "y" | "z")[]; readonly card: ComponentChild | ComponentChild | null; readonly note: string | null }): ComponentChild {
   return h(
     'section',
     { class: 'insp sec-position', 'data-region': 'position', 'aria-labelledby': 'position-title' },
@@ -95,7 +97,7 @@ function positionSection({ m, age, block, model, actions, advanced, units, axes,
     block === null ? null : h(UnknownChip, { model: model ?? null }),
     snap?.overlays.includes('LOST') ? h('span', { class: 'muted' }, 'Last reported') : null,
     positionGrid({ actions, advanced, units, axes, row, act, snap, m, wcs, homed, tool, view, xyz }),
-    actions ? h(ProbeZ, { model: model ?? null }) : null,
+    below,
     card,
     note === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-position': 'note' }, note)
   );
@@ -159,7 +161,7 @@ function positionAxisRow({ a, d, advanced, actions, act, snap }: { readonly a: M
     h('span', { class: 'axis', role: 'rowheader' }, a.toUpperCase()),
     h('strong', { role: 'cell', 'data-position': 'work', ...old }, coord(shown.work)),
     advanced ? h('span', { role: 'cell', 'data-position': 'machine', ...old }, coord(shown.machine)) : null,
-    actions ? h('span', { class: 'dro-actions', role: 'cell' }, act(`Set ${a.toUpperCase()} work zero here`, { kind: 'set', axes: [a] }, zeroBlocked(snap, [a])), act(`Go to ${a.toUpperCase()} zero`, { kind: 'go', axes: [a] },atToolChange(snap) ? TC_GO_REASON : null)) : null
+    actions ? h('span', { class: 'dro-actions', role: 'cell' }, act(`Set ${a.toUpperCase()} work zero here`, { kind: 'set', axes: [a] }, zeroWaits(snap, [a])), act(`Go to ${a.toUpperCase()} zero`, { kind: 'go', axes: [a] },atToolChange(snap) ? TC_GO_REASON : null)) : null
   );
 }
 
@@ -179,7 +181,7 @@ function positionStatusRow({ m, wcs, homed, tool, advanced, units, view, actions
     'div',
     { class: 'dro-row pos-status-row', role: 'row' },
     h('span', { class: 'pos-status-cell', role: 'cell' }, m === null ? null : h(PositionStatus, { wcs, homed, missing: axesText(m.snapshot.missingSwitchAxes ?? []), by: homed ? 'homing' : m.snapshot.notices.position?.by, tool: typeof tool === 'number' ? tool : null, units: advanced || units === null ? null : `Work in ${units}`, temporary: m.dro.marker?.g92 === true || offsetsView(view).temporaryInForce })),
-    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, 'XYZ'), act(`Set ${axesText(xyz)} work zero here`, { kind: 'set', axes: xyz }, zeroBlocked(snap, xyz)), act(`Go to ${axesText(xyz)} zero`, { kind: 'go', axes: xyz },atToolChange(snap) ? TC_GO_REASON : null)) : null
+    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, 'XYZ'), act(`Set ${axesText(xyz)} work zero here`, { kind: 'set', axes: xyz }, zeroWaits(snap, xyz)), act(`Go to ${axesText(xyz)} zero`, { kind: 'go', axes: xyz },atToolChange(snap) ? TC_GO_REASON : null)) : null
   );
 }
 
@@ -199,7 +201,7 @@ function positionNote(s: SnapshotMessage['snapshot'] | null, note: string | null
   if (!s?.motion && s?.live.positionWarning) return s.live.positionWarning;
   if (note !== null) return note;
   const change = s?.notices.change;
-  return change?.unverified ? change.text : null;
+  return change?.unverified ? change.text : selectFirstNote(s);
 }
 
 // The worker requests omitted endpoints at idle. The panel reads once at

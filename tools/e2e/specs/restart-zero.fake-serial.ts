@@ -29,9 +29,9 @@ async function rest(worker: Worker): Promise<void> {
   }, { timeout: 15_000 }).toEqual(['IDLE_UNHOMED', null]);
 }
 
-async function openFile(page: Page, worker: Worker, file = SQUARE): Promise<void> {
+async function openFile(page: Page, worker: Worker, text = SQUARE): Promise<void> {
   await step(page, 'file').click();
-  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'square.nc', mimeType: 'text/plain', buffer: Buffer.from(file) });
+  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'square.nc', mimeType: 'text/plain', buffer: Buffer.from(text) });
   await expect.poll(async () => (await session(worker) as unknown as { job: { phase: string } | null }).job?.phase, { timeout: 15_000 }).toBe('ready');
 }
 
@@ -143,7 +143,6 @@ for (const [name, width, height] of [['usual', 1280, 800], ['small', 1280, 700],
     };
     const three = await hidden(SQUARE, 3);
     const four = await hidden(SQUARE.replace('G0 X0 Y0', 'G0 X0 Y0 A90'), 4);
-    console.log(name, JSON.stringify({ three, four }));
     const { height: row } = (await page.locator('[data-position-axis="a"]').boundingBox())!;
     expect(four).toMatchObject({ wide: 0, page: 0, card: 0 });
     // One box is inside the other, so the row can show in both.
@@ -156,6 +155,35 @@ for (const [name, width, height] of [['usual', 1280, 800], ['small', 1280, 700],
     await shot(page, `zero-xyza-${name}-position`);
   });
 }
+
+test('a file with two systems: the one still to be zeroed is selected first, one blue button at a time', async ({ page }) => {
+  test.setTimeout(90_000);
+  const worker = await restarted(page, 'simple');
+  await openFile(page, worker, `${SQUARE.replace('M30', 'G55')}\nG0 X0 Y0\nG1 Z-1 F200\nG1 X20 F900\nG0 Z5\nM30`);
+  await step(page, 'zero').click();
+  const select = page.locator('[data-action="zero-select"]');
+  const next = page.locator('[data-action="job-step-next"]');
+  const all = zeroButton(page, 'X, Y and Z');
+
+  await expect(again(page)).toHaveText('The board restarted. Set X, Y and Z zero in G54 and G55 again.');
+  await expect(all).toHaveClass(/primary/);
+  await expect(next).not.toHaveClass(/primary/);
+  await all.click();
+
+  const other = 'The board restarted. Set X, Y and Z zero in G55 again.';
+  await expect(again(page)).toHaveText(other);
+  await expect(select).toHaveText('Select G55 first');
+  await expect(select).toHaveAttribute('title', other);
+  await expect(all).toBeDisabled();
+  await expect(next).not.toHaveClass(/primary/);
+  await shot(page, 'zero-two-systems');
+  await select.click();
+  await expect(select).toHaveCount(0);
+  await expect(all).toHaveClass(/primary/);
+  await all.click();
+  await expect(again(page)).toHaveCount(0);
+  await expect(next).toHaveClass(/primary/);
+});
 
 test('a board that was switched off while no page was open: the next page asks for the zeros, and for nothing else', async ({ page }) => {
   test.setTimeout(90_000);

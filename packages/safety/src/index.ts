@@ -11,7 +11,7 @@
 export const VERSION = '0.0.0';
 
 export * from './strings.ts';
-export { BOARD_NOT_STOPPED, BOARD_PAUSED_WITH_MOVES, FAILED_HOME_ADVICE, RESET_AND_RECONNECT } from './stopText.ts';
+export { BOARD_NOT_STOPPED, BOARD_PAUSED_WITH_MOVES, FAILED_HOME_ADVICE, PAUSED_AT_REST, RESET_AND_RECONNECT } from './stopText.ts';
 export { BOARD_TEXT_MAX, boardText } from './boardText.ts';
 export { CANNOT_GUARANTEE } from './contract.ts';
 export * from './sanitize/index.ts';

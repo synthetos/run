@@ -1,4 +1,5 @@
 import { MOTION_LIMITS } from '../motion.ts';
+import { REST_TOKENS } from '../restOffset.ts';
 
 /** Timing and bounds of the job layer (SAFETY §4.4a). Milliseconds unless named otherwise. */
 export const JOB_LIMITS = Object.freeze({
@@ -27,5 +28,5 @@ export const JOB_LIMITS = Object.freeze({
 /** Dialects run streams jobs to: line mode with free-slot footers (`rxm`, footer revision 3) is edge-next's. */
 export const JOB_DIALECTS: ReadonlySet<string> = new Set(['tinyg-en']);
 
-/** What a job's load reads, through the read allowlist: limits and modes per axis, every offset, the modal state, the defaults, the optional stop (`os`) and `rxm`. */
-export const JOB_PREP_TOKENS: readonly string[] = Object.freeze(['x', 'y', 'z', 'a', 'b', 'c', 'g54', 'g55', 'g56', 'g57', 'g58', 'g59', 'g92', 'g28', 'g30', 'mpo', 'ofs', 'coor', 'unit', 'dist', 'plan', 'admo', 'gpl', 'gun', 'gco', 'gdi', 'os', 'rxm']);
+/** What a job's load reads, through the read allowlist: limits and modes per axis, every offset, the modal state, the defaults, the optional stop (`os`) and `rxm`. `mpo` twice: it proves the offset at rest (restOffset.ts). */
+export const JOB_PREP_TOKENS: readonly string[] = Object.freeze(['x', 'y', 'z', 'a', 'b', 'c', 'g54', 'g55', 'g56', 'g57', 'g58', 'g59', 'g92', 'g28', 'g30', ...REST_TOKENS, 'ofs', 'coor', 'unit', 'dist', 'plan', 'admo', 'gpl', 'gun', 'gco', 'gdi', 'os', 'rxm']);

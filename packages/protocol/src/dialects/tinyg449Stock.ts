@@ -154,11 +154,14 @@ export const TINYG_449_STOCK: Dialect = deepFreeze<Dialect>({
     blocked: [
       {
         id: 'text-after-comment',
+        fix: 'Move the commands after the comment onto a separate line.',
+        explanation: 'Commands follow a comment on this line, but this firmware ignores them',
         kind: 'textAfterComment',
         reason: 'Comments end the block, so text after one is silently dropped (PN §9.3).',
       },
       {
         id: 'g18-arc',
+        fix: 'Export the XZ arc as short straight moves for this firmware.',
         kind: 'arcInPlane',
         plane: 'G18',
         reason: 'G18 arcs run in the non-standard direction on stock 449 too (E029, PN §9.3).',
