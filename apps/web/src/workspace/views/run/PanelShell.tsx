@@ -21,8 +21,11 @@ export function panelFooter(step: JobStep, primary: ComponentChild, secondary?: 
     primary);
 }
 
-/** `above`: a block right above the footer, outside the part that scrolls, so it keeps its place. */
-export function PanelShell({ active, fileOpen, children, tool, above, runFooter }: { readonly above?: ComponentChild; runFooter?: ComponentChild; tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
+/**
+ * `above`: a block right above the footer, outside the part that scrolls, so it keeps its place. `zeroOpen`: in the
+ * Zero step the zero is the next press, so Next works and is not blue.
+ */
+export function PanelShell({ active, fileOpen, children, tool, above, runFooter, zeroOpen = false }: { readonly zeroOpen?: boolean; readonly above?: ComponentChild; runFooter?: ComponentChild; tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
   const step = jobStep.value;
   const index = JOB_STEPS.findIndex((s) => s.id === step);
   const next = JOB_STEPS[index + 1];
@@ -37,8 +40,27 @@ export function PanelShell({ active, fileOpen, children, tool, above, runFooter 
   const help = HELP[step];
   const panel = useRef<HTMLDivElement>(null);
   const footerNavigation = useRef(false);
+  // Reserve the taller of the last ready card and its receipt for the
+  // handoff back to Start. Never reserve space for a different file.
+  const readyHeight = useRef(0);
+  const againHeight = useRef(0);
+  useLayoutEffect(() => {
+    const card = panel.current?.parentElement;
+    if (!card) return;
+    if (!fileOpen) readyHeight.current = againHeight.current = 0;
+    const height = card.querySelector('[data-action="run-again"]') ? readyHeight.current : againHeight.current;
+    card.style.setProperty('--again-height', height + 'px');
+  });
   // Footer navigation moves focus to the new panel.
   const trackNavigation = (event: Event) => {
+    const card = panel.current?.parentElement;
+    if (card && event.target instanceof Element) {
+      if (event.target.closest('[data-action="start-job"]')) {
+        readyHeight.current = card.getBoundingClientRect().height;
+        againHeight.current = 0;
+      }
+      if (event.target.closest('[data-action="run-again"]')) againHeight.current = card.getBoundingClientRect().height;
+    }
     footerNavigation.current = event.target instanceof Element &&
       event.target.closest('[data-action="job-step-back"], [data-action="job-step-next"]') !== null;
   };
@@ -62,6 +84,6 @@ export function PanelShell({ active, fileOpen, children, tool, above, runFooter 
       },
     }, children),
     above,
-    next ? panelFooter(step, h('button', { type: 'button', class: 'small primary', 'data-action': 'job-step-next', disabled: waiting,
+    next ? panelFooter(step, h('button', { type: 'button', class: step === 'zero' && zeroOpen ? 'small' : 'small primary', 'data-action': 'job-step-next', disabled: waiting,
       onClick: () => nextStep(step, next.id) }, 'Next: ' + next.label)) : runFooter);
 }

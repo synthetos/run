@@ -22,6 +22,7 @@
 .bp-tip strong { display: block; font-size: 15px; }
 @media (max-width: 760px) {
   .configure-grid .viewer.board-canvas { flex: none; height: 384px; padding: 29px 6px 6px; }
+  .configure-grid .viewer.board-canvas:has(.bp-face[data-picture]:not(.bp-near)) { padding-top: 46px; }
   .board-canvas .bp-label { top: 7px; }
   .bp-face text { font-size: 66px; }
   .configure-grid .viewer.board-canvas:has(.bp-near) { height: 230px; padding-top: 44px; }

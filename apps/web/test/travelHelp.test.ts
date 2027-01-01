@@ -18,6 +18,21 @@ it('offers Home, or else Zero, or nothing', () => {
   expect(actions({ homeable: false, toZero: false })).toEqual([]);
 });
 
+it('no way back to Zero once the zero was set here on a board that is not homed: the same press gives the same answer (RW-4)', () => {
+  const at = (zero: Partial<NonNullable<ReadyInput['zero']>>, homedBy?: 'hand') => readyModel({ ...READY, homed: false, homedBy,
+    zero: { state: 'differs', comparable: false, several: true, ...zero }, travel: { ...PAST, homeable: false, toZero: true } }).items.find(i => i.id === 'travel')?.actions;
+  expect(at({ setHere: true })).toEqual([]);
+  expect(at({ setHere: false })).toEqual([{ id: 'place', label: 'Go to Zero' }]);
+  // With the machine zero set by hand the travel is known, and a lower zero can cure it.
+  expect(at({ setHere: true }, 'hand')).toEqual([{ id: 'place', label: 'Go to Zero' }]);
+});
+
+it('a file stopped by a cut from its own zero leads to Zero, also with one zero or a G92 (RW-4)', () => {
+  const at = (atZero: boolean) => readyModel({ ...READY, check: { state: 'blocked', line: 5, message: 'Z would reach machine 65 mm', more: 0, atZero } }).items.find(i => i.id === 'file');
+  expect(at(true)).toMatchObject({ summary: 'Line 5: Z would reach machine 65 mm', actions: [{ id: 'place', label: 'Go to Zero' }] });
+  expect(at(false)?.actions).toEqual([]);
+});
+
 it('homing helps only on an axis with a switch that is not homed yet', () => {
   type Machine = Parameters<typeof travelHelp>[1];
   const hv = { configured: ['x', 'z'], read: true } as Machine['hv'];

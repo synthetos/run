@@ -71,6 +71,11 @@ for (const size of [desktop,mobile]) {
     await connect(page);
     await page.setViewportSize(size);
     await capture(page,'ready');
+    if (size === mobile) {
+      const turn = (await page.locator('.bp-turn').boundingBox())!;
+      const label = (await page.locator('[data-connector="J6"] text').boundingBox())!;
+      expect(label.y).toBeGreaterThanOrEqual(turn.y + turn.height + 2);
+    }
     for (const [name,ref] of [['pin','J7.3'],['motor','M2.3'],['power','J1.2']] as const) {
       const pin=page.locator('[data-pin="'+ref+'"]');
       await pin.click();

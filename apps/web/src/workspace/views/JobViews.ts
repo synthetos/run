@@ -38,6 +38,13 @@ function toolName(n: number | null, short = false): string {
   return 'T'+n+', '+name+(short && name.includes(diameter) ? '' : ' ('+diameter+')');
 }
 
+/** A new zero was read back: why Resume was refused before it is over, and Resume judges the new one afresh. */
+function useReadBack(s: JobUi['snapshot'], clear: () => void): void {
+  const change = s?.notices.change;
+  const at = change?.kind === 'done' ? change.at : null;
+  useEffect(() => { if (at !== null) clear(); }, [at]);
+}
+
 /** What to do at a stop point: tool change, refused line, breakpoint, program stop. */
 export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false }: { compact?: boolean; facts?: FileFacts | undefined; readonly model: WorkspaceModel | null; readonly onZeroZ?: (() => void) | undefined } & StopHooks): ComponentChild {
   const view = model?.live.value ?? null;
@@ -53,6 +60,7 @@ export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false 
     setRestart(false);
     setNote(null);
   }, [job?.phase]);
+  useReadBack(ui.snapshot, () => setNote(null));
   if (job === null || send === undefined) return null;
   const s = ui.snapshot;
   const resume = (skip: boolean, spindleRestart: boolean): void => {
@@ -65,10 +73,10 @@ export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false 
     return toolChangeCard({ compact, source, tc: job.toolChange, s, facts, onZeroZ, asking, setAsking, restart, setRestart, resume, note });
   }
   if (job.phase === 'refused' && job.refused !== null) {
-    return refusedCard(job.refused, job.message, { asking, setAsking, resume, note, onStopJob });
+    return refusedCard(job.refused, job.message, { asking, setAsking, resume, note, onStopJob, compact });
   }
   if (job.phase === 'breakpoint' || job.phase === 'programStop') {
-    return pauseCard(job, resume, onStopJob, note);
+    return pauseCard(job, { resume, onStopJob, note, compact });
   }
   return null;
 }
@@ -117,7 +125,7 @@ function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRe
     { class: 'job-stop tool-change', 'data-job': 'tool-change', 'aria-label': 'Tool change' },
     h('h2', null, 'Put in ', h('span', { 'data-job':'tool-next' }, toolName(tc.tool,true)), '.'),
     h('p', { class: 'motion-warning', 'data-safety': 'W37', role: 'alert' }, ...signalText(w37())),
-    compact ? null : h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined }),
+    compact ? null : h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined, zeroOff: tc.zero?.refusal ?? null, zeroed: tc.zeroed === true }),
     compact ? null : h(
       'dl',
       { class: 'job-facts' },
@@ -126,13 +134,13 @@ function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRe
       h('div', null, h('dt', null, 'Spindle'), h('dd', { 'data-job': 'tool-spindle' }, s?.live.spe === 0 ? (onZeroZ ? 'Stopped (Run sent M5 and M9)' : 'Stopped') : 'Run sent M5 and M9: wait until it has stopped')),
       h('div', null, h('dt', null, 'Moved'), h('dd', { 'data-job': 'tool-moved' }, movedText(tc.moved))),
     ),
-    toolControls(compact, onZeroZ),
+    toolControls(compact, tc.zero?.refusal ? undefined : onZeroZ),
     toolResumeAsked.value ? resumeConfirm(tc, { restart, setRestart, resume }) : null,
-    note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
+    h('p', { class: 'unavailable tool-reason', role: 'status' }, note),
   );
 }
 
-/** Re-zero Z… (Advanced). On the Run step Resume… is in the panel's fixed footer (toolResume.ts); the compact card keeps its own. */
+/** Re-zero Z… (Advanced, where Z can be zeroed). On the Run step Resume… is in the panel's fixed footer (toolResume.ts); the compact card keeps its own. */
 function toolControls(compact: boolean, onZeroZ: (() => void) | undefined): ComponentChild {
   if (onZeroZ === undefined && !compact) return null;
   return h(
@@ -156,7 +164,7 @@ function resumeConfirm(tc: ToolStop['tc'], { restart, setRestart, resume }: Pick
 }
 
 function refusedCard(r: NonNullable<JobSnapshot['refused']>, message: JobSnapshot['message'],
-  { asking, setAsking, resume, note, onStopJob }: StopState & { onStopJob: StopHooks['onStopJob'] }): ComponentChild {
+  { asking, setAsking, resume, note, onStopJob, compact }: StopState & { compact: boolean; onStopJob: StopHooks['onStopJob'] }): ComponentChild {
   return h(
     'section',
     { class: 'job-stop refused', 'data-job': 'refused', 'aria-label': 'Refused line' },
@@ -166,7 +174,7 @@ function refusedCard(r: NonNullable<JobSnapshot['refused']>, message: JobSnapsho
     h(
       'div',
       { class: 'job-controls' },
-      h('button', { type: 'button', class: 'small danger', 'data-machine-control': 'job-stop', ...(onStopJob === undefined ? { disabled: true } : pressHandlers('job-stop', onStopJob)) }, STOP_TEXT.stopJob),
+      compact && h('button', { type: 'button', class: 'small danger', 'data-machine-control': 'job-stop', ...(onStopJob === undefined ? { disabled: true } : pressHandlers('job-stop', onStopJob)) }, STOP_TEXT.stopJob),
       h('button', { type: 'button', class: 'small', 'data-machine-control': 'resume', 'data-action': 'skip-line', onClick: () => setAsking('skip') }, 'Skip line and continue…'),
     ),
     asking === 'skip' ? h(ConfirmCard, { text: c33({ line: r.line, text: r.text }), confirm: 'Skip line and continue', safety: 'C33', onCancel: () => setAsking(null), onConfirm: () => resume(true, false) }) : null,
@@ -174,12 +182,12 @@ function refusedCard(r: NonNullable<JobSnapshot['refused']>, message: JobSnapsho
   );
 }
 
-function pauseCard(job: JobSnapshot, resume: StopState['resume'], onStopJob: StopHooks['onStopJob'], note: string | null): ComponentChild {
+function pauseCard(job: JobSnapshot, { resume, onStopJob, note, compact }: Pick<StopState, 'resume' | 'note'> & { onStopJob: StopHooks['onStopJob']; compact: boolean }): ComponentChild {
   return h(
     'section',
     { class: `job-stop ${job.phase}`, 'data-job': job.phase, 'aria-label': job.phase === 'breakpoint' ? 'Breakpoint' : 'Program stop' },
     job.phase === 'breakpoint' ? h('p', { class: 'job-message', 'data-safety': 'W43', role: 'status' }, ...signalText(job.message ?? '')) : h(ProgramStopWarning, null),
-    h(
+    compact && h(
       'div',
       { class: 'job-controls' },
       h('button', { type: 'button', class: 'small primary', 'data-machine-control': 'resume', 'data-action': 'job-resume', onClick: () => resume(false, false) }, 'Resume'),

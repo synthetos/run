@@ -76,7 +76,7 @@ function Main({editor,motor,axis}: Props & {axis:Axis|undefined}) {
         onClick={()=>editor.change(setAxis(board,values,motor,a))}>{a.name}</button>)}<small>{turns?'turns':'straight'}</small></div>;
     })}</div>
     {axis && others.length>0 && <p>Moves {axis.name} together with {others.map(o=>o.name).join(' and ')}.</p>}
-    {odd && typeof otherTravel==='number' && token && <p>{odd.name} moves {numberWords(otherTravel)} {unit} for one turn. <button type="button"
+    {odd && typeof otherTravel==='number' && token && <p class="bs-match">{odd.name} · {numberWords(otherTravel)} {unit} per turn. <button type="button"
       disabled={!editor.editable(token)} onClick={()=>editor.change({[token]:otherTravel})}>Use the same</button></p>}
     {axis && token && <><h3>One turn of the motor</h3><NumberEntry {...{editor,token,unit,previousUnit}} label="Travel for one turn"/>
       <Drive {...{editor,axis,token}}/></>}

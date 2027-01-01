@@ -12,6 +12,7 @@ import { atToolChange, jogBlocked } from '../../toolChangeControls.ts';
 import { jogTravelNote, refusedPress } from './jogTravelNote.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 import { jogLine, unsentNote } from './unsentNote.ts';
+import { goWaits } from '../../zeroAgain.ts';
 
 const PAD: readonly { readonly label: string; readonly text: string; readonly axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>> | null }[] = [
   { label: 'X−, Y+', text: '↖', axes: { x: -1, y: 1 } },
@@ -115,7 +116,7 @@ function jogBody({ model, onGoToZero, inTab = false }: JogProps, hk: Hooks): Com
     'section',
     { class: 'insp sec-jog', 'aria-labelledby': 'jog-title' },
     h('header', null, h('h2', { id: 'jog-title' }, 'Jog')),
-    jogPad({ live, ui, wait: wait.why, onKeyDown, onKeyUp, controller, enabled, onGoToZero: wait.why || atToolChange(snapshot) ? undefined : onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
+    jogPad({ live, ui, wait: wait.why, onKeyDown, onKeyUp, controller, enabled, goWait: goWaits(snapshot, ['x', 'y']), onGoToZero: wait.why || atToolChange(snapshot) ? undefined : onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
     feed.error,
     motionNote(reason()),
   );
@@ -123,7 +124,7 @@ function jogBody({ model, onGoToZero, inTab = false }: JogProps, hk: Hooks): Com
 
 type JogProps = { readonly model?: WorkspaceModel | null; readonly onGoToZero?: (axes: readonly MotionAxis[]) => void; /** Advanced: the panel is the open tab, so it also says that a zero was not sent. */ readonly inTab?: boolean };
 
-function jogPad({ live, ui, wait, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }: { readonly live: boolean; readonly ui: MotionUi; readonly wait: string | null; readonly onKeyDown: (e: KeyboardEvent) => void; readonly onKeyUp: (e: KeyboardEvent) => void; readonly controller: JogController; readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild; readonly steps: readonly number[]; readonly units: string; readonly stepIndex: number | null; readonly setStepIndex: (v: number | null) => void; readonly setUnits: (v: "mm" | "in") => void; readonly feed: SpeedField }): ComponentChild {
+function jogPad({ live, ui, wait, onKeyDown, onKeyUp, controller, enabled, goWait, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }: { readonly goWait: string | null; readonly live: boolean; readonly ui: MotionUi; readonly wait: string | null; readonly onKeyDown: (e: KeyboardEvent) => void; readonly onKeyUp: (e: KeyboardEvent) => void; readonly controller: JogController; readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild; readonly steps: readonly number[]; readonly units: string; readonly stepIndex: number | null; readonly setStepIndex: (v: number | null) => void; readonly setUnits: (v: "mm" | "in") => void; readonly feed: SpeedField }): ComponentChild {
   return h(
     'div',
     {
@@ -144,13 +145,13 @@ function jogPad({ live, ui, wait, onKeyDown, onKeyUp, controller, enabled, onGoT
         }
         : {}),
     },
-    jogPads({ enabled, onGoToZero, jogButton }),
+    jogPads({ enabled, goWait, onGoToZero, jogButton }),
     jogSteps({ steps, units, stepIndex, enabled, setStepIndex }),
     jogSettings({ units, enabled, setUnits, feed })
   );
 }
 
-function jogPads({ enabled, onGoToZero, jogButton }: { readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild }): ComponentChild {
+function jogPads({ enabled, goWait, onGoToZero, jogButton }: { readonly goWait: string | null; readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild }): ComponentChild {
   return h(
     'div',
     { class: 'jog-pads' },
@@ -158,7 +159,7 @@ function jogPads({ enabled, onGoToZero, jogButton }: { readonly enabled: boolean
       'div',
       { class: 'jog-pad', role: 'group', 'aria-label': 'X and Y' },
       PAD.map((p, i) => p.axes === null
-        ? h('button', { type: 'button', class: 'j', 'aria-label': p.label, key: p.label, 'data-machine-control': 'zero', ...(enabled && onGoToZero !== undefined ? { onClick: () => onGoToZero(['x', 'y']) } : { disabled: true }) }, p.text)
+        ? h('button', { type: 'button', class: 'j', 'aria-label': p.label, key: p.label, 'data-machine-control': 'zero', ...(goWait === null ? {} : { title: goWait }), ...(enabled && goWait === null && onGoToZero !== undefined ? { onClick: () => onGoToZero(['x', 'y']) } : { disabled: true }) }, p.text)
         : jogButton(p.label, p.text, p.axes, `j${i % 2 === 0 ? ' diag' : ''}`)
       )
     ),

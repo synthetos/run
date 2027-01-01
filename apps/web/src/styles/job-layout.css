@@ -22,38 +22,75 @@
 .job-view[data-preview-expanded="true"] .job-grid { grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; }
 .job-view[data-preview-expanded="true"] .viewer { border-radius: var(--r) var(--r) 0 0; }
 
-/* ---------- Laptop heights: compact header, the drawing keeps its height, no page scroll ---------- */
+/* The drawing and timeline keep the full right column. The card sets the
+   left split until the person chooses a height with the dock handle. */
 @media (min-width: 651px) {
   .job-view .job-main { min-height: 0; overflow: hidden; }
   .job-view .job-grid { flex: 1 1 auto; min-height: 0; }
   .job-view .canvas-column { min-height: 0; overflow: hidden; }
-  .job-view .viewer { flex: 1 1 auto; min-height: 280px; }
-  .job-view .dock { flex: 0 1 auto; min-height: 0; }
-  .job-view .dock-panel { min-height: 0; flex: 0 1 auto; }
+  .job-view .viewer { flex: 1 1 auto; min-height: 0; }
+  .job-view:not([data-preview-expanded="true"]) .job-grid {
+    grid-template-columns: 352px minmax(0, 1fr);
+    grid-template-rows: minmax(0, auto) minmax(42px, 1fr);
+    row-gap: 10px;
+    .canvas-column { grid-area: 1 / 2 / 3 / 3; }
+    .job-work-panel { grid-area: 1 / 1; min-height: 0; max-height: calc(100vh - 250px); }
+    /* Run again and Start share one corner. Room for the plan comparison above Start. */
+    .job-work-panel:has(.run-mode) { height: auto; max-height: 100%; }
+    .job-work-panel:has(.job-step-actions > .job-controls) { height: 474px; max-height: 100%; }
+    &:not(:has(.dock[data-dock-sized])) .job-work-panel:has(.run-mode):is(:has([data-action="run-again"]), :has([data-action="start-job"])) {
+      min-height: min(var(--again-height, 0px), calc(100vh - 350px));
+    }
+    .job-panel-scroll.run-mode, .run-mode > section[data-job-panel="run"], .run-mode .run-panel { flex-basis: auto; }
+    .run-mode .run-panel { gap: 4px; }
+    .run-mode:has(.job-status) { padding-bottom: 22px; }
+    .run-mode .ready-item { min-height: 26px; padding-block: 1px; }
+    .run-mode .ready-footer { padding-top: 2px; gap: 3px; }
+    .run-mode .ready-tick { min-height: 24px; align-items: center; }
+    .job-work-panel:has(.run-mode) .job-panel-heading { height: 34px; padding-block: 3px; box-sizing: border-box; }
+    /* Live needs its state line below the tabs even on a short screen. */
+    &:has(#dock-tab-live[aria-selected="true"]):not(:has(.dock[data-dock-sized])) {
+      grid-template-rows: minmax(0, auto) minmax(110px, 1fr);
+    }
+    .viewer { height: auto; }
+    .timeline { border-radius: 0 0 var(--r) var(--r); }
+    .dock { grid-area: 2 / 1; min-width: 0; min-height: 0; border: 1px solid var(--rule); border-radius: var(--r); }
+    .dock:not([data-dock-sized]) .dock-panel { flex: 1; height: auto; min-height: 0; }
+    &:has(.dock[data-dock-sized]) { grid-template-rows: minmax(0, 1fr) auto; }
+    .dock-summary { display: none; }
+    .job-file-drop { height: 150px; }
+  }
 }
 @media (min-width: 651px) and (max-height: 920px) {
   .job-view .dock-tabs { height: 32px; }
-  .job-view .dock-panel { height: 130px; }
 }
-@media (min-width: 651px) and (max-height: 800px) {
-  .job-view .dock-panel { height: 96px; }
+@media (min-width: 651px) and (max-width: 1050px) {
+  .run-view.job-view > .job-main { flex: 1 0 610px; }
+  .run-view.job-view { overflow-y: auto; }
+  .job-view > .run-inspector { flex: none; max-height: none; overflow: visible; }
+  .job-view:not([data-preview-expanded="true"]) .job-grid {
+    grid-template-columns: 322px minmax(0, 1fr);
+    .job-work-panel { max-height: 500px; }
+    .job-controls { flex-wrap: nowrap; }
+    .override-buttons button { min-width: 44px; padding: 0 5px; }
+  }
 }
 
 /* ---------- Phone (B3): one column that scrolls, nothing on top of anything ---------- */
 @media (max-width: 650px) {
-  /* The Job view is the scroll container; each part takes its own height, in order: the job card, the steps, the
-     3D view and its list, the job panel, then Position and the jog controls. */
+  /* The Job view is the scroll container; each part takes its own height, in order: the steps, the job card, the
+     3D view and its list, the dock, then Position and the jog controls. */
   .run-view.job-view { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; gap: 0; }
   .job-view .job-main { flex: none; min-height: auto; overflow: visible; }
   .job-view .job-grid { display: flex; flex-direction: column; flex: none; overflow: visible; gap: 10px; padding: 0 12px; }
-  .job-view .job-grid .canvas-column { order: 0; flex: none; min-height: 0; }
+  .job-view .job-grid .canvas-column { flex: none; min-height: 0; }
   /* The drawing keeps its 320 px clear: the row with the key sits under it. */
   .job-view .job-grid .viewer { flex: none; height: auto; min-height: 0; }
   .job-view .viewer .preview-drawing { inset: 0 0 auto 0; height: 320px; }
   .job-view .viewer { display: block; padding: 320px 0 0; }
   .job-view .viewer > .viewer-top { position: absolute; top: 10px; left: 10px; right: 10px; }
   .job-view .viewer-tools { flex-wrap: wrap; }
-  .job-view .job-work-panel { order: 1; flex: none; }
+  .job-view .job-work-panel { flex: none; }
   .job-view .job-panel-scroll { max-height: none; overflow: visible; }
   .job-view > .run-inspector { flex: none; position: static; max-height: none; margin: 12px; overflow: visible; }
 
@@ -70,3 +107,115 @@
 /* Keep the keyboard ring inside the clipped panel and around the visible picker. */
 .job-view .job-panel-scroll:focus-visible { outline-offset: -2px; }
 .job-view .file-button:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+@media (min-width: 651px) and (max-height: 759px), (min-width: 651px) and (max-width: 1050px) {
+  .job-view .job-panel-heading { box-sizing: border-box; height: 36px; padding-block: 5px; }
+  .job-view .job-work-panel .job-panel-scroll { padding-block: 3px 5px; }
+  .job-view .job-work-panel .ov-row { padding-block: 3px; }
+  .job-work-panel .job-stop.programStop { padding-block: 1px; }
+  .job-view .job-work-panel .job-status .job-status-grid { row-gap: 4px; }
+}
+/* In the narrow pane keep the breakpoint instruction and W41 whole. */
+.job-view .dock .gcode-bp-note { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.job-view .dock .gcode-tools:has(.warn) { flex-wrap: wrap; }
+.job-view .dock .gcode-bp-note.warn { display: block; flex-basis: 100%; }
+.job-view .dock .gcode-tools:has(.warn) .gcode-bp-note:not(.warn) { display: none; }
+
+@media (min-width: 651px) {
+  /* Leave two G-code lines below the Run card, including before Start. */
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.run-mode):has(.dock[data-dock-tab="gcode"]):not(:has(.dock[data-dock-sized])) { grid-template-rows:minmax(0,auto) minmax(136px,1fr); }
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has([data-job-panel="check"]:not([hidden])):has(.preview-list):not(:has(.dock[data-dock-sized])) {
+    /* Tabs, G-code toolbar and two complete lines. Keep the grip in the row gap. */
+    grid-template-rows: minmax(0,auto) minmax(114px,1fr);
+    .dock-resizer { margin-top:-9px; }
+    .gcode-tools { padding-block:3px; }
+    @media (max-height:800px) {
+      .job-panel-heading { height:30px; padding-block:2px; }
+      .job-step-actions { min-height:46px; }
+      .check-card .seg { padding-block:1px; }
+      .check-card .seg button, .check-card .job-more > button { min-height:24px; }
+      .check-card .check-row[data-check=verdict] { line-height:1.15; }
+      .check-card .job-checks .check-pick { margin-bottom:0; }
+      .check-card .check-pick select { height:26px; min-height:26px; }
+      .job-panel-scroll:has(.check-notes) { padding-block:1px 20px; }
+    }
+  }
+  .job-view .job-panel-scroll:has(:is([data-job-panel="zero"], [data-job-panel="stock"], [data-job-panel="file"]):not([hidden])) { padding-bottom: 38px; }
+  .job-view:not([data-preview-expanded="true"]) .job-grid .job-work-panel:has(:is([data-job-panel="zero"], [data-job-panel="stock"], [data-job-panel="file"]):not([hidden])) { max-height: calc(100vh - 220px); }
+  .job-view .zero-panel .zero-map { max-width: 248px; }
+  .job-view .zero-height, .job-view .zero-issue { padding-block: 3px; }
+}
+
+/* Put the handle in the gap so it never costs a line of G-code. */
+@media (min-width:651px) {
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.job-step-actions > .job-controls) {
+    .dock-resizer { margin-top:-9px; }
+    &:not(:has(.dock[data-dock-sized])) {
+      grid-template-rows: minmax(0, auto) minmax(116px, 1fr);
+    }
+    &:has(.dock[data-dock-sized]) {
+      .job-work-panel { height:auto; }
+      .job-panel-scroll:has(.job-resume-row), .phase-paused { padding-top:0; }
+      .job-resume-row { position:sticky; top:0; background:var(--sheet); }
+    }
+    .gcode-tools { padding-block:3px; }
+    @media (max-height:779px), (max-width:1050px) {
+      &:not(:has(.dock[data-dock-sized])) {
+        grid-template-rows: minmax(0, auto) minmax(124px, 1fr);
+      }
+      .job-step-actions { min-height:48px; }
+      .programStop .job-message { line-height:1.3; }
+      .phase-programStop .job-status-grid { row-gap:2px; }
+      .phase-programStop .run-data { gap:3px; }
+      /* With an operation and both facts, use the empty tracks around the progress bar. */
+      .job-panel-scroll:has(.phase-paused .run-operation) {
+        padding-block:1px;
+        .phase-paused { padding-top:0; }
+        .job-status-grid { row-gap:1px; }
+        .job-resume-row { padding-block:1px; }
+        .run-data { gap:2px; }
+        .run-wells dd { margin-top:1px; }
+      }
+      .refused { padding-block:0; }
+      .refused .job-line { padding-block:3px; margin-bottom:3px; }
+      :is(.refused,.tool-change) h2 { margin-bottom:3px; }
+      :is(.refused,.tool-change) .motion-warning { padding-block:4px; margin-bottom:2px; line-height:1.3; }
+      .tool-change .job-facts { margin-bottom:2px; }
+      .tool-change .tool-steps { margin-block:2px; line-height:1.25; }
+      .job-status .run-wells > div { padding-block:3px; }
+      .job-status .job-facts > div { padding-block:1px; }
+      .ov-note { line-height:1.2; height:1.2em; margin-top:0; }
+      .ov-row { padding-block:2px; }
+    }
+  }
+  /* The comparison adds a second row of actions. Keep a gap before the confirmation. */
+  .job-view .run-mode:has(.ready-zero) {
+    padding-top: 2px;
+    .ready-scroll { padding-bottom: 24px; }
+    .ready-passed > summary { padding-block: 2px; }
+    .ready-item:has(.ready-zero) .ready-actions { margin-top: 2px; }
+    .ready-buttons { min-height: 52px; padding-bottom: 10px; }
+  }
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.check-card .check-pick):has(.check-notes) .job-work-panel {
+    max-height: 100%;
+  }
+}
+.job-view .dock .gcode-tools { padding-inline:4px; gap:4px; }
+.job-view .dock .gcode-jump input { width:71px; padding-inline:3px; }
+.job-view .dock .gcode-jump input::placeholder { font-family:var(--sans); }
+.job-view .dock .gcode-follow { padding-inline:5px; font-size:12px; }
+.job-view .dock .gcode-bp-note:not(.warn) { font-size:11px; font-family:var(--cond); }
+@media (max-width:650px) {
+  .job-view .check-card :is(.check-stat,.check-tool) { min-height:26px; }
+  .job-view .job-work-panel:has(.refused) {
+    .refused { padding-block:0; }
+    .job-line { padding-block:3px; margin-bottom:3px; }
+    .refused h2 { margin-bottom:3px; }
+  }
+  .job-view .check-card .check-feeds { min-height:38px; }
+  .check-card .check-side { margin-block:2px; }
+}
+
+@media (min-width: 1051px) and (max-height: 759px) {
+  .job-view .job-work-panel .job-panel-scroll:has([data-job-panel="stock"]:not([hidden])) { padding-bottom: 21px; }
+}

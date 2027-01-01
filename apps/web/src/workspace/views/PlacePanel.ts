@@ -3,13 +3,17 @@ import { ZeroMap } from './zero/ZeroMap.tsx';
 import { MoreRow, moreOpen } from './run/MoreRow.tsx';
 import { centreCut, zeroProblem, actLine } from './zero/zeroProblem.ts';
 import { placeMargins } from '../placeMargins.ts';
-import { placementCut } from './placementCut.ts';
+import { placementCut, severalZeros } from './placementCut.ts';
 import { placementOffset, withDatum, type Job } from '../jobModel.ts';
 import { Icon } from '../icons.ts';
 import { boardAxes, zeroPress } from '../zeroAdoption.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
 import { POINT_NAMES } from '../placeFit.ts';
+import { axesText } from '../motion.ts';
 import { zeroTooHighText } from '../run/zeroTooHigh.ts';
+import type { ZeroBlock } from '../zeroAgain.ts';
+import { PRESS_HERE, systemsText, WRITE_SYSTEM_WHY, writeSystemText, type ZeroAsk } from '../zeroCard.ts';
+import { selectFirstLabel } from '../zeroSystem.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
 
 type Edit = (change: (job: Job) => Job) => boolean | void;
@@ -47,11 +51,20 @@ function setAxes(job: Job) {
   return h('p', { class: 'fine', 'data-place': 'set-axes' }, 'Set on the board: ' + axes.join(' and ').replace(/\b[xyz]\b/g, a => a.toUpperCase()) + '.');
 }
 
-/** What to do with the tool, naming the button in Position by its picture. */
-function jogLine(job: Job) {
+/** The rows in Position whose Zero is to be pressed: XYZ for all three, else each axis of its own. */
+function rowsText({ axes }: ZeroBlock) {
+  return axes.length === 3 ? 'XYZ row' : axesText(axes) + (axes.length === 1 ? ' row' : ' rows');
+}
+
+/** What to do with the tool, naming the button in Position by its picture; or what comes before it. */
+function jogLine(job: Job, { press, select, unnamed }: ZeroAsk, rows = 'XYZ row') {
+  // The Position panel says why: another tab has the machine.
+  if (press === 'elsewhere') return null;
+  if (press === 'check') return h('p', { class: 'zero-act', 'data-place': 'zero-check' }, 'Press Check… in Position first.');
+  if (unnamed) return h('p', { class: 'zero-act', 'data-place': 'zero-write', title: WRITE_SYSTEM_WHY }, writeSystemText(unnamed));
   return h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
     h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })),
-    h('span', null, actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ' on the XYZ row in Position.'));
+    h('span', null, select && h('strong', { 'data-place': 'zero-select' }, `${selectFirstLabel(select)}. `), actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ` on the ${rows} in Position.`));
 }
 
 /** Zero is on the board: here, while the tool still stands at it. */
@@ -63,9 +76,27 @@ function setLine(onMachine: boolean) {
 }
 
 /** The line that says what to do about zero, or that it is done. */
-function zeroLine(job: Job, onMachine: boolean, tooHigh: boolean) {
+function zeroLine(job: Job, onMachine: boolean, { travel, tooHigh, again, ask = PRESS_HERE }: Pick<PlaceProps, 'travel' | 'tooHigh' | 'again' | 'ask'>) {
+  // Every other line about the zero is about the one the board had before.
+  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), jogLine(job, { ...ask, select: null, unnamed: null }, rowsText(again))];
   if (tooHigh) return h('p', { class: 'zero-act', ...(onMachine ? { 'data-place': 'machine-zero' } : {}) }, zeroTooHighText());
-  return onMachine || zeroPress.value !== null ? setLine(onMachine) : jogLine(job);
+  // With a second system to zero, the first one's zero is not the end of it. Nor is one that a cut goes past travel from.
+  const set = ask.select === null && !ask.stops && ask.unnamed === null && (onMachine || zeroPress.value !== null);
+  return [systemsLine(ask.systems), ask.stops && travelLine(travel), set ? setLine(onMachine) : jogLine(job, ask)];
+}
+
+/** The travel is why a new zero is asked for: it stands with that, not under More. */
+function isReason({ tooHigh, again, ask }: Pick<PlaceProps, 'tooHigh' | 'again' | 'ask'>): boolean {
+  return !again && !tooHigh && ask?.stops === true;
+}
+
+function travelLine(travel: string | null) {
+  return travel && h('p', { key: 'travel', class: 'fine', 'data-place': 'travel' }, travel);
+}
+
+function systemsLine(systems: readonly string[]) {
+  const text = systemsText(systems);
+  return text && h('p', { key: 'systems', class: 'fine', 'data-place': 'zero-systems' }, text);
 }
 
 function plannedIssue(job: Job, { onMachine, live, cut, zero }: ReturnType<typeof placementCut>, issue: ReturnType<typeof zeroProblem>) {
@@ -81,10 +112,13 @@ interface PlaceProps {
   readonly advanced: boolean;
   readonly travel: string | null;
   /** The file is blocked only because Z zero is too high: the card says what to do instead of where zero is. */
-  readonly tooHigh?: boolean;
+  readonly tooHigh?: boolean | undefined;
+  /** Zeros to set again before this file can start (zeroAgain.ts). */
+  readonly again?: ZeroBlock | null | undefined;
+  readonly ask?: ZeroAsk | undefined;
 }
 
-export function PlacePanel({ job, edit, advanced, travel, tooHigh = false }: PlaceProps): ComponentChild {
+export function PlacePanel({ job, edit, advanced, travel, tooHigh, again, ask }: PlaceProps): ComponentChild {
   const placement = placementCut(job);
   const { file, onMachine, zero, preview, margins } = placement;
   const guess = fileZeroOf(file);
@@ -94,18 +128,29 @@ export function PlacePanel({ job, edit, advanced, travel, tooHigh = false }: Pla
     !onMachine && h(PlaceOffset, { job, edit }),
     h('div', { class: 'zero-plan' }, onMachine ? 'Work zero: ' : "Plan's zero: ",
       h('span', { 'data-job': 'planned-zero' }, `X ${mm(zero.x)} · Y ${mm(zero.y)} · Z ${mm(zero.z)}`)),
-    travel && h('p', { class: 'fine', 'data-place': 'travel' }, travel));
-  return h('div', { class: 'zero-panel' },
+    !isReason({ tooHigh, again, ask }) && travelLine(travel));
+  return h('div', { class: namesSystem(preview) ? 'zero-panel names-system' : 'zero-panel' },
     !advanced && guess && fileNote(guess, onMachine),
     h('div', { class: onMachine ? 'zero-machine' : 'zero-pick' },
       h(ZeroMap, { job, margins, compact: advanced || moreOpen('zero'), machine: onMachine,
         pick: corner => edit(j => withDatum(j, { ...j.placement.datum, corner })) })),
-    !margins && h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).'),
+    !margins && noMargins(preview),
     !onMachine && heightToggle(job, edit),
-    zeroLine(job, onMachine, tooHigh),
+    zeroLine(job, onMachine, { travel, tooHigh, again, ask }),
     !onMachine && setAxes(job),
     problem(issue, plannedIssue(job, placement, issue), edit),
     advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));
+}
+
+/** "Select G54 first." can come and go in the line below: its room is kept, so that Next stays where it is (zero-panel.css). */
+function namesSystem(preview: ReturnType<typeof placementCut>['preview']): boolean {
+  return preview?.cutSystems?.systems.some((system) => system !== 'board') === true;
+}
+
+function noMargins(preview: ReturnType<typeof placementCut>['preview']) {
+  // The line with the file's systems says that each has its own zero.
+  if (severalZeros(preview)) return null;
+  return h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).');
 }
 
 function problem(issue: ReturnType<typeof zeroProblem>, planned: ReturnType<typeof zeroProblem>, edit: Edit) {

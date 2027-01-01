@@ -1,8 +1,9 @@
 import { stockWarning } from '../views/placementCut.ts';
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
+import { blockedZero } from '../blockedZero.ts';
 import { boardZeroCheck } from '../boardZeroCheck.ts';
-import { zeroedHere } from '../cutZero.ts';
+import { systemToSelect, zeroedHere } from '../cutZero.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
@@ -24,6 +25,7 @@ import { pressWait } from '../pressWait.ts';
 import { setUpWithoutSwitches } from '../setupHoming.ts';
 import { toolIn } from './toolIn.ts';
 import { travelHelp, type TravelHelp } from './travelHelp.ts';
+import { systemAtLine } from './lineSystem.ts';
 import { zeroTooHigh } from './zeroTooHigh.ts';
 import { missingCutter } from '../views/check/verdict.ts';
 import { runTools } from './reviewedRun.ts';
@@ -34,6 +36,7 @@ import { selectedMachine } from '../library.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { spindleSpeeds, zeroComparison } from './readyFacts.ts';
 import { zeroDistance } from './zeroNote.ts';
+import { zeroAgain } from '../zeroAgain.ts';
 import { fileSpeedRanges } from './boardSpeed.ts';
 
 function speedRange(session: Session): string {
@@ -43,12 +46,12 @@ function speedRange(session: Session): string {
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
-function travelAskOf(view: Session['view'], job: JobSnapshot | null, help: (axis: string) => TravelHelp, zeroFirst: boolean): TravelAsk | null {
+function travelAskOf({ view, job, s, result }: Session, help: (axis: string) => TravelHelp, zeroFirst: boolean): TravelAsk | null {
   const f = job?.report?.travel?.confirm ?? null;
   if (f === null) return null;
   if (f.kind === 'outside' && f.past !== undefined && f.line !== null) {
     const p = f.past;
-    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, ...help(p.axis), zeroFirst };
+    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, ...help(p.axis), zeroFirst, select: systemToSelect(s, result?.cutSystems) };
   }
   return { kind: 'unchecked', why: f.text, text: f.text };
 }
@@ -202,9 +205,12 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
 
 type Facts = ReturnType<typeof useFacts>;
 
-function blockedCheck(report: NonNullable<Facts['report']>): ReadyInput['check'] {
+function blockedCheck(report: NonNullable<Facts['report']>, { result, job }: Session): ReadyInput['check'] {
   const first = report.blocks[0];
-  return { state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1), lowerZero: zeroTooHigh(report) };
+  const past = report.travel?.block?.line;
+  const several = result !== null && (result.cutSystems?.systems.length ?? 0) > 1;
+  const system = several && past != null && first?.line === past ? systemAtLine(result, past) : null;
+  return { system, atZero: blockedZero(job, result) !== null, state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1), lowerZero: zeroTooHigh(report) };
 }
 
 function canRecheck(session: Session) {
@@ -220,7 +226,7 @@ function fileCheck(session: Session, { report, mine }: Facts): ReadyInput['check
   return job === null || job.phase === 'loading' || report === null
       ? { state: state.fileName === null ? 'none' : 'checking' }
       : report.blocked
-        ? blockedCheck(report)
+        ? blockedCheck(report, session)
         : { state: 'done', lines: result?.fileLines ?? job.total, toolChanges: report.toolChanges.length, seconds: report.seconds };
 }
 
@@ -239,7 +245,7 @@ function boardHolds({ s }: Session) {
 }
 
 function checklist(session: Session, facts: Facts) {
-  const { ui, state, job } = session;
+  const { ui, state } = session;
   const { block, wait, canHome, canSetZero, report, help, zero, firstMismatch, mismatches } = facts;
   const input: ReadyInput = {
     connected: ui.connected,
@@ -250,12 +256,13 @@ function checklist(session: Session, facts: Facts) {
     check: fileCheck(session, facts),
     stockWarning: state.status === 'ready' ? stockWarning(plannedJob(activeJob.value)) : null,
     ...position(session, facts),
+    zeroAgain: zeroAgain(ui, session.result)?.text ?? null,
     canHome,
     noSwitches: setUpWithoutSwitches(),
     canSetZero,
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
-    travel: report === null ? null : (travelAskOf(session.view, job, help,zero.state !== 'match') ?? { kind: 'fits' }),
+    travel: report === null ? null : (travelAskOf(session, help, zero.state !== 'match') ?? { kind: 'fits' }),
     ...boardHolds(session),
     feeds: advisorSummary.value,
     unknownTool: session.result && missingCutter(session.result),

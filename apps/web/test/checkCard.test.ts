@@ -150,3 +150,10 @@ it('an assumed origin is no evidence that the file leaves zero unchanged', () =>
   const result = analyseBytes(new TextEncoder().encode('G92 X0 Y0\nG1 X1 F60'), { dialect:'tinyg-en', mode:'full' }).result;
   expect(text(card({result}))).toContain('Moves its zero (G92, line 1)');
 });
+
+it('shows both warnings as sentences even when notes are folded',()=>{
+  const result = analyseBytes(new TextEncoder().encode('G21 G90\nG1 X1 F200\nG53 G0 Z-5'),{dialect:'tinyg-en',mode:'full'}).result;
+  const output = text(card({result}));
+  expect(output).toContain('a cutting move with the spindle off');
+  expect(output).toContain('a rapid move ends below work Z0');
+});

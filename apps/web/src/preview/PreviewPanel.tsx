@@ -90,7 +90,7 @@ export interface PreviewPanelProps extends PreviewFileOptions {
    * Phase 3 (SAFETY §4.4a): the running job's file lines, from the worker (which maps the reported line through its
    * own sanitised lines): the line executing and the last line sent. They take precedence over `reportedLine`.
    */
-  readonly job?: (ActiveToolJob & { readonly sentThrough: number | null; readonly carve?: LiveCarveJob }) | null;
+  readonly job?: (ActiveToolJob & { readonly stoppedLine?: number | null; readonly sentThrough: number | null; readonly carve?: LiveCarveJob }) | null;
   /** Phase 3: the planner view for the 3D drawing, from the preview's line indices (jobUi.plannerRanges). */
   readonly planner?: (sourceLines: Uint32Array) => PlannerView | null;
   /** Phase 3: the G-code list's breakpoints changed (the job gets them at once). */
@@ -316,7 +316,7 @@ function previewSlots({ job = null, onReportLine, onBreakpoints }: PreviewPanelP
   return {
     ...(drawing === undefined ? {} : { drawing }),
     ...(readout === undefined ? {} : { marker: readout }),
-    ...(listData === null ? {} : { list: h(LineList, { data: listData, highlightLine, revealLine: highlightLine, finding: lines.finding, fetchFindings, fileKey: listKey, executingLine, sentThrough: job?.sentThrough ?? null, ...(onReportLine === undefined ? {} : { onReportLine }), ...(onBreakpoints === undefined ? {} : { onBreakpoints }) }) }),
+    ...(listData === null ? {} : { list: h(LineList, { data: listData, highlightLine, revealLine: highlightLine, finding: lines.finding, fetchFindings, fileKey: listKey, executingLine, stoppedLine: job?.stoppedLine ?? null, sentThrough: job?.sentThrough ?? null, ...(onReportLine === undefined ? {} : { onReportLine }), ...(onBreakpoints === undefined ? {} : { onBreakpoints }) }) }),
   };
 }
 

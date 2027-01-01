@@ -6,9 +6,16 @@ import type { LiveState } from './liveState.ts';
 export interface ReadValue {
   readonly feedCheck?: { readonly at: number };
   readonly travelUnit?: number;
+  /** On `pos`: the machine position read just before and just after it, the same both times (restOffset.ts). */
+  readonly machine?: JsonValue | null;
   readonly value: JsonValue | null;
   readonly status: number;
   readonly at: number;
+}
+
+/** The position reads since the last line that could change the offset or the position (restOffset.ts). */
+export interface PositionReads {
+  readonly restReads?: { readonly mpo: ReadValue; readonly pos?: ReadValue };
 }
 
 export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; /** Nothing of the press was written. It goes with the next press. */ readonly unsent?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
@@ -76,6 +83,8 @@ export interface ChangeReceipt {
   /** Only when the change itself got no answer: it is done only if the read-back shows this. Null: no read can. */
   readonly expected?: ChangeExpectation | null;
   /** A Zero: the system it writes (1 = G54 .. 6 = G59) and its axes. */
+  readonly zeroed?: { readonly system: number; readonly axes: readonly string[] };
+  /** The same, only when that system is the active one. */
   readonly settingWorkZero?: { readonly system: number; readonly axes: readonly string[] };
   readonly settingTemporary?: boolean;
   readonly temporaryBefore?: ReadValue | undefined;

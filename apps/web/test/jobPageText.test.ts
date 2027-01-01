@@ -46,7 +46,7 @@ describe('guided Job step states', () => {
     hash: 'sample', segments: { lineToVertex: [0], kinds: [] }, tools: { lines: [], tools: [] }, sourceLines: [], summary: { blocked, counts: { warn } },
   } } } as never);
   const live = (phase: string, hash = 'sample') => ({ live: { value: { message: {
-    snapshot: { base: 'IDLE_HOMED', job: { phase, hash } },
+    snapshot: { base: 'IDLE_HOMED', positionCount: { start: null }, job: { phase, hash } },
   } } } } as never);
 
   it('does not declare a blocked or pending board check done, and ignores another file', () => {
@@ -58,7 +58,7 @@ describe('guided Job step states', () => {
   });
 
   it('keeps a checked file ticked away from Run and does not tick a finding after a job', () => {
-    const model = { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', job: {
+    const model = { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', positionCount: { start: null }, job: {
       phase: 'ready', hash: 'sample', report: { blocked: false },
     } } } } } } as never;
     expect(stepValues(preview(), model, 'stock').steps[3]).toMatchObject({ value: 'File checked', state: 'done' });

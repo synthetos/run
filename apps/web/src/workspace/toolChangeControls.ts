@@ -20,6 +20,11 @@ export function atToolChange(s: Snapshot | null | undefined): boolean {
   return s !== null && s !== undefined && s.base === 'PROGRAM_PAUSED' && s.job?.phase === 'toolChange';
 }
 
+/** At a tool change: Z was zeroed at this stop, and the board's read-back holds it. Only Resume is left to press. */
+export function toolZeroed(s: Snapshot | null | undefined): boolean {
+  return atToolChange(s) && s?.job?.toolChange?.zeroed === true;
+}
+
 export const TC_JOG_A_REASON = 'At a tool change A is not jogged: Resume returns X, Y and Z to where the job stopped, not A.';
 
 /** Why a jog of `axes` is not offered now, or null (review N2). */

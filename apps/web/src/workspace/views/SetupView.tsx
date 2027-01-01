@@ -21,6 +21,8 @@ import { stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
 import { PlacePanel } from './PlacePanel.ts';
 import { executionLock } from '../fileBridge.ts';
 import { passStock } from '../passedSteps.ts';
+import type { ZeroBlock } from '../zeroAgain.ts';
+import type { ZeroAsk } from '../zeroCard.ts';
 
 type Stock = Job['setup']['stock'];
 
@@ -232,14 +234,15 @@ export function JobBedEditor(): ComponentChild {
 }
 
 /** Setup controls live beside the single Job scene; they never create another renderer. */
-export function JobSetupPanel({ step, locked, travel = null, tooHigh = false }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null; readonly tooHigh?: boolean }): ComponentChild {
+export function JobSetupPanel({ step, locked, travel = null, tooHigh = false, again = null, ask }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null; readonly tooHigh?: boolean; readonly again?: ZeroBlock | null; readonly ask?: ZeroAsk }): ComponentChild {
   const state = useSetup(true);
   const { job, advanced, edit } = state;
-  return h('div', { class: 'job-setup-panels' },
-    locked ? h('p', { class: 'fine', role: 'status' }, 'Setup is locked while this job owns the machine.') : null,
+  const reason = locked ? 'Setup is locked while this job owns the machine.' : undefined;
+  return h('div', { class: 'job-setup-panels', title: reason },
+    locked ? h('p', { class: 'sr-only', role: 'status' }, reason) : null,
     h('fieldset', { class: 'job-edit-fields', key: job.id, disabled: locked },
       h('div', { hidden: step !== 'stock', 'data-job-panel': 'stock' },
         stockSection(state),
       ),
-      h('div', { hidden: step !== 'zero', 'data-job-panel': 'zero' }, h(PlacePanel, { job, edit, advanced, travel, tooHigh }))));
+      h('div', { hidden: step !== 'zero', 'data-job-panel': 'zero' }, h(PlacePanel, { job, edit, advanced, travel, tooHigh, again, ask }))));
 }

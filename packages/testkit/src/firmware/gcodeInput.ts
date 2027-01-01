@@ -8,6 +8,8 @@ export interface GcodeInput {
   cancel?: boolean;
   nextAction?: '28' | '28.1' | '30' | '30.1' | 'dwell' | 'motionSync' | 'setOrigin' | 'resetOrigin' | 'setCoord' | 'homing' | 'setAbsoluteOrigin' | 'probe';
   l?: number;
+  /** G43.1 or G49. */
+  toolLength?: 'set' | 'cancel';
   plane?: 17 | 18 | 19;
   units?: 'mm' | 'in';
   coord?: number;
@@ -33,6 +35,6 @@ export function motionInputStatus(g: GcodeInput, mode: MotionMode): number | nul
   if (g.cancel === true && g.motion === undefined) g.motion = 'cancel';
   const motion = g.motion ?? mode;
   if (g.absoluteOverride === true && g.nextAction === undefined && motion !== 'g0' && motion !== 'g1') return statusCode(EN_TABLE, 'GCODE_G53_WITHOUT_G0_OR_G1');
-  if (g.target.some(t => t !== undefined) && g.nextAction === undefined && motion === 'cancel') return statusCode(EN_TABLE, 'GCODE_AXIS_CANNOT_BE_PRESENT');
+  if (g.target.some(t => t !== undefined) && g.nextAction === undefined && g.toolLength !== 'set' && motion === 'cancel') return statusCode(EN_TABLE, 'GCODE_AXIS_CANNOT_BE_PRESENT');
   return null;
 }

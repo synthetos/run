@@ -7,6 +7,7 @@ import { pairTypedCheck } from '../axisUnits.ts';
 import { acceptReadback } from '../changeReceipt.ts';
 import { noteModeRead } from '../boardModes.ts';
 import { noteHomingRead } from '../homedAxes.ts';
+import { runningTimeRead } from '../positionCount.ts';
 import { HEARTBEAT_INTERVAL_MS, REPORT_DIALECTS, SEED_TOKENS, reportSteps, srListMatches, type ReportStep } from '../reports.ts';
 import {
   type PendingRead,
@@ -190,11 +191,13 @@ function onReportAnswerSvReadback(t: Tx, message: ReportAnswerMessage, deps: Red
 }
 
 function onReportAnswerRtProbe(t: Tx, message: ReportAnswerMessage, deps: ReducerDeps): void {
-  const { r, status } = message;
+  const { r, at, status } = message;
   const { nextReportStep, isObject } = deps;
 
   const rt = r.r['rt'];
-  if (status === 0 && isObject(rt)) {
+  const known = status === 0 && isObject(rt);
+  runningTimeRead(t, known ? rt['up'] : undefined, at);
+  if (known) {
     // The leaves it answers with are the capability probe of the job flag and the feed-limit window (Phase 3).
     t.set({ rtLeaves: Object.freeze(Object.keys(rt)) });
     nextReportStep(t, null);

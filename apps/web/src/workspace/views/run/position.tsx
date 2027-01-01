@@ -8,15 +8,18 @@ import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
 import type { ControlBlock } from '../../controlBlock.ts';
 import { ControlBlockCard, currentBlock } from '../../ControlBlockCard.tsx';
-import { type IconName } from '../../icons.ts';
+import { currentFile } from '../../fileBridge.ts';
+import { jobUi } from '../../jobUi.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
+import { goWaits, zeroAgain, zeroNext } from '../../zeroAgain.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../../model.ts';
 import { axesText, liveAxes, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
 import { PositionStatus } from '../../positionStatus.tsx';
-import { ProbeZ } from '../../probe/ProbeZ.ts';
 import { ageText } from '../../reportAge.ts';
 import { coord } from '../../status.ts';
-import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero, zeroBlocked } from '../../toolChangeControls.ts';
+import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero, toolZeroed } from '../../toolChangeControls.ts';
+import { zeroWaits } from '../../zeroSystem.ts';
+import { belowPosition, selectFirstNote } from './belowPosition.ts';
 import { IconButton } from '../../ui.ts';
 import { UnknownChip } from '../../unknownModal.ts';
 import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -45,12 +48,14 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
     if (!model || !snap || !idle || snap.overlays.length || !(snap.base.startsWith('IDLE_') || atToolChange(snap))) return;
     return manualReads(model, snap.epoch);
   }, [model, idle, snap?.epoch, snap?.base, snap?.overlays.length, snap?.live.xyzAt === undefined]);
-  const act = (icon: IconName, label: string, onClick: () => void, restriction: string | null = null): ComponentChild => {
-    const blocked = restriction ?? viewWait(view) ?? (icon === 'goZero' ? stale : null);
+  const again = zeroAgain(jobUi(view), currentFile.value?.preview);
+  const act: ZeroButton = (label, action, restriction = null) => {
+    const go = action.kind === 'go';
+    const blocked = restriction ?? viewWait(view) ?? (go ? goWaits(snap, action.axes) ?? stale : null);
     const on = enabled && blocked === null;
-    // At a tool change the one Zero left to press (Z) is the step's action, so it is blue.
-    const primary = on && icon === 'zeroHere' && atToolChange(snap);
-    return h(IconButton, { icon, label, primary, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(on ? { onClick } : { disabled: true }) });
+    // The one Zero to press now is blue: Z at a tool change until it is set, and in the Zero step what a restart left to set again.
+    const primary = on && !go && ((atToolChange(snap) && !toolZeroed(snap)) || zeroNext(snap, again, action.axes));
+    return h(IconButton, { icon: go ? 'goZero' : 'zeroHere', label, primary, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(on ? { onClick: () => choose(action) } : { disabled: true }) });
   };
   const move = zeroMove(model, hk, ui.homed, run);
   const choose = (v: PositionAction): void => {
@@ -62,12 +67,13 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const block = currentBlock(model);
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
-  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run, ui.reason), homed, tool, view, xyz, card, note: positionNote(snap, note) });
+  const below = actions ? belowPosition({ model: model ?? null, view, enabled, reason: ui.reason ?? null, run }) : null;
+  return positionSection({ below, m, age, block, model, actions, advanced, units, axes, row, act, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run, ui.reason), homed, tool, view, xyz, card, note: positionNote(snap, note) });
 }
 
 type PositionProps = { readonly model?: WorkspaceModel | null };
 
-function positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs, homed, tool, view, xyz, card, note }: { readonly m: SnapshotMessage | null; readonly age: { readonly text: string; readonly lag: string; }; readonly block: ControlBlock | null; readonly model: WorkspaceModel | null | undefined; readonly actions: boolean; readonly advanced: boolean; readonly units: string | null; readonly axes: readonly ("a" | "x" | "y" | "z")[]; readonly row: (a: MotionAxis) => PositionRow; readonly act: (icon: IconName, label: string, onClick: () => void, blocked?: string | null) => ComponentChild; readonly choose: (v: PositionAction) => void; readonly snap: SessionSnapshot | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly view: LiveView | null; readonly xyz: readonly ("a" | "x" | "y" | "z")[]; readonly card: ComponentChild | ComponentChild | null; readonly note: string | null }): ComponentChild {
+function positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, snap, wcs, homed, tool, view, xyz, below, card, note }: { readonly below: ComponentChild; readonly m: SnapshotMessage | null; readonly age: { readonly text: string; readonly lag: string; }; readonly block: ControlBlock | null; readonly model: WorkspaceModel | null | undefined; readonly actions: boolean; readonly advanced: boolean; readonly units: string | null; readonly axes: readonly ("a" | "x" | "y" | "z")[]; readonly row: (a: MotionAxis) => PositionRow; readonly act: ZeroButton;readonly snap: SessionSnapshot | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly view: LiveView | null; readonly xyz: readonly ("a" | "x" | "y" | "z")[]; readonly card: ComponentChild | ComponentChild | null; readonly note: string | null }): ComponentChild {
   return h(
     'section',
     { class: 'insp sec-position', 'data-region': 'position', 'aria-labelledby': 'position-title' },
@@ -86,8 +92,8 @@ function positionSection({ m, age, block, model, actions, advanced, units, axes,
     // UNKNOWN is one question on connect (unknownModal.ts); the panel keeps a small way back to it.
     block === null ? null : h(UnknownChip, { model: model ?? null }),
     snap?.overlays.includes('LOST') ? h('span', { class: 'muted' }, 'Last reported') : null,
-    positionGrid({ actions, advanced, units, axes, row, act, choose, snap, m, wcs, homed, tool, view, xyz }),
-    actions ? h(ProbeZ, { model: model ?? null }) : null,
+    positionGrid({ actions, advanced, units, axes, row, act, snap, m, wcs, homed, tool, view, xyz }),
+    below,
     card,
     note === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-position': 'note' }, note)
   );
@@ -122,8 +128,9 @@ function positionMachine({ model }: { readonly model: WorkspaceModel | null | un
 }
 
 type PositionAction = { readonly kind: 'set' | 'go'; readonly axes: readonly MotionAxis[] };
+type ZeroButton = (label: string, action: PositionAction, restriction?: string | null) => ComponentChild;
 
-function positionGrid({ actions, advanced, units, axes, row, act, choose, snap, m, wcs, homed, tool, view, xyz }: { readonly actions: boolean; readonly advanced: boolean; readonly units: string | null; readonly axes: readonly ("a" | "x" | "y" | "z")[]; readonly row: (a: MotionAxis) => PositionRow; readonly act: (icon: IconName, label: string, onClick: () => void, blocked?: string | null) => ComponentChild; readonly choose: (v: PositionAction) => void; readonly snap: SessionSnapshot | null; readonly m: SnapshotMessage | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly view: LiveView | null; readonly xyz: readonly ("a" | "x" | "y" | "z")[] }): ComponentChild {
+function positionGrid({ actions, advanced, units, axes, row, act, snap, m, wcs, homed, tool, view, xyz }: { readonly actions: boolean; readonly advanced: boolean; readonly units: string | null; readonly axes: readonly ("a" | "x" | "y" | "z")[]; readonly row: (a: MotionAxis) => PositionRow; readonly act: ZeroButton;readonly snap: SessionSnapshot | null; readonly m: SnapshotMessage | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly view: LiveView | null; readonly xyz: readonly ("a" | "x" | "y" | "z")[] }): ComponentChild {
   return h(
     'div',
     { class: `dro-grid${advanced ? ' dual' : ' single'}${actions ? '' : ' no-actions'}${snap?.overlays.includes('LOST') ? ' muted' : ''}`, role: 'table', 'aria-label': 'Position' },
@@ -131,16 +138,16 @@ function positionGrid({ actions, advanced, units, axes, row, act, choose, snap, 
     positionColumnHeads({ advanced, actions, units }),
     axes.map((a) => {
       const d = row(a);
-      return positionAxisRow({ a, d, advanced, actions, act, choose, snap });
+      return positionAxisRow({ a, d, advanced, actions, act, snap });
     }),
     // The status line on the grid's last row, with the X, Y and Z actions in the per-axis actions' column.
     m === null && !actions
       ? null
-      : positionStatusRow({ m, wcs, homed, tool, advanced, units, view, actions, act, xyz, choose, snap })
+      : positionStatusRow({ m, wcs, homed, tool, advanced, units, view, actions, act, xyz, snap })
   );
 }
 
-function positionAxisRow({ a, d, advanced, actions, act, choose, snap }: { readonly a: MotionAxis; readonly advanced: boolean; readonly d: PositionRow; readonly actions: boolean; readonly act: (icon: IconName, label: string, onClick: () => void, blocked?: string | null) => ComponentChild; readonly choose: (v: PositionAction) => void; readonly snap: SessionSnapshot | null }): ComponentChild {
+function positionAxisRow({ a, d, advanced, actions, act, snap }: { readonly a: MotionAxis; readonly advanced: boolean; readonly d: PositionRow; readonly actions: boolean; readonly act: ZeroButton;readonly snap: SessionSnapshot | null }): ComponentChild {
   // While a press waits to be sent, the last numbers stay, greyed. Everything else goes by `d` itself.
   const shown = d.last ?? d;
   const old = d.last ? { class: 'muted' } : {};
@@ -150,7 +157,7 @@ function positionAxisRow({ a, d, advanced, actions, act, choose, snap }: { reado
     h('span', { class: 'axis', role: 'rowheader' }, a.toUpperCase()),
     h('strong', { role: 'cell', 'data-position': 'work', ...old }, coord(shown.work)),
     advanced ? h('span', { role: 'cell', 'data-position': 'machine', ...old }, coord(shown.machine)) : null,
-    actions ? h('span', { class: 'dro-actions', role: 'cell' }, act('zeroHere', `Set ${a.toUpperCase()} work zero here`, () => choose({ kind: 'set', axes: [a] }), zeroBlocked(snap, [a])), act('goZero', `Go to ${a.toUpperCase()} zero`, () => choose({ kind: 'go', axes: [a] }), atToolChange(snap) ? TC_GO_REASON : null)) : null
+    actions ? h('span', { class: 'dro-actions', role: 'cell' }, act(`Set ${a.toUpperCase()} work zero here`, { kind: 'set', axes: [a] }, zeroWaits(snap, [a])), act(`Go to ${a.toUpperCase()} zero`, { kind: 'go', axes: [a] },atToolChange(snap) ? TC_GO_REASON : null)) : null
   );
 }
 
@@ -165,12 +172,12 @@ function positionColumnHeads({ advanced, actions, units }: { readonly advanced: 
   );
 }
 
-function positionStatusRow({ m, wcs, homed, tool, advanced, units, view, actions, act, xyz, choose, snap }: { readonly m: SnapshotMessage | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly advanced: boolean; readonly units: string | null; readonly view: LiveView | null; readonly actions: boolean; readonly act: (icon: IconName, label: string, onClick: () => void, blocked?: string | null) => ComponentChild; readonly xyz: readonly ("a" | "x" | "y" | "z")[]; readonly choose: (v: PositionAction) => void; readonly snap: SessionSnapshot | null }): ComponentChild {
+function positionStatusRow({ m, wcs, homed, tool, advanced, units, view, actions, act, xyz, snap }: { readonly m: SnapshotMessage | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly advanced: boolean; readonly units: string | null; readonly view: LiveView | null; readonly actions: boolean; readonly act: ZeroButton; readonly xyz: readonly ("a" | "x" | "y" | "z")[]; readonly snap: SessionSnapshot | null }): ComponentChild {
   return h(
     'div',
     { class: 'dro-row pos-status-row', role: 'row' },
     h('span', { class: 'pos-status-cell', role: 'cell' }, m === null ? null : h(PositionStatus, { wcs, homed, missing: axesText(m.snapshot.missingSwitchAxes ?? []), by: homed ? 'homing' : m.snapshot.notices.position?.by, tool: typeof tool === 'number' ? tool : null, units: advanced || units === null ? null : `Work in ${units}`, temporary: m.dro.marker?.g92 === true || offsetsView(view).temporaryInForce })),
-    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, 'XYZ'), act('zeroHere', `Set ${axesText(xyz)} work zero here`, () => choose({ kind: 'set', axes: xyz }), zeroBlocked(snap, xyz)), act('goZero', `Go to ${axesText(xyz)} zero`, () => choose({ kind: 'go', axes: xyz }), atToolChange(snap) ? TC_GO_REASON : null)) : null
+    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, 'XYZ'), act(`Set ${axesText(xyz)} work zero here`, { kind: 'set', axes: xyz }, zeroWaits(snap, xyz)), act(`Go to ${axesText(xyz)} zero`, { kind: 'go', axes: xyz },atToolChange(snap) ? TC_GO_REASON : null)) : null
   );
 }
 
@@ -190,7 +197,7 @@ function positionNote(s: SnapshotMessage['snapshot'] | null, note: string | null
   if (!s?.motion && s?.live.positionWarning) return s.live.positionWarning;
   if (note !== null) return note;
   const change = s?.notices.change;
-  return change?.unverified ? change.text : null;
+  return change?.unverified ? change.text : selectFirstNote(s);
 }
 
 // The worker requests omitted endpoints at idle. The panel reads once at

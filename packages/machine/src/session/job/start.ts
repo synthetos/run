@@ -8,6 +8,7 @@ import { travelStartRefusal } from '../jobTravel.ts';
 import { POLL_TOKENS } from '../motion.ts';
 import { settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
+import { startBlock } from '../zeroBlock.ts';
 import { zeroUnread } from '../zeroReads.ts';
 import { type JobLayerTx } from './contract.ts';
 import type { ToolInConfirm } from './holdTypes.ts';
@@ -115,8 +116,15 @@ function startRefusal(t: JobLayerTx): Decision | null {
   if (j === null || j.phase === 'loading') return deny('No job is loaded and checked.', 'Open a file and wait for the check.');
   if (j.phase === 'blocked' || j.report?.blocked === true) return deny('The check found something that stops this file.', 'Fix the file, or accept the offered changes.');
   if (j.phase !== 'ready' && j.phase !== 'done' && j.phase !== 'stopped' && j.phase !== 'failed') return deny('This job is already running.', 'Use Pause or Stop job.');
+  return boardRefusal(s, j);
+}
+
+/** What the board and its zeros say against a start now. */
+function boardRefusal(s: SessionState, j: JobState): Decision | null {
   const busy = startBusy(s);
   if (busy !== null) return busy;
+  const zero = startBlock(s, j.report);
+  if (zero !== null) return deny(zero.text, '');
   if (s.reports.phase === 'seeding' || s.reports.phase === 'pending' || s.reports.phase === 'configuring') return deny('The connection is still being set up.', 'Wait a moment.');
   return null;
 }
@@ -124,7 +132,8 @@ function startRefusal(t: JobLayerTx): Decision | null {
 /** After a job Start waits for the reads that say where zero is, and goes before the others (afterJobReads.ts). */
 function startBusy(s: SessionState): Decision | null {
   if (zeroUnread(s) === 'read') return deny('Wait a moment.', '');
-  return s.motion !== null || s.rxm.step !== null || otherLinesWait(s) ? deny('The machine is busy.', 'Wait until it is idle.') : null;
+  const busy = s.positionCount.look !== undefined || s.motion !== null || s.rxm.step !== null || otherLinesWait(s);
+  return busy ? deny('The machine is busy.', 'Wait until it is idle.') : null;
 }
 
 function confirmStart(s: SessionState, j: JobState, confirm: Extract<SessionIntent, { intent: 'startJob' }>['confirm']): Decision | null {

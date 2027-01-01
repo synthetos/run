@@ -11,6 +11,7 @@ import { jobActive, jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
 import { clearMotionNotice, idleBase } from '../motion.ts';
 import { lineGivenUp } from '../owedLines.ts';
+import { startBlock } from '../zeroBlock.ts';
 import type { LoadFinished, JobReportSummary, JobState, PendingRead, SessionIntent } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -139,7 +140,7 @@ export function finishModes(t: JobLayerTx, at: number, needs: NonNullable<ModesF
   }
   // OD-24 (review M1): the values this check uses, kept for the Resume re-check after a Z re-zero.
   const source = t.s.job!.source;
-  patchJob(t, { axisReadings: t.s.values, startValues: t.s.values, check: { purpose: 'start', epoch: t.s.epoch, source } });
+  patchJob(t, { axisReadings: t.s.values, startValues: t.s.values, lastZeros: undefined, check: { purpose: 'start', epoch: t.s.epoch, source } });
 }
 
 export function finishStart(t: JobLayerTx, at: number, result: NonNullable<LoadFinished['plan']>): void {
@@ -156,6 +157,12 @@ export function finishStart(t: JobLayerTx, at: number, result: NonNullable<LoadF
   const travel = travelStartRefusal(report, t.s.job?.travelConfirmed);
   if (travel !== null) {
     startFailed(t, at, `The job did not start. ${travel}`);
+    return;
+  }
+  // The same for a saved zero that is open: the file is checked again with the system the board is in now.
+  const zero = startBlock(t.s, report);
+  if (zero !== null) {
+    startFailed(t, at, `The job did not start. ${zero.text}`);
     return;
   }
   if (lineGivenUp(t.s) !== undefined) {

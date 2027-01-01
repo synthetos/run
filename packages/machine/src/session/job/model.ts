@@ -1,4 +1,4 @@
-import { type JsonObject } from '@synthetos/protocol';
+import { type JsonObject, type JsonValue } from '@synthetos/protocol';
 import {
   CEILING_SECONDS,
   DEFAULT_K,
@@ -10,15 +10,20 @@ import {
   type Wcs
 } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
+import { toolLength } from '../restOffset.ts';
 import { sessionSettings } from '../settingWrite.ts';
 import type { Axis, SessionState } from '../types.ts';
 import { dialect, numberOf } from './shared.ts';
 
 function groupOf(s: SessionState, token: string): AxisValues | undefined {
   const v = s.values[token];
-  if (v === undefined || v.status !== 0 || typeof v.value !== 'object' || v.value === null || Array.isArray(v.value)) return undefined;
+  return v === undefined || v.status !== 0 ? undefined : axisValues(v.value);
+}
+
+function axisValues(value: JsonValue | null | undefined): AxisValues | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
   const out: Partial<Record<'X' | 'Y' | 'Z' | 'A' | 'B' | 'C', number>> = {};
-  for (const [k, x] of Object.entries(v.value as JsonObject)) {
+  for (const [k, x] of Object.entries(value as JsonObject)) {
     const n = numberOf(x);
     const axis = k.toUpperCase();
     if (n !== undefined && ['X', 'Y', 'Z', 'A', 'B', 'C'].includes(axis)) out[axis as 'X'] = n;
@@ -68,12 +73,13 @@ export function liveStart(s: SessionState): StartState {
   const machine = groupOf(s, 'mpo');
   const g28 = groupMm(s, 'g28', units);
   const g30 = groupMm(s, 'g30', units);
-  // The tool length offset (G43.1) is not readable on its own: the board's work offset `ofs` is the active
-  // coordinate offset (with G92 when applied) plus it (@cite EN canonical_machine.c:348-353), so it is the rest.
-  const ofs = groupOf(s, 'ofs');
+  // The tool length offset (G43.1) is not readable on its own: the offset in force is the active coordinate offset
+  // (with G92 when applied) plus it (@cite EN canonical_machine.c:348-353), so it is the rest (restOffset.ts).
   const wcs = coor !== undefined && coor >= 1 && coor <= 6 ? (WCS_OF[coor - 1] as Wcs) : undefined;
-  const coord = wcs === undefined ? undefined : offsets[wcs];
-  const toolOffset = liveToolOffset(ofs, coord, g92);
+  const toolOffset = toolLength({
+    ofs: groupOf(s, 'ofs'), work: groupMm(s, 'pos', units), machine: axisValues(s.values['pos']?.machine),
+    saved: wcs === undefined ? undefined : offsets[wcs], g92, inInches: units === 0,
+  });
   const defaults = liveDefaults(s);
   return {
     ...(typeof s.identity?.fb === 'number' ? { firmwareBuild: s.identity.fb } : {}),
@@ -138,22 +144,6 @@ export function optionalStopOn(s: SessionState): boolean {
 /** Sanitises the pending text with the live board's values (SAFETY §4.7). `start`: a typed move's, with the feed in effect (typedTravel.ts). Pure. */
 export function sanitizeLive(s: SessionState, text: string, c22: boolean, start: StartState = liveStart(s)): SanitizeResult {
   return sanitizeJob(text, dialect(s), { motion: liveMotion(s), start, c22, optionalStop: optionalStopOn(s) });
-}
-
-function liveToolOffset(ofs: AxisValues | undefined, coord: AxisValues | undefined, g92: AxisValues | undefined): AxisValues | undefined {
-  let toolOffset: AxisValues | undefined;
-  if (ofs !== undefined && coord !== undefined && g92 !== undefined) {
-    const applied = Object.values(g92).some((v) => v !== 0);
-    const t: Partial<Record<'X' | 'Y' | 'Z', number>> = {};
-    for (const a of ['X', 'Y', 'Z'] as const) {
-      const o = ofs[a];
-      const c = coord[a];
-      const g = g92[a];
-      if (o !== undefined && c !== undefined && g !== undefined) t[a] = Math.round((o - c - (applied ? g : 0)) * 1e4) / 1e4;
-    }
-    toolOffset = t;
-  }
-  return toolOffset;
 }
 
 const plane = (v: number | undefined): 'G17' | 'G18' | 'G19' | undefined => (v === 0 ? 'G17' : v === 1 ? 'G18' : v === 2 ? 'G19' : undefined);

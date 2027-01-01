@@ -9,6 +9,7 @@ import type { Locator, Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
 import { session, PORT } from './jobFlow.ts';
+import { openPoweredBoard } from './poweredBoard.ts';
 import { setupRecord } from './accountRecords.ts';
 import { next, open, shot as shotIn, step } from './wizardPage.ts';
 
@@ -17,14 +18,17 @@ const OWNER_BOARD = { fb: 449.01, fv: 0.97, hv: 8, layout: 10002 } as const;
 
 /** Connects the fake board as a reload would after a session that ended while connected (the W6 marker). */
 async function connectAfterReload(worker: Worker, build?: Record<string, unknown>): Promise<void> {
-  if (build !== undefined) {
+  if (build === undefined) {
+    // X still homed: a board that did not restart, so "Position is right" is an answer.
+    await openPoweredBoard(worker, [], { homed: ['x'] }, true);
+  } else {
     await worker.evaluate((b) => {
       const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
       scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
       scope.__RUN_FAKE_SERIAL__.next = { build: b };
     }, build);
+    expect(await request(worker, { v: 3, kind: 'open', port: PORT, previousSessionEnded: true })).toMatchObject({ ok: true });
   }
-  expect(await request(worker, { v: 3, kind: 'open', port: PORT, previousSessionEnded: true })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).overlays, { timeout: 15_000 }).toContain('UNKNOWN');
   await expect.poll(async () => { const s = await session(worker); return s.reports.phase === 'done' || s.overlays.includes('READ_ONLY'); }, { timeout: 15_000 }).toBe(true);
 }

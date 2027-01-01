@@ -39,7 +39,7 @@ function* summary(result: SanitizeResult, k: number): Generator<void, JobReportS
     ...(firstTool === null ? {} : { firstTool: Object.freeze(firstTool) }),
     blocked: result.report.blocked, counts, blocks, splits: result.report.splits.length,
     longestMoveSeconds: result.report.longestMoveSeconds, endState: result.report.endState,
-    toolChanges: Object.freeze(toolChanges), startsSpindle, speeds: [...speeds], seconds: seconds * k,
+    toolChanges: Object.freeze(toolChanges), startsSpindle, speeds: [...speeds], seconds: seconds * k, zeros: result.zeros,
   };
 }
 

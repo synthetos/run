@@ -35,6 +35,10 @@ export type { ProbeRun, ProbeSettings, ProbeZState } from './probe/state.ts';
 export type { ProbeBlock, ProbeInputReading, ProbeOutcome, ProbePlan, ProbeSnapshot, ProbeStep, ProbeTouch } from './probe/types.ts';
 export type { LiftBuild, LiftChance, LiftChoice, LiftSetting, StopOrigin, StopSource } from './stopLift/types.ts';
 export type { LiftOutcome, LiftView } from './stopLift/view.ts';
+export { mergedRecords } from './openZeros.ts';
+export { zeroRecord } from './positionCount.ts';
+export type { OpenZeros, RunningTime, ZeroAxis, ZeroRecord } from './liveState.ts';
+export type { CountView, ZeroBlock } from './zeroBlock.ts';
 
 export { FirmwareSession } from './firmwareSession.ts';
 export type { SessionExecutor } from './sessionExecutor.ts';

@@ -21,7 +21,10 @@ beforeEach(() => { toolStore.value.value = SEED_TOOLS; });
 
 it.each([['breakpoint', 'W43'], ['programStop', 'W17']] as const)('keeps the %s warning and disables Stop without a handler', (phase, warning) => {
   const { model, job: send } = liveModel(snap({ job: job({ phase, message: 'Stopped here' }) }));
-  const html = renderToString(h(JobStopCard, { model }));
+  const panel = renderToString(h(JobStopCard, { model }));
+  expect(panel).toContain(`data-safety="${warning}"`);
+  expect(panel).not.toMatch(/job-resume|data-machine-control="job-stop"/);
+  const html = renderToString(h(JobStopCard, { model, compact:true }));
   expect(html).toContain(`data-safety="${warning}"`);
   expect(html).toContain('data-action="job-resume"');
   expect(html).toMatch(/data-machine-control="job-stop" disabled/);

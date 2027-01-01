@@ -12,6 +12,7 @@ import {
 } from '../motionLines.ts';
 import { zeroRefusal, zeroSystem } from '../toolZero.ts';
 import type { SessionIntent, SessionState } from '../types.ts';
+import { goBlock } from '../zeroBlock.ts';
 import { type MotionTx } from './contract.ts';
 import { clearMotionNotice, newCtx, queueLine, requestPoll, startChange, tick } from './effects.ts';
 import { ALLOWED, LETTER, TOOL_CHANGE_ZERO } from './limits.ts';
@@ -20,6 +21,8 @@ import { deny, machineZ, precondition, validAxisList } from './model.ts';
 export function onGoToZero(t: MotionTx, request: Extract<SessionIntent, { readonly intent: 'goToZero' }>, s: SessionState): Decision {
   const { axes, safeZ } = request;
   if (!validAxisList(axes)) return deny('Go to zero names one or more of X, Y, Z and A.', 'Choose an axis.');
+  const open = goBlock(s, axes);
+  if (open !== null) return deny(open.text, '');
   const letters = axes.map((a) => LETTER[a]);
   const planar = letters.filter((l) => l !== 'Z');
   // Explicit absolute millimetres first, on a line of its own, answered before any move (R1): `G53 G0 Z`

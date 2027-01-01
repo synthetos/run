@@ -1,3 +1,4 @@
+import { checkAgain } from '../changeReceipt.ts';
 import { settleCutJob } from '../cutJob.ts';
 import { retireAlarmNotices } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
@@ -8,6 +9,7 @@ import {
   homeLine,
   setPositionLine
 } from '../motionLines.ts';
+import { homedBySwitch, settleCount } from '../positionCount.ts';
 import { sessionSettings } from '../settingWrite.ts';
 import type { FollowUp, JogAxis, SessionIntent, SessionState } from '../types.ts';
 import { forgetWorkZeros } from '../workZeros.ts';
@@ -63,8 +65,17 @@ function unverified(): Decision {
   return deny('Position not verified.', 'The machine is not homed: home again before relying on positions.');
 }
 
-export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
+export function onPositionVerify(t: MotionTx, s: SessionState, forRestore: boolean): Decision {
   if (s.live.interruptedHome || s.live.interruptedJob) return unverified();
+  // A board that restarted counts from 0 again: then the answer is no reason to trust the position. Without motion
+  // nothing is trusted by it, and nothing else could end the question.
+  if (motionCapable(s, t.config) && s.positionCount.check !== undefined) {
+    if (!forRestore) return unverified();
+    // Without the overlay, and not idle: settings can be written, nothing jogs or starts, and the question is asked
+    // again once the restore is over (restoreEnded).
+    t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
+    return ALLOWED;
+  }
   // positionVerify (the reducer passes nothing else here). The user has checked the machine: UNKNOWN clears.
   // Without motion (a read-only release or board) the base stays CONNECTED_UNKNOWN; nothing moves either way.
   const overlays = s.overlays.filter((o) => o !== 'UNKNOWN');
@@ -103,17 +114,31 @@ export function onPositionRead(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'
   if (then === 'homed' && recordHomeFailure(t, at)) return;
   if (then === 'homed' && s.motion?.axes) {
     noteHomed(t, s.motion.axes);
+    homedBySwitch(t, s.motion.axes);
     forgetWorkZeros(t, s.motion.axes);
   }
   const homed = verifiedHome(t, then, at);
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
-  if (homed) settleCutJob(t);
+  if (homed) {
+    settleCutJob(t);
+    settleCount(t);
+  }
   // Distinguish a manual origin from a switch homing even if both report home 1.
   if (homed) t.set({ notices: { ...t.s.notices, positionSettled: true, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
   if (then === 'homed') finishSearch(t, at);
   // Nothing else of ours runs and the base is idle-class (an alarm meanwhile has moved it to ALARM): follow the homing state.
   if (t.s.motion !== null || !SETTLE_BASES.has(t.s.base)) return;
-  t.set({ base: t.s.overlays.length === 0 ? idleBase(t.s) : 'CONNECTED_UNKNOWN' });
+  t.set({ base: settledBase(t.s) });
+  if (then === 'homed') checkHomed(t);
+}
+
+/** The travel of an open file was judged with this axis not homed (travelCheck.ts). An unknown position comes first. */
+function checkHomed(t: MotionTx): void {
+  if (t.s.base !== 'CONNECTED_UNKNOWN') checkAgain(t);
+}
+
+function settledBase(s: SessionState): SessionState['base'] {
+  return s.overlays.length === 0 && s.positionCount.check === undefined ? idleBase(s) : 'CONNECTED_UNKNOWN';
 }
 
 // A read of the stranded coordinate, even a complete one, cannot re-establish

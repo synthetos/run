@@ -11,7 +11,7 @@ export function SetupFoot({view,inlineIssues,dragging=false}: {view:LiveView;dra
   const n = plan?.ok ? plan.changes.length : Object.keys(plannedDrafts(view)).length;
   if (!n) return <footer class="bs-foot"/>;
   const reason = editBlocked(view) ?? settingsWriteBlocked(view);
-  return <footer class="bs-foot">
+  return <footer class="bs-foot" data-dragging={dragging}>
     {reason && <small><WriteReason view={view} reason={reason}/></small>}
     <button type="button" disabled={dragging||applyRunning(view)} onClick={()=>clearDraft()}>Discard</button>
     <button type="button" class="bs-write" disabled={dragging||(inlineIssues && plan?.ok===false)||!!reason||view.apply.kind!=='idle'} onClick={openReview}>

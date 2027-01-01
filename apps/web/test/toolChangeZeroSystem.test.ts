@@ -10,6 +10,7 @@ import { createWorkspaceModel, type LiveActions } from '../src/workspace/model.t
 import { offsetsView } from '../src/workspace/motion.ts';
 import { toolZero, zeroBlocked } from '../src/workspace/toolChangeControls.ts';
 import { PositionPanel, ZeroSection } from '../src/workspace/views/RunView.tsx';
+import { ToolChangePanel } from '../src/workspace/views/run/ToolChangePanel.tsx';
 import { snap, view, type Snapshot } from './runMotionHarness.ts';
 
 const REFUSAL = "The file uses G54 and G55 after this tool change, so Z can't be zeroed here.";
@@ -69,9 +70,24 @@ describe('otherwise the active system stays', () => {
   });
 });
 
-it('more than one system: the Z zero button is off and says why; the card stays as it is', () => {
-  const s = at({ system: null, work: null, offset: null, refusal: REFUSAL });
-  expect(zeroBlocked(s, ['z'])).toBe(REFUSAL);
+it('once Z is zeroed here its button is no longer the blue one, and the step is ticked (WK-8)', () => {
+  const blue = (zeroed?: true) => {
+    const s = at(null);
+    const job = { ...s.job, toolChange: { ...s.job?.toolChange, ...(zeroed && { zeroed }) } };
+    return /class="[^"]*primary[^"]*"[^>]*aria-label="Set Z work zero here"/.test(shown(PositionPanel, { ...s, job } as Snapshot));
+  };
+  expect([blue(), blue(true)]).toEqual([true, false]);
+  const steps = (zeroed: boolean) => renderToString(h(ToolChangePanel, { tool: 2, facts: undefined, advanced: false, zeroOff: null, zeroed }));
+  expect(steps(true)).toMatch(/data-done="true"[^>]*>Zero Z: press Zero on the Z row\.<svg/);
+  expect(steps(false)).not.toContain('<svg');
+});
+
+it.each([
+  { label: 'more than one system', refusal: REFUSAL },
+  { label: 'the file sets Z itself', refusal: "The file sets Z itself after this tool change (G43.1, line 20), so Z can't be zeroed here." },
+])('$label: the Z zero button is off and says why; the card stays as it is', ({ refusal }) => {
+  const s = at({ system: null, work: null, offset: null, refusal });
+  expect(zeroBlocked(s, ['z'])).toBe(refusal);
   expect(toolZero(s)).toBeNull();
-  expect(shown(PositionPanel, s)).toContain(REFUSAL);
+  expect(shown(PositionPanel, s)).toContain(refusal);
 });

@@ -40,6 +40,7 @@ import { materialColor, selectedMachine } from '../library.ts';
 import { useLiveWorkZero } from '../liveZero.ts';
 import { connected, type WorkspaceModel } from '../model.ts';
 import { useAutoZero } from '../useAutoZero.ts';
+import { openAxes } from '../zeroAgain.ts';
 import { type StopHooks } from './JobViews.ts';
 import { runLayout } from './run/layout.tsx';
 import { PHASE_LABEL } from './run/steps.tsx';
@@ -108,7 +109,9 @@ function previewProps({ ui, spawn, spawnCarve, marker, tool, reportedLine, job, 
 }
 
 function previewJob({ job, ui }: { readonly job: JobView | null; readonly ui: JobUi }): NonNullable<PreviewPanelProps['job']> | null {
-  return job === null ? null : { executing: job.executing?.line ?? null, sentThrough: job.sentThrough, toolChange: job.toolChange, carve: { id: job.id, hash: job.hash, startedAt: job.startedAt, executing: job.executing?.line ?? null, active: ui.active } };
+  return job === null ? null : {
+    stoppedLine: job.phase === 'toolChange' ? job.toolChange?.line ?? null : job.phase === 'breakpoint' ? job.stop?.line ?? null : null,
+    executing: job.executing?.line ?? null, sentThrough: job.sentThrough, toolChange: job.toolChange, carve: { id: job.id, hash: job.hash, startedAt: job.startedAt, executing: job.executing?.line ?? null, active: ui.active } };
 }
 
 function previewSession({ model }: { readonly model: WorkspaceModel | null }) {
@@ -121,6 +124,11 @@ function previewSession({ model }: { readonly model: WorkspaceModel | null }) {
   return { ui, live, reportedLine, job, starve };
 }
 
+/** An X or Y zero that is to be set again says nothing about where the stock is: the plan's own counts until then. */
+function whereZeroIs<T>(s: JobUi['snapshot'], report: T, preview: NonNullable<typeof currentFile.value>['preview'] | null): T | null {
+  return openAxes(s, preview?.cutSystems).some((axis) => axis !== 'z') ? null : report;
+}
+
 function usePreviewScene(live: import('../model.ts').LiveView | null, ui: JobUi) {
   const active = plannedJob(activeJob.value);
   // The live machine (preview/livePlacement.ts): the job placed where the board is once its position is established, its work position mapped into the path's frame at the line it reports (pathFrame.ts).
@@ -130,7 +138,7 @@ function usePreviewScene(live: import('../model.ts').LiveView | null, ui: JobUi)
   const preview = currentFile.value?.preview ?? null;
   const path = useLivePathFrame(preview, ui.job);
   const shift = cutShift(snap, preview?.cutSystems, ui.active);
-  const liveZero = useLiveWorkZero(liveReport, path, shift);
+  const liveZero = useLiveWorkZero(whereZeroIs(snap, liveReport, preview), path, shift);
   const zeroAt = active === null ? null : effectiveZero(active, active.placement.plannedZero ? liveZero : null);
   const planned = useMemo(() => (active === null || zeroAt === null ? null : jobScene(active, sceneColors(tokenReader()), materialColor(active.setup.stock.materialRef.id), zeroAt)), [active, zeroAt?.x, zeroAt?.y, zeroAt?.z]);
   useAutoZero(active);

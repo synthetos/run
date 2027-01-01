@@ -1,6 +1,8 @@
-import { useState } from 'preact/hooks';
+/** @jsxImportSource preact */
+import { useEffect, useState } from 'preact/hooks';
 import { currentBlock } from '../../ControlBlockCard.tsx';
 import { CheckCard } from '../check/CheckCard.tsx';
+import { systemToSelect } from '../../cutZero.ts';
 import { switchHomed } from '../../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
 import { jobControls } from '../JobStatusCard.ts';
@@ -15,6 +17,9 @@ import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
 import { fileSpeedRanges } from '../../run/boardSpeed.ts';
 import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
+import { zeroAgain } from '../../zeroAgain.ts';
+import { zeroAsk } from '../../zeroCard.ts';
+import { zeroComesNext } from '../../zeroSystem.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
 import type { FileFacts } from '../../samples.ts';
 import { JobStatus, JobStopCard, type StopHooks } from '../JobViews.ts';
@@ -30,18 +35,27 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const view = model?.live.value ?? null;
   const ui = jobUi(view);
   const tool = ui.job?.phase === 'toolChange' && ui.job.toolChange !== null;
-  const zero = uiLevel.value.value === 'advanced' && !currentBlock(model) ? onZeroZ : undefined;
+  const block = currentBlock(model);
+  const zero = zeroZ(block, onZeroZ);
+  const tooHigh = zeroTooHighFor(ui.job, result);
   const receipt = useReceipt(ui, result);
+  const again = zeroAgain(ui, result);
   const current = currentFacts(result, ui);
+  const ask = zeroAsk(ui.snapshot, block);
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
-  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null },
+  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: tooHigh || ask.press === 'check' || zeroComesNext(ui.snapshot, again) },
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui), tooHigh: zeroTooHighFor(ui.job, result) }),
+      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui, result), tooHigh, again, ask }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onView }),
         step === 'run' ? h(JobStopCard, { model, ...stops, onZeroZ: zero, facts: current }) : null,
         !receipt.reviewing ? h(JobStatus, { model, ...stops, facts: current, compact: tool, footer:true }) : null));
+}
+
+/** Re-zero Z… on the tool change card: in Advanced, while nothing blocks the machine. */
+function zeroZ(block: ReturnType<typeof currentBlock>, onZeroZ: (() => void) | undefined): (() => void) | undefined {
+  return uiLevel.value.value === 'advanced' && !block ? onZeroZ : undefined;
 }
 
 /**
@@ -51,8 +65,26 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
  */
 function runningFooter(ui: JobUi, stops: StopHooks, onRunStep: WorkspaceModel | null): ComponentChild | null {
   if (!ui.active || ui.job?.startedAt == null) return null;
-  const resume = ui.job.phase === 'toolChange' && ui.job.toolChange !== null && onRunStep?.actions.value?.job !== undefined;
-  return h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob), resume ? h(ToolResumeButton, null) : null);
+  return h(RunningFooter, { job: ui.job, stops, model: onRunStep });
+}
+
+function RunningFooter({ job, stops, model }: {
+  job: NonNullable<JobUi['job']>; stops: StopHooks; model: WorkspaceModel | null;
+}) {
+  const [note, setNote] = useState<string | null>(null);
+  const send = model?.actions.value?.job;
+  const paused = job.phase === 'programStop' || job.phase === 'breakpoint';
+  useEffect(() => setNote(null), [job.phase, model]);
+  const tool = job.phase === 'toolChange' && job.toolChange !== null;
+  return <>
+    {paused && send && <p role="status" class="unavailable resume-reason">{note}</p>}
+    <div class="job-step-actions">
+      {jobControls(stops.onPause, stops.onStopJob)}
+      {tool && send && <ToolResumeButton />}
+      {paused && send && <button type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
+        onClick={() => void send({ op:'resume', skip:false, spindleRestart:false }).then(setNote)}>Resume</button>}
+    </div>
+  </>;
 }
 
 function useReceipt(ui: JobUi, result: PreviewResult | null) {
@@ -83,16 +115,17 @@ function fileCheckPanel({ tools, step, ui, result, facts, onView, ranges }: { re
       reason: ui.snapshot?.classification?.reason, dialect: ui.snapshot?.classification?.dialectId,
     }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.')
-      : h(CheckCard, { snapshot: ui.connected ? ui.snapshot : null, key: result.hash, ranges, tools, result, job: ui.job, onView, travel: setupTravel(ui) }));
+      : h(CheckCard, { snapshot: ui.connected ? ui.snapshot : null, key: result.hash, ranges, tools, result, job: ui.job, onView, travel: setupTravel(ui, result) }));
 }
 
 export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase;
 
-function setupTravel(ui: JobUi): string | null {
+function setupTravel(ui: JobUi, result: PreviewResult | null): string | null {
   const travel = ui.job?.report?.travel;
   // A block is about an axis that is homed, whatever the others are.
-  if (!ui.connected || !travel || (travel.block === null && !switchHomed(ui.snapshot))) return null;
-  return placeTravelText({ connected: true, homed: true, travel });
+  // With a zero to set again, the check was made at the old one.
+  if (!ui.connected || ui.snapshot?.positionCount.start || !travel || (travel.block === null && !switchHomed(ui.snapshot))) return null;
+  return placeTravelText({ connected: true, homed: true, travel, other: systemToSelect(ui.snapshot, result?.cutSystems) });
 }
 
 function currentFacts(result: PreviewResult | null, ui: JobUi) {

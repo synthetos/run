@@ -13,6 +13,8 @@ const SWITCHES = { __layout: 10002, xam: 1, yam: 1, zam: 1, aam: 0, xsn: 1, xsv:
 
 async function cutOff(recorded: boolean, eeprom?: Readonly<Record<string, number>>) {
   const h = await jobHarness(eeprom ? { device: { eeprom } } : {});
+  // On for longer than the link is away below: then its running time proves that it did not restart meanwhile.
+  await h.run(30_000);
   await start(h, `M3 S1000\n${zigzag(200)}`);
   expect(await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 10)).toBe(true);
   // Between two lines: a half line left on the board is another case (ORPHANED_MOTION at the first read).

@@ -18,6 +18,11 @@
 .zero-issue { color:var(--warn); }
 .zero-issue button, .zero-act svg { flex:none; }
 .zero-panel .zero-act { min-height:36px; }
+/* Three lines: "Select G54 first." comes and goes in it. The button's picture makes its line a little taller. */
+.zero-panel.names-system .zero-act { min-height:calc(3lh + 2px); }
+.zero-again { color:var(--danger); font-weight:600; }
+.zero-offer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; }
+.zero-offer .probe-z { margin:0; }
 .zero-done svg { color:var(--ok); }
 .zero-done strong { font-weight:600; }
 .zero-key { display:inline-flex; vertical-align:-4px; padding:1px 3px; border:1px solid var(--field); border-radius:4px; background:var(--sheet); }

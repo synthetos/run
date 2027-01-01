@@ -31,6 +31,8 @@ export interface StopSession {
   beforeActuation?: () => void;
   subscribe(listener: () => void): unknown;
   stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow', from?: StopSource): Promise<StopAck['accepted']>;
+  /** False when the last port did not close. Without it a Disconnect is never quiet for the other tabs. */
+  portReleased?(): Promise<boolean>;
 }
 
 export type { LockState } from './machineLock.ts';
@@ -87,6 +89,8 @@ export class MachineStopService {
   get lock(): LockState { return this.#lock.lock; }
   get machine(): string | null { return this.#lock.machine; }
   sync(): void { this.#lock.sync(); this.#rest.update(this.lock); }
+  /** This worker's page is being closed or reloaded (pagePulse.ts). */
+  pageLeaving(): void { this.#rest.pageLeaving(); }
   #write(request: StopRequest): Promise<StopAck['accepted']> {
     if (request.action === 'stopJob') return this.#session.stopWritten('stopJob', pressSource(request, tabClock()));
     return this.#session.stopWritten(request.action === 'pause' ? 'feedhold' : 'spindleOffNow');

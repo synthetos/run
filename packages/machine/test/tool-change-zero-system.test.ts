@@ -2,6 +2,7 @@
  * Z zero at a tool change goes to the coordinate system the file next cuts or moves Z in, not to the one active at the
  * stop (SAFETY H74). The session against the edge-next model: what counts is where the next cut goes on the machine.
  */
+import { PAUSED_AT_REST, STOP_TEXT } from '@synthetos/safety';
 import { describe, expect, it } from 'vitest';
 import { onJobResume, type JobLayerTx } from '../src/session/job.ts';
 import { noteZeroed, toolZeroView, zeroRefusal } from '../src/session/toolZero.ts';
@@ -116,10 +117,15 @@ describe('what the page is told', () => {
   it('the position in the system the zero goes to, before and after the zero', async () => {
     const h = await atChange(file(...CUT('G54')));
     const zero = () => h.session.snapshot.job?.toolChange?.zero;
+    const done = () => h.session.snapshot.job?.toolChange?.zeroed;
+    expect(done()).toBeUndefined();
     expect(h.session.state.live.pos.z).toBeCloseTo(15, 3); // in G55
     expect(zero()).toMatchObject({ system: 'G54', work: { x: 0, y: 0, z: 5 }, offset: { z: -10 }, refusal: null });
     h.session.request({ intent: 'setWorkZero', axes: ['z'] });
+    // Sent is not done: only the read-back is.
+    expect(done()).toBeUndefined();
     await h.run(3000);
+    expect(done()).toBe(true);
     expect(h.session.state.notices.change?.kind).toBe('done');
     // The total offset read back is the active system's: not the point that was zeroed.
     expect(h.session.state.notices.change?.workZero).toBeUndefined();
@@ -144,6 +150,55 @@ describe('what the page is told', () => {
     expect(without({ live: { ...state.live, coor: undefined } as never })).toMatchObject({ system: 'G54', work: null, offset: { z: -10 } });
     // An axis the offset does not hold has no number.
     expect(without(values('g54', { ...g54, value: { z: -10 } }))?.work).toEqual({ z: 5 });
+  });
+});
+
+describe('"Z was zeroed here" is for that stop only', () => {
+  const TEXT = file(...CUT('G54'));
+  const change = (h: Harness) => h.session.snapshot.job?.toolChange;
+  const atTool = (h: Harness, tool: number) => runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange' && change(h)?.tool === tool);
+
+  it('the second tool change of a job starts without it', async () => {
+    const h = await zeroedAtChange(file(...CUT('G54'), 'M5', 'T2 M6', 'S1000 M3', ...CUT('G54')));
+    expect(change(h)).toMatchObject({ tool: 1, zeroed: true });
+    const answer = h.session.resumeChecked({ intent: 'resume' });
+    await h.run(5);
+    expect(await answer).toEqual({ allowed: true });
+    expect(await atTool(h, 2)).toBe(true);
+    await h.run(1000);
+    expect(change(h)?.zeroed).toBeUndefined();
+  });
+
+  it('after Stop job the same file starts without it', async () => {
+    const h = await zeroedAtChange(TEXT);
+    expect(change(h)?.zeroed).toBe(true);
+    expect(h.session.request({ intent: 'stopJob' })).toEqual({ allowed: true });
+    await h.run(12_000);
+    expect(h.session.snapshot.job?.phase).toBe('stopped');
+    await start(h, TEXT);
+    expect(await atTool(h, 1)).toBe(true);
+    await h.run(1000);
+    expect(change(h)?.zeroed).toBeUndefined();
+  });
+
+  it('after a reset of the board the same file starts without it', async () => {
+    const h = await zeroedAtChange(TEXT);
+    expect(change(h)?.zeroed).toBe(true);
+    h.device.receive(0x18, false);
+    await h.run(4000);
+    expect(h.session.snapshot.job?.phase).toBe('failed');
+    h.session.request({ intent: 'ackFault' });
+    await h.run(5000);
+    expect(h.session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    await h.run(5000);
+    expect(h.session.snapshot.overlays).toEqual([]);
+    // After a restart the zeros are set again before Start.
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    await h.run(3000);
+    await start(h, TEXT);
+    expect(await atTool(h, 1)).toBe(true);
+    await h.run(1000);
+    expect(change(h)?.zeroed).toBeUndefined();
   });
 });
 
@@ -212,6 +267,10 @@ describe('Pause while the zero is under way (TZ-1)', () => {
     expect(h.session.request({ intent: 'feedhold' })).toEqual({ allowed: true });
     await h.run(8000);
     expect(h.session.state).toMatchObject({ motion: null, job: { phase: 'toolChange' } });
+    // TW-1: the zero may have gone out. At once its Pause is the session's own; later the board is at rest already.
+    const said = h.session.state.notices.motion?.text;
+    expect(said).not.toBe(STOP_TEXT.pausedIdle);
+    if (wait === 0) expect(said).toBe(PAUSED_AT_REST);
     return h;
   }
   const MOMENTS = ['G54', 'G55'].flatMap((system) => [0, 1, 3, 8, 15, 25, 40, 80, 150, 250].map((wait) => ({ system, wait })));
@@ -236,6 +295,21 @@ describe('Pause while the zero is under way (TZ-1)', () => {
     await h.run(3000);
     expect(await lowestCut(h)).toBeCloseTo(-6, 0);
   });
+});
+
+it.each([{ intent: 'stopJob' }, { intent: 'spindleOffNow' }] as const)('$intent while the zero is under way: the job ends, and the zero is read back after the stop', async (stop) => {
+  const h = await atChange(file(...CUT('G55')));
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+  await h.run(3);
+  const from = writes(h).length;
+  expect(h.session.request(stop)).toEqual({ allowed: true });
+  await h.run(12_000);
+  const sent = writes(h).slice(from);
+  expect(sent[0]).toBe('!');
+  expect(sent.indexOf('M5')).toBeGreaterThan(0);
+  expect(sent.indexOf('{"g55":null}')).toBeGreaterThan(sent.indexOf('M9'));
+  expect(h.session.state.notices.change).toMatchObject({ kind: 'done' });
+  expect(h.session.state).toMatchObject({ motion: null, queue: [], overlays: [], job: { phase: 'stopped' } });
 });
 
 it('only a zero at a tool change is noted', async () => {

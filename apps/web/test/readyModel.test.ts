@@ -138,6 +138,16 @@ describe('the travel question when the work zero is not the plan\'s', () => {
     expect(order(html)).toEqual(['travel-cancel', 'travel-start', 'travel-zero']);
     expect(order(plain)).toEqual(['travel-cancel', 'travel-start']);
   });
+
+  it('leads with the file\'s system while the board is in another one: a zero set there would not count (SY-4)', async () => {
+    const { renderToString } = await import('preact-render-to-string');
+    const { h } = await import('preact');
+    const { TravelModal } = await import('../src/workspace/run/TravelModal.tsx');
+    const html = renderToString(h(TravelModal, { ask: { ...PAST, zeroFirst: true, select: 'G54' }, onZero: () => undefined, onStart: () => undefined, onCancel: () => undefined }));
+    expect(html).toMatch(/class="small primary" data-action="travel-select"[^>]*>Select G54 first</);
+    expect(html).not.toContain('Set work zero first');
+    expect(html).toMatch(/class="small" data-action="travel-start"[^>]*>Start anyway</);
+  });
 });
 
 it('embedded blocked-file reason has no list repair or capitalized continuation', () => {
@@ -292,7 +302,20 @@ it('a file with no single zero: "Can’t compare." stays, on a machine without s
     const model = readyModel({ ...READY, noSwitches, zero: { state: 'differs', comparable: false, several: true, hasPlan: false } });
     expect(model.items.find((i) => i.id === 'zero')).toMatchObject({ summary: 'Can’t compare.', actions: [{ id: 'place', label: 'Go to Zero' }] });
     expect(model.tick).toEqual(['workZero']);
+    // Once its zeros were set here there is nothing left to do in Zero; the tick still asks for them (WK-4).
+    const set = readyModel({ ...READY, noSwitches, zero: { state: 'differs', comparable: false, several: true, hasPlan: false, setHere: true } });
+    expect(set.items.find((i) => i.id === 'zero')).toMatchObject({ summary: 'Can’t compare.', actions: [] });
+    expect(set.tick).toEqual(['workZero']);
   }
+});
+
+it('a cut past travel in a file with several zeros names the system, and its button leads to Zero (WK-1)', () => {
+  const check = { state: 'blocked', line: 13, message: 'Z would reach machine -1 mm.', more: 0 } as const;
+  const row = (system: string | null) => readyModel({ ...READY, check: { ...check, system } }).items.find((i) => i.id === 'file');
+  expect(row('G55')?.summary).toMatch(/^Line 13 \(G55\): /);
+  expect(row('G55')?.actions).toEqual([{ id: 'place', label: 'Go to Zero' }]);
+  expect(row(null)?.summary).toMatch(/^Line 13: /);
+  expect(row(null)?.actions).toEqual([]);
 });
 
 it('puts an overhanging cut on the Run list without adding a Start condition', () => {
@@ -302,4 +325,8 @@ it('puts an overhanging cut on the Run list without adding a Start condition', (
   });
   expect(model.blocked).toBe(false);
   expect(model.tick).toEqual([]);
+  const again = readyModel({ ...READY, stockWarning: 'The cut goes 2 mm past the left edge.', zeroAgain: 'The board restarted. Set X zero again.' });
+  // The cut was worked out with the old zero: its row waits for the new one.
+  expect(again.items.find(row => row.id === 'cut')).toBeUndefined();
+  expect(again.items.find(row => row.id === 'zero')).toMatchObject({ mark: 'blocked', actions: [{ id: 'place', label: 'Go to Zero' }] });
 });

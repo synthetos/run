@@ -20,6 +20,19 @@ export function setupView(width: number, height: number, focus?: Place): View {
   };
 }
 
+// Frame the input row on a phone so each name sits over its own drop target.
+export function dragView(width:number, height:number, kind:Kind): View {
+  const view = setupView(width,height);
+  // Leave space below the lifted motor for the destination names.
+  if (kind === 'motor') return {...view, middle:(view.middle ?? 0)+5};
+  if (kind !== 'switch' && kind !== 'probe') return view;
+  // On shallow stages keep a constant scale along the input row. Move the
+  // camera towards the row so its labels still fit above the raised part.
+  if (height < 225) return {...view, zoom:185/(height * 0.64), middle:-62, center:-25};
+  if (width >= 480 && height >= 400) return view;
+  return {...view, zoom:185/145, middle:-31, center:-15};
+}
+
 // Inverse projection at the table where the targets are drawn.
 export function room(view: View, x: number, y: number, h = floor): Point {
   const l = lens(view);

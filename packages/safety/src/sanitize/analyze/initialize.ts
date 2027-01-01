@@ -25,7 +25,7 @@ export function initialize(ctx: ModelContext, dialect: Dialect, job: DialectJobG
   const s: StartState = options.start ?? {};
   ctx._defaults = s.defaults ?? {};
   initializeModal(ctx, { s });
-  initializeUncertainty(ctx, { job, s });
+  initializeUncertainty(ctx);
   initializeJointRisk(ctx);
 }
 
@@ -40,15 +40,21 @@ export function initializeModal(ctx: ModelContext, { s }: InitializeModalInput):
   initializePositions(ctx, { s });
 }
 
-export function initializeUncertainty(ctx: ModelContext, { job, s }: InitializeUncertaintyInput): void {
-
-  // Reported values: `mpo` is always mm (@cite EN canonical_machine.c:363-371); offsets and stored
-  // positions are printed in the units in force where the board converts them (F_CONVERT, @cite EN
-  // config_app.c:858-871 `prep_float`), so an inch board's three decimals are 0.0127 mm apart, and
-  // unknown units are taken as inches.
+/**
+ * The bounds of offsets and stored positions as the board reports them. They are printed in the units in force where
+ * the board converts them (F_CONVERT, @cite EN config_app.c:858-871 `prep_float`), so an inch board's three decimals
+ * are 0.0127 mm apart, and unknown units are taken as inches.
+ */
+export function reportedUnc(ctx: ModelContext, p: Pos): Unc {
   const offsetUnit = (axis: Axis): number =>
-    (ROTARY.has(axis) && !job.rotaryOffsetsUseUnits) || s.units === 'G21' ? 1 : INCH_MM;
-  const reported = (p: Pos): Unc => uncOf(p, (a, v) => reportedErrorMm(v, offsetUnit(a)));
+    (ROTARY.has(axis) && !ctx._job.rotaryOffsetsUseUnits) || ctx._options.start?.units === 'G21' ? 1 : INCH_MM;
+  return uncOf(p, (a, v) => reportedErrorMm(v, offsetUnit(a)));
+}
+
+export function initializeUncertainty(ctx: ModelContext): void {
+
+  const reported = (p: Pos): Unc => reportedUnc(ctx, p);
+  // `mpo` is always mm (@cite EN canonical_machine.c:363-371).
   ctx.uMachine = uncOf(ctx.machine, (_a, v) => reportedErrorMm(v, 1));
   ctx.uWcs = { G54: exactUnc(), G55: exactUnc(), G56: exactUnc(), G57: exactUnc(), G58: exactUnc(), G59: exactUnc() };
   for (const w of WCS_CODES) ctx.uWcs[w] = reported(ctx.wcsOffsets[w]);
@@ -107,11 +113,6 @@ export function initializePositions(ctx: ModelContext, { s }: InitializePosition
 }
 
 interface InitializeModalInput {
-  s: StartState
-}
-
-interface InitializeUncertaintyInput {
-  job: DialectJobGcode;
   s: StartState
 }
 
