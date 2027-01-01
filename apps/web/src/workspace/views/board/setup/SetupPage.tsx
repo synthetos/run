@@ -18,6 +18,7 @@ import { SpindlePanel } from './SpindlePanel.tsx';
 import { PartsPanel } from './PartsPanel.tsx';
 import { PlacePanel } from './PlacePanel.tsx';
 import { Stage } from './Stage.tsx';
+import { useSettingsVisit } from './SettingsLink.tsx';
 import { SetupFoot } from './SetupFoot.tsx';
 import { put } from './changes.ts';
 import { homingFix } from './wayOut.ts';
@@ -120,7 +121,8 @@ function Setup({editor}: {editor:Editor}) {
     select(target);
   }
   const parts = !id || id==='motor';
-  return <div ref={grid} class="configure-grid bs-grid">
+  const visit = useSettingsVisit(editor, selected);
+  return <><div hidden={visit.open} ref={grid} class="configure-grid bs-grid">
     <Stage busy={busy} icons={setIcons} {...{editor,motor,choose,id,select,place}}/>
     <aside class="bs-panel">
       <div class="bs-body" key={id}>
@@ -137,10 +139,10 @@ function Setup({editor}: {editor:Editor}) {
       </div>
       <div class="bs-actions">
         <Problems editor={editor}/>
-        <SetupFoot view={editor.view} dragging={dragging} inlineIssues/>
+        <SetupFoot view={editor.view} link={visit.link} dragging={dragging} inlineIssues/>
       </div>
     </aside>
-  </div>;
+  </div>{visit.table}</>;
 }
 
 function heading(id:string,part?:Part) {

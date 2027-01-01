@@ -24,7 +24,7 @@ const settingsPage = signal(0);
 const LINE_PX = 34;
 const FOOT = 'Live readouts (input states, homed axes, positions) are on Inputs, Axes and the Job view.';
 
-function pick(id: string): void {
+export function pickSettingsGroup(id: string): void {
   settingsGroup.value = id;
   settingsPage.value = 0;
 }
@@ -33,7 +33,7 @@ function Chips({ groups, current }: { readonly groups: readonly SettingsGroupRow
   return h(
     'div',
     { class: 'chips settings-chips', role: 'group', 'aria-label': 'Groups' },
-    groups.map((g) => h('button', { key: g.group.id, type: 'button', class: `chip${current === g.group.id ? ' on' : ''}`, 'data-group-chip': g.group.id, 'aria-pressed': current === g.group.id ? 'true' : 'false', onClick: () => pick(g.group.id) }, g.group.title)),
+    groups.map((g) => h('button', { key: g.group.id, type: 'button', class: `chip${current === g.group.id ? ' on' : ''}`, 'data-group-chip': g.group.id, 'aria-pressed': current === g.group.id ? 'true' : 'false', onClick: () => pickSettingsGroup(g.group.id) }, g.group.title)),
   );
 }
 
