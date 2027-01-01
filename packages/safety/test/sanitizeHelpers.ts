@@ -43,6 +43,11 @@ export function run(input: string | Iterable<string>, dialect: Dialect, options:
   return sanitizeJob(input, dialect, { motion: MOTION, start: START, ...options });
 }
 
+/** The result without the one field that is new since the frozen ones: `zeros`, checked in used-zeros.test.ts. */
+export function withoutZeros({ zeros: _zeros, ...result }: SanitizeResult): Omit<SanitizeResult, 'zeros'> {
+  return result;
+}
+
 /** Block rule ids in report order. */
 export function blocks(result: SanitizeResult): string[] {
   return result.report.entries.filter((e) => e.severity === 'block').map((e) => e.rule);
