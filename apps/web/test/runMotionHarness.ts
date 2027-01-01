@@ -18,6 +18,7 @@ export function snap(extra: Record<string, unknown> = {}): Snapshot {
     ackVerifying: false,
     blocked: null,
     notices: { adviseEstop: false },
+    positionCount: { trusted: true, zeros: {}, start: null },
     xoff: false,
     lastAckAt: null,
     stale: null,

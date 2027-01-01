@@ -12,6 +12,7 @@ import { fileKey } from '../../../preview/gcodeList.ts';
 import { boardZeroCheck } from '../../boardZeroCheck.ts';
 import { stockPassed } from '../../passedSteps.ts';
 import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
+import { zeroAgain } from '../../zeroAgain.ts';
 
 export type StepState = 'todo' | 'current' | 'done' | 'needs' | 'blocked';
 
@@ -80,13 +81,18 @@ function zeroState(job: Job | null, result: PreviewResult | null, name: string |
   return boardZeroCheck(board, saved, result.cutSystems).zero.state === 'match' ? 'done' : 'todo';
 }
 
-function preparation(job: Job | null, result: PreviewResult | null, name: string | null, board: JobUi['snapshot']): Record<'file' | 'stock' | 'zero', Indicator> {
-  const zero = job && result && stockWarning(job) ? 'Cut past the edge' : job && placement(job);
+function zeroStep(job: Job | null, result: PreviewResult | null, name: string | null, ui: JobUi): Indicator {
+  if (zeroAgain(ui, result)) return { value: 'Set it again', state: 'blocked' };
+  const value = job && result && stockWarning(job) ? 'Cut past the edge' : job && placement(job);
+  return { value: value ?? 'Choose datum', state: zeroState(job, result, name, ui.snapshot) };
+}
+
+function preparation(job: Job | null, result: PreviewResult | null, name: string | null, ui: JobUi): Record<'file' | 'stock' | 'zero', Indicator> {
   const stock = job !== null && (stockPassed(job) || statedStock(job, result));
   return {
     file: { value: name ?? 'None open', state: result ? 'done' : 'todo' },
     stock: { value: job ? stockSize(job) : 'Define stock', state: stock ? 'done' : 'todo' },
-    zero: { value: zero ?? 'Choose datum', state: zeroState(job, result, name, board) },
+    zero: zeroStep(job, result, name, ui),
   };
 }
 
@@ -97,7 +103,7 @@ export function stepValues(parts: PreviewParts, model: WorkspaceModel | null, cu
   const ui = jobUi(model?.live.value ?? null);
   const finished = ui.job?.phase === 'done' && result !== null && result.hash === ui.job.hash;
   const values = {
-    ...preparation(job, result, parts.state.fileName, ui.snapshot),
+    ...preparation(job, result, parts.state.fileName, ui),
     check: checkStep(ui, result, job),
     run: execution(ui, current, finished),
   };

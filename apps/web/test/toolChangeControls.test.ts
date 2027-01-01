@@ -26,6 +26,7 @@ function snap(base: string, phase: string | null): Snapshot {
     notices: { adviseEstop: false },
     motion: null,
     job: phase === null ? null : { phase },
+    positionCount: { trusted: true, zeros: {}, start: null },
   } as unknown as Snapshot;
 }
 

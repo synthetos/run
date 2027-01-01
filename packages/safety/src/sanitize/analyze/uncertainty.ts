@@ -22,6 +22,7 @@ export function settle(ctx: ModelContext, ...[axis, kind, delta, targetUnc = 0]:
   const m = ctx.machine[axis];
   const off = ctx.totalOffset(axis);
   const e = stepErrorMm(m ?? 0, delta, off ?? 0);
+  if (axis === 'Z' && kind !== 'incremental') ctx._zJogged = false;
   if (kind === 'work') {
     ctx.uWork[axis] = e;
     ctx.uMachine[axis] = offsetUnc(ctx, axis) + e;

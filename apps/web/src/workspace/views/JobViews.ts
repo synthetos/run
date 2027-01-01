@@ -38,6 +38,13 @@ function toolName(n: number | null, short = false): string {
   return 'T'+n+', '+name+(short && name.includes(diameter) ? '' : ' ('+diameter+')');
 }
 
+/** A new zero was read back: why Resume was refused before it is over, and Resume judges the new one afresh. */
+function useReadBack(s: JobUi['snapshot'], clear: () => void): void {
+  const change = s?.notices.change;
+  const at = change?.kind === 'done' ? change.at : null;
+  useEffect(() => { if (at !== null) clear(); }, [at]);
+}
+
 /** What to do at a stop point: tool change, refused line, breakpoint, program stop. */
 export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false }: { compact?: boolean; facts?: FileFacts | undefined; readonly model: WorkspaceModel | null; readonly onZeroZ?: (() => void) | undefined } & StopHooks): ComponentChild {
   const view = model?.live.value ?? null;
@@ -53,6 +60,7 @@ export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false 
     setRestart(false);
     setNote(null);
   }, [job?.phase]);
+  useReadBack(ui.snapshot, () => setNote(null));
   if (job === null || send === undefined) return null;
   const s = ui.snapshot;
   const resume = (skip: boolean, spindleRestart: boolean): void => {
@@ -117,7 +125,7 @@ function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRe
     { class: 'job-stop tool-change', 'data-job': 'tool-change', 'aria-label': 'Tool change' },
     h('h2', null, 'Put in ', h('span', { 'data-job':'tool-next' }, toolName(tc.tool,true)), '.'),
     h('p', { class: 'motion-warning', 'data-safety': 'W37', role: 'alert' }, ...signalText(w37())),
-    compact ? null : h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined }),
+    compact ? null : h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined, zeroOff: tc.zero?.refusal ?? null }),
     compact ? null : h(
       'dl',
       { class: 'job-facts' },
@@ -126,13 +134,13 @@ function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRe
       h('div', null, h('dt', null, 'Spindle'), h('dd', { 'data-job': 'tool-spindle' }, s?.live.spe === 0 ? (onZeroZ ? 'Stopped (Run sent M5 and M9)' : 'Stopped') : 'Run sent M5 and M9: wait until it has stopped')),
       h('div', null, h('dt', null, 'Moved'), h('dd', { 'data-job': 'tool-moved' }, movedText(tc.moved))),
     ),
-    toolControls(compact, onZeroZ),
+    toolControls(compact, tc.zero?.refusal ? undefined : onZeroZ),
     toolResumeAsked.value ? resumeConfirm(tc, { restart, setRestart, resume }) : null,
     h('p', { class: 'unavailable tool-reason', role: 'status' }, note),
   );
 }
 
-/** Re-zero Z… (Advanced). On the Run step Resume… is in the panel's fixed footer (toolResume.ts); the compact card keeps its own. */
+/** Re-zero Z… (Advanced, where Z can be zeroed). On the Run step Resume… is in the panel's fixed footer (toolResume.ts); the compact card keeps its own. */
 function toolControls(compact: boolean, onZeroZ: (() => void) | undefined): ComponentChild {
   if (onZeroZ === undefined && !compact) return null;
   return h(

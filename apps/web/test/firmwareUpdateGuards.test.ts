@@ -249,6 +249,23 @@ it('keeps Restore off until the restart position is checked and reports 118 only
   expect(ready.buttons.get('restore-after-flash')?.disabled).toBe(false);
 });
 
+it.each([['restoreRequired', undefined, true], ['switchCheck', 'zsn', true], ['switchCheck', undefined, false]] as const)(
+  '"I’ve checked the machine" opens the settings through the update, not the position: %s %s', (phase, disableKey, offered) => {
+    const snapshot = snap({ overlays: ['UNKNOWN'] });
+    const input = { input: 5, label: 'Z min', seenOpen: false, seenClosed: false, ...(disableKey ? { disableKey } : {}) };
+    const base = message(phase);
+    const model = createWorkspaceModel();
+    model.live.value = { ...view(snapshot), message: { ...base, snapshot, postFlash: { ...base.postFlash, inputs: [input] } } };
+    const machineChecked = vi.fn(async () => null);
+    const motion = vi.fn(async () => null);
+    model.actions.value = { firmware: { machineChecked }, motion } as unknown as LiveActions;
+    const button = renderButtons(h(FirmwareTab, { model })).buttons.get('post-flash-verify');
+    expect(button !== undefined).toBe(offered);
+    button?.onClick();
+    expect(machineChecked).toHaveBeenCalledTimes(offered ? 1 : 0);
+    expect(motion).not.toHaveBeenCalled();
+  });
+
 it.each([true, false])('offers only allowed bootloader actions, startAllowed=%s', startAllowed => {
   const { html, buttons } = firmware({ bootloader: { startAllowed } });
   expect(html).toContain('Your board is in its bootloader');

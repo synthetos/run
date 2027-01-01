@@ -386,6 +386,7 @@ button.crumb svg { flex: none; transform: rotate(90deg); }
 .jog-feed > span { white-space: nowrap; }
 .motion-warning { font-size: 12px; line-height: 1.45; color: var(--warn); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--rule)); border-radius: var(--r-sm); padding: 8px 10px; margin: 0 0 10px; }
 .motion-note { font-size: 12px; line-height: 1.45; color: var(--ink); margin: 10px 0 0; }
+.sec-position > .primary { margin-top: 10px; }
 .sec-jog .unavailable, .sec-zero .unavailable { margin: 10px 0 0; }
 .motion-recovery { display: flex; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
 .motion-confirm { border: 1px solid color-mix(in srgb, var(--blue) 45%, var(--rule)); background: var(--blue-wash); border-radius: var(--r-sm); padding: 10px 12px; margin: 10px 0; font-size: 12.5px; line-height: 1.45; }

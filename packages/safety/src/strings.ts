@@ -45,9 +45,7 @@ function text(name: string, value: string): string {
 
 /** A numeric value, rendered with `String()`. Non-finite numbers throw. */
 function num(name: string, value: number): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new SafetyStringError(`${name} must be a finite number, got ${String(value)}`);
-  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new SafetyStringError(`${name} must be a finite number, got ${String(value)}`);
   return String(Object.is(value, -0) ? 0 : value);
 }
 
@@ -946,6 +944,10 @@ export function c41Body(p: { readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; r
 export function c41ZeroFirst(): string {
   return "Your work zero isn't where you planned it.";
 }
+
+/** The button of C41 while the board is in another system than the one the file cuts in, and the same in the Zero step (SY-4). */
+export const c41SelectFirst = (p: { readonly system: string }): string =>
+  `Select ${oneOf('system', p.system, ['G54', 'G55', 'G56', 'G57', 'G58', 'G59'])} first`;
 
 export function c39(p: { readonly feed: string; readonly depth: string; readonly system: string; readonly zero: string; readonly thickness: string; readonly stop: string }): string {
   return (

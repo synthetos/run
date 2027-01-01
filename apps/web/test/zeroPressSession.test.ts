@@ -93,14 +93,14 @@ it('a. the board refuses Z and Stop job is pressed: the step stays open', async 
   expect(r.shown()).toEqual(OPEN);
 });
 
-it('b. the board restarts: "It hasn\'t moved" does not bring the tick back', async () => {
+it('b. the board restarts: Set position does not bring the tick back', async () => {
   const r = await rig();
   await r.press(...XYZ);
   await r.h.run(2500);
   r.h.device.receive(0x18, false);
   await r.h.run(4000);
   await r.ask({ intent: 'ackFault' });
-  await r.ask({ intent: 'positionVerify' });
+  await r.ask({ intent: 'setMachinePosition', axes: [...XYZ] });
   expect(r.h.session.snapshot.overlays).toEqual([]);
   expect(r.shown()).toEqual(OPEN);
 });

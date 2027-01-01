@@ -3,7 +3,7 @@ import {
   type Segment
 } from '../geometry.ts';
 import { type Word } from '../lex.ts';
-import type { ReportEntry, SanitizeRule, Wcs } from '../types.ts';
+import type { ReportEntry, SanitizeRule, UsedZeros, Wcs } from '../types.ts';
 
 /** A finding for the report, before its line number is attached. */
 export interface Finding {
@@ -35,6 +35,8 @@ export interface LineAnalysis {
   readonly extent: MoveExtent | null;
   /** The coordinate system whose Z zero the line moves by, or null: no Z word, a relative move, or machine coordinates. */
   readonly zSystem: Wcs | null;
+  /** The axes the line takes to a place counted from their work zero, and the system of those zeros. */
+  readonly zeros: UsedZeros;
 }
 
 export const block = (rule: SanitizeRule, message: string): Finding => ({ severity: 'block', rule, message });

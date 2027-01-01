@@ -34,3 +34,16 @@ it('shows the unverified message only once a read times out', () => {
   d.fire('answer');
   expect(d.state.notices.change).toMatchObject({ kind: 'failed', text: 'Position not verified.' });
 });
+
+it.each([
+  ['a limit switch is hit', (d: ReturnType<typeof zero>) => d.line('{"er":{"fb":450.01,"st":203,"msg":"Limit hit - input 1"}}'), 'FAULT'],
+  ['the cable is pulled', (d: ReturnType<typeof zero>) => d.feed({ type: 'linkLost', epoch: d.state.epoch, at: d.at }), 'LOST'],
+] as const)('Set zero is not left waiting when %s during its read-back', (_, happens, overlay) => {
+  const d = zero();
+  d.answer(answers({ g54: group }), token => token === 'pos');
+  expect(d.state.notices.change?.kind).toBe('pending');
+  happens(d);
+  expect(d.state.overlays).toContain(overlay);
+  expect(d.state.notices.change).toMatchObject({ kind: 'failed', unverified: true, text: 'Position not verified.' });
+  expect(d.state.changeAnswers).toEqual({});
+});

@@ -134,7 +134,9 @@ test('a cable pull offers Reconnect without losing the position question', async
   await next(page).click();
   await wizard(page).locator('input[name=wizard-homing][value=none]').check();
   for (let i = 4; i <= 7; i++) await next(page).click();
-  await expect(page.locator('[data-action=unknown-verify]')).toBeVisible();
+  // The mock port makes a new board for the second connection, as if it had restarted meanwhile: Set position, no "It hasn't moved".
+  await expect(page.locator('[data-action=unknown-position]')).toBeVisible();
+  await expect(page.locator('[data-action=unknown-verify]')).toHaveCount(0);
   await expect(page.locator('[data-region=unknown-exits]')).toContainText('This page lost its connection to the board');
   await expect(page.locator('[data-region=machine-strip]')).toContainText('Position not verified: this page lost its connection to the board.');
 });
