@@ -43,7 +43,11 @@ for (const level of ['simple', 'advanced'] as const) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator(`[data-action="ui-level-${level}"]`).click();
     await expect(turn(page, 'A+')).toBeEnabled();
-    expect(await spare(page)).toBeGreaterThanOrEqual(12);
+    // 760 and 759 are the two sides of the short-window style (position.css).
+    for (const height of [700, 759, 760, 799, 800]) {
+      await page.setViewportSize({ width: 1280, height });
+      await expect.poll(() => spare(page), { message: `spare room at ${height} px` }).toBeGreaterThanOrEqual(12);
+    }
     const before = await places(page);
     await turn(page, 'A+').click();
     await expect(work(page)).toHaveText('1.000');

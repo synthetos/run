@@ -22,15 +22,28 @@
   }
 }
 
-@media (min-width: 1051px) and (max-height: 759px) {
-  .run-inspector:not(.simple):has(.jog-a) {
-    .probe-z { margin-top: 3px; }
-    .jog-pads .j { min-height: 38px; }
-    .jog-a { margin-top: 4px; }
+/* The short window of position.css stops at 759 px. With the A row the panel needs less room from 799 px down. */
+@media (min-width: 1051px) and (max-height: 799px) {
+  .job-view .run-inspector:has(.jog-a) {
+    .sec-position, .sec-jog, .simple-pane > .insp { padding-block: 5px; }
+    .dro-row.pos-status-row { margin-top: 2px; padding-top: 2px; }
   }
-  .run-inspector.simple:has(.jog-a) {
-    .dro-row[data-position-axis], .dro-row[data-position-axis] button { min-height: 25px; height: 25px; }
+  .job-view .run-inspector.simple:has(.jog-a) {
     .jog { row-gap: 4px; }
     .jog-pads .j { min-height: 26px; }
+  }
+}
+
+@media (min-width: 1051px) and (max-height: 759px) {
+  .job-view .run-inspector:not(.simple):has(.jog-a) {
+    .sec-position, .sec-jog { padding-block: 4px; }
+    .probe-z { margin-top: 3px; }
+    .jog-pads .j { min-height: 36px; }
+    .jog-a { margin-top: 4px; }
+  }
+  .job-view .run-inspector.simple:has(.jog-a) {
+    .sec-position, .simple-pane > .insp { padding-block: 3px; }
+    .dro-row[data-position-axis], .dro-row[data-position-axis] button { min-height: 24px; height: 24px; }
+    .jog-pads .j { min-height: 25px; }
   }
 }
