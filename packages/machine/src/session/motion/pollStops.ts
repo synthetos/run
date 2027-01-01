@@ -1,5 +1,5 @@
 import { confirmedStopNotice } from '../stopNotice.ts';
-import { STOP_TEXT } from '@synthetos/safety';
+import { PAUSED_AT_REST, STOP_TEXT } from '@synthetos/safety';
 import { forgetJobLines, jobFlagFlushed } from '../jobState.ts';
 import { type MotionTx, type PollContext } from './contract.ts';
 import { dropPolls, message, requestPoll, setMotion, writeRealtime } from './effects.ts';
@@ -47,7 +47,8 @@ function pause(t: MotionTx, ctx: PollContext['ctx'], held: boolean, at: number):
     t.cancel('motion');
     if (!ctx.lostAnswer) message(t, 'paused', STOP_TEXT.paused, at);
   } else {
-    message(t, 'paused', STOP_TEXT.pausedIdle, at);
+    // A change or a typed line went out before the Pause: only its read-back can say what it did.
+    message(t, 'paused', ctx.op === 'change' || ctx.op === 'typed' ? PAUSED_AT_REST : STOP_TEXT.pausedIdle, at);
     finish(t, at);
   }
 }

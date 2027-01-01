@@ -2,6 +2,7 @@
  * Z zero at a tool change goes to the coordinate system the file next cuts or moves Z in, not to the one active at the
  * stop (SAFETY H74). The session against the edge-next model: what counts is where the next cut goes on the machine.
  */
+import { PAUSED_AT_REST, STOP_TEXT } from '@synthetos/safety';
 import { describe, expect, it } from 'vitest';
 import { onJobResume, type JobLayerTx } from '../src/session/job.ts';
 import { noteZeroed, toolZeroView, zeroRefusal } from '../src/session/toolZero.ts';
@@ -212,6 +213,10 @@ describe('Pause while the zero is under way (TZ-1)', () => {
     expect(h.session.request({ intent: 'feedhold' })).toEqual({ allowed: true });
     await h.run(8000);
     expect(h.session.state).toMatchObject({ motion: null, job: { phase: 'toolChange' } });
+    // TW-1: the zero may have gone out. At once its Pause is the session's own; later the board is at rest already.
+    const said = h.session.state.notices.motion?.text;
+    expect(said).not.toBe(STOP_TEXT.pausedIdle);
+    if (wait === 0) expect(said).toBe(PAUSED_AT_REST);
     return h;
   }
   const MOMENTS = ['G54', 'G55'].flatMap((system) => [0, 1, 3, 8, 15, 25, 40, 80, 150, 250].map((wait) => ({ system, wait })));

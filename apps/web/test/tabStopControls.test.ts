@@ -265,7 +265,7 @@ describe('StopControls: pause responses', () => {
     expect(own).toHaveBeenCalledTimes(1);
     expect(sent).toEqual(['pause']);
     expect(c.view.value.band).toBe('pausing');
-    c.setSnapshot({ base: 'CONNECTED_UNKNOWN', overlays: [], live: { machineClass: 'held', pos: {}, mpo: {} } } as unknown as SessionSnapshot);
+    c.setSnapshot({ base: 'CONNECTED_UNKNOWN', overlays: [], live: { machineClass: 'held', pos: {}, mpo: {} }, notices: {} } as unknown as SessionSnapshot);
     expect(c.view.value.band).toBe('held');
     c.setLive(false);
     expect(c.view.value).toEqual({ available: false, prominent: false, band: null, outcome: null });
