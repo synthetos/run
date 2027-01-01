@@ -241,8 +241,9 @@
 /* On short phones the picture and settings share a scroll area. Keep the
    actions anchored to that area, even before the settings reach the top. */
 @media (max-width: 760px) and (max-height: 740px) {
-  .board-view:has(> .cpane:not([hidden]) .bs-stage) { overflow-y:auto; scroll-padding-bottom:68px; }
-  .board-view > .cpane:has(.bs-stage), .cpane > .configure-grid.bs-grid:has(.bs-stage) {
+  /* Only the editor scrolls as a whole. Review has a hidden stage and scrolls its list. */
+  .board-view:has(> .cpane:not([hidden]) .bs-grid > .bs-stage) { overflow-y:auto; scroll-padding-bottom:68px; }
+  .board-view > .cpane:has(.bs-grid > .bs-stage), .cpane > .configure-grid.bs-grid:has(> .bs-stage) {
     flex:none; overflow:visible; gap:0;
   }
   .bs-grid .bs-stage[data-selected=false][data-port-selected=false] { height:140px; }
