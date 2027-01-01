@@ -6,12 +6,12 @@ import type { ReadValue } from '../src/session/types.ts';
 import { JOBS_RELEASE_NO_FI, writes } from './jobHarness.ts';
 import { BUILD_450_02, EN_450_02_APPROVED, probeHarness } from './probeHarness.ts';
 
-async function board(aam: number) {
+async function board(aam: number, more: Readonly<Record<string, number>> = {}) {
   const fb = 450.07;
   const h = await probeHarness({
     device: { build: { ...BUILD_450_02, fb } },
     session: { release: { ...JOBS_RELEASE_NO_FI, settings: true }, manifest: { ...EN_450_02_APPROVED, builds: EN_450_02_APPROVED.builds.map(b => ({ ...b, fb })) } },
-    eeprom: { xam: 1, yam: 1, zam: 1, aam },
+    eeprom: { xam: 1, yam: 1, zam: 1, aam, ...more },
   });
   h.session.read(['x', 'y', 'z', 'a']);
   await h.run(400);
@@ -43,6 +43,16 @@ it.each([0, 2])('says that A is off while $aam is %i, not that a machine is miss
   const h = await board(aam);
   expect(h.session.snapshot).toMatchObject({ rotaryAvailable: false, rotaryMode: aam });
   expect(h.session.request(step)).toMatchObject({ allowed: false, reason: 'A is off on the board.', remedy: 'Set A to Standard on the Board page.' });
+});
+
+it.each(['home', 'setMachinePosition'] as const)('%s of A says what is wrong with A, as a jog does', async intent => {
+  const homing = { asn: 1, asx: 0, asv: 600 };
+  const on = await board(1, homing);
+  const ask = (h: typeof on) => h.session.request({ intent, axes: ['a'] });
+  on.session.bindRotary(on.session.state.epoch, 'OTHER', 2);
+  expect(ask(on)).toMatchObject({ allowed: false, reason: 'Choose a machine on the Job page first.' });
+  const off = await board(2, homing);
+  expect(ask(off)).toMatchObject({ allowed: false, reason: 'A is off on the board.', remedy: 'Set A to Standard on the Board page.' });
 });
 
 it('says that the mode is missing while it is not read, and asks for a machine only when none is bound', async () => {
