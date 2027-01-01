@@ -1,0 +1,70 @@
+/** @jsxImportSource preact */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { isSoftwareRenderer, rendererName } from '../../../../preview/rendererKind.ts';
+import { boardMesh } from './boardMesh.ts';
+import { renderer } from './boardGL.ts';
+import { camera } from './camera.ts';
+import { pick, project, startView, terminals } from './scene3d.ts';
+import type { BoardPicture } from './types.ts';
+
+interface Props {
+  drawing:BoardPicture;
+  selected:string|null;
+  select(ref:string|null):void;
+  fallback():void;
+}
+
+function fit(canvas:HTMLCanvasElement) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const scale = Math.min(2,window.devicePixelRatio);
+  canvas.width = Math.round(width*scale);
+  canvas.height = Math.round(height*scale);
+  return {width,height};
+}
+
+export function Board3D({drawing,selected,select,fallback}: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [view,move] = useState(startView);
+  const [ready,setReady] = useState(false);
+  const scene = useRef<ReturnType<typeof renderer> | null>(null);
+  const pins = terminals(drawing);
+  const callbacks = useRef({select,fallback,view});
+  callbacks.current = {select,fallback,view};
+  useEffect(()=>{
+    const el = canvas.current!;
+    const gl = el.getContext('webgl2',{antialias:true,alpha:true});
+    if (!gl || isSoftwareRenderer(rendererName(gl))) { callbacks.current.fallback();return; }
+    const request = new AbortController();
+    const {signal} = request;
+    const fail = () => { if (!signal.aborted) callbacks.current.fallback(); };
+    el.addEventListener('webglcontextlost',fail,{signal});
+    const observer = new ResizeObserver(()=>{
+      const size = fit(el);
+      move(v=>({...v,...size}));
+    });
+    observer.observe(el);
+    camera(el,move,xy=>callbacks.current.select(pick(callbacks.current.view,terminals(drawing),xy)),signal);
+    void boardMesh(drawing,signal).then(mesh=>{
+      if (signal.aborted) return;
+      scene.current = renderer(gl,drawing,mesh);
+      setReady(true);
+      el.focus({preventScroll:true});
+    }).catch(fail);
+    return ()=>{request.abort();observer.disconnect();scene.current?.dispose();scene.current=null;};
+  },[drawing]);
+  useEffect(()=>{ if (ready && view.width && view.height) scene.current?.draw(view); },[ready,view]);
+  const pin = pins.find(p=>p.ref===selected);
+  const [x,y] = pin ? project(view,pin.at) : [0,0];
+  return <div class="bp-face bp-space">
+    <canvas ref={canvas} tabIndex={0} aria-label={drawing.label+' in 3D. Arrow keys turn it.'}/>
+    {!ready && <span role="status">Loading the 3D board…</span>}
+    {ready && pin && <svg aria-hidden="true">
+      {pins.filter(p=>p.group===pin.group).map(p=>{
+        const [cx,cy] = project(view,p.at);
+        return <circle key={p.ref} cx={cx} cy={cy} r={p===pin?10:5} class="bp-mark"/>;
+      })}
+      <text style={{fontSize:'15px'}} x={x} y={y-18}>{pin.name}</text>
+    </svg>}
+  </div>;
+}

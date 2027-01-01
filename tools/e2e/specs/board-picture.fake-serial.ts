@@ -161,8 +161,8 @@ test('while identifying there is no guess at a picture',async ({page})=>{
 
 for (const width of [390,768,820,1000]) {
   test(`zoom and return focus to the terminal at ${width}`,async ({ page }) => {
-    await page.setViewportSize({width,height:900});
     await connect(page);
+    await page.setViewportSize({width,height:900});
     const pin = page.locator('[data-pin="M2.1"]');
     await pin.press('Enter');
     await expect(page.locator('.bp-near')).toBeVisible();
@@ -171,3 +171,25 @@ for (const width of [390,768,820,1000]) {
     await expect(page.locator('[data-pin]')).toHaveCount(36);
   });
 }
+
+test('turning the picture and returning to it keeps the chosen terminal',async ({page})=>{
+  await page.setViewportSize(desktop);
+  await connect(page);
+  await page.locator('[data-pin="M2.1"]').click();
+  await page.getByRole('button',{name:'Turn in 3D'}).click();
+  const unavailable = page.getByText("The 3D board can't be shown in this browser.");
+  const canvas = page.locator('.bp-space canvas');
+  await expect(unavailable.or(page.locator('.bp-space svg'))).toBeVisible();
+  if (await unavailable.isVisible()) {
+    await expect(canvas).toHaveCount(0);
+    await capture(page,'fallback-3d');
+  } else {
+    await capture(page,'turned');
+    const mark = page.locator('.bp-space circle[r="10"]');
+    const before = await mark.getAttribute('cx');
+    await canvas.press('ArrowLeft');
+    await expect(mark).not.toHaveAttribute('cx',before!);
+    await page.getByRole('button',{name:'From above'}).click();
+  }
+  await expect(page.locator('[data-pin="M2.1"]')).toHaveAttribute('aria-pressed','true');
+});

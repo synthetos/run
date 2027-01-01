@@ -1,1 +1,3 @@
 TinyG v8h top render from synthetos-hardware at 39429e3d, boards/TinyGv8h, with our own part shapes. Connector locations and printed legends are derived facts (OD-5 and OD-8). Hit areas are in rendered image pixels. Only the flattened image is distributed.
+
+The separate TinyG v8h model (OD-45) contains our own simple shapes and positions only. No copper, schematic or library shapes are included. The JSON gives the scale, RGB palette, shape counts and placements. The binary holds signed 16-bit vertex triples and unsigned 16-bit triangle indices for each shape, little-endian. The top view supplies the surface image.

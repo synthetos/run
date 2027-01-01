@@ -21,6 +21,7 @@ export interface Connector {
 }
 
 export interface BoardPicture {
+  model: Model;
   id: string;
   label: string;
   fact: string;
@@ -30,4 +31,13 @@ export interface BoardPicture {
   outline: Box;
   connectors: readonly Connector[];
   motorNote: string;
+}
+
+export interface Model {
+  geometry: string;
+  parts: string;
+  pixelsPerMm: number;
+  shift: [number, number, number];
+  screwHeight: number;
+  motorOffset: number;
 }

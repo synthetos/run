@@ -1,8 +1,11 @@
 /** @jsxImportSource preact */
+import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useId, useState } from 'preact/hooks';
 import type { SettingValue } from '@synthetos/schema';
 import { AXIS_NAMES, type PinInfo } from '../../../boardFacts.ts';
 import type { BoardPicture as Drawing, Box, Connector, Terminal } from './types.ts';
+
+const Board3D = lazy(async () => ({default:(await import('./Board3D.tsx')).Board3D}));
 
 interface Props {
   drawing: Drawing;
@@ -80,6 +83,7 @@ function tip(node: SVGElement, pin: Terminal, detail: string): Tip {
 }
 
 export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
+  const [mode,setMode] = useState<'top'|'3d'|'unavailable'>('top');
   const [failed,setFailed] = useState(false);
   const [hint,show] = useState<Tip | null>(null);
   const mask = useId();
@@ -104,7 +108,15 @@ export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
       <circle cx={p.x} cy={p.y} r={18} />
     </g>;
   }
-  return <div class={'bp-face'+(close?' bp-near':'')} data-picture={failed?'fallback':'render'}>
+  return <>
+    {!close || mode==='3d' ? <button type="button" class="small bp-turn" onClick={() => {
+      show(null);
+      setMode(mode==='3d'?'top':'3d');
+    }}>{mode==='3d'?'From above':'Turn in 3D'}</button> : null}
+    {mode==='unavailable' && <span class="bp-unavailable" role="status">The 3D board can't be shown in this browser.</span>}
+    {mode==='3d' ? <Suspense fallback={null}>
+      <Board3D drawing={drawing} selected={selected} select={choose} fallback={()=>setMode('unavailable')}/>
+    </Suspense> : <div class={'bp-face'+(close?' bp-near':'')} data-picture={failed?'fallback':'render'}>
     <svg viewBox={view.join(' ')} role="group" aria-label={drawing.label}>
       {failed ? <rect {...rect(drawing.outline)} class="bp-outline" /> :
         <image href={drawing.image} width={drawing.width} height={drawing.height} onError={() => setFailed(true)} />}
@@ -130,5 +142,6 @@ export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
       choose(null);
       if (e.detail === 0) requestAnimationFrame(() => pin?.focus());
     }}>Whole board</button>}
-  </div>;
+  </div>}
+  </>;
 }
