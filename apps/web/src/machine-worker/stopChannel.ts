@@ -25,6 +25,8 @@ export const STOP_CHANNEL = 'synthetos-machine-stop';
 export const STOP_PROTOCOL_VERSION = 1;
 /** SAFETY §4.3: the worker acknowledges every stop request within 250 ms. */
 export const STOP_ACK_TIMEOUT_MS = 250;
+/** A proof of rest counts while it is younger than this (restWitness.ts, releaseEvidence.ts). */
+export const REST_PROOF_MS = 3000;
 /** Prefix of every machine Web Lock name. */
 export const MACHINE_LOCK_PREFIX = 'synthetos-machine:';
 /** Longest request id accepted on the channel. */
