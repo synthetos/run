@@ -3,8 +3,8 @@
  * end of the queue would follow every read in it: M5 a third of a second after Spindle off, and more than a second
  * while a connection is being set up.
  *
- * These step back: the reads of values and settings that no step in progress depends on, and the connection's
- * status-report configuration. Everything else, and all that stands in front of it, keeps its place: an M5 never
+ * These step back: the reads of values and settings that no step in progress depends on, the read-back of a change
+ * among them (its reads keep their order), and the connection's status-report configuration. Everything else, and all that stands in front of it, keeps its place: an M5 never
  * overtakes the M3 it ends. The line already written stays.
  *
  * Pure.
@@ -15,7 +15,7 @@ import type { PendingRead, SessionState } from './types.ts';
 const LATER: ReadonlySet<PendingRead['purpose']> = new Set(['request', 'jobPrep', 'seed', 'probeZ', 'report']);
 
 function canWait(q: PendingRead): boolean {
-  return LATER.has(q.purpose) && [q.line, q.then, q.receipt, q.jogTravel].every((mark) => mark === undefined);
+  return LATER.has(q.purpose) && [q.line, q.then, q.jogTravel].every((mark) => mark === undefined);
 }
 
 /** Where what can wait begins, at the end of the queue. */

@@ -158,6 +158,31 @@ it('a read-back is lost under a new stop: the file is read again only after the 
   await expectTrue(h);
 });
 
+/** When M5 went out, ms after Spindle off was pressed `wait` ms into the read-back of `name` that `stop` left. */
+async function offDuringReads(name: Change, stop: Stop | undefined, wait: number): Promise<{ readonly m5: number; readonly h: Harness }> {
+  const h = await opened();
+  await press(h, CHANGES[name][0], 3);
+  if (stop !== undefined) await press(h, STOPS[stop], 0);
+  expect(await runUntil(h, () => h.session.state.motion === null && change(h)?.kind === 'pending', 3000, 1)).toBe(true);
+  await h.run(wait);
+  expect(h.session.state.queue.some((q) => q.receipt !== undefined)).toBe(true);
+  const out = timed(h);
+  await press(h, STOPS['Spindle off'], 0);
+  await h.run(6000);
+  return { m5: Number(out.find((w) => w.endsWith(' M5'))?.split(' ')[0]), h };
+}
+
+describe.each(changes.filter((c) => c !== 'Set position'))('Spindle off while %s is read back', (name) => {
+  it.each([undefined, ...stops])('M5 waits for the line in flight only, and the change is still read back (stop before: %s)', async (stop) => {
+    for (const wait of [1, 8, 15]) {
+      const { m5, h } = await offDuringReads(name, stop, wait);
+      expect(m5, `${wait} ms`).toBeLessThanOrEqual(12);
+      expect(change(h)).toMatchObject({ kind: 'done' });
+      await expectTrue(h);
+    }
+  });
+});
+
 const READ_BACK = ['{"g92":null}', '{"ofs":null}', '{"pos":null}'];
 
 it.each(['refused', 'lost'])('M5 of the stop %s: the outputs are said to be on, and the change is not verified', async (how) => {
