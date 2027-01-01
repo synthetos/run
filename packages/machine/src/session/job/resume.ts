@@ -76,7 +76,9 @@ function stillAnswering(t: JobLayerTx): boolean {
 /** Resume a paused or stopped job (the matrix has allowed `resume`: HELD or PROGRAM_PAUSED, no overlay). */
 export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
   const decision = resume(t, request, at);
-  if (decision.allowed) clearUnsent(t); // it spoke of the press before this one
+  // "Not sent" spoke of the press before this one. A check that only starts here (`check`) may still refuse the Resume:
+  // its answer comes here again, with the receipt, and decides.
+  if (decision.allowed && (receipt(request) !== undefined || !t.s.job?.check)) clearUnsent(t);
   return decision;
 }
 
