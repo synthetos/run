@@ -3,7 +3,7 @@ import { AllSettings } from '../../../settings/AllSettings.tsx';
 import { pictureState } from '../picture/pictures.ts';
 import { pinRequest } from '../../../boardNavigation.ts';
 import { coolantPinRef } from '../../../boardFacts.ts';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { LiveView } from '../../../model.ts';
 import { pendingPlan } from '../../../settings/pending.ts';
 import { OverviewTab } from '../overview.tsx';
@@ -51,6 +51,8 @@ function motorOf(part?:Part) {
 
 function Setup({editor}: {editor:Editor}) {
   const [id,select] = useState('');
+  const [dragging,busy] = useState(false);
+  const [icons,setIcons] = useState<Partial<Record<Part['kind'],string>>>({});
   const {board,read,values} = editor;
   const asked = pinRequest.value;
   useEffect(()=>{
@@ -68,21 +70,33 @@ function Setup({editor}: {editor:Editor}) {
   function chooseKind(kind:Part['kind']) {
     if (kind==='motor') {
       const free = freePlaces(board,values,kind);
+      if (free.length>1) return select(id===kind ? '' : kind);
       const next = board.motors.find(m=>free.some(p=>p.id===m.id));
       if (next) choose(next);
     } else if (kind==='probe') {
       select(board.inputs.find(i=>values[i.key]===board.modes.probe)?.id ?? 'probe');
     } else select(kind);
   }
-  const close = ()=>select('');
+  const grid = useRef<HTMLDivElement>(null);
+  const close = ()=>{
+    select('');
+    requestAnimationFrame(()=>grid.current?.querySelector<HTMLButtonElement>('[data-part]:enabled')?.focus());
+  };
   const moveProbe = (item:Input)=>{
     if (editor.change(put(board,read,values,{kind:'probe',item}))) select(item.id);
   };
-  return <div class="configure-grid bs-grid">
-    <Stage {...{editor,motor,choose,id,select}}/>
+  function place(kind:Part['kind'],target:string) {
+    if (editor.blocked || !freePlaces(board,values,kind).some(p=>p.id===target)) return;
+    if (kind==='motor') return choose(board.motors.find(m=>m.id===target)!);
+    if (kind==='probe') return moveProbe(board.inputs.find(i=>i.id===target)!);
+    select(target);
+  }
+  const parts = !id || id==='motor';
+  return <div ref={grid} class="configure-grid bs-grid">
+    <Stage busy={busy} icons={setIcons} {...{editor,motor,choose,id,select,place}}/>
     <aside class="bs-panel">
       <div class="bs-body" key={id}>
-        {id && <h2>{heading(id,selected)}<button type="button" aria-label="Close" onClick={close}>×</button></h2>}
+        {!parts && <h2>{heading(id,selected)}<button type="button" aria-label="Close" onClick={close}>×</button></h2>}
         {motor && <MotorPanel {...{editor,motor,close}}/>}
         {selected?.kind==='switch' && <SwitchPanel editor={editor} input={selected.item} close={close}
           fresh={values[selected.item.key]===board.modes.off}/>}
@@ -90,10 +104,10 @@ function Setup({editor}: {editor:Editor}) {
         {selected?.kind==='spindle' && <SpindlePanel editor={editor}/>}
         {selected?.kind==='coolant' && <section data-pin-card={coolantPinRef()}><CoolantPanel/></section>}
         {(id==='switch'||id==='probe') && <PlacePanel editor={editor} kind={id} choose={i=>id==='probe'?moveProbe(i):select(i.id)}/>}
-        {!id && <PartsPanel editor={editor} choose={chooseKind}/>}
+        {parts && <PartsPanel picking={id==='motor'} icons={icons} editor={editor} choose={chooseKind}/>}
         <Problems editor={editor}/>
       </div>
-      <SetupFoot view={editor.view} inlineIssues/>
+      <SetupFoot view={editor.view} dragging={dragging} inlineIssues/>
     </aside>
   </div>;
 }

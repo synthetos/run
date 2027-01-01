@@ -3,6 +3,7 @@ import type { SettingValue } from '@synthetos/schema';
 export type Values = Readonly<Record<string, SettingValue>>;
 
 interface Place {
+  readonly outputs?: readonly string[];
   readonly id: string;
   readonly name: string;
   /** Millimetres from the centre of the board. */
