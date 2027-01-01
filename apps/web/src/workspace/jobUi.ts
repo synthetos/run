@@ -143,8 +143,9 @@ export const PHASE_TEXT: Readonly<Record<string, string>> = {
   checking: 'Checking again with this board',
   preparing: 'Preparing (line mode)',
   running: 'Job running',
-  draining: 'Job running · stopping at the next stop point',
-  ending: 'Job running · finishing',
+  // The host has sent a batch. The board can still have most of the cut ahead.
+  draining: 'Job running',
+  ending: 'Job running',
   pausing: 'Pausing…',
   paused: 'Paused',
   refused: 'Paused · a line was refused',

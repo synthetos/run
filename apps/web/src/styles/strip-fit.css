@@ -124,3 +124,45 @@
 @media (min-width: 1000px) { .statebar .ro-spindle strong { min-width: calc(1px + 17ch); } }
 @media (min-width: 1341px) { .statebar .ro-spindle strong { min-width: calc(1px + 17ch + 4 * 6.6px); } }
 @media (min-width: 1441px) { .statebar .ro-spindle strong { min-width: calc(1px + 27ch + 4 * 6.6px); } }
+
+/* Delivery is transient. Keep it clear of the machine strip, the job controls
+   and the picture. Failures and feedhold-only advice keep their own row. Setup and
+   pairing position receipts in the flow above their dialogs. */
+@media (min-width: 651px) {
+  .app {
+    --delivery-width: min(360px, calc(100% - 480px));
+  }
+  .app .topbar .context { margin-right: var(--delivery-width); }
+  .app > :where(.statebar:not([data-setup-stops="true"], :has(.pendant-wrap))) ~ .stop-outcome.delivered:not([data-delivery="feedhold"]) {
+    position: absolute;
+    top: 26px;
+    transform: translateY(-50%);
+    right: 270px;
+    width: var(--delivery-width);
+    max-height: 48px;
+    padding: 2px 6px;
+    z-index: calc(var(--z-dialog) + 1);
+    /* Three lines of an ordinary receipt fit the 52px top bar here. */
+    @media (max-width: 720px) {
+      padding-block: 0;
+      line-height: 1.2;
+    }
+  }
+}
+@media (max-width: 650px) {
+  /* Use the version line below the navigation on phones. */
+  .app > :where(.statebar:not([data-setup-stops="true"], :has(.pendant-wrap))) ~ .stop-outcome.delivered:not([data-delivery="feedhold"]) {
+    position: absolute;
+    inset: auto 0 0;
+    height: 22px;
+    padding: 1px 8px;
+    z-index: calc(var(--z-dialog) + 1);
+  }
+}
+
+/* A fixed dialog's backdrop starts below the controls, before this advice. */
+.stop-outcome[data-delivery="feedhold"] {
+  position: relative;
+  z-index: calc(var(--z-dialog) + 1);
+  max-height: none;
+}

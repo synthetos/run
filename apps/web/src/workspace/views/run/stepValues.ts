@@ -50,7 +50,7 @@ function checkStep(ui: JobUi, result: PreviewResult | null, job: Job | null): In
   return check(result, job, result !== null && reviewed(ui.job, result.hash));
 }
 
-/** What is new in "Job running · stopping at the next stop point": the strip already says the first part. */
+/** What is new in "Paused · a line was refused": the strip already says the first part. */
 function phaseNews(phase: string): string {
   const said = PHASE_TEXT[phase] ?? phase;
   const news = said.split(' · ').at(-1) ?? said;
