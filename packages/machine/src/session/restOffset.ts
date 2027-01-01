@@ -61,10 +61,17 @@ export function withRestOffset(before: SessionState, event: SessionEvent, result
 
 /**
  * The check of the open file from the values as they are. Undefined while `ofs` does not add up: it is an old one, or a
- * tool length was kept. Then the full prep reads come first and prove the offset (jobOffsets.ts refreshPrep).
+ * tool length was kept. Also while `mpo` was read before the last move: a file with its own G92 starts from it. Then
+ * the full prep reads come first and prove both (jobOffsets.ts refreshPrep).
  */
 export function loadCheck(s: SessionState, source: JobState['source']): JobState['check'] {
-  return totalOffsetOld(s) ? undefined : { purpose: 'load', epoch: s.epoch, source };
+  return totalOffsetOld(s) || positionOld(s) ? undefined : { purpose: 'load', epoch: s.epoch, source };
+}
+
+/** The reports say that the machine stands somewhere else than the last `mpo` read does. */
+function positionOld({ values, live }: SessionState): boolean {
+  const read = values['mpo']?.value as Readonly<Record<string, unknown>> | null | undefined;
+  return (['x', 'y', 'z'] as const).some((axis) => Math.abs(Number(read?.[axis]) - Number(live.mpo[axis])) > 0.01);
 }
 
 const xyz = (v: AxisValues | undefined): Xyz | null =>

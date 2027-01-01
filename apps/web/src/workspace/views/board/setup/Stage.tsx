@@ -50,7 +50,8 @@ export function Stage(props:StageProps) {
 }
 
 function FlatStage({editor,motor,choose,id,select,place,busy}:StageProps) {
-  const {face,kind,over}=useFlatDrag(place,busy);
+  const {face,held}=useFlatDrag(place,busy);
+  const {kind,over}=held ?? {};
   const {board,picture,values} = editor;
   const [tip,setTip] = useState<string|null>(null);
   const shared = motor ? partners(board,values,motor) : [];
@@ -58,10 +59,13 @@ function FlatStage({editor,motor,choose,id,select,place,busy}:StageProps) {
   const coolant = selectedMachine.value?.coolant;
   const ports = items(board,values,{fresh:id,coolant:!!coolant && coolant!=='none'}).filter(p=>p.kind!=='motor');
   const targets=kind && kind!=='motor' ? freePlaces(board,values,kind) : [];
+  const destination = (kind==='motor' ? free : targets).find(item=>item.id===over);
   return <div ref={face} class="bs-flat" data-selected={!!motor} data-ports={ports.length>0} data-port-selected={!!id && id!=='motor' && !motor}>
+    {held && <span aria-hidden="true" class={'bs-held bs-'+held.kind} style={{left:held.left+'px',top:held.top+'px'}}/>}
+    {destination && <strong class="bs-target">{destination.name}</strong>}
     <div class="bs-drawing">
             {targets.length ? <div class="bs-ports">{targets.map(target=>
-        <button type="button" data-flat-place={target.id} data-over={over===target.id}
+        <button type="button" data-flat-kind={kind} data-flat-place={target.id} data-over={over===target.id}
           key={target.id} onClick={()=>place(kind!,target.id)}>{target.name}</button>)}</div> :
         <Connections {...{editor,id,select,ports}}/>}
       <img src={picture.image} alt={picture.label}/>
@@ -79,10 +83,12 @@ function FlatStage({editor,motor,choose,id,select,place,busy}:StageProps) {
         const axis = board.axes.find(a=>a.value===values[m.keys.axis]);
         const empty = free.some(p=>p.id===m.id);
         const active = typeof values[m.keys.power]==='number' && !empty;
+        // Preserve the spacing of the four targets when the image shrinks below label width.
+        const left = 'calc(50% + ' + m.spot[0] / 114 + ' * max(100%, 154px))';
         return <button type="button" key={m.id} aria-label={m.name}
-          data-flat-place={empty ? m.id : undefined} data-over={over===m.id}
+          data-flat-kind="motor" data-flat-place={empty && (!kind || kind==='motor') ? m.id : undefined} data-over={destination?.id===m.id}
           class={empty?'bs-empty':''} disabled={!active && !(empty && editor.editable(m.keys.power))}
-          aria-pressed={m===motor||shared.includes(m)} style={{left:50+m.spot[0]/1.14+'%'}}
+          aria-pressed={m===motor} data-partner={shared.includes(m)} style={{left}}
           onClick={()=>choose(m)}>
           {active ? <><span class="bs-leads"/><span class="bs-motor"/></> : empty?'＋':'–'}
           <b data-short={empty ? m.connector : undefined}>{active && axis ? axis.name : m.name}</b>

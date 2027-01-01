@@ -9,6 +9,7 @@ import { jobUi, loadPlan, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
 import { JOB_STEPS, type JobStep } from '../../jobWorkflow.ts';
 import type { WorkspaceModel } from '../../model.ts';
 import { fileKey } from '../../../preview/gcodeList.ts';
+import { blockedZero } from '../../blockedZero.ts';
 import { boardZeroCheck } from '../../boardZeroCheck.ts';
 import { stockPassed } from '../../passedSteps.ts';
 import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
@@ -76,7 +77,7 @@ function zeroState(job: Job | null, result: PreviewResult | null, name: string |
   if (!result || !job) return 'todo';
   if (stockWarning(job) || zeroTooHighFor(board?.job, result)) return 'needs';
   if (board === null) return 'todo';
-  if (zeroPress.value !== null) return 'done';
+  if (zeroPress.value !== null) return blockedZero(board.job, result) === null ? 'done' : 'needs';
   const saved = name === null ? null : loadPlan(fileKey(name, result.bytes, result.hash));
   return boardZeroCheck(board, saved, result.cutSystems).zero.state === 'match' ? 'done' : 'todo';
 }

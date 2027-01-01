@@ -38,7 +38,7 @@ export function failReceipt(t: Tx, receipt: ChangeReceipt, at: number, text = 'P
   if (receipt.pending !== t.s.notices.change || receipt.epoch !== t.s.epoch) return;
   const change: Change = { unverified: true, kind: 'failed', text, at };
   t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
-  checkAgain(t, undefined);
+  checkAgain(t);
 }
 
 /** The rest of the read-back never comes: a change still waiting for it is not verified. */
@@ -99,7 +99,7 @@ function recheckOffsets(t: Tx) {
 }
 
 /** An open file that does not run is checked again. Without a ticket every prep read comes first (jobOffsets.ts). */
-function checkAgain(t: Tx, check: LoadTicket | undefined): void {
+export function checkAgain(t: Tx, check?: LoadTicket): void {
   const job = t.s.job;
   if (!job) return;
   const { phase } = job;

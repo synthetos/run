@@ -191,12 +191,11 @@ jobs:
       - name: Check mutation inputs
         id: scope
         if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           run=true
-          if git fetch --depth=1 origin "$BASE_SHA" &&
-             changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD -- \
+          if git fetch --depth=2 origin "$GITHUB_SHA" &&
+             git rev-parse --verify --quiet HEAD^2 > /dev/null &&
+             changed=$(git diff --name-only --no-renames HEAD^1 HEAD -- \
                packages/safety/ packages/protocol/ packages/testkit/ \
                packages/safety/stryker.config.json packages/safety/vitest.stryker.config.ts) &&
              [ -z "$changed" ]; then

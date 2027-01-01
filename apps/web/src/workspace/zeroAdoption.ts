@@ -11,8 +11,8 @@ import { placementHome } from './switchEvidence.ts';
 
 type Send = NonNullable<LiveActions['motion']>;
 type Snapshot = NonNullable<JobUi['snapshot']>;
-/** Where the held zero came from. It lives in this page only and ends with any of these. */
-interface Source { readonly model: WorkspaceModel; readonly epoch: number; readonly bytes: Uint8Array | undefined }
+/** Where the held zero came from, with the board's system then. It lives in this page only and ends with any of these. */
+interface Source { readonly model: WorkspaceModel; readonly epoch: number; readonly bytes: Uint8Array | undefined; readonly system: string | null }
 interface Pin { readonly held: HeldZero; readonly source: Source; readonly plans: WeakMap<Job, Job> }
 const pin = signal<Pin | null>(null);
 const planAxes = new WeakMap<Job, Axes>();
@@ -30,9 +30,17 @@ function savedAlone(view: LiveView, ui: JobUi): boolean {
   return ui.active || !offsetsView(view).temporaryInForce;
 }
 
-function inG54(view: LiveView, ui: JobUi): boolean {
-  const { system } = offsetsView(view);
-  return ui.active || system === null || system === 'G54';
+/**
+ * The zero was set in the system the open file cuts in. A file that names one keeps it, whatever system the board is
+ * in: M30 takes the board back to G54. For a file that names none, the board has to stay in the system it was set in.
+ * With more than one system, or without a file, only G54 is taken.
+ */
+function inFileSystem({ system }: Source, view: LiveView, ui: JobUi): boolean {
+  const set = system ?? 'G54';
+  const [cuts, ...more] = currentFile.value?.preview?.cutSystems?.systems ?? [];
+  if (cuts !== undefined && cuts !== 'board' && more.length === 0) return set === cuts;
+  const now = offsetsView(view).system;
+  return ui.active || ((now === null || now === set) && (cuts === 'board' && more.length === 0 || set === 'G54'));
 }
 
 /** The same connection and file, with a position that is not in doubt. */
@@ -45,7 +53,7 @@ function sameSource({ model, epoch, bytes }: Source): boolean {
 function sourceHolds(source: Source): boolean {
   const view = source.model.live.value;
   const ui = jobUi(view);
-  return sameSource(source) && established(ui.snapshot) && inG54(view, ui);
+  return sameSource(source) && established(ui.snapshot) && view !== null && inFileSystem(source, view, ui);
 }
 
 /** The axes zeroed in Run for this job. A board that was never homed keeps them too: its zero cannot be compared with the plan. */
@@ -117,11 +125,13 @@ export async function sendWithPlan(model: WorkspaceModel | null | undefined, sen
   const before = ui.snapshot;
   if (!model || command.op !== 'setZero' || ui.active || !job || !trusted(before)) return send(command);
   const earlier = pressed.peek() ? pressedAxes(pressed.peek()!) : [];
+  // The system of the press: another tab can change it before the answer is there.
+  const { system } = offsetsView(model.live.peek());
   const result = await send(command);
   if (result !== null) return result;
   const axes = XYZ.filter(axis => command.axes.includes(axis));
   if (!axes.length) return result;
-  const source = { model, epoch: before.epoch, bytes: file?.bytes };
+  const source = { model, epoch: before.epoch, bytes: file?.bytes, system };
   recordPress(source, job, axes, earlier);
   if (established(before)) waitForZero(before, { job, source, axes, key: planKey(job, file) });
   return result;

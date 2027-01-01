@@ -21,3 +21,19 @@ export function startPagePulse(worker: WorkerLike, page: Pick<Document, 'hidden'
     timer ??= setInterval(() => { if (!page.hidden) post(); }, 500);
   };
 }
+
+interface Listen<T extends string> { addEventListener(type: T, listener: (event: Event) => void): void }
+
+/**
+ * Tells the worker that its tab is being closed (restWitness.ts). Not when the page is only put aside, and not when the
+ * page itself reloads or follows a link, which `navigation` announces first. Chrome announces nothing for its own
+ * reload button and address bar: to the page they look like closing the tab (Chrome 159, tried 2027-01-01).
+ */
+export function tellLeaving(worker: WorkerLike, win: Listen<'pagehide'>, navigation: Listen<'navigate'> | undefined): void {
+  if (navigation === undefined) return;
+  let elsewhere = false;
+  navigation.addEventListener('navigate', (event) => { elsewhere = !(event as NavigateEvent).destination.sameDocument; });
+  win.addEventListener('pagehide', (event) => {
+    if (!elsewhere && !(event as PageTransitionEvent).persisted) worker.postMessage({ kind: 'pageLeaving' }, []);
+  });
+}

@@ -17,7 +17,7 @@ import { axesText, liveAxes, motionUi, offsetsView, type MotionUi } from '../../
 import { PositionStatus } from '../../positionStatus.tsx';
 import { ageText } from '../../reportAge.ts';
 import { coord } from '../../status.ts';
-import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero } from '../../toolChangeControls.ts';
+import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero, toolZeroed } from '../../toolChangeControls.ts';
 import { zeroWaits } from '../../zeroSystem.ts';
 import { belowPosition, selectFirstNote } from './belowPosition.ts';
 import { IconButton } from '../../ui.ts';
@@ -53,8 +53,8 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
     const go = action.kind === 'go';
     const blocked = restriction ?? viewWait(view) ?? (go ? goWaits(snap, action.axes) ?? stale : null);
     const on = enabled && blocked === null;
-    // The one Zero to press now is blue: Z at a tool change, and in the Zero step what a restart left to set again.
-    const primary = on && !go && (atToolChange(snap) || zeroNext(snap, again, action.axes));
+    // The one Zero to press now is blue: Z at a tool change until it is set, and in the Zero step what a restart left to set again.
+    const primary = on && !go && ((atToolChange(snap) && !toolZeroed(snap)) || zeroNext(snap, again, action.axes));
     return h(IconButton, { icon: go ? 'goZero' : 'zeroHere', label, primary, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(on ? { onClick: () => choose(action) } : { disabled: true }) });
   };
   const move = zeroMove(model, hk, ui.homed, run);
