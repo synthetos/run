@@ -39,7 +39,7 @@ async function confirm(page:Page) {
 }
 
 async function review(page:Page) {
-  const worker = await connect(page,{eeprom:{__layout:10003,xsx:0}});
+  const worker = await connect(page,{eeprom:{__layout:10003,'1tr':1.25,'2tr':1.25,xsx:0}});
   const before = await values(worker);
   const grid = page.locator('.bs-grid');
   const press = (name:string)=>grid.getByRole('button',{name,exact:true}).click();
