@@ -159,3 +159,19 @@ it('holds DirectUp until pair confirmation and withdraws it on reselection',()=>
   expect(tick()).toBe(false);
   path.close();
 });
+it('a reselection after every Up cannot start an immediate retry loop',async()=>{
+  const {path,ready,ports}=setup();
+  for(const gen of [1,3]){
+    ready();
+    path.keep(gen,7,0);
+    expect(path.tick(gen,7,new Uint8Array(64))).toBe(true);
+    ports.at(-1)!.onmessage!({data:{pairOk:false}} as MessageEvent);
+    expect(path.up()).toBe(false);
+    expect(ports).toHaveLength(2);
+  }
+  await vi.advanceTimersByTimeAsync(29999);
+  expect(ports).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(ports).toHaveLength(3);
+  path.close();
+});

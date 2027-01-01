@@ -78,8 +78,10 @@
 .statebar .ro-coolant.is-off { display: none !important; }
 
 @media (max-width: 650px) {
-  /* Give status text the remaining space beside Connect and its separate help control. */
-  .statebar .state-title { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  /* The name takes the space beside Connect and its help control, and keeps at least 120 px: a notice that does not
+     fit beside that goes to a row of its own. With a basis of 0 the notice stayed, the name stood in a column of
+     single letters, and the strip pushed both stops out of the window. */
+  .statebar .state-title { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
   /* A help pill beside Disconnect can squeeze the name down to a few letters per line and push both stops off screen. */
   .statebar:has(.state-meta[data-fit]) .state-title { flex-basis: 100%; max-width: none; }
   .statebar .state-title > div { min-width: 0; }

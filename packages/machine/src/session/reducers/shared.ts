@@ -71,7 +71,10 @@ export function dialectOf(state: SessionState, _deps: ReducerDeps): Dialect | nu
 export function matrixSnapshot(state: SessionState, deps: ReducerDeps): MatrixSnapshot {
   const { dialectOf } = deps;
   const dialect = dialectOf(state);
-  return { base: state.base, overlays: state.overlays, classified: dialect !== null, enqCapable: dialect?.caps.enq === true };
+  return {
+    base: state.base, overlays: state.overlays, classified: dialect !== null, enqCapable: dialect?.caps.enq === true,
+    ...(state.probe?.askAfterStop ? { identifyAfterStop: true as const } : {}),
+  };
 }
 
 /** True when a GET of `token` may be written in this state (probe tokens before classification, the allowlist after). */

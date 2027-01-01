@@ -220,6 +220,17 @@ it('the hole grid judges the numbers in its fields, also before the field is lef
   expect(note()).toBe(expected(13));
 });
 
+it('a pitch that was typed and left is converted with the rest of the hole grid', () => {
+  const render = replay(() => rootUntil(BedGridForm({ machine: { ...machine, templateId: 'xcarve' } }), [ContextHelp]));
+  const note = () => all(render(), byAttr('data-bed', 'outside-holes')).map(text).join('');
+  // Every hole fits at 10 mm. Read as 10 inches, some would not.
+  type(() => one(render(), byAttr('aria-label', 'Pitch X, hole grid, mm')), '10');
+  expect(note()).toBe('');
+  fire(one(render(), byAttr('data-action', 'bed-grid-in')), 'onClick');
+  expect(Number(one(render(), byAttr('aria-label', 'Pitch X, hole grid, in')).props['defaultValue'])).toBeCloseTo(10 / 25.4, 9);
+  expect(note()).toBe('');
+});
+
 it('the tool heading and the catalog line never say TNaN', () => {
   const tool = { ...SEED_TOOLS[0]!.tool, partNumber: 'M42', manufacturer: 'Maker' };
   const drawn = (props: Partial<Parameters<typeof ToolModal>[0]>) => replay(() => {

@@ -51,6 +51,7 @@ it('matches every shared row to the reviewed subset of the design table', () => 
     '71 MachineInfo pc state info 46 seq@2 machine@6 axes@10 limitsKnown@11 units@12 lagMs@13 staleMs@15 ' +
       'minX@17 maxX@21 minY@25 maxY@29 minZ@33 maxZ@37 spindle@41 spindleControl@42 coolant@43 length@44 name@46+0..48',
     '72 JobInfo pc state job 17 seq@2 machine@6 jobRun@10 flags@14 length@15 name@17+0..64',
+    '74 StopKind pc state status 11 statusSeq@2 kind@6 tool@7',
     '80 PcPairConfirm pc session session 3 answer@2',
     '81 PairStored pc session session 4 length@2 pcName@4+1..48',
     '82 SessionConfirmed pc session session 6 n@2',

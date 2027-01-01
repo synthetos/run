@@ -65,14 +65,15 @@ function resumeButton({ gatedDisconnect, onResume, stopsOnly }: ResumeProps): Co
   return onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', disabled: stopsOnly, title: gatedDisconnect ? 'Signed out' : stopsOnly ? 'Close setup to resume' : undefined, 'data-machine-control': 'resume', onClick: onResume }, 'Resume');
 }
 
-function holdBand(props: ResumeProps, { outputsOff: off = false, programStop = false }: StopBarView): ComponentChild {
+function holdBand(props: ResumeProps, { outputsOff: off = false, programStop = false, onlyHolds = false }: StopBarView): ComponentChild {
   // The program's own stop, warned of on its card or with the outputs proved off (heldView): only Resume; the state is
   // the strip's title.
   if (programStop) return h('div', { class: 'state-meta state-band', 'data-state': 'held', 'data-stop': 'program' }, resumeButton(props));
+  const note = onlyHolds ? null : h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`);
   return h(
     'div',
     { class: 'state-meta state-band', 'data-state': 'held', ...(off ? { role: 'status' } : { 'data-safety': 'W30', role: 'alert' }) },
-    off ? h('strong', { class: 'band-text' }, STOP_TEXT.paused) : h('span', { class: 'band-text' }, h('strong', null, w30()), h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`)),
+    off ? h('strong', { class: 'band-text' }, STOP_TEXT.paused) : h('span', { class: 'band-text' }, h('strong', null, w30()), note),
     resumeButton(props),
   );
 }

@@ -60,3 +60,12 @@ export function realtimeNames(d: Driver, from = 0): string[] {
     .filter((e): e is Extract<SessionEffect, { kind: 'writeRealtime' }> => e.kind === 'writeRealtime')
     .map((e) => e.name);
 }
+
+/** Machine boundary fixture with a confirmed 100% feed override. */
+export function phoneBoard(d=connected(),fb=450.09){
+  const state={...d.state,identity:{...d.state.identity,fb},
+    overrides:{since:0,epoch:d.state.epoch,nextRead:0,pending:null,error:null},
+    values:{...d.state.values,mfo:{at:0,status:0,value:1}}};
+  d.state=state;
+  return d;
+}

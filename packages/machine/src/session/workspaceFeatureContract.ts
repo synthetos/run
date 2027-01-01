@@ -28,7 +28,7 @@ const REQUIRED: Record<keyof WorkspaceReducerFeatures, true> = Object.freeze({
   onJobFault: true,
   onJobLinkLost: true,
   onJobMotionAnswer: true,
-  onJobMotionTimeout: true,
+  onMotionTimeout: true,
   onJobPause: true,
   onJobPoll: true,
   onJobPrepAnswer: true,

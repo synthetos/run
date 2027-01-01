@@ -1,3 +1,4 @@
+import { invalidateStop } from '../stopNotice.ts';
 import { retireAlarmNotices } from '../limitHit.ts';
 import {
   type Banner
@@ -8,6 +9,7 @@ import {
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import { clearQueue, endPresses } from './dropQueue.ts';
+import { endSecondTry, trying } from './secondTry.ts';
 import { dropStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
@@ -60,6 +62,7 @@ export function onLinkLost(t: Tx, at: number, deps: ReducerDeps): void {
   t.cancelAll();
   dropStopWish(t);
   t.addOverlay('LOST');
+  invalidateStop(t);
   t.set({ queue: [], expected: [], writing: null, ackVerify: null, xoff: false, enqOutstanding: false, liveness: null, unknownOnNextConnect: true });
   t.emit({ kind: 'close', epoch: t.s.epoch });
 }
@@ -67,7 +70,7 @@ export function onLinkLost(t: Tx, at: number, deps: ReducerDeps): void {
 export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: ReducerDeps): void {
   const { banner, at } = message;
   const { interruptSettingWrite, features, enterFault } = deps;
-  t.set({ dwellWait: null }); // a board reset cancels its dwell timer
+  t.set({ dwellWait: null, checkAnswerOwed: false }); // a board reset cancels its dwell timer, and drops a waiting `S`
   dropStopWish(t);
   interruptSettingWrite(t, 'the board reset');
   // The board restarted: it boots in XON and never says so (@cite EN xio/xio_usart.c:128-130).
@@ -87,6 +90,11 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   }
   // Not ready means IDENTIFYING with a probe running (ready is cleared only when a probe starts).
   const probe = t.s.probe as ProbeProgress;
+  if (trying(t)) {
+    endSecondTry(t, deps);
+    t.requirePositionCheck();
+    return;
+  }
   // The board is booting while it is being identified: every line sent before the reset is lost with its RX ring.
   if (t.s.overlays.includes('ORPHANED_MOTION') && t.s.classification === null) {
     // The reset ended whatever motion was running (SAFETY §3 ORPHANED_MOTION exits); the position is gone.

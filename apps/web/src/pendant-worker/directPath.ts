@@ -34,6 +34,7 @@ class Path {
   #until=0;
   #retryAt=0;
   #early=true;
+  #immediateAt=0;
   constructor(page:()=>MessagePort,hooks:Hooks){
     this.#page=page;
     this.#hooks=hooks;
@@ -42,7 +43,15 @@ class Path {
   up(){return this.#up;}
   current(gen:number){return this.#ready && gen===this.#gen;}
   generation(){return this.#gen;}
-  network(){if(!this.#port && this.#relay && !this.#closed) this.#start();}
+  network(retry=false){
+    if(this.#port || !this.#relay || this.#closed) return;
+    if(retry){
+      const now=performance.now();
+      if(now<this.#immediateAt) return;
+      this.#immediateAt=now+30000;
+    }
+    this.#start();
+  }
   relayActivity(){
     if(!this.#early || this.#port || performance.now()<this.#retryAt) return;
     this.#early=false;
@@ -97,7 +106,7 @@ class Path {
       if(!ok && this.#up){
         // Retire the generation before retrying. The machine worker disarms on path loss.
         this.#drop();
-        this.network();
+        this.network(true);
       }
     };
     port.onmessageerror=fail;
@@ -111,7 +120,7 @@ class Path {
         else{
           const retry=this.#up && data?.failed===true;
           fail();
-          if(retry) this.network();
+          if(retry) this.network(true);
         }
       }catch{fail();}
     };
@@ -156,7 +165,7 @@ class Path {
       if(result==='superseded'){
         this.#id=row.negotiation;
         this.#drop();
-        this.network();
+        this.network(true);
       }else if(result==='declined') this.#drop();
     }catch{this.#hooks.failed();}
   }

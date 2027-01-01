@@ -6,6 +6,7 @@ import {
   type TimerId,
   type Transition
 } from '../types.ts';
+import { endCheckAnswer } from './checkAnswer.ts';
 
 export class Tx {
   s: SessionState;
@@ -54,7 +55,7 @@ export class Tx {
 
   /** A reset or a fault seen on this link: its check is its own, so the reload may not end it (reloadCheck.ts). */
   requireOwnPositionCheck(): void {
-    this.set({ previousBoards: undefined, reloadFlags: undefined });
+    this.set({ previousBoards: undefined, settledBoards: undefined, reloadFlags: undefined });
     this.requirePositionCheck();
   }
 
@@ -69,6 +70,7 @@ export class Tx {
   }
 
   done(): Transition {
+    endCheckAnswer(this);
     if (this.s.notices.positionCheckRequired && !this.s.overlays.includes('UNKNOWN')) {
       const { previousLiveSession: _prior, reloadBoard: _scope, positionCheckRequired: _check, ...notices } = this.s.notices;
       this.set({ notices });

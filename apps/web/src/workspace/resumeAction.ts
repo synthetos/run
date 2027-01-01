@@ -13,6 +13,7 @@ export function resumeAction(model: WorkspaceModel | null | undefined): (() => v
 }
 
 function resumeFor(snapshot: NonNullable<LiveView['message']>['snapshot'] | null, actions: LiveActions | null): (() => void) | null {
+  if (snapshot?.overlays.includes('FAULT')) return null;
   if (snapshot?.motion?.held === true && actions?.motion !== undefined) return () => void actions.motion?.({ op: 'resume' });
   const phase = snapshot?.job?.phase;
   if ((phase === 'paused' || phase === 'programStop') && actions?.job !== undefined) return () => void actions.job?.({ op: 'resume', skip: false, spindleRestart: false });

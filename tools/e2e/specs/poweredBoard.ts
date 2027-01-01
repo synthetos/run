@@ -13,8 +13,11 @@ interface PoweredOptions extends Record<string, unknown> {
   readonly homed?: readonly string[];
 }
 
-/** `previous`: whether an earlier session never ended, or the boards of those sessions (SAFETY §4.6). */
-export async function openPoweredBoard(worker: Worker, lines: readonly string[], { homed = [], ...options }: PoweredOptions = {}, previous: boolean | readonly string[] = false): Promise<void> {
+/** What the markers of unfinished sessions say (SAFETY §4.6): their boards, and pairs of such a board and one settled since. */
+interface Markers { readonly previousBoards: readonly string[]; readonly settledBoards?: readonly (readonly [string, string])[] }
+
+/** `previous`: whether an earlier session never ended, or what the markers of those sessions say. */
+export async function openPoweredBoard(worker: Worker, lines: readonly string[], { homed = [], ...options }: PoweredOptions = {}, previous: boolean | Markers = false): Promise<void> {
   await worker.evaluate(next => {
     const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; devices: unknown[]; next?: unknown } };
     scope.__RUN_FAKE_SERIAL__ ??= { ports: [], devices: [] };
@@ -32,6 +35,6 @@ export async function openPoweredBoard(worker: Worker, lines: readonly string[],
     }
     if (axes.length > 0) devices.at(-1)?.setHomed(axes);
   }, { sent: lines, axes: homed });
-  const sessions = typeof previous === 'boolean' ? { previousSessionEnded: previous } : { previousSessionEnded: true, previousBoards: previous };
+  const sessions = typeof previous === 'boolean' ? { previousSessionEnded: previous } : { previousSessionEnded: true, ...previous };
   expect(await request(worker, { v: 3, kind: 'open', port: PORT, preparation: prepared.preparation, ...sessions })).toMatchObject({ ok: true });
 }

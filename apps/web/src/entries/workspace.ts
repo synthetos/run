@@ -109,8 +109,8 @@ const { stopControls, watcher } = startStopPaths({
   pauseOwnWorker: () => {
     if (worker !== null) void callMachineWorker(worker, { v: RPC_VERSION, kind: 'intent', intent: 'feedhold' });
   },
-  stopJobOwnWorker: () => {
-    if (worker !== null) void callMachineWorker(worker, { v: RPC_VERSION, kind: 'intent', intent: 'stopJob' });
+  stopJobOwnWorker: (press) => {
+    if (worker !== null) void callMachineWorker(worker, { v: RPC_VERSION, kind: 'intent', intent: 'stopJob', ...(press === undefined ? {} : { press }) });
   },
 });
 storageReady.value = false;

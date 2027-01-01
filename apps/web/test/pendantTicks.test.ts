@@ -171,7 +171,8 @@ it('checks quality during silence, checks the timer deadline and cancels on clos
   vi.useFakeTimers();
   const check=vi.spyOn(ClockGuard.prototype,'check');
   const quality=vi.spyOn(TickBook.prototype,'quality');
-  const port=tickPort(h.session);
+  const deadline=vi.fn();
+  const port=tickPort(h.session,deadline);
   const post=vi.fn(()=>true);
   try{
     port.receive({kind:'open',session,pendantId:'ef'.repeat(8),features:4,choices:1,n:1,clientKind:2},post);
@@ -180,6 +181,7 @@ it('checks quality during silence, checks the timer deadline and cancels on clos
     const due=performance.now()+20;
     vi.advanceTimersByTime(20);
     expect(check.mock.calls.at(-1)?.[2]).toBe(due);
+    expect(deadline).toHaveBeenLastCalledWith(due);
     expect(quality).toHaveBeenCalledOnce();
     port.receive({kind:'close',session,reason:1},post);
     check.mockClear();

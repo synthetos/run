@@ -187,6 +187,11 @@ export const layouts: readonly Layout[] = [
     ["length", 15, "u16", 0, 64, 0, null],
     ["name", 17, "utf8", 0, 64, 0, null],
   ], "length"],
+  [74, "pc", 11, [ // pc.StopKind
+    ["statusSeq", 2, "u32", 1, 4294967295, 0, null],
+    ["kind", 6, "u8", 0, 255, 0, null],
+    ["tool", 7, "u32", 0, 4294967295, 0, null],
+  ], null],
   [80, "pc", 3, [ // pc.PcPairConfirm
     ["answer", 2, "u8", 1, 2, 0, [1,2]],
   ], null],

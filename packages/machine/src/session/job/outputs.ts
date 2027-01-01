@@ -10,6 +10,7 @@ import { motionLineKind } from '../motionLines.ts';
 import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import type { JobReportSummary, JobState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
+import { stepAnsweredInPause } from './earlyHold.ts';
 import { feedLimitLine } from './runtime.ts';
 import { dataSettled, job, queue, startFailed } from './shared.ts';
 import { stopUnread } from '../stopPosition.ts';
@@ -40,11 +41,19 @@ export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, statu
     else changeReady(t, at);
     return true;
   }
-  if (j.phase !== 'resuming') return false;
+  if (!goingBack(j)) return false;
   if (status !== 0) {
     resumeFailed(t, line, at, `The controller refused ${String(line)} (status ${status}); the job is still at the tool change.`);
-  } else if (j.resumeSteps[0]?.queued && j.resumeSteps[0].line === line) patchJob(t, { resumeSteps: j.resumeSteps.slice(1) });
+  } else if (j.resumeSteps[0]?.queued && j.resumeSteps[0].line === line) {
+    patchJob(t, { resumeSteps: j.resumeSteps.slice(1) });
+    stepAnsweredInPause(t, j);
+  }
   return true;
+}
+
+/** On the way back after a tool change, or a Pause was pressed on it. No line is owed any more once that is confirmed. */
+function goingBack(j: JobState): boolean {
+  return j.phase === 'resuming' || (j.phase === 'pausing' && j.resumeSteps.length > 0);
 }
 
 /**

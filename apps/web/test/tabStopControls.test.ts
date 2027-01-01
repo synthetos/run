@@ -42,7 +42,7 @@ function controls() {
 }
 
 const at = (machineClass: string, extra: Record<string, unknown> = {}): SessionSnapshot =>
-  ({ base: 'CONNECTED_UNKNOWN', overlays: ['READ_ONLY'], live: { machineClass, vel: 0, pos: {}, mpo: {} }, ...extra }) as unknown as SessionSnapshot;
+  ({ base: 'CONNECTED_UNKNOWN', overlays: ['READ_ONLY'], live: { machineClass, vel: 0, pos: {}, mpo: {} }, notices: {}, ...extra }) as unknown as SessionSnapshot;
 
 it.each(['loss', 'lost before', 'restart', 'restart before'])('retires Stop delivery on %s', async when => {
   const { c, settle, stopOwn } = controls();
@@ -69,6 +69,57 @@ it.each([[false, `Stop job went out as ${w2Label()} (feedhold) to A. Use your E-
   settle({ kind: 'delivered', action: 'stopJob', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
   await flush();
   expect(outcomeText(c.view.value, true)?.text).toBe(words);
+});
+
+it.each(['after', 'before'])('the rest of the stop follows by itself: "went out as Pause" is gone once it has finished (%s the acknowledgement)', async when => {
+  const { c, settle } = controls();
+  const old = { kind: 'stopped', text: STOP_TEXT.stopped, at: 1 };
+  const stopped = () => c.setSnapshot(at('idle', { fullStop: true, notices: { motion: { ...old, at: 2 } } }));
+  c.setLive(true);
+  c.setSnapshot(at('running', { fullStop: false, notices: { motion: old } }));
+  c.stopJob();
+  c.setSnapshot(at('held', { fullStop: false, notices: { motion: old } }));
+  if (when === 'before') stopped();
+  settle({ kind: 'delivered', action: 'stopJob', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
+  await flush();
+  if (when === 'before') expect(outcomeText(c.view.value, true)?.text).toBe('Stop job delivered to A.');
+  else {
+    expect(c.view.value.outcome).toMatchObject({ holdOnly: true });
+    stopped();
+    expect(c.view.value.outcome).toBeNull();
+  }
+});
+
+// Bench 201, 2026-12-31: the strip kept "the machine was idle, nothing changed" after a full stop, in 15 of 20 connects.
+// With a Pause before the page has its first snapshot of the open board, no such line starts: that fits the other 5.
+it.each([['IDENTIFYING', 'pausing'], ['NOT_CONNECTED', null]])('Pause, then Stop job, while the board is identified (last snapshot %s): the full stop has the last word', (base, band) => {
+  const { c } = controls();
+  const old = { kind: 'stopped', text: STOP_TEXT.stopped, at: 1 };
+  const board = (extra: Record<string, unknown>) => c.setSnapshot(at('idle', { fullStop: false, notices: { motion: old }, ...extra }));
+  const unread = { live: { pos: {}, mpo: {} } };
+  c.setLive(true);
+  board({ base, ...unread });
+  c.pause();
+  expect(c.view.value.band).toBe(band);
+  board({ base: 'IDENTIFYING', ...unread });
+  c.stopJob();
+  board({ base: 'READING' });
+  expect(c.view.value.band).toBe(band === null ? null : 'paused-idle');
+  board({ base: 'STOPPING_JOB', fullStop: true });
+  expect(c.view.value.band).toBeNull();
+  board({ base: 'IDLE_UNHOMED', fullStop: true, notices: { motion: { ...old, at: 2 } } });
+  expect(c.view.value.band).toBeNull();
+});
+
+it('a Pause pressed while the full stop runs does not outlast it either', () => {
+  const { c } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('held', { base: 'STOPPING_JOB', fullStop: true }));
+  c.setSnapshot(at('running', { base: 'STOPPING_JOB', fullStop: true }));
+  c.pause();
+  expect(c.view.value.band).toBe('pausing');
+  c.setSnapshot(at('idle', { base: 'IDLE_UNHOMED', fullStop: true }));
+  expect(c.view.value.band).toBeNull();
 });
 
 it.each(['delivered', 'not-delivered'] as const)('a %s receipt never shows the internal id of a board that is not read yet', async kind => {
@@ -309,6 +360,17 @@ describe('machine strip stop controls and observer panel', () => {
     expect(text(bar({ available: true, band: 'pausing', outcome: null }))).toContain('Pausing…');
     expect(text(bar({ available: true, band: 'pause-no-answer', outcome: null }))).toContain("Pause not confirmed. Use your E-stop if it’s still moving.");
     expect(text(bar({ available: true, band: 'paused-idle', outcome: null }))).toContain(STOP_TEXT.pausedIdle);
+  });
+
+  it('a hold where Stop job could only pause keeps W30 and promises no spindle off', () => {
+    const { c } = controls();
+    c.setLive(true);
+    c.setSnapshot(at('held', { fullStop: false }));
+    const band = one(bar(c.view.value), (e) => e.props['data-state'] === 'held');
+    expect(text(band)).toContain(w30());
+    expect(text(band)).not.toContain('with the spindle off');
+    c.setSnapshot(at('held', { fullStop: true }));
+    expect(text(bar(c.view.value))).toContain(w10());
   });
 
   it('never shows the word "requested" for any pause state', () => {
