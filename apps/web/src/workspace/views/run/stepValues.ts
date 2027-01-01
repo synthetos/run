@@ -1,3 +1,4 @@
+import { unitsReady } from '../../../gcode-worker/fileUnits.ts';
 import { missingCutter, reviewed } from '../check/verdict.ts';
 import { plannedJob, zeroPress } from '../../zeroAdoption.ts';
 import { stockWarning, zeroOnBoard } from '../placementCut.ts';
@@ -91,7 +92,7 @@ function zeroStep(job: Job | null, result: PreviewResult | null, name: string | 
 function preparation(job: Job | null, result: PreviewResult | null, name: string | null, ui: JobUi): Record<'file' | 'stock' | 'zero', Indicator> {
   const stock = job !== null && (stockPassed(job) || statedStock(job, result));
   return {
-    file: { value: name ?? 'None open', state: result ? 'done' : 'todo' },
+    file: { value: name ?? 'None open', state: unitsReady(result) ? 'done' : 'todo' },
     stock: { value: job ? stockSize(job) : 'Define stock', state: stock ? 'done' : 'todo' },
     zero: zeroStep(job, result, name, ui),
   };

@@ -37,8 +37,9 @@ function Outline({ result, scale }: { result: PreviewResult; scale: number }) {
       const factor = 194 * scale / Math.max(info.width, info.height, 0.001);
       const points = info.outline;
       if (!points) return;
-      for (let i = 0; i < points.length; i += 2) {
-        ctx.lineTo(160 + (points[i]! - info.width/2)*factor, 100 - (points[i+1]! - info.height/2)*factor);
+      for (let i = 0; i < points.length; i += 4) {
+        ctx.moveTo(160 + (points[i]! - info.width/2)*factor, 100 - (points[i+1]! - info.height/2)*factor);
+        ctx.lineTo(160 + (points[i+2]! - info.width/2)*factor, 100 - (points[i+3]! - info.height/2)*factor);
       }
     }
     ctx.lineWidth = 2.5;

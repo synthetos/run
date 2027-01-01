@@ -27,11 +27,13 @@ interface Measurement {
   hi: number[];
   feeds: number[];
   points: number[];
+  bounds?: [number,number,number,number];
 }
 
 function measure(m: Measurement, values: Record<string, number>) {
   const { lo, hi, pos, relative, mode } = m;
-  if ((mode === 2 || mode === 3) && ('I' in values || 'J' in values)) m.moved = true;
+  const [x,y] = pos;
+  if ((mode === 2 || mode === 3) && ('I' in values || 'J' in values || 'R' in values)) m.moved = true;
   for (const [axis, key] of axes.entries()) {
     const value = values[key];
     if (value === undefined) continue;
@@ -42,8 +44,22 @@ function measure(m: Measurement, values: Record<string, number>) {
     hi[axis] = Math.max(hi[axis] ?? start, target);
     pos[axis] = target;
   }
-  // Bounded fallback for files where the interpreter cannot establish a cut.
-  if (m.points.length < 8192 && pos[0] !== undefined && pos[1] !== undefined) m.points.push(pos[0], pos[1]);
+  segment(m,x,y);
+}
+
+function segment(m: Measurement, x: number | undefined, y: number | undefined) {
+  const {mode, pos} = m;
+  // Distinct segments keep rapids out of the fallback drawing. Continue
+  // measuring after reaching the point budget, without growing the buffer.
+  const [u,v] = pos;
+  if (mode < 1 || mode > 3 || x === undefined || y === undefined ||
+      u === undefined || v === undefined || (x === u && y === v)) return;
+  const box = m.bounds ??= [x,y,x,y];
+  box[0] = Math.min(box[0],x,u);
+  box[1] = Math.min(box[1],y,v);
+  box[2] = Math.max(box[2],x,u);
+  box[3] = Math.max(box[3],y,v);
+  if (m.points.length < 16384) m.points.push(x,y,u,v);
 }
 
 function explicit(line: string, state: Measurement) {
@@ -69,7 +85,7 @@ export function unitsReady(result: { fileUnits?: FileUnits | undefined } | null)
 /** Measure numeric endpoints in the file's own units, never the assumed start or a machine return.
  * A later explicit unit still suppresses the question. Line spans already index the Latin-1 input. */
 export function fileUnits(text: string, spans: Uint32Array): FileUnits | undefined {
-  const state: Measurement = { pos: [], lo: [], hi: [], feeds: [], points: [], relative: false, mode: 0, moved: false };
+  const state: Measurement = { pos: [], lo: [], hi: [], feeds: [], points: [], relative: false, mode: 1, moved: false };
   for (let i = 0; i < spans.length; i += 2) {
     const line = text.slice(spans[i], spans[i+1]).replace(/\([^)]*(?:\)|$)|;.*/g, '');
     if (explicit(line, state)) return undefined;
@@ -78,5 +94,6 @@ export function fileUnits(text: string, spans: Uint32Array): FileUnits | undefin
   const [width,height,depth] = [0,1,2].map(axis => (hi[axis] ?? 0) - (lo[axis] ?? 0)) as [number,number,number];
   const shallow = lo[2]! < 0 && lo[2]! >= -0.25;
   const ask = moved && width <= 96 && height <= 96 && depth <= 5 && median(feeds) <= (shallow ? 350 : 150);
-  return { width, height, ask, ...(ask ? { outline: new Float32Array(points.map((n, i) => n - lo[i % 2]!)) } : { choice: 'mm' as const }) };
+  const [left,bottom,right,top] = state.bounds ?? [lo[0] ?? 0,lo[1] ?? 0,hi[0] ?? 0,hi[1] ?? 0];
+  return { width:right-left, height:top-bottom, ask, ...(ask ? { outline: new Float32Array(points.map((n, i) => n - (i % 2 ? bottom : left))) } : { choice: 'mm' as const }) };
 }

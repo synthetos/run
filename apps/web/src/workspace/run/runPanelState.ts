@@ -259,6 +259,7 @@ function checklist(session: Session, facts: Facts) {
     jobsOn: ui.enabled,
     block,
     wait,
+    awaitingUnits: state.status === 'ready' && !unitsReady(state.result),
     fileName: state.fileName,
     check: fileCheck(session, facts),
     stockWarning: state.status === 'ready' ? stockWarning(plannedJob(activeJob.value)) : null,

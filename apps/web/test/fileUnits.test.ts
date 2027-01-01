@@ -1,3 +1,5 @@
+import { fileUnits } from '../src/gcode-worker/fileUnits.ts';
+import { lineSpans } from '../src/gcode-worker/lines.ts';
 import { expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 
@@ -24,4 +26,19 @@ it('a separate unit line scales the very first feed, travel and time together', 
   expect(Math.max(...inch.segments!.vertices)).toBeCloseTo(101.6);
   expect(inch.summary.stats.feedMm).toBeCloseTo(127);
   expect(inch.hash).not.toBe(read(file).hash);
+});
+
+it('keeps separate cuts separate and excludes rapid-only extents from the outline', () => {
+  const source = 'X1 Y1\nX4 Y2\nG0 X80 Y90\nX5 Y3\nG1 X6 Y4 F10';
+  const info = fileUnits(source, lineSpans(new TextEncoder().encode(source)));
+  expect(info).toMatchObject({ width:5, height:3 });
+  expect(Array.from(info?.outline ?? [])).toEqual([0,0,3,1,4,2,5,3]);
+});
+
+it('the standalone G20 cannot turn a tape marker into a flush or legitimise a BOM', () => {
+  for (const prefix of ['', 'G20\n']) {
+    expect(read(prefix+'%\nG1 X1 F12\n%').summary.blocked).toBe(false);
+    expect(read(prefix+'\uFEFFG1 X1 F12').summary.blocked).toBe(true);
+  }
+  for (const arc of ['G2','G3']) expect(read(arc+' X1 Y1 R2 F10').fileUnits?.ask).toBe(true);
 });
