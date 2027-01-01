@@ -1,0 +1,10 @@
+/*
+ * The jog pad of a board without Z (owner, 2027-01-01): X and Y take the room of the Z buttons, in width and height.
+ * The sizes are the drawn ones. They are the same in a short window, so nothing moves when it is resized.
+ */
+.run-inspector .jog .jog-pads.no-z { grid-template-columns: 1fr; }
+.job-view .run-inspector .jog .jog-pads.no-z .j { min-height: 58px; font-size: 16px; }
+.job-view .run-inspector.simple .jog .jog-pads.no-z .j { min-height: 38px; font-size: 14px; }
+@media (max-width: 650px) {
+  .job-view .run-inspector.simple .jog .jog-pads.no-z .j { min-height: 44px; font-size: 15px; }
+}

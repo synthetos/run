@@ -65,6 +65,7 @@ import '../styles/job-steps.css';
 import '../styles/job-layout.css';
 import '../styles/position.css';
 import '../styles/jog-rotary.css';
+import '../styles/jog-no-z.css';
 import '../styles/run-panel.css';
 import '../styles/job-panel.css';
 import '../styles/stock-panel.css';

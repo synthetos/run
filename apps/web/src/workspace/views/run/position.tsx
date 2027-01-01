@@ -67,7 +67,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
     else move.go(v.axes);
   };
   const card = enabled ? move.card : null;
-  const xyz: readonly MotionAxis[] = ['x', 'y', 'z'];
+  const xyz = axes.filter((axis) => axis !== 'a');
   const block = currentBlock(model);
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
@@ -186,7 +186,7 @@ function positionStatusRow({ m, wcs, homed, tool, axes, view, actions, act, xyz,
     'div',
     { class: 'dro-row pos-status-row', role: 'row' },
     h('span', { class: 'pos-status-cell', role: 'cell' }, m === null ? null : h(PositionStatus, { wcs, homed, missing: someMissing(axes, m.snapshot.missingSwitchAxes ?? []), by: homed ? 'homing' : m.snapshot.notices.position?.by, tool: typeof tool === 'number' ? tool : null, temporary: m.dro.marker?.g92 === true || offsetsView(view).temporaryInForce })),
-    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, 'XYZ'), act(`Set ${axesText(xyz)} work zero here`, { kind: 'set', axes: xyz }, zeroWaits(snap, xyz)), act(`Go to ${axesText(xyz)} zero`, { kind: 'go', axes: xyz },atToolChange(snap) ? TC_GO_REASON : null)) : null
+    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, xyz.join('').toUpperCase()), act(`Set ${axesText(xyz)} work zero here`, { kind: 'set', axes: xyz }, zeroWaits(snap, xyz)), act(`Go to ${axesText(xyz)} zero`, { kind: 'go', axes: xyz },atToolChange(snap) ? TC_GO_REASON : null)) : null
   );
 }
 

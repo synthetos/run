@@ -45,6 +45,11 @@ it.each([0, 2])('says that A is off while $aam is %i, not that a machine is miss
   expect(h.session.request(step)).toMatchObject({ allowed: false, reason: 'A is off on the board.', remedy: 'Set A to Standard on the Board page.' });
 });
 
+it.each([[0, true], [1, false], [2, false]])('with $zam %i the page is told that Z is disabled: %s', async (zam, disabled) => {
+  const h = await board(1, { zam });
+  expect(h.session.snapshot.zDisabled).toBe(disabled);
+});
+
 it.each(['home', 'setMachinePosition'] as const)('%s of A says what is wrong with A, as a jog does', async intent => {
   const homing = { asn: 1, asx: 0, asv: 600 };
   const on = await board(1, homing);

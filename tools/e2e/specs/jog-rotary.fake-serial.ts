@@ -6,6 +6,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect } from './jobFlow.ts';
+import { panelSpare } from './machinePanel.ts';
 import { selectRotaryProfile } from './rotaryProfile.ts';
 
 const SHOTS = process.env.RUN_SCREENSHOTS_DIR;
@@ -32,10 +33,6 @@ const places = async (page: Page) => [
   await box(turn(page, 'A+')),
 ];
 
-/** Free height under the last control of the machine panel, px. Below 0 the panel scrolls. */
-const spare = (page: Page) => page.locator('.run-inspector').evaluate((panel) =>
-  panel.getBoundingClientRect().bottom - Math.max(...[...panel.querySelectorAll('.insp')].map((n) => n.getBoundingClientRect().bottom)) - panel.scrollTop);
-
 for (const level of ['simple', 'advanced'] as const) {
   test(`${level}: A turns by its own step`, async ({ page }) => {
     await selectRotaryProfile(page);
@@ -50,7 +47,7 @@ for (const level of ['simple', 'advanced'] as const) {
     // 760 and 759 are the two sides of the short-window style (position.css).
     for (const height of [700, 759, 760, 799, 800]) {
       await page.setViewportSize({ width: 1280, height });
-      await expect.poll(() => spare(page), { message: `spare room at ${height} px` }).toBeGreaterThanOrEqual(20);
+      await expect.poll(() => panelSpare(page), { message: `spare room at ${height} px` }).toBeGreaterThanOrEqual(20);
     }
     const before = await places(page);
     await turn(page, 'A+').click();
@@ -76,7 +73,7 @@ test('A is off while the board counts it as a length, and X still jogs', async (
     await page.locator(`[data-action="ui-level-${level}"]`).click();
     for (const height of [700, 800]) {
       await page.setViewportSize({ width: 1280, height });
-      await expect.poll(() => spare(page)).toBeGreaterThanOrEqual(20);
+      await expect.poll(() => panelSpare(page)).toBeGreaterThanOrEqual(20);
       // The box keeps to its column and to the height of the buttons it stands for.
       expect(await row(page).evaluate((n) => [n.getBoundingClientRect().height, n.scrollWidth - n.clientWidth])).toEqual([32, 0]);
     }

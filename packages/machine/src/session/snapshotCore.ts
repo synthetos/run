@@ -11,6 +11,7 @@ import { startBlocks } from './spindleGuard.ts';
  * here so a misbehaving board cannot post megabytes.
  */
 import { missingSwitchAxes, rotaryAvailable, rotaryMode } from './homedAxes.ts';
+import { axisMode } from './inhibitedAxes.ts';
 import { boardModesText } from './boardModes.ts';
 import { countView, type CountView } from './zeroBlock.ts';
 import { OVERLAYS, type Overlay } from '@synthetos/safety';
@@ -112,6 +113,8 @@ export interface SessionSnapshot {
   readonly rotaryAvailable?: boolean;
   /** `$aam` as the session goes by it, null while it is not known. */
   readonly rotaryMode?: number | null;
+  /** The newest read says that the machine has no Z (`$zam` 0). Not read, or only inhibited, is not that. */
+  readonly zDisabled?: boolean;
   readonly interruptedRest?: boolean;
   readonly canStopOrphan?: boolean;
   /** Stop job ends the moves and turns the outputs off. False: only `!` goes out. */
@@ -223,6 +226,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
     identity: capIdentity(state.identity),
     rotaryAvailable: rotaryAvailable(state),
     rotaryMode: rotaryMode(state),
+    zDisabled: axisMode(state, 'z') === 0,
     classification: state.classification === null ? null : { ...state.classification, detail: cap(state.classification.detail) },
     footerRev: state.footerRev ?? null,
     missingSwitchAxes: missingSwitchAxes(state),
