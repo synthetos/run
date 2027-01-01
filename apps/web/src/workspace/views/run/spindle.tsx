@@ -102,12 +102,12 @@ function spindleControls({ blocks, wait, ui, off, run, on, start, speed, asking,
       'label',
       { class: 'spindle-speed' },
       h('span', { class: 'sr-only' }, 'Speed'),
-      h('input', { ...speed.input(on), ...(limits && speed.valid ? { 'aria-describedby': 'spindle-limits' } : {}), 'aria-label': 'Spindle speed, rpm (commanded)', 'data-machine-control': 'spindle' }),
+      h('input', { ...speed.input(on), ...(limits && speed.valid ? { 'aria-describedby': 'spindle-limits', ...(on ? { title: limits } : {}) } : {}), 'aria-label': 'Spindle speed, rpm (commanded)', 'data-machine-control': 'spindle' }),
       h('small', null, 'rpm')
     ),
     // The readouts' meaning ("commanded, never measured; never rely on it for safety") beside the controls, visible in every pane.
     h(ContextHelp, { id: 'spindle-help', label: 'About spindle and coolant readouts', end: true }, SPINDLE_TITLE, ' ', COOLANT_TITLE),
-    limits === null ? null : h('small', { id: 'spindle-limits', 'data-spindle': 'limits' }, limits),
+    limits === null ? null : h('small', { id: 'spindle-limits', class: 'sr-only', 'data-spindle': 'limits' }, limits),
     asking === null || blocks?.[asking] || !on || !speed.valid
       ? null
       : spindleConfirmation({ asking, rpm: speed.value, setAsking, run }),

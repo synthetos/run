@@ -293,8 +293,20 @@ export function machineAxes(_settings: Readonly<Record<string, SettingValue>>, m
   return machine?.axes?.a === undefined ? ['x', 'y', 'z'] : HOME_AXES;
 }
 
+/** The jog of a key on this pad: Page Up and Page Down are Z's. */
+export function padKey(key: string, z: boolean): ReturnType<typeof jogKey> {
+  const axes = jogKey(key);
+  return axes?.z !== undefined && !z ? null : axes;
+}
+
+/** The board says it has no Z. Without a board, and until Z is read, the page shows one. */
+export function noZ(view: LiveView | null): boolean {
+  return snapshotOf(view)?.zDisabled === true;
+}
+
 export function liveAxes(view: LiveView | null): readonly MotionAxis[] {
-  return snapshotOf(view)?.rotaryAvailable === true ? HOME_AXES : ['x', 'y', 'z'];
+  const a = snapshotOf(view)?.rotaryAvailable === true;
+  return HOME_AXES.filter((axis) => (axis !== 'a' || a) && (axis !== 'z' || !noZ(view)));
 }
 
 export interface HomingView {

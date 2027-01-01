@@ -10,7 +10,8 @@ import { startBlocks } from './spindleGuard.ts';
  * `textContent` after bidi sanitising (SAFETY T-S85). They are also capped
  * here so a misbehaving board cannot post megabytes.
  */
-import { missingSwitchAxes, rotaryAvailable } from './homedAxes.ts';
+import { missingSwitchAxes, rotaryAvailable, rotaryMode } from './homedAxes.ts';
+import { axisMode } from './inhibitedAxes.ts';
 import { boardModesText } from './boardModes.ts';
 import { countView, type CountView } from './zeroBlock.ts';
 import { zeroNotices } from './zeroUnderG92.ts';
@@ -111,6 +112,10 @@ export interface SessionSnapshot {
   readonly probe: { readonly silentTimeout?: true; readonly legacySyntax?: true; readonly motionReported?: true; readonly answered: number; readonly of: number; readonly banner: 'r-footer' | 'bare-sr' | 'none'; readonly restarts: number } | null;
   readonly identity: Identity | null;
   readonly rotaryAvailable?: boolean;
+  /** `$aam` as the session goes by it, null while it is not known. */
+  readonly rotaryMode?: number | null;
+  /** The newest read says that the machine has no Z (`$zam` 0). Not read, or only inhibited, is not that. */
+  readonly zDisabled?: boolean;
   readonly interruptedRest?: boolean;
   readonly canStopOrphan?: boolean;
   /** Stop job ends the moves and turns the outputs off. False: only `!` goes out. */
@@ -221,6 +226,8 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
         : probeSnapshot(probe, state.expected),
     identity: capIdentity(state.identity),
     rotaryAvailable: rotaryAvailable(state),
+    rotaryMode: rotaryMode(state),
+    zDisabled: axisMode(state, 'z') === 0,
     classification: state.classification === null ? null : { ...state.classification, detail: cap(state.classification.detail) },
     footerRev: state.footerRev ?? null,
     missingSwitchAxes: missingSwitchAxes(state),

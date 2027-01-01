@@ -67,7 +67,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
     else move.go(v.axes);
   };
   const card = enabled ? move.card : null;
-  const xyz: readonly MotionAxis[] = ['x', 'y', 'z'];
+  const xyz = axes.filter((axis) => axis !== 'a');
   const block = currentBlock(model);
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
@@ -147,7 +147,7 @@ function positionGrid({ actions, advanced, units, axes, row, act, snap, m, wcs, 
     // The status line on the grid's last row, with the X, Y and Z actions in the per-axis actions' column.
     m === null && !actions
       ? null
-      : positionStatusRow({ m, wcs, homed, tool, advanced, units, view, actions, act, xyz, snap })
+      : positionStatusRow({ m, wcs, homed, tool, axes, view, actions, act, xyz, snap })
   );
 }
 
@@ -168,20 +168,25 @@ function positionAxisRow({ a, d, advanced, actions, act, snap }: { readonly a: M
 function positionColumnHeads({ advanced, actions, units }: { readonly advanced: boolean; readonly actions: boolean; readonly units: string | null }): ComponentChild {
   return h(
     'div',
-    { class: `dro-head${advanced || actions ? '' : ' sr-only'}`, role: 'row' },
+    { class: `dro-head${advanced || actions || units !== null ? '' : ' sr-only'}`, role: 'row' },
     h('span', { role: 'columnheader' }, h('span', { class: 'sr-only' }, 'Axis')),
-    h('span', { role: 'columnheader' }, h('span', { class: advanced ? undefined : 'sr-only' }, units === null ? 'Work' : `Work, ${units}`)),
+    h('span', { role: 'columnheader' }, h('span', { class: advanced ? undefined : 'sr-only' }, units === null ? 'Work' : 'Work, '), units),
     advanced ? h('span', { role: 'columnheader' }, 'Machine, mm') : null,
     actions ? h('span', { role: 'columnheader', class: 'dro-act-heads' }, h('span', { 'aria-hidden': 'true' }, 'Zero'), h('span', { 'aria-hidden': 'true' }, 'Go'), h('span', { class: 'sr-only' }, 'Actions')) : null
   );
 }
 
-function positionStatusRow({ m, wcs, homed, tool, advanced, units, view, actions, act, xyz, snap }: { readonly m: SnapshotMessage | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly advanced: boolean; readonly units: string | null; readonly view: LiveView | null; readonly actions: boolean; readonly act: ZeroButton; readonly xyz: readonly ("a" | "x" | "y" | "z")[]; readonly snap: SessionSnapshot | null }): ComponentChild {
+/** The axes to name as not homed. None when it is all of them: then "Not homed" says it. */
+function someMissing(axes: readonly MotionAxis[], missing: readonly MotionAxis[]): string {
+  return axes.every((a) => missing.includes(a)) ? '' : axesText(missing);
+}
+
+function positionStatusRow({ m, wcs, homed, tool, axes, view, actions, act, xyz, snap }: { readonly m: SnapshotMessage | null; readonly wcs: ComponentChild; readonly homed: boolean | null; readonly tool: number | undefined; readonly axes: readonly MotionAxis[]; readonly view: LiveView | null; readonly actions: boolean; readonly act: ZeroButton; readonly xyz: readonly ("a" | "x" | "y" | "z")[]; readonly snap: SessionSnapshot | null }): ComponentChild {
   return h(
     'div',
     { class: 'dro-row pos-status-row', role: 'row' },
-    h('span', { class: 'pos-status-cell', role: 'cell' }, m === null ? null : h(PositionStatus, { wcs, homed, missing: axesText(m.snapshot.missingSwitchAxes ?? []), by: homed ? 'homing' : m.snapshot.notices.position?.by, tool: typeof tool === 'number' ? tool : null, units: advanced || units === null ? null : `Work in ${units}`, temporary: m.dro.marker?.g92 === true || offsetsView(view).temporaryInForce })),
-    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, 'XYZ'), act(`Set ${axesText(xyz)} work zero here`, { kind: 'set', axes: xyz }, zeroWaits(snap, xyz)), act(`Go to ${axesText(xyz)} zero`, { kind: 'go', axes: xyz },atToolChange(snap) ? TC_GO_REASON : null)) : null
+    h('span', { class: 'pos-status-cell', role: 'cell' }, m === null ? null : h(PositionStatus, { wcs, homed, missing: someMissing(axes, m.snapshot.missingSwitchAxes ?? []), by: homed ? 'homing' : m.snapshot.notices.position?.by, tool: typeof tool === 'number' ? tool : null, temporary: m.dro.marker?.g92 === true || offsetsView(view).temporaryInForce })),
+    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, xyz.join('').toUpperCase()), act(`Set ${axesText(xyz)} work zero here`, { kind: 'set', axes: xyz }, zeroWaits(snap, xyz)), act(`Go to ${axesText(xyz)} zero`, { kind: 'go', axes: xyz },atToolChange(snap) ? TC_GO_REASON : null)) : null
   );
 }
 

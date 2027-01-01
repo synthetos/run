@@ -1,6 +1,6 @@
 /** Explanations on demand. CSS hover/focus also works before hydration or without JavaScript. */
 import { h, type ComponentChild } from 'preact';
-import { helpPosition } from './helpPosition.ts';
+import { helpPosition, sheetTop } from './helpPosition.ts';
 
 // Preact replaces callback refs on rerender. The leave deadline belongs to the DOM node.
 const closing = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
@@ -35,9 +35,10 @@ export function ContextHelp({ id, label, safety, below = false, end = false, tri
   const position = (button: HTMLElement, copy: HTMLElement): void => {
     const small = window.innerWidth <= 600;
     const box = copy.getBoundingClientRect();
-    const pos = helpPosition(button.getBoundingClientRect(), box.width, box.height, { width: window.innerWidth, height: window.innerHeight }, below, end);
+    const at = button.getBoundingClientRect();
+    const pos = helpPosition(at, box.width, box.height, { width: window.innerWidth, height: window.innerHeight }, below, end);
     copy.style.left = `${small ? 16 : pos.left}px`;
-    copy.style.top = `${small ? Math.max(8, window.innerHeight - box.height - 16) : pos.top}px`;
+    copy.style.top = `${small ? sheetTop(at, box.height, window.innerHeight) : pos.top}px`;
   };
   let detach: (() => void) | undefined;
   const leave = (event: MouseEvent): void => {

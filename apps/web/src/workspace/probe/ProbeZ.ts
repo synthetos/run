@@ -11,8 +11,8 @@ import { useState } from 'preact/hooks';
 import type { MotionCommand } from '../../machine-worker/rpc.ts';
 import { Icon } from '../icons.ts';
 import { uiLevel } from '../jobWorkflow.ts';
-import type { WorkspaceModel } from '../model.ts';
-import { motionUi } from '../motion.ts';
+import type { LiveView, WorkspaceModel } from '../model.ts';
+import { motionUi, noZ } from '../motion.ts';
 import { ProbeBlocked } from './ProbeBlocked.tsx';
 import { positionReason } from '../manualPosition.ts';
 import { viewWait } from '../pressWait.ts';
@@ -95,12 +95,18 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
     onClear: () => run({ op: 'clearAlarm' }),
   });
 
+  // A board without Z has nothing to probe. What is still open, or a plate still out, stays.
+  if (card === null && nothingToProbe(view, pv)) return null;
   return h(
     'div',
     { class: 'probe-z', 'data-region': 'probe-z' },
     card !== null ? card : probeRow(pv, done, begin, plateOff),
     note === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-probe': 'note' }, note),
   );
+}
+
+function nothingToProbe(view: LiveView | null, pv: ProbeView): boolean {
+  return noZ(view) && pv.probe?.plateOut !== true;
 }
 
 function probeRow(pv: ProbeView, done: string | null, begin: () => void, plateOff: () => void): ComponentChild {

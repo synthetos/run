@@ -4,7 +4,7 @@ import { retireAlarmNotices } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
 import { OVERLAYS, type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
-import { allSwitchHomed, homeRecordKey, homReads, noteHomed, rotaryAvailable } from '../homedAxes.ts';
+import { allSwitchHomed, homeRecordKey, homReads, noteHomed } from '../homedAxes.ts';
 import { stepsCounted, unsureMotors } from '../inhibitedAxes.ts';
 import {
   homeLine,
@@ -16,6 +16,7 @@ import type { FollowUp, JogAxis, SessionIntent, SessionState } from '../types.ts
 import { forgetWorkZeros } from '../workZeros.ts';
 import { type MotionTx, type PollContext } from './contract.ts';
 import { changeNotice, clearMotionNotice, newCtx, queueLine, readBack, requestPoll, setMotion, startChange } from './effects.ts';
+import { rotaryMissing } from './jogRotary.ts';
 import { ALARMED, ALLOWED, LETTER, MOTION_LIMITS, SETTLE_BASES } from './limits.ts';
 import { atRestPolled, axisNames, deny, dialect, idleBase, machineClass, motionCapable, motionLinesSettled, precondition, validAxisList } from './model.ts';
 
@@ -35,7 +36,8 @@ export function onHome(t: MotionTx, request: Extract<SessionIntent, { readonly i
     const why = missing.map((a) => `${LETTER[a]}: ${config[a].reason as string}`).join('; ');
     return deny(`Homing is not configured for ${axisNames(missing)} (${why}).`, 'Configure the homing switch and search speed in the Board view, or set the machine position here (G28.3) on a machine without switches.');
   }
-  if (request.axes.includes('a') && !rotaryAvailable(s)) return deny('Choose a machine on the Job page first.', 'Choose an axis.');
+  const noA = request.axes.includes('a') ? rotaryMissing(s) : undefined;
+  if (noA !== undefined) return noA;
   if (missesSearch(s, request.axes)) return unverified();
   const { hom: _old, ...values } = s.values;
   t.set({ values });
@@ -54,7 +56,8 @@ export function onSetMachinePosition(t: MotionTx, request: Extract<SessionIntent
   if (!motionCapable(s, t.config)) return deny('This board is not approved for motion in this session.', 'Use an approved firmware build.');
   if (!validAxisList(request.axes)) return deny('Set machine position names one or more of X, Y, Z and A.', 'Choose an axis.');
   // It moves nothing, and for an A that blocks every motion it is the only way out (inhibitedAxes.ts).
-  if (request.axes.includes('a') && !rotaryAvailable(s) && !unsureMotors(s).includes('a')) return deny('Choose a machine on the Job page first.', 'Choose an axis.');
+  const noA = request.axes.includes('a') && !unsureMotors(s).includes('a') ? rotaryMissing(s) : undefined;
+  if (noA !== undefined) return noA;
   if (missesSearch(s, request.axes)) return unverified();
   return startChange(t, 'setPosition', setPositionLine(request.axes.map((a) => LETTER[a])), 'setMachinePosition', request.axes);
 }

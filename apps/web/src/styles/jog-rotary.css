@@ -1,0 +1,67 @@
+/*
+ * The A row of the jog pad, last in it (owner, 2027-01-01). A machine with an A axis has one more row here and one in
+ * Position, so its panel takes the compact speed and spindle lines of a short window (position.css) at any height:
+ * the panel does not scroll at 1280 x 800, and the X, Y and Z buttons keep the place they had before this row.
+ */
+.jog-a { display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); gap: 5px; flex-basis: 100%; margin-top: 6px; }
+.jog .jog-a .j { min-height: 32px; }
+.jog-a .seg button { min-width: 0; min-height: 26px; padding-inline: 6px; }
+.run-inspector.simple .jog-a { margin-top: 0; }
+
+/* A that cannot turn: one box of the row's height, with the reason and the way out. */
+.jog-a.off { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); font-size: 12.5px; }
+.jog-a.off .axis { color: var(--muted); font: 600 13px var(--mono); }
+.a-off-wide, .a-off-phone { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; white-space: nowrap; }
+.a-off-wide .context-help .help-copy { width: 230px; }
+.a-off-wide button.link { min-height: 0; padding: 0; font-size: 12.5px; }
+.a-off-phone { display: none; }
+@media (max-width: 600px) {
+  .a-off-wide { display: none; }
+  .a-off-phone { display: flex; }
+  .a-off-phone .help-trigger { position: relative; }
+  .a-off-phone .help-trigger::before { content: ''; position: absolute; inset: -10px; }
+  .a-off-phone .help-copy strong, .a-off-phone .help-copy span { display: block; }
+  .a-off-phone .help-copy strong { font-size: 20px; line-height: 1.25; }
+  .a-off-phone .help-copy span { margin-top: 4px; font-size: 15px; }
+  .a-off-phone .help-copy button { width: 100%; min-height: 46px; margin-top: 12px; font-size: 15px; }
+}
+
+@media (min-width: 1051px) {
+  .run-inspector:not(.simple) .jog:has(.jog-a) {
+    .jog-settings { gap: 4px; }
+    .jog-settings .seg button { min-width: 24px; padding-inline: 4px; }
+    .jog-feed { gap: 4px; }
+    .jog-feed input { width: 57px; padding-inline: 3px; }
+  }
+  .run-inspector.simple:has(.jog-a) .sec-spindle.compact {
+    .spindle-controls { gap: 4px 3px; }
+    .spindle-controls .seg.full button { padding-inline: 6px; }
+    .spindle-speed input { width: 58px; }
+  }
+}
+
+/* The short window of position.css stops at 760 px. With the A row the panel needs less room from 799 px down. */
+@media (min-width: 1051px) and (max-height: 799px) {
+  .job-view .run-inspector:has(.jog-a) {
+    .sec-position, .sec-jog, .simple-pane > .insp { padding-block: 5px; }
+    .dro-row.pos-status-row { margin-top: 2px; padding-top: 2px; }
+  }
+  .job-view .run-inspector.simple:has(.jog-a) {
+    .jog { row-gap: 4px; }
+    .jog-pads .j { min-height: 26px; }
+  }
+}
+
+@media (min-width: 1051px) and (max-height: 760px) {
+  .job-view .run-inspector:not(.simple):has(.jog-a) {
+    .sec-position, .sec-jog { padding-block: 4px; }
+    .probe-z { margin-top: 3px; }
+    .jog-pads .j { min-height: 36px; }
+    .jog-a { margin-top: 4px; }
+  }
+  .job-view .run-inspector.simple:has(.jog-a) {
+    .sec-position, .simple-pane > .insp { padding-block: 3px; }
+    .dro-row[data-position-axis], .dro-row[data-position-axis] button { min-height: 24px; height: 24px; }
+    .jog-pads .j { min-height: 25px; }
+  }
+}
