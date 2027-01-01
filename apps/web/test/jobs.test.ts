@@ -105,7 +105,7 @@ describe('T-S117: the Phase 3 controls', () => {
     expect(one(bare, byAttr('data-machine-control', 'job-pause')).props['disabled']).toBe(true);
   });
 
-  it('the tool-change card: W37, the tools, Resume behind C34 (and C35 when the file does not restart the spindle)', () => {
+  it('the tool-change card: W37, the tools, and no question before Resume', () => {
     withJobTools();
     const tc = { line: 5, tool: 2, spindle: 'cw' as const, speed: 12000, mist: false, flood: false, restartsSpindle: false, moved: true };
     const { model, job: jobFn } = live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'toolChange', startedAt: 0, toolChange: tc, message: 'x' }), live: { tool: 1, spe: 0, pos: {}, mpo: {} } }));
@@ -133,8 +133,8 @@ describe('T-S117: the Phase 3 controls', () => {
     expect(html).toContain('data-action="skip-line"');
     const none = live(snap()).model;
     expect(renderToString(h(JobStopCard, { model: none }))).toBe('');
-    const bp = live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'breakpoint', startedAt: 0, message: 'Stopped at breakpoint · before line 8' }) })).model;
-    expect(renderToString(h(JobStopCard, { model: bp }))).toContain('data-safety="W43"');
+    const bp = live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'breakpoint', startedAt: 0, message: 'Stopped at breakpoint · before line 8', stop: { kind: 'breakpoint', line: 8 } }) })).model;
+    expect(renderToString(h(JobStopCard, { model: bp, compact: true }))).toContain('data-safety="W43"');
   });
 });
 

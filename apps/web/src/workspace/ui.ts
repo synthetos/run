@@ -6,6 +6,7 @@ import { DialogWrap } from './dialogs/DialogWrap.tsx';
  */
 import { h, type ComponentChild } from 'preact';
 import { Icon, type IconName } from './icons.ts';
+import { pressGuard } from './pressGuard.ts';
 import { belowStrip, focusOnMount } from './dialogs/refs.ts';
 
 // Moved to the dialog kit; the existing importers move to dialogs/refs.ts in a later change.
@@ -83,6 +84,8 @@ export function ConfirmCard(props: {
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   readonly safety: string;
+  /** The confirm button takes no press that began before it stood there for a moment (pressGuard.ts). */
+  readonly guarded?: boolean;
   readonly children?: ComponentChild;
 }): ComponentChild {
   // A modal centred over the page below the machine strip (owner, 2026-11-04, OD-16): readable wherever it is asked
@@ -99,7 +102,7 @@ export function ConfirmCard(props: {
         'div',
         { class: 'motion-confirm-actions' },
         h('button', { type: 'button', class: 'small', 'data-action': 'motion-cancel', ref: focusOnMount, onClick: props.onCancel }, 'Cancel'),
-        h('button', { type: 'button', class: 'small primary', 'data-action': 'motion-confirm', onClick: props.onConfirm }, props.confirm),
+        h('button', { type: 'button', class: 'small primary', 'data-action': 'motion-confirm', ...(props.guarded === true ? pressGuard(true, props.onConfirm) : { onClick: props.onConfirm }) }, props.confirm),
       ),
     ),
   );

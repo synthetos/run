@@ -10,6 +10,7 @@ import { h, type ComponentChild } from 'preact';
 import { c30, c31, c32, c36 } from '@synthetos/safety';
 import { cutZeroText } from '../cutZero.ts';
 import { offsetsView } from '../motion.ts';
+import { pressGuard } from '../pressGuard.ts';
 import { ConfirmCard } from '../ui.ts';
 import { fileSpeedRanges, speedList } from './boardSpeed.ts';
 import { c30ZeroNumbers, c30ZeroWords } from './c30Zero.ts';
@@ -29,9 +30,14 @@ function speedsText({ job, view }: PanelState): string {
   return speeds.length === 0 ? 'speed set by the machine' : speeds.map(s => speedList([s], ranges, '')).join(', ');
 }
 
-/** The one tick that confirms what applies (OD-32). */
-export function confirmTick({ ready, ticked, setTicked }: Pick<PanelState, 'ready' | 'ticked' | 'setTicked'>): ComponentChild {
-  return h('label', { class: 'job-tick ready-tick', 'data-job': 'confirm-start' }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick, ready.toolIn?.name));
+/**
+ * The one tick that confirms what applies (OD-32). It is off while Start waits, with the same reason: a tick set before
+ * the zero is read would be for a zero nobody saw, and the read would take it back.
+ */
+export function confirmTick({ ready, ticked, setTicked, startWaits }: Pick<PanelState, 'ready' | 'ticked' | 'setTicked' | 'startWaits'>): ComponentChild {
+  const off = startWaits === null ? {} : { disabled: true, title: startWaits };
+  // The guard counts from the drawing, not from the end of the wait: a tick that is on for the eye is taken.
+  return h('label', { key: 'confirm-start', class: 'job-tick ready-tick', 'data-job': 'confirm-start', ...pressGuard(true) }, h('input', { type: 'checkbox', checked: ticked, ...off, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick, ready.toolIn?.name));
 }
 
 function startWords(panel: PanelState, file: string): string {
@@ -64,7 +70,7 @@ export function startQuestion(panel: PanelState, onHome: () => void): ComponentC
   const texts = startTexts(panel);
   const onCancel = () => setModal(null);
   if (ask === null) {
-    return h(ConfirmCard, { text, confirm: 'Start job', safety: 'C30', onCancel, onConfirm: () => panel.start(null) }, h(Details, { texts }));
+    return h(ConfirmCard, { text, confirm: 'Start job', guarded: true, safety: 'C30', onCancel, onConfirm: () => panel.start(null) }, h(Details, { texts }));
   }
   return h(TravelModal, {
     ask,
@@ -73,6 +79,7 @@ export function startQuestion(panel: PanelState, onHome: () => void): ComponentC
       modal === 'again' && ready.tick.length > 0 ? confirmTick(panel) : null),
     texts,
     wait: !panel.mayStart,
+    tick: panel.startTick,
     ...(ask.kind === 'past' && ask.homeable ? { onHome } : {}),
     onZero: () => {
       setModal(null);

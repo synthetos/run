@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.ts';
 import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
-import { connect, open, zigzag } from './jobFlow.ts';
+import { connect, open, settled, zigzag } from './jobFlow.ts';
 
 test('another profile removes a reviewed tool, and offline review still permits a fresh acknowledgement', async ({ page, browser, baseURL }) => {
   const other = await browser.newPage(baseURL ? { baseURL } : {});
@@ -23,7 +23,7 @@ test('another profile removes a reviewed tool, and offline review still permits 
     await page.locator('[data-region=rail] [data-view=job]').click();
     await open(page, zigzag(10, [], ['T1 M6']));
     const tick = page.locator('[data-job=confirm-start-box]');
-    await tick.check();
+    await (await settled(tick)).check();
     await other.locator('[data-tool-row="1"] .row-link').click();
     await other.locator('[data-action=tool-delete]').click();
     await other.locator('[data-action=tool-delete-confirm]').click();
@@ -34,7 +34,7 @@ test('another profile removes a reviewed tool, and offline review still permits 
     await page.route('**/api/records/**', route => route.abort());
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(page.getByText('Account sync is unavailable.', { exact: true })).toBeVisible();
-    await tick.check();
+    await (await settled(tick)).check();
     await expect(page.locator('[data-action=start-job]')).toBeEnabled();
   } finally { await other.close(); }
 });

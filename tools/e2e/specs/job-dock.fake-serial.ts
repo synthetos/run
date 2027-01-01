@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ownTools } from './ownTools.ts';
-import { connect, open, phase, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, press, start, zigzag } from './jobFlow.ts';
 
 const sizes = [
   [1280, 700],
@@ -88,7 +88,7 @@ test('during a job the dock can grow without losing stop controls', async ({ pag
   await expect.soft(page.locator('.job-work-panel [data-safety=W17]')).toBeInViewport({ ratio: 1 });
   await page.locator('.dock-resizer').press('Home');
   expect.soft(await measure(page, 'programStop')).toEqual(running);
-  await resume.first().click();
+  await press(resume.first());
   await wait('toolChange');
   expect.soft(await measure(page, 'toolChange')).toEqual(running);
   const handle = page.locator('.dock-resizer');

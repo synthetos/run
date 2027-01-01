@@ -18,6 +18,7 @@ import { OVERLAYS, type Overlay } from '@synthetos/safety';
 import { PROBE_STEPS, type FooterRev } from '@synthetos/protocol';
 import type { TransportInfo } from '../transport.ts';
 import type { PortSelector } from '../transport.ts';
+import type { SpindleAtStop } from './job/holdTypes.ts';
 import type { ProbeSnapshot } from './probe/types.ts';
 import type { ToolZeroView } from './toolZeroTypes.ts';
 import type { ClassificationInfo, FaultInfo, Identity, JobEvent, JobPhase, JobReportSummary, JobState, LinkWindow, LiveState, ReadValue, ReportChange, RxmState, SessionBase, SessionNotices, SessionState, SettingWriteState, BootEntryState } from './types.ts';
@@ -53,7 +54,7 @@ export interface JobView {
   readonly queuedSeconds: number | null;
   /** An upper bound of the travel queued on the controller now, mm (W5), or null when it cannot be bounded. */
   readonly queuedBoundMm: number | null;
-  readonly stop: { readonly kind: 'toolChange' | 'breakpoint' | 'barrier' | 'end'; readonly line: number } | null;
+  readonly stop: { readonly kind: 'toolChange' | 'breakpoint' | 'barrier' | 'end'; readonly line: number; readonly spindleFollows?: true } & Pick<SpindleAtStop, 'spindleOff'> | null;
   readonly refused: { readonly line: number; readonly status: number; readonly text: string } | null;
   readonly toolChange: {
     readonly line: number;
@@ -63,6 +64,8 @@ export interface JobView {
     readonly mist: boolean;
     readonly flood: boolean;
     readonly restartsSpindle: boolean;
+    /** The file turns the spindle on before the job stops again, also after a move: for the button alone. */
+    readonly spindleFollows?: true;
     /** The machine was moved since the job stopped (Resume returns at a safe height); null until that point is read. */
     readonly moved: boolean | null;
     /** Where Z zero goes, when not to the active system. */

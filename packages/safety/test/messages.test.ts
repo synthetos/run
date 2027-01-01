@@ -179,7 +179,7 @@ describe('W and C strings', () => {
     c32: S.c32({ speeds: 'S12000' }),
     c33: S.c33({ line: 4, text: 'G1 X300' }),
     c34: S.c34({ line: 7, tool: 'T2' }),
-    c35: S.c35({ direction: 'M3', rpm: 12000 }),
+    c35: S.c35(),
     c36: S.c36(),
     c40: S.c40({ why: 'line 2: X would reach machine 200 mm, beyond its travel limit of 150 mm' }),
     c41: S.c41({ axis: 'X', line: 2, reach: 200, limit: 150, unit: 'mm', more: 0 }),

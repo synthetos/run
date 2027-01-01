@@ -4,7 +4,7 @@
  *
  * - a file streamed to completion from the Check → Set zero → Start stepper, with the line mode set and put back;
  * - Pause and Resume; Stop job mid-job ("Stopped at line N");
- * - the manual tool-change flow (W37, C34, C35);
+ * - the manual tool-change flow (W37, C35);
  * - a breakpoint (W43); a refused line (W38, Skip behind C33); a reset mid-job (FAULT, W40);
  * - independent review 2026-11-03: Start checks the file again first (R3); a line refused while paused keeps the job
  *   refused until Skip or Stop (R4); the tool-change card comes only after M5 and M9 are answered and the return
@@ -17,7 +17,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { motion, request } from './machineWorker.ts';
-import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, resumeTool, session, start, zigzag } from './jobFlow.ts';
 import { pressResume } from './resumeJob.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
@@ -161,7 +161,7 @@ test('Pause holds the job and Resume streams on; Stop job clears the queue, spin
   expect((await board(worker)).hold).toBe(0);
 });
 
-test('a manual tool change: stop before M6, spindle off, the card, jog away, Resume behind C34 and C35', async ({ page }) => {
+test('a manual tool change: stop before M6, spindle off, the card, jog away, and one press on "Resume, spindle on"', async ({ page }) => {
   test.setTimeout(120_000);
   const worker = await connect(page);
   const text = ['G21 G90', 'M3 S12000', 'G1 X3 F800', 'G1 X0', 'T2 M6', 'G1 X3 F800', 'G1 X0', 'M5', 'M30'].join('\n');
@@ -203,10 +203,8 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('PROGRAM_PAUSED');
   await expect(card.locator('[data-job="tool-moved"]')).toContainText('Yes');
   const from = (await writes(worker)).length;
-  await page.locator('.job-work-panel > .job-step-actions [data-action="tool-resume"]').click();
-  await expect(page.locator('[data-safety="C34"]')).toBeVisible();
-  await page.locator('[data-job="confirm-restart"]').check();
-  await page.locator('[data-safety="C34"] [data-action="motion-confirm"]').click();
+  await expect(page.locator('.job-work-panel > .job-step-actions [data-action="tool-resume"]')).toHaveText('Resume, spindle on');
+  await resumeTool(page);
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
   const after = (await writes(worker)).slice(from).filter((x) => !x.startsWith('{') && x !== '\x05');
   // Explicit absolute millimetres on their own line first, the job's modes put back after the return (R1).
@@ -215,7 +213,7 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   expect(after.slice(2, 6)).toEqual(['G53 G0 X0 Y0\n', 'G90\n', 'M3 S12000\n', 'N5 T2 M6\n']);
 });
 
-test('at a tool change Resume… is in the fixed footer, in view at 700 px, and Pause and Stop job do not move', async ({ page }) => {
+test('at a tool change Resume is in the fixed footer, in view at 700 px, and Pause and Stop job do not move', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 700 });
   const worker = await connect(page);
@@ -234,9 +232,8 @@ test('at a tool change Resume… is in the fixed footer, in view at 700 px, and 
   await resume.evaluate(el => { el.style.display = 'none'; });
   expect(await boxes()).toEqual(withResume);
   await resume.evaluate(el => { el.style.display = ''; });
-  await resume.click();
-  await expect(page.locator('[data-safety="C34"]')).toBeVisible();
-  await page.locator('[data-safety="C34"] [data-action="motion-confirm"]').click();
+  await expect(resume).toHaveText('Resume');
+  await resumeTool(page);
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
 });
 
@@ -307,7 +304,7 @@ test('a breakpoint stops the job before its line with the queue drained; Resume 
   await page.locator('[data-tab="gcode"]').click();
   await expect(page.locator('.preview-row[data-line="8"]')).toBeInViewport({ratio:0.99});
   await expect(page.locator('.preview-row[data-line="9"]')).toBeInViewport({ratio:0.99});
-  await expect(page.locator('[data-job="breakpoint"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · before line 9');
+  await expect(page.locator('[data-job="status"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · before line 9');
   expect((await writes(worker)).filter((w) => w.startsWith('N')).at(-1)).toMatch(/^N8 /);
   await pressResume(worker, page.locator('.job-step-actions'));
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');

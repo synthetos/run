@@ -16,9 +16,11 @@ import { dialect, job } from './shared.ts';
 /** A program stop word in a sent line (comments are already removed): M0, M1 or M60. */
 const STOP_WORD = /M0*(?:0|1|60)(?![\d.])/i;
 
-/** Stat 3 with a hold is a program stop; a finished cycle reads stat 3 with hold 0 (resting.ts). */
+/** Stat 3 with a hold is a program stop; a finished cycle reads stat 3 with hold 0 (resting.ts), a paused move stat 6. */
+const atProgramStop = (s: SessionState, p: PolledValues): boolean => mapStat(dialect(s), p.stat) === 'programStop' && p.hold !== 0 && p.vel === 0;
+
 function holdsAtStop(s: SessionState, p: PolledValues): boolean {
-  if (mapStat(dialect(s), p.stat) !== 'programStop' || p.hold === 0 || p.vel !== 0) return false;
+  if (!atProgramStop(s, p)) return false;
   const j = job(s);
   // The stop Run waits for: everything sent is answered and the planner is empty (polls.ts confirms it).
   return !(j.stop?.kind === 'barrier' && j.acked >= j.next && p.qr === dialect(s).limits.plannerBlocks);
@@ -50,9 +52,21 @@ export function boardStopPoll(t: JobLayerTx, p: PolledValues, at: number): boole
     t.arm('job', JOB_LIMITS.drainPollMs);
     return true;
   }
+  stopAtBoard(t, at);
+  return true;
+}
+
+function stopAtBoard(t: JobLayerTx, at: number): void {
   sendJobFlag(t, 0);
-  const stop = { kind: 'barrier' as const, index: stopIndex(j) };
+  const stop = { kind: 'barrier' as const, index: stopIndex(job(t.s)) };
   patchJob(t, { boardStop: 0, confirmed: 0, stop });
   stopReached(t, at, stop);
+}
+
+/** A Pause is complete, and the board stands at a program stop: the next `~` goes past it, so the job is there, not paused. */
+export function pausedAtProgramStop(t: JobLayerTx, p: PolledValues, at: number): boolean {
+  if (job(t.s).phase !== 'pausing' || !atProgramStop(t.s, p)) return false;
+  patchJob(t, { pauseAt: null, repeatOn: null });
+  stopAtBoard(t, at);
   return true;
 }

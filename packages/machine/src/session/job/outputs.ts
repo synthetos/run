@@ -1,6 +1,5 @@
 import {
   w37,
-  w43,
   type SentLine
 } from '@synthetos/safety';
 import { jobEvent, patchJob } from '../jobState.ts';
@@ -10,10 +9,12 @@ import { motionLineKind } from '../motionLines.ts';
 import { commanded, noteCarriedOut } from '../jobCommanded.ts';
 import { noteOffMissed, OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import type { JobReportSummary, JobState } from '../types.ts';
+import { breakpointText, fromBreakpoint, startFailedAtBreakpoint } from './atBreakpoint.ts';
 import { type JobLayerTx } from './contract.ts';
 import { stepAnsweredInPause } from './earlyHold.ts';
 import { feedLimitLine } from './runtime.ts';
 import { dataSettled, job, queue, startFailed } from './shared.ts';
+import { fileStartsAt } from './spindleFollows.ts';
 import { stopUnread } from '../stopPosition.ts';
 import { toolZeroReads } from '../toolZero.ts';
 import { readStopPosition } from './readStop.ts';
@@ -45,7 +46,7 @@ export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, statu
   }
   if (!goingBack(j)) return false;
   if (status !== 0) {
-    resumeFailed(t, line, at, `The controller refused ${String(line)} (status ${status}); the job is still at the tool change.`);
+    resumeFailed(t, line, at, `The controller refused ${String(line)} (status ${status})`);
   } else if (j.resumeSteps[0]?.queued && j.resumeSteps[0].line === line) {
     patchJob(t, { resumeSteps: j.resumeSteps.slice(1) });
     stepAnsweredInPause(t, j);
@@ -80,7 +81,7 @@ export function onJobMotionTimeout(t: JobLayerTx, line: string | undefined, at: 
   }
   if (j.phase === 'resuming') {
     t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'motion') });
-    resumeFailed(t, line, at, `The controller did not answer ${String(line)} in time; the job is still at the tool change.`);
+    resumeFailed(t, line, at, `The controller did not answer ${String(line)} in time`);
   }
 }
 
@@ -88,10 +89,15 @@ export function onJobMotionTimeout(t: JobLayerTx, line: string | undefined, at: 
  * Back to the card. The spindle and coolant lines come last on the way back: when it fails at one of them, the spindle
  * may be turning again, and the card says it is off (W37). So `M5` and `M9` go first, as when the job stopped.
  */
-function resumeFailed(t: JobLayerTx, line: string | undefined, at: number, text: string): void {
+function resumeFailed(t: JobLayerTx, line: string | undefined, at: number, why: string): void {
+  if (fromBreakpoint(job(t.s))) {
+    jobEvent(t, at, 'error', `${why}.`);
+    startFailedAtBreakpoint(t, `${why}.`);
+    return;
+  }
   const kind = motionLineKind(String(line));
   patchJob(t, { phase: 'toolChange', resumeSteps: [], passed: null });
-  jobEvent(t, at, 'error', text);
+  jobEvent(t, at, 'error', `${why}; the job is still at the tool change.`);
   if (kind === 'spindle' || kind === 'coolant') turnOff(t);
 }
 
@@ -153,8 +159,7 @@ function endOutputs(j: JobState): string {
 }
 
 export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobState['stop']>): void {
-  const s = t.s;
-  const j = job(s);
+  const j = job(t.s);
   t.cancel('job');
   // At rest at the stop: every answered line up to it is carried out. A board's own stop can have answered lines behind it.
   noteCarriedOut(t, j, Math.min(j.acked, stop.index + 1));
@@ -168,13 +173,13 @@ export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobStat
     // The job's units and distance mode, read at rest after every line of the job was answered and before M5, so
     // they are known when the card comes (modes.ts): the last pushed report may predate the job's last mode change.
     queueModeReads(t, 'toolChange');
-    patchJob(t, { toolChange: { index: stop.index, ...tc, at: null, units: undefined, dist: undefined, stoppedAt: at } });
+    patchJob(t, { toolChange: { index: stop.index, ...tc, spindleAt: fileStartsAt(j.lines, stop.index), at: null, units: undefined, dist: undefined, stoppedAt: at } });
     turnOff(t);
     jobEvent(t, at, 'toolchange', `Tool change at line ${line}${tc.tool === null ? '' : `: T${tc.tool}`}: sending M5 and M9.`, line);
     return;
   }
   if (stop.kind === 'breakpoint') {
-    const text = `${w43({ line })}${s.live.spe === 1 ? ' · spindle still on' : ''}`;
+    const text = breakpointText(j, stop.index);
     patchJob(t, { phase: 'breakpoint', message: text });
     jobEvent(t, at, 'info', text, line);
     return;

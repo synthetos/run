@@ -363,7 +363,7 @@
       "max-params $/FunctionDeclaration:splitLinear#1": 5
     },
     "packages/safety/src/strings.ts": {
-      "max-lines $file": 605
+      "max-lines $file": 602
     },
     "packages/safety/test/allowMatrix.test.ts": {
       "max-depth $/FunctionDeclaration:cells#1": 5,
@@ -401,7 +401,7 @@
       "max-lines-per-function $/ArrowFunctionExpression:describe('strings.ts parameter checks')[1]#1": 81
     },
     "packages/safety/test/strings.test.ts": {
-      "max-lines $file": 609,
+      "max-lines $file": 604,
       "max-params $/ArrowFunctionExpression:fixedC#1": 5
     },
     "packages/schema/src/boardCatalog.ts": {

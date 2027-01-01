@@ -1,3 +1,4 @@
+import { BreakpointHeading } from './run/breakpointStop.tsx';
 import { RunningPanel, type StatusFacts } from './run/RunningPanel.tsx';
 import { FinishedPanel } from './run/FinishedPanel.tsx';
 import { DoneCard } from './run/DoneCard.tsx';
@@ -55,8 +56,10 @@ function jobHeading(job: JobSnapshot, { stopped, pct, line }: JobProgress, help:
   return h(
     'div',
     { class: 'job-status-head' },
-    help === null ? phase : h('span', null, phase, ' ', help),
-    jobActive(job) && line ? h('span', { 'data-job': 'line' }, line) : null,
+    ...(job.phase === 'breakpoint' ? [h(BreakpointHeading, { job })] : [
+      help === null ? phase : h('span', null, phase, ' ', help),
+      jobActive(job) && line ? h('span', { 'data-job': 'line' }, line) : null,
+    ]),
     pct === null ? null : h('span', { class: 'job-pct', 'data-job': 'pct' }, stopped ? `stopped at ${pct}%` : `${pct}%`),
   );
 }
@@ -79,7 +82,7 @@ function jobMessage(job: JobSnapshot, note: string | null, repeated: string | nu
   const message = note ?? job.message;
   if (message === repeated) return null;
   if (job.phase === 'toolChange' && job.toolChange && message === w37()) return null;
-  // W17, W43 and W38 are already on the stop card. Keep any separate action error.
+  // W17 and W38 are already on the stop card, W43 is the heading. Keep any separate action error.
   if (note === null && hasStopWarning(job)) return null;
   return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' },
     ...signalText(message), ...(lift === null ? [] : [h('br', null), lift]));

@@ -107,7 +107,7 @@ describe('more of the job layer, through its edges', () => {
     expect(tc.t.s.job?.events.at(-1)?.text).toBe('Tool change at line 3: sending M5 and M9.');
     const bp = tx({ ...withJob(s, { phase: 'draining', stop: { kind: 'breakpoint', index: 1 }, confirmed: 1, acked: 1, next: 1 }), live: { ...s.live, ...rest, spe: 1 }, polled });
     onJobPoll(bp.t, 0);
-    expect(bp.t.s.job?.message).toBe('Stopped at breakpoint · before line 2 · spindle still on');
+    expect(bp.t.s.job?.message).toBe('Stopped at breakpoint · before line 2');
   });
 });
 

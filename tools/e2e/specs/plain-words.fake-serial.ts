@@ -4,7 +4,7 @@
  * no rxm, feedhold or planner queue; the start confirmation names the spindle speed in rpm. Advanced shows the keys.
  */
 import { expect, test } from './fixtures.ts';
-import { connect, open, phase, startQuestion, zigzag } from './jobFlow.ts';
+import { connect, open, phase, press, startQuestion, tickAndStart, zigzag } from './jobFlow.ts';
 import { showWorkspace } from './workspace-navigation.ts';
 
 test('Simple hides firmware keys and internal codes; the log and the start confirmation use plain words', async ({ page }) => {
@@ -23,13 +23,12 @@ test('Simple hides firmware keys and internal codes; the log and the start confi
   await showWorkspace(page, 'job');
   await open(page, zigzag(10, [], ['M3 S16000']).replace('M30', 'M5\nM30'));
   await expect(page.locator('[data-ready-summary="spindle"]')).toContainText('16 000 rpm');
-  await page.locator('[data-job="confirm-start-box"]').check();
-  await page.locator('[data-action="start-job"]').click();
+  await tickAndStart(page);
   const { dialog, words, go } = startQuestion(page);
   await expect(dialog.locator('[data-full="C32"]')).toContainText('16 000 rpm');
   await expect(words).toContainText('starts with 16 000 rpm');
   await expect(dialog).not.toContainText('S16000');
-  await go.click();
+  await press(go);
   await expect.poll(() => phase(worker), { timeout: 60_000 }).toBe('done');
   await page.locator('#dock-tab-live').click();
   const log = page.locator('[data-live="events"]');

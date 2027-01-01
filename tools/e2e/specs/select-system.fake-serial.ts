@@ -5,7 +5,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { motion } from './machineWorker.ts';
-import { connect, open, session, zigzag } from './jobFlow.ts';
+import { connect, open, session, tickAndStart, zigzag } from './jobFlow.ts';
 
 /** Every G-code line written that selects a system or sets a zero. */
 const written = (worker: Worker): Promise<string[]> => worker.evaluate(() => {
@@ -25,8 +25,7 @@ const loseSelections = (worker: Worker, lose: boolean): Promise<void> => worker.
 }, lose);
 
 async function travelQuestion(page: Page): Promise<void> {
-  await page.locator('[data-job="confirm-start-box"]').check();
-  await page.locator('[data-action="start-job"]').click();
+  await tickAndStart(page);
   await expect(page.locator('[data-safety="C41"]').first()).toBeVisible();
 }
 

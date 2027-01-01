@@ -464,12 +464,7 @@ c({
   render: S.c34,
   subs: (e) => [['<tool>', e.tool], ['<line>', String(e.line)]],
 });
-c({
-  doc: 'S', id: 'C35', segment: 0, exports: ['c35'],
-  examples: [{ direction: 'M3' as const, rpm: 12000 }, { direction: 'M4' as const, rpm: 800 }],
-  render: S.c35,
-  subs: (e) => [['<direction>', e.direction], ['<rpm>', String(e.rpm)]],
-});
+fixedC('S', 'C35', 'c35', S.c35, 0);
 fixedC('S', 'C36', 'c36', S.c36, 0);
 fixedC('S', 'C36', 'c36Tick', S.c36Tick, 1);
 c({
