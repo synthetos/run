@@ -31,6 +31,7 @@ export type {
 } from './types.ts';
 // The firmware arc model, shared with the gcode interpreter so the preview draws the arc the sanitiser checked (T-S1).
 export { PLANES, modelArc } from './geometry.ts';
-export type { ArcInput, ArcModel, ArcModelResult, Plane } from './geometry.ts';
+export type { ArcInput, ArcModel, ArcModelResult, Plane, WordEnd } from './geometry.ts';
+export { placesAfter, placesBefore, wordEnd, type PlacedWord, type WordPlaces } from './wordPlaces.ts';
 export { spindleStartSpeed } from './jobPlan.ts';
 export { firstToolSteps, type FirstTool } from './firstTool.ts';

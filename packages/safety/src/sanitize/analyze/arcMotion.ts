@@ -18,6 +18,18 @@ import { bodies } from './formatting.ts';
 import { moveBy } from './motionPosition.ts';
 import { settle, widen } from './uncertainty.ts';
 
+/**
+ * The machine is at the end point of the arc. Also after an arc that is refused: the file is refused by that one finding,
+ * and the lines after it are judged as if it had been put right, not refused one by one for a lost position.
+ */
+export function arriveAtEnd(ctx: ModelContext, { p, input, params, absolute }: Pick<ArcMotionInput, 'p' | 'input' | 'params' | 'absolute'>): void {
+  moveBy(ctx, { [p.a0]: input.d0, [p.a1]: input.d1, [p.lin]: input.dLin });
+  // An omitted axis ends exactly where it was (the firmware's target starts as its position).
+  for (const [a, delta] of [[p.a0, input.d0], [p.a1, input.d1], [p.lin, input.dLin]] as const) {
+    if (params.has(a)) settle(ctx, a, absolute ? 'work' : 'incremental', delta);
+  }
+}
+
 export function* arcMotion(ctx: ModelContext, { p, input, model, plane, params, absolute, findings, units, s, absoluteCentre, clockwise, codes }: ArcMotionInput): Generator<void, LineAnalysis['motion']> {
 
   const moving: Axis[] = [p.a0, p.a1];
@@ -26,11 +38,7 @@ export function* arcMotion(ctx: ModelContext, { p, input, model, plane, params, 
   const d = moveSeconds(moving, model.arc.lengthMm, feed, ctx._motion);
   const start = { ...ctx.work };
   ctx._extent = extendByArc(ctx._extent, ctx.machine, plane as Plane, model.arc);
-  moveBy(ctx, { [p.a0]: input.d0, [p.a1]: input.d1, [p.lin]: input.dLin });
-  // An omitted axis ends exactly where it was (the firmware's target starts as its position).
-  for (const [a, delta] of [[p.a0, input.d0], [p.a1, input.d1], [p.lin, input.dLin]] as const) {
-    if (params.has(a)) settle(ctx, a, absolute ? 'work' : 'incremental', delta);
-  }
+  arriveAtEnd(ctx, { p, input, params, absolute });
   if (d.kind !== 'ok') {
     findings.push(block('no-velocity-limit', noVelocityMessage(d)));
     return null;

@@ -7,7 +7,8 @@ import {
 } from '../geometry.ts';
 import { type Word } from '../lex.ts';
 import type { Axis } from '../types.ts';
-import { arcMotion } from './arcMotion.ts';
+import { arcMotion, arriveAtEnd } from './arcMotion.ts';
+import { arcWordEnd } from './arcWords.ts';
 import { type ModelContext } from './context.ts';
 import { block, type Finding, type LineAnalysis } from './contract.ts';
 import { checkArcEnd } from './dialectRules.ts';
@@ -85,39 +86,48 @@ export function* arcModel(ctx: ModelContext, { p, findings, forget, params, s, a
     );
     return forget();
   }
-  const o = (letter: string): number => (params.get(letter)?.value ?? 0) * s;
-  // How far the firmware's start-relative end point and centre can be from the model's: an absolute end point
-  // word and a G90.1 centre are measured from the work start, which is only known to `uWork`; an incremental
-  // word or offset is added to the firmware's own position and inherits nothing.
-  let startUncertainty = 0;
-  for (const a of [p.a0, p.a1]) {
-    if ((absolute && params.has(a)) || absoluteCentre) startUncertainty = Math.max(startUncertainty, ctx.uWork[a]);
-  }
+  const byWords = arcWordEnd(ctx, {
+    p, params, units, applies: absolute && centreFormat, absoluteCentre,
+    reachMm: magnitude + Math.abs(d0 as number) + Math.abs(d1 as number),
+  });
   const input: ArcInput = {
     clockwise,
-    d0: d0 as number,
-    d1: d1 as number,
+    d0: byWords?.same ? 0 : d0 as number,
+    d1: byWords?.same ? 0 : d1 as number,
     dLin: dLin as number,
-    centre: centreFormat
-      ? { c0: absoluteCentre ? o(p.o0) - (w0 as number) : o(p.o0), c1: absoluteCentre ? o(p.o1) - (w1 as number) : o(p.o1) }
-      : null,
+    wordEnd: byWords,
+    centre: centreFormat ? centreOf(params, { p, s, from: absoluteCentre ? [w0 as number, w1 as number] : [0, 0] }) : null,
     radius: centreFormat ? null : (params.get('R') as Word).value * s,
     noPlaneEndpoint,
     rotations: params.get('P')?.value ?? null,
     coincidence: ctx._job.arcCoincidence,
     magnitudeMm: magnitude,
-    startUncertaintyMm: startUncertainty,
+    startUncertaintyMm: startUncertainty(ctx, [p.a0, p.a1].filter((a) => (absolute && params.has(a)) || absoluteCentre)),
   };
   const model = modelArc(input);
-  if (model.kind === 'ambiguous') {
-    findings.push(block('arc-ambiguous', `the firmware's float32 arithmetic could run this arc more than one way: ${model.detail}`));
-    return forget();
-  }
   if (model.kind !== 'ok') {
-    findings.push(block('malformed', `the firmware would refuse this arc: ${model.detail}`));
-    return forget();
+    findings.push(model.kind === 'ambiguous'
+      ? block('arc-ambiguous', `the firmware's float32 arithmetic could run this arc more than one way: ${model.detail}`)
+      : block('malformed', `the firmware would refuse this arc: ${model.detail}`));
+    arriveAtEnd(ctx, { p, input, params, absolute });
+    return null;
   }
   return yield* arcMotion(ctx, { p, input, model, plane, params, absolute, findings, units, s, absoluteCentre, clockwise, codes });
+}
+
+/** I, J and K in mm, relative to the start. `from`: the work start that G90.1 measures them from. */
+function centreOf(params: ReadonlyMap<string, Word>, { p, s, from }: { p: ArcModelInput['p']; s: number; from: readonly [number, number] }): { c0: number; c1: number } {
+  const o = (letter: string): number => (params.get(letter)?.value ?? 0) * s;
+  return { c0: o(p.o0) - from[0], c1: o(p.o1) - from[1] };
+}
+
+/**
+ * How far the firmware's start-relative end point and centre can be from the model's: an absolute end point
+ * word and a G90.1 centre are measured from the work start, which is only known to `uWork`; an incremental
+ * word or offset is added to the firmware's own position and inherits nothing.
+ */
+function startUncertainty(ctx: ModelContext, absoluteOn: readonly Axis[]): number {
+  return Math.max(0, ...absoluteOn.map((a) => ctx.uWork[a]));
 }
 
 interface ArcGeometryInput {

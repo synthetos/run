@@ -4,6 +4,7 @@ import {
   type Plane
 } from '../geometry.ts';
 import type { Axis, MotionModel, SanitizeOptions, StartState, Wcs } from '../types.ts';
+import type { WordPlaces } from '../wordPlaces.ts';
 import { emptyPos, type Pos, type Unc } from './positions.ts';
 
 export class ModelState {
@@ -75,6 +76,9 @@ export class ModelState {
   _extent: MoveExtent = extentAt(emptyPos());
 
   work!: Pos;
+
+  /** The axes that stand where a word of this file has put them (wordPlaces.ts). */
+  _places: WordPlaces = {};
 
   wcsOffsets!: Record<Wcs, Pos>;
 

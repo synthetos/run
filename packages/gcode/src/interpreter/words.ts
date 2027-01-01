@@ -1,6 +1,7 @@
 import {
   AXES,
   type Axis,
+  type PlacedWord,
   type SentLine
 } from '@synthetos/safety';
 import { codeOf, parseLine, type ParsedLine } from '../parser.ts';
@@ -27,13 +28,18 @@ export function parseStep(ctx: InterpreterContext, { parsed, src, n, i, line, la
   const params = new Map<string, number>();
   const letters = new Set<string>();
   const axisWords = new Map<Axis, number>();
+  const words = new Map<Axis, PlacedWord>();
+  ctx.written = { codes, words };
   for (const w of parsed.words) {
     const c = codeOf(w);
     if (c !== undefined) codes.push(c);
     else {
       letters.add(w.letter);
       if (!params.has(w.letter)) params.set(w.letter, w.value);
-      if ((AXES as readonly string[]).includes(w.letter) && !axisWords.has(w.letter as Axis)) axisWords.set(w.letter as Axis, w.value);
+      if ((AXES as readonly string[]).includes(w.letter) && !axisWords.has(w.letter as Axis)) {
+        axisWords.set(w.letter as Axis, w.value);
+        words.set(w.letter as Axis, { text: w.text.slice(1), value: w.value });
+      }
     }
   }
   const has = (c: string): boolean => codes.includes(c);

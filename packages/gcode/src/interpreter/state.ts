@@ -1,8 +1,11 @@
 import type { Dialect, DialectJobGcode } from '@synthetos/protocol';
 import {
+  type Axis,
+  type PlacedWord,
   type Plane,
   type SentLine,
-  type Wcs
+  type Wcs,
+  type WordPlaces
 } from '@synthetos/safety';
 import { NoteRecorder } from '../fileNotes.ts';
 import { CutRecorder } from '../cutSystems.ts';
@@ -32,6 +35,12 @@ export class InterpreterState {
   readonly cuts = new CutRecorder();
 
   machine!: Pos;
+
+  /** The axes that stand where a word of this file has put them (safety wordPlaces.ts). */
+  places: WordPlaces = {};
+
+  /** The codes and the axis words of the line being stepped, the words as written. */
+  written: { codes: readonly string[]; words: ReadonlyMap<Axis, PlacedWord> } = { codes: [], words: new Map() };
 
   units!: 'G20' | 'G21';
 

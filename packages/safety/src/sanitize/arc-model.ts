@@ -7,6 +7,14 @@ export const PLANES = Object.freeze({
 
 export type Plane = keyof typeof PLANES;
 
+/** How the end point of a centre-format arc in G90 lies to its start, by the words alone (wordPlaces.ts). */
+export interface WordEnd {
+  /** On both axes the board has the same number twice. */
+  readonly same: boolean;
+  /** How far the board's own difference on one axis may be from the difference of the words (mm). */
+  readonly errorMm: number;
+}
+
 /** An arc in start-relative millimetres, as the firmware would see it. */
 export interface ArcInput {
   readonly clockwise: boolean;
@@ -38,6 +46,8 @@ export interface ArcInput {
    * G91.1), where the firmware adds them to its own position.
    */
   readonly startUncertaintyMm: number;
+  /** What the words of start and end say of an arc on a board that compares positions (wordPlaces.ts). It then decides. */
+  readonly wordEnd?: WordEnd | undefined;
 }
 
 export interface ArcModel {
@@ -152,6 +162,8 @@ export interface TravelInput {
   /** Whole turns from P (0 when absent). */
   readonly rotations: number;
   readonly positionErrorMm: number;
+  /** How many position errors the end may lie beside its place, as an angle at the centre. Two axes: the root of 2. */
+  readonly angleErrors?: number;
 }
 
 /**
@@ -198,7 +210,7 @@ function angularTravel(
   let travel = thetaEnd - thetaStart;
   // Distance of the end angle from the start angle, modulo a turn: where the direction corrections switch.
   const gap = Math.abs(travel - 2 * Math.PI * Math.round(travel / (2 * Math.PI)));
-  const angleErr = (4 * err) / t.radius + F32_ANGLE_ERROR;
+  const angleErr = ((t.angleErrors ?? 4) * err) / t.radius + F32_ANGLE_ERROR;
   if (gap < FP_EPSILON + angleErr) {
     const nearCut = Math.PI - Math.abs(thetaStart) < angleErr || Math.PI - Math.abs(thetaEnd) < angleErr;
     if (t.coincidence === 'angle' && t.centreFormat && gap + angleErr < FP_EPSILON && !nearCut) {

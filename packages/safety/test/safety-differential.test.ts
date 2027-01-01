@@ -128,12 +128,41 @@ function withPreviousNote(job: current.SanitizeResult): current.SanitizeResult {
   return { ...job, report: { ...job.report, entries } };
 }
 
+type PreviousJob = ReturnType<typeof previousSanitize>;
+
+/**
+ * The first arc that a16f520d refused by its geometry. Since 2027-01-01 such an arc may be decided by its words, and
+ * the lines after a refused one are judged from its end point: circles.test.ts has those.
+ */
+function firstRefusedArc(job: PreviousJob): number | undefined {
+  const arc = /^The firmware (would refuse this arc|could run)|^The firmware's float32|^Number rounding could make this arc/;
+  return job.report.entries.find(e => e.severity === 'block' && arc.test(e.message))?.line ?? undefined;
+}
+
+/** What both say of the lines before it. */
+function before(job: PreviousJob | current.SanitizeResult, line: number) {
+  return {
+    lines: job.lines.filter(l => l.sourceLine < line),
+    entries: job.report.entries.filter(e => e.line !== null && e.line > 0 && e.line < line),
+    extents: job.extents.filter(e => e.line < line),
+  };
+}
+
 it('matches a16f520d job lines, split metadata, extents, report order and end state', () => {
   expect(DEFAULT_K).toBe(previousK);
+  let whole = 0;
   fc.assert(fc.property(jobInput, dialect, jobOptions, (input, board, options) => {
     const expected = outcome(() => previousSanitize(input, board, options));
-    expect(outcome(() => withoutZeros(withPreviousArc(withPreviousNote(sanitizeJob(input, board, options)))))).toStrictEqual(expected);
+    const got = outcome(() => withoutZeros(withPreviousArc(withPreviousNote(sanitizeJob(input, board, options)))));
+    const arc = 'returned' in expected ? firstRefusedArc(expected.returned as PreviousJob) : undefined;
+    if (arc === undefined) {
+      whole += 1;
+      expect(got).toStrictEqual(expected);
+      return;
+    }
+    expect(before(got.returned as PreviousJob, arc)).toStrictEqual(before(expected.returned as PreviousJob, arc));
   }), { seed: 0x47c1422, numRuns: runs(600) });
+  expect(whole).toBeGreaterThan(runs(600) / 2);
 });
 
 const invalidMotion = fc.constantFrom(
