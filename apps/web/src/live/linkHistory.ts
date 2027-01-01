@@ -97,7 +97,9 @@ export function orphanAdvice(s: Snapshot, view: Source | null): string {
   return view?.message?.motion && interruptedProbe(s) ? 'Use Stop job at the top first.' : RESET_AND_RECONNECT;
 }
 
-function interruptedProbe({ base, probe, overlays }: Snapshot): boolean {
-  return (base === 'IDENTIFYING' || base === 'READING') && probe?.motionReported === true &&
-    !probe.silentTimeout && !probe.legacySyntax && !overlays.includes('READ_ONLY');
+function interruptedProbe({ base, probe, overlays, classification }: Snapshot): boolean {
+  if (overlays.includes('READ_ONLY')) return false;
+  // The board is known here: a report that comes now does not count for the probe any more.
+  if (base === 'READING') return classification?.mode === 'full';
+  return base === 'IDENTIFYING' && probe?.motionReported === true && !probe.silentTimeout && !probe.legacySyntax;
 }

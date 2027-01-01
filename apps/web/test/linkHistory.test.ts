@@ -141,7 +141,20 @@ it('offers Stop during interrupted identification without promising to turn off 
   expect(stripStatus(view(s, false), null).text).not.toContain('Use Stop job');
 });
 
-it.each([{ spe: 1 }, { spe: undefined, spc: 2 }, { com: 1 }, { cof: 1 }])('puts W32 before reconnect at rest with an output on: %j', output => {
+it.each([['full', [], true], ['readOnly', [], false], ['full', ['READ_ONLY'], false]] as const)(
+  'a moving report while the state is read, board known as %s with %j: Stop job first is %s', (mode, more, stop) => {
+    const s = snap({ base: 'READING', canStopOrphan: false, overlays: ['ORPHANED_MOTION', ...more],
+      classification: { ...snap().classification!, mode }, live: { ...snap().live, stat: 5, vel: 800 },
+      probe: { answered: 10, of: 10, banner: 'none', restarts: 0 } });
+    const v = view(s);
+    for (const text of [stripStatus(v, null).text, controlBlock(v, ctx)?.lines.join(' ')]) {
+      if (stop) expect(text).toContain('Use Stop job at the top first.');
+      else expect(text).not.toContain('Use Stop job');
+      expect(/reset or power-cycle/i.test(text ?? '')).toBe(!stop);
+    }
+  });
+
+it.each([{ spe: 1 },{ spe: undefined, spc: 2 }, { com: 1 }, { cof: 1 }])('puts W32 before reconnect at rest with an output on: %j', output => {
   const s = snap({ base: 'CONNECTED_UNKNOWN', canStopOrphan: true, overlays: ['ORPHANED_MOTION'],
     live: { ...snap().live, stat: 3, machineClass: 'programStop', vel: 0, hold: 0, qr: 32, ...output } });
   for (const v of [view(s), { ...view(s), lostJob }]) {
