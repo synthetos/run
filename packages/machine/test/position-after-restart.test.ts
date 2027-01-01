@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { runUntil } from './jobHarness.ts';
 import {
-  REFUSED, RESET, SWITCHES, VERIFY, acknowledged, again, at, connected, count, cutting, done, open, pulled, restarted, setPosition, setZero,
+  REFUSED, RESET, SWITCHES, VERIFY, acknowledged, again, at, connected, count, cutting, done, open, openButG54, pulled, restarted, setPosition, setZero,
 } from './restartHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
@@ -34,6 +34,8 @@ it('Set position ends it, and the saved zeros stay open until each axis is zeroe
   await again(h);
   expect(count(h)).toMatchObject({ trusted: true, zeros: { 1: { x: 'restart', y: 'restart' } } });
   await setZero(h, ['x', 'y']);
+  expect(count(h).zeros[1]).toEqual({ a: 'restart' });
+  await setZero(h, ['a']);
   expect(count(h).zeros).not.toHaveProperty('1');
 });
 
@@ -137,11 +139,11 @@ describe('homing by switches after a restart', () => {
     await home();
     expect(count(h)).toEqual({ trusted: true, zeros: open('restart'), start: null });
     await setZero(h);
-    expect(count(h).zeros).toEqual(open('restart', undefined, [2, 3, 4, 5, 6]));
+    expect(count(h).zeros).toEqual(openButG54('restart'));
     await restarted(h);
     expect(count(h).zeros).toEqual(open('restart'));
     await home();
-    expect(count(h).zeros).toEqual(open('restart', undefined, [2, 3, 4, 5, 6]));
+    expect(count(h).zeros).toEqual(openButG54('restart'));
   });
 });
 

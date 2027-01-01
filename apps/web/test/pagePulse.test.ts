@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { startPagePulse } from '../src/machine-worker/pagePulse.ts';
+import { startPagePulse, tellLeaving } from '../src/machine-worker/pagePulse.ts';
 
 it('sends initial visibility, changes and one visible pulse per 500 ms with the current epoch', () => {
   vi.useFakeTimers();
@@ -39,4 +39,61 @@ it('cancels the interval at disconnect and restarts on a new session', () => {
     bind(2, true);
     expect(vi.getTimerCount()).toBe(1);
   } finally { vi.useRealTimers(); }
+});
+
+function leavingPage(navigation: EventTarget | undefined) {
+  const win = new EventTarget();
+  const postMessage = vi.fn();
+  tellLeaving({ postMessage }, win, navigation);
+  return { postMessage, hide: (persisted: boolean) => win.dispatchEvent(Object.assign(new Event('pagehide'), { persisted })) };
+}
+const navigate = (sameDocument: boolean, downloadRequest: string | null = null) => Object.assign(new Event('navigate'), { destination: { sameDocument }, downloadRequest });
+
+it('says that the page is closing, and nothing when it is only put aside', () => {
+  const { postMessage, hide } = leavingPage(new EventTarget());
+  hide(true);
+  expect(postMessage).not.toHaveBeenCalled();
+  hide(false);
+  expect(postMessage.mock.calls).toEqual([[{ kind: 'pageLeaving' }, []]]);
+});
+
+it('says nothing at a reload or a link to another page, also when the page changes its own address on the way out', () => {
+  const navigation = new EventTarget();
+  const { postMessage, hide } = leavingPage(navigation);
+  navigation.dispatchEvent(navigate(false));
+  hide(false);
+  // Chrome reports the reload as dropped here (navigateerror), and then leaves all the same.
+  navigation.dispatchEvent(new Event('navigateerror'));
+  navigation.dispatchEvent(navigate(true));
+  hide(false);
+  expect(postMessage).not.toHaveBeenCalled();
+});
+
+it.each([['a step within the page', navigate(true)], ['a saved file', navigate(false, 'project.zip')]])('%s is not leaving: closing the tab after it is said', (_, event) => {
+  const navigation = new EventTarget();
+  const { postMessage, hide } = leavingPage(navigation);
+  navigation.dispatchEvent(event);
+  hide(false);
+  expect(postMessage).toHaveBeenCalledTimes(1);
+});
+
+it('a reload that never came no longer counts after 10 seconds', () => {
+  vi.useFakeTimers();
+  try {
+    const navigation = new EventTarget();
+    const { postMessage, hide } = leavingPage(navigation);
+    navigation.dispatchEvent(navigate(false));
+    vi.advanceTimersByTime(9_999);
+    hide(false);
+    expect(postMessage).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    hide(false);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it('says nothing where a reload cannot be told from closing', () => {
+  const { postMessage, hide } = leavingPage(undefined);
+  hide(false);
+  expect(postMessage).not.toHaveBeenCalled();
 });

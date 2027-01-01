@@ -23,7 +23,7 @@ async function cutAt(afterMs: number, restMs: number, jv = 3): Promise<{ h: Harn
   const again = async (check: boolean) => {
     if (check) h.endpoint.hostWrite(FIRST_BYTES);
     await h.run(250);
-    void h.session.connect(PORT, { interruptedJobs: new Set([id]) });
+    void h.session.connect(PORT, { interruptedJobs: new Map([[id, null]]) });
     await h.run(3000);
   };
   return { h, again };

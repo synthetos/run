@@ -59,7 +59,7 @@ export function controlKind(meta: SettingMeta, editable: boolean, inches: boolea
 
 function pick(c: Ctx, v: number | null): boolean {
   const same = c.dialect !== null && sameSetting(c.dialect, c.k, c.board, v);
-  setDraft(c.k, v === null || same ? null : v);
+  setDraft(c.k, v === null || same ? null : v, 'hand');
   return same;
 }
 

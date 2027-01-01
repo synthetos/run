@@ -60,6 +60,18 @@ it('the bar has no review button while the drawer is open, so there is one main 
   expect(review({ ...idle, apply: { kind: 'backingUp' } } as unknown as LiveView)).toBe(0);
 });
 
+it('names a completed revert only after success and keeps new drafts first', () => {
+  const count = (apply: LiveView['apply']) =>
+    text(one(bar({ ...boardView({ settings: BOARD }), apply })!, byAttr('data-pending-count')));
+  const restore = { mode: 'revert', backupName: 'settings.json', steps: [] } as const;
+  expect(count({ ...restore, kind: 'writing' })).toBe('Writing changes…');
+  expect(count({ ...restore, kind: 'failed', message: 'Link lost', revertable: false })).toBe('Writing stopped');
+  expect(count({ ...restore, kind: 'done', mode: 'apply' })).toBe('Changes written');
+  expect(count({ ...restore, kind: 'done' })).toBe('Reverted');
+  setDraft('xsn', 3);
+  expect(count({ ...restore, kind: 'done' })).toBe('1 change pending');
+});
+
 describe('PendingBar', () => {
   it('counts only drafts that differ at the board precision', () => {
     const view = boardView({ settings: { xfr: 800, xsn: 1 } });

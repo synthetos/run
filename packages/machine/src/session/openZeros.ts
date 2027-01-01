@@ -7,7 +7,8 @@
  */
 import type { ByZero, OpenZeros, ZeroAxis, ZeroRecord } from './liveState.ts';
 
-export const ZERO_AXES: readonly ZeroAxis[] = Object.freeze(['x', 'y', 'z']);
+/** A is asked for only by a file that moves it. */
+export const ZERO_AXES: readonly ZeroAxis[] = Object.freeze(['x', 'y', 'z', 'a']);
 /** G54 to G59. */
 export const SYSTEMS: readonly number[] = Object.freeze([1, 2, 3, 4, 5, 6]);
 
@@ -50,9 +51,14 @@ export function afterHand(switchZeros: ByZero<true>, zeros: OpenZeros, axes: rea
   return mapped(switchZeros, (now, axis, system) => (axes.includes(axis) && zeros[system]?.[axis] === undefined ? undefined : now));
 }
 
-/** What one page could not write, with what the store holds: a zero open in either is open, and the later look counts. */
+/**
+ * What one page could not write, with what the store holds: a zero open in either is open, an axis inhibited in either
+ * was inhibited, and the later look counts.
+ */
 export function mergedRecords(own: ZeroRecord, stored: ZeroRecord): ZeroRecord {
+  const inhibited = [...new Set([...(own.inhibited ?? []), ...(stored.inhibited ?? [])])];
   return {
+    ...(inhibited.length > 0 ? { inhibited } : {}),
     zeros: mapped(stored.zeros, (now, axis, system) => (now === 'restart' ? now : own.zeros[system]?.[axis] ?? now)),
     switchZeros: mapped(stored.switchZeros, (now, axis, system) => now && own.switchZeros[system]?.[axis]),
     frame: stored.frame.filter((axis) => own.frame.includes(axis)),

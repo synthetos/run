@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mergedRecords, type SessionState } from '../src/index.ts';
 import {
-  COUNT_TRUSTED, countFromFlags, doubtCount, heartbeatRestarted, lastLook, recallCount, restartedInSilence, runningTimeRead, setByHand, zeroRecord,
+  COUNT_TRUSTED, countFromFlags, doubtCount, heartbeatRestarted, homedBySwitch, lastLook, recallCount, restartedInSilence, runningTimeRead, setByHand, zeroRecord,
 } from '../src/session/positionCount.ts';
 import type { PositionCount } from '../src/session/liveState.ts';
 import { countView, goBlock, startBlock } from '../src/session/zeroBlock.ts';
@@ -142,12 +142,19 @@ it('a position set by hand takes the axis off its switch; an open zero can still
   const t = tx({ check: 'refused', frame: ['x', 'y'], zeros: open('restart', ['x'], [1]), switchZeros: { 1: { x: true }, 2: { x: true, y: true } } });
   setByHand(t, ['x']);
   expect(t.s.positionCount.frame).toEqual(['y']);
-  expect(t.s.positionCount.zeros).toEqual({ ...open('doubt'), 1: { x: 'restart', y: 'doubt', z: 'doubt' } });
+  expect(t.s.positionCount.zeros).toEqual({ ...open('doubt'), 1: { x: 'restart', y: 'doubt', z: 'doubt', a: 'doubt' } });
   expect(t.s.positionCount.switchZeros).toEqual({ 1: { x: true }, 2: { x: true, y: true } });
   const sure = tx({ frame: ['x', 'y'], switchZeros: { 2: { x: true, y: true } } });
   setByHand(sure, ['x']);
   expect(sure.s.positionCount).toMatchObject({ frame: ['y'], zeros: {}, switchZeros: { 2: { y: true } } });
   expect(sure.s.positionCount.switchZeros[2]).not.toHaveProperty('x');
+});
+
+it('homing A by its switch brings back an A zero that was set on it, and no other axis', () => {
+  const t = tx({ zeros: open('restart', undefined, [1]), switchZeros: { 1: { x: true, a: true } } });
+  homedBySwitch(t, ['a']);
+  expect(t.s.positionCount).toMatchObject({ zeros: { 1: { x: 'restart', y: 'restart', z: 'restart' } }, frame: ['a'] });
+  expect(t.s.positionCount.zeros[1]).not.toHaveProperty('a');
 });
 
 describe('the board is identified', () => {
@@ -184,6 +191,13 @@ it('what one page could not write and what the store holds: a zero open in eithe
   expect(mergedRecords({ ...own, look: { up: 3, at: 3 } }, stored).look).toEqual({ up: 3, at: 3 });
   expect(mergedRecords({ ...own, look: undefined }, stored).look).toEqual(stored.look);
   expect(mergedRecords(own, { ...stored, look: undefined }).look).toEqual(own.look);
+});
+
+it('an axis that was inhibited in either record was inhibited', () => {
+  const record = { zeros: {}, switchZeros: {}, frame: [] };
+  expect(mergedRecords({ ...record, inhibited: ['a', 'z'] }, { ...record, inhibited: ['z', 'y'] }).inhibited).toEqual(['a', 'z', 'y']);
+  expect(mergedRecords({ ...record, inhibited: ['a'] }, record).inhibited).toEqual(['a']);
+  expect(mergedRecords(record, { ...record, inhibited: ['y'] }).inhibited).toEqual(['y']);
 });
 
 it('a heartbeat on this connection proves it, and one with less running time is a restart', () => {
