@@ -1,3 +1,4 @@
+import { invalidateStop } from '../stopNotice.ts';
 import { allowed } from '@synthetos/safety';
 import { heartbeatCoversHold } from '../reports.ts';
 import {
@@ -37,6 +38,7 @@ export function enterStale(t: Tx, at: number, deps: ReducerDeps): void {
   const { features } = deps;
   if (t.s.overlays.includes('STALE')) return;
   t.addOverlay('STALE');
+  invalidateStop(t);
   // The watchdog and the read timeouts run only after the board has answered, so a receive time exists.
   t.set({ stale: { at, silentForMs: Math.max(0, at - (t.s.live.lastRxAt as number)) } });
   features.abandonProbe?.(t, 'stale', at);

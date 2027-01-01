@@ -8,13 +8,14 @@ import { bytesText, textHash } from '../src/workspace/jobUi.ts';
 import { type FileFacts, SAMPLES } from '../src/workspace/samples.ts';
 
 // Captured from workspace/samples.ts before moving its scan into the worker.
-const empty: FileFacts = { toolChanges: [], toolRuns: [], tools: [], spindle: [], operations: [] };
+const empty: FileFacts = { toolChanges: [], programStops: [], toolRuns: [], tools: [], spindle: [], operations: [] };
 const original: Record<string, FileFacts> = {
   '16-e088-queued.nc': { ...empty, toolChanges: [{ line: 2, tool: 1 }], tools: [1], spindle: [1000], toolRuns: [{ tool: 1, speeds: [1000] }] },
   '18-m6-tool-change.nc': { ...empty, toolChanges: [{ line: 2, tool: 2 }], tools: [2], spindle: [8000], toolRuns: [{ tool: 2, speeds: [8000] }] },
   '19-clean-job.nc': { ...empty, toolChanges: [{ line: 5, tool: 1 }], tools: [1], spindle: [12000], toolRuns: [{ tool: 1, speeds: [12000] }] },
   'test-square.nc': { ...empty, spindle: [16000], toolRuns: [{ tool: null, speeds: [16000] }] },
   'mounting-plate.nc': {
+    ...empty,
     stock: { line: 3, width: 200, depth: 140, thickness: 6.35 },
     toolChanges: [{ line: 6, tool: 5 }, { line: 44, tool: 1 }], tools: [1, 5], spindle: [10000, 18000],
     toolRuns: [{ tool: 5, speeds: [10000] }, { tool: 1, speeds: [18000] }],

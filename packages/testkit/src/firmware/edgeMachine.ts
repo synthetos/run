@@ -14,8 +14,8 @@ export function interruptedSearch(board: EdgeState): boolean {
   const next = board.motion.queue[1];
   const { build, missingHomeSwitch, lostZLatch } = board.options;
   const missing = missingHomeSwitch === 'z' || lostZLatch ||
-    (build?.fb === 450.08 && (missingHomeSwitch === 'x' || missingHomeSwitch === 'y'));
-  return board.homingCycle && (build?.fb === 450.07 || build?.fb === 450.08) && !!missing
+    ((build?.fb ?? 0) >= 450.08 && (missingHomeSwitch === 'x' || missingHomeSwitch === 'y'));
+  return board.homingCycle && (build?.fb ?? 0) >= 450.07 && !!missing
     && next?.kind === 'command' && next.label === 'homing failed';
 }
 

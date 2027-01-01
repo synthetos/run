@@ -4,11 +4,15 @@
  * cutSystems.ts). That one's zero is `ofs` moved by the difference of the two saved offsets, so a temporary offset
  * (G92) stays in it, as on the board. A file that names no system cuts in the board's own.
  *
- * `known` is false when there is no single zero to compare: more than one system, a system the file sets itself, or
- * offsets not read. Nothing may then say "Matches your plan.". Pure.
+ * `ofs` alone is not proof: after a job it can be that job's. It counts only while it adds up (schema offsetAddsUp).
+ *
+ * `known` is false when there is no single zero to compare: more than one system, a zero the file moves itself, an
+ * offset on the board that the file takes away, or offsets not read or not in agreement. Nothing may then say
+ * "Matches your plan.". Pure.
  */
 import type { CutSystems } from '@synthetos/gcode';
 import type { Vec3 } from '@synthetos/gcode-view';
+import { offsetAddsUp } from '@synthetos/schema';
 import type { LivePathFrame } from '../preview/pathFrame.ts';
 import { boardZero, zeroText, type JobUi, type ZeroPoint } from './jobUi.ts';
 
@@ -27,7 +31,7 @@ export interface CutZero {
   /** Where it cuts from. While `known` is false, the zero of the system the board is in. Null until read. */
   readonly zero: ZeroPoint | null;
   readonly known: boolean;
-  /** Each system's own zero, for a file that cuts in more than one. */
+  /** Each system's own zero. Null while the board's readings contradict each other or that system is not read. */
   readonly each: readonly { readonly system: string; readonly zero: ZeroPoint | null }[];
 }
 
@@ -42,10 +46,12 @@ function activeCode(s: Snapshot): string | null {
   return typeof coor === 'number' && Number.isInteger(coor) && coor >= 1 && coor <= 6 ? `G${String(53 + coor)}` : null;
 }
 
-/** A system's saved offset, mm. The board prints it in the units it is in. */
+const inInches = (s: Snapshot): boolean => (value(s, 'unit') ?? s.live.unit) === 0;
+
+/** A system's saved offset, or the `g92`, mm. The board prints it in the units it is in. */
 function saved(s: Snapshot, system: string): ZeroPoint | null {
   const read = value(s, system.toLowerCase()) as Readonly<Record<string, unknown>> | null | undefined;
-  const k = (value(s, 'unit') ?? s.live.unit) === 0 ? 25.4 : 1;
+  const k = inInches(s) ? 25.4 : 1;
   const [x, y, z] = XYZ.map((a) => read?.[a]);
   return typeof x === 'number' && typeof y === 'number' && typeof z === 'number' ? { x: x * k, y: y * k, z: z * k } : null;
 }
@@ -59,10 +65,26 @@ function shiftTo(s: Snapshot, system: string): ZeroPoint | null {
   return from === null || to === null ? null : { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
 }
 
+/** `ofs` is the saved offset of the board's system plus `extra`: null when one of them was not read. */
+function adds(s: Snapshot, extra: ZeroPoint | null): boolean | null {
+  const total = boardZero(s);
+  const active = activeCode(s);
+  const own = active === null ? null : saved(s, active);
+  return total === null || own === null || extra === null ? null : offsetAddsUp(total, [own, extra], inInches(s));
+}
+
+const agrees = (s: Snapshot): boolean | null => adds(s, saved(s, 'g92'));
+
+/** The board has neither a G92 nor a tool length in force. */
+const plain = (s: Snapshot): boolean => adds(s, { x: 0, y: 0, z: 0 }) === true;
+
+/** The file's cuts are made from the zero the board has now: it does not move it, or takes away nothing the board has. */
+const keepsZero = (s: Snapshot, cuts: CutSystems): boolean => cuts.known && (cuts.clears !== true || plain(s));
+
 const tidy = (n: number): number => Math.round(n * 1e4) / 1e4;
 
 function zeroOf(s: Snapshot, system: string): ZeroPoint | null {
-  const board = boardZero(s);
+  const board = agrees(s) === false ? null : boardZero(s);
   const shift = shiftTo(s, system);
   return board === null || shift === null ? null : { x: tidy(board.x + shift.x), y: tidy(board.y + shift.y), z: tidy(board.z + shift.z) };
 }
@@ -76,9 +98,10 @@ export function cutZero(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_OWN): Cu
   const own = named.every((c) => c === 'board' || c === active);
   const systems = [...new Set(named.map((c) => (c === 'board' ? active : c)))].filter((c) => c !== null);
   const each = systems.map((system) => ({ system, zero: zeroOf(s, system) }));
-  if (own) return { systems, zero: board, known: cuts.known, each };
+  const known = cuts.known && (board === null || (keepsZero(s, cuts) && agrees(s) === true));
+  if (own) return { systems, zero: board, known, each };
   const one = named.length === 1 ? (each[0]?.zero ?? null) : null;
-  return { systems, zero: one ?? board, known: cuts.known && (one !== null || board === null), each };
+  return { systems, zero: one ?? board, known: known && (one !== null || board === null), each };
 }
 
 /**
@@ -88,7 +111,7 @@ export function cutZero(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_OWN): Cu
  */
 export function cutShift(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_OWN, running = false): Vec3 {
   const [system, ...more] = cuts.systems;
-  if (s === null || !cuts.known || system === undefined || system === 'board' || more.length > 0) return NONE;
+  if (s === null || !keepsZero(s, cuts) || system === undefined || system === 'board' || more.length > 0) return NONE;
   if (running && s.live.srList?.includes('coor') !== true) return NONE;
   const shift = shiftTo(s, system);
   return shift === null ? NONE : [tidy(shift.x), tidy(shift.y), tidy(shift.z)];
@@ -103,7 +126,7 @@ export function pathInSystem(path: LivePathFrame, shift: Vec3): LivePathFrame {
 /** The numbers for C31 and the start question's Details: one zero, or each system's by name. */
 export function cutZeroText({ zero, each }: CutZero): string | null {
   if (zero === null) return null;
-  if (each.length < 2) return zeroText(zero);
+  if (each.length === 0 || (each.length === 1 && each[0]?.zero !== null)) return zeroText(zero);
   return each.map((e) => `${e.system} ${e.zero === null ? 'not read' : zeroText(e.zero)}`).join(', ');
 }
 

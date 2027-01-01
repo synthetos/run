@@ -1,12 +1,13 @@
-import type { JobHold } from './job/holdTypes.ts';
+import type { SessionTimings } from './sessionOptions.ts';
+import type { JobHold, ToolInConfirm, ToolReport } from './job/holdTypes.ts';
 import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
-import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
+import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, PendingRead, ProbeProgress, ReadValue, StopUnderFault } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
-import type { JobLocationState } from './jobLocationState.ts';
+import type { JobLocationState } from './jobLocationState.ts'; import type { LiftContext, LiftSettingEvent, StopSource } from './stopLift/types.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
@@ -28,8 +29,8 @@ import type { JobLocationState } from './jobLocationState.ts';
  */
 import type { StartMode } from './fileModes.ts';
 import type { TravelCheck, TravelFinding } from './travelTypes.ts';
-import type { ApprovedBuilds, ClassifyReason, Dialect, DialectId, FooterRev, Inbound } from '@synthetos/protocol';
-import type { BaseState, Decision, Intent, Overlay, Release, SentLine } from '@synthetos/safety';
+import type { ClassifyReason, Dialect, DialectId, FooterRev, Inbound } from '@synthetos/protocol';
+import type { BaseState, Decision, Intent, Overlay, SentLine } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
 import type { ReportStep } from './reports.ts';
 import type { ProbeZState } from './probe/state.ts';
@@ -83,35 +84,6 @@ export const SESSION_BASES: readonly SessionBase[] = Object.freeze([
 /** Bases after the board was identified and read: the link is in use (watchdog, reports). */
 export const READY_BASES: ReadonlySet<SessionBase> = new Set(['CONNECTED_UNKNOWN', 'IDLE_UNHOMED', 'IDLE_HOMED', 'JOGGING', 'HOMING', 'HELD', 'STOPPING_JOB', 'ALARM', 'PREAMBLE', 'RUNNING', 'PROGRAM_PAUSED']);
 
-/** Timing of the read-only session. Every value is in milliseconds. */
-export interface SessionTimings {
-  /** No answer to the first `{sr:null}` within this → ORPHANED_MOTION, unclassified (PN §2.3 step 0). */
-  readonly firstAnswerMs: number;
-  /** No answer to any later probe GET within this → ORPHANED_MOTION (continued silence, PN §2.3 step 0). */
-  readonly probeAnswerMs: number;
-  /** No answer to a read after classification within this → STALE (SAFETY §4.2). */
-  readonly readAnswerMs: number;
-  /** Quiet time after a READY banner before the probe restarts (the board reset during the probe). */
-  readonly bannerSettleMs: number;
-  /** How long to wait for SYSTEM READY after a boot banner (PN §2.3 step 1). */
-  readonly bannerWaitMs: number;
-  /** Interval between the two polled reads that verify an `ackFault` (SAFETY §4.2 "two consecutive polled reads"). */
-  readonly verifyIntervalMs: number;
-  /**
-   * Watchdog fallback (SAFETY §4.2 as amended 2026-11-02): only while the board's heartbeat is not on (before
-   * the connect-time configuration, or firmware without `rt`). After this much received silence on an idle,
-   * classified link the session asks for proof of life once (ENQ on EN, else a `stat` GET).
-   */
-  readonly livenessIdleMs: number;
-  /** Watchdog: no byte within this after asking for proof of life is unexpected silence → STALE (SAFETY §4.2, T-S11). */
-  readonly staleAfterMs: number;
-  /**
-   * With the heartbeat on (amendment 2026-11-02): no status report, heartbeat or answer for this long is
-   * "No reports from the board" → STALE. Nothing is sent to ask; the heartbeat is the proof of life.
-   */
-  readonly reportSilenceMs: number;
-}
-
 export const DEFAULT_TIMINGS: SessionTimings = Object.freeze({
   firstAnswerMs: 3000,
   probeAnswerMs: 3000,
@@ -130,13 +102,7 @@ export const MAX_PROBE_RESTARTS = 3;
 /** Reads queued at once by `read` requests (each is one line, sent one at a time). */
 export const MAX_QUEUED_READS = 64;
 
-export interface SessionConfig {
-  /** The allow-matrix release the session enforces. Phase 1: `PHASE_1_RELEASE`. */
-  readonly release: Release;
-  /** The verified approved-builds manifest used to classify (`NO_APPROVED_BUILDS` keeps every board READ_ONLY). */
-  readonly manifest: ApprovedBuilds;
-  readonly timings: SessionTimings;
-}
+export type { SessionConfig, SessionTimings } from './sessionOptions.ts';
 
 export type { ChangeReceipt, Expected, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 
@@ -224,7 +190,7 @@ export interface SessionNotices extends FaultNotices, ConnectionNotices {
    * Phase 2 (SAFETY §4.4, §4.5b): the last motion result in plain words, decided from polled state only
    * ("Paused", "Stopped: queue cleared, spindle and coolant off", "Resumed", or why a move ended).
    */
-  readonly motion?: { readonly outputsPending?: true; readonly kind: 'paused' | 'stopped' | 'resumed' | 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
+  readonly motion?: { readonly outputWarning?: true; readonly outputsPending?: true; readonly kind: 'paused' | 'stopped' | 'resumed' | 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
   /**
    * How this link's machine position was last established, for the words only (first-time walk 2026-11-08, S2):
    * `homing` after a homing cycle read back with X, Y and Z homed, `hand` after a G28.3 (set machine position)
@@ -353,7 +319,7 @@ export interface JobEvent {
 }
 
 /** What the sanitiser said, as the page shows it (the lines themselves never leave the worker). */
-export interface JobReportSummary {
+export interface JobReportSummary extends ToolReport {
   readonly blocked: boolean;
   readonly counts: Readonly<Record<'block' | 'warn' | 'change' | 'info', number>>;
   /** The first blocking findings, in plain words with their file line. */
@@ -533,6 +499,8 @@ export interface SessionState extends ConnectionMemory {
   readonly changeAnswers: Readonly<Record<string, ReadValue>>;
   readonly queue: readonly PendingRead[];
   /** Written lines whose answers are owed, oldest first. */
+  /** Rest polls settled a missing stop reply for routing only. A later confirmed flush is still due (§4.4). */
+  readonly unflushedLossEpoch?: number | undefined;
   readonly expected: readonly Expected[];
   /** A line handed to the transport whose write has not completed; `seq` is its number on this link. */
   readonly writing: (PendingRead & { readonly seq: number }) | null;
@@ -610,13 +578,13 @@ export type ChangeKind = 'setZero' | 'setPosition' | 'tempOffset' | 'clearTempOf
  * - `readback`: homing ended; its single read-back (hom, mpo, pos, home) is being answered;
  * - `check`: a typed move's reads are being answered; nothing is sent until they are in and the line passes its check (H91).
  */
-export type MotionPhase = 'feed' | 'drain' | 'hold' | 'flush' | 'held' | 'finish' | 'homing' | 'readback' | 'check';
+export type MotionPhase = 'feed' | 'drain' | 'hold' | 'flush' | 'held' | 'finish' | 'homing' | 'readback' | 'check' | 'lift';
 
 /** Why a hold was started: the user's Pause, a release or lost keep-alive of a hold jog, or Stop job / Spindle off. */
 /** `homeAbort`: Pause during homing ends the homing (hold, then flush); the machine is then not homed. */
 export type HoldReason = 'pause' | 'release' | 'keepalive' | 'stopJob' | 'refused' | 'homeAbort';
 
-export interface MotionCtx extends JogContext {
+export interface MotionCtx extends JogContext, MotionRecovery, LiftContext, StopUnderFault {
   readonly op: MotionOp | 'stop';
   readonly phase: MotionPhase;
   /** Go-to-zero lines still to send; each waits for polled idle before the next. */
@@ -697,7 +665,7 @@ export type SessionIntent =
     & InterruptedRecords
   | { readonly intent: 'disconnect' }
   | { readonly intent: 'feedhold' }
-  | { readonly intent: 'stopJob' }
+  | { readonly intent: 'stopJob' } & Partial<StopSource>
   | { readonly intent: 'spindleOffNow' }
   | { readonly intent: 'ackFault' }
   | { readonly intent: 'acknowledgeLost' }
@@ -734,8 +702,8 @@ export type SessionIntent =
   // --- Phase 3 jobs (SAFETY §4.4a). Denied by the matrix and the session under any release without jobs.
   /** Load a job (the file text, sanitised here with the live board's values), or unload it (`job: null`). */
   | { readonly intent: 'loadJob'; readonly job: { readonly name: string; readonly text: string; readonly c22: boolean } | null }
-  /** Start the loaded job. `confirm`: the page's confirmations (C36 unhomed, C31 work zero, C32 spindle). */
-  | { readonly intent: 'startJob'; readonly breakpoints: readonly number[]; readonly confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel?: string | null } }
+  /** Start the loaded job. `confirm`: the page's confirmations (C36 unhomed, C31 work zero, C32 spindle, C42 tool). */
+  | { readonly intent: 'startJob'; readonly breakpoints: readonly number[]; readonly confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel?: string | null; readonly tool?: ToolInConfirm } }
   /** Resume a paused or stopped job. `skip`: continue past a refused line (C33). `spindleRestart`: C35 accepted. */
   | { readonly intent: 'resume'; readonly skip?: boolean; readonly spindleRestart?: boolean }
   | { readonly intent: 'jobBreakpoints'; readonly lines: readonly number[] }
@@ -788,7 +756,7 @@ export type SessionEvent =
   | { readonly type: 'intent'; readonly at: number; readonly request: SessionIntent; readonly pageVisible?: boolean }
   | { readonly type: 'transportAcquired'; readonly epoch: number }
   | { readonly type: 'transportUnavailable'; readonly epoch: number; readonly reason: string }
-  | { readonly type: 'opened'; readonly epoch: number; readonly info: TransportInfo }
+  | { readonly type: 'opened'; readonly epoch: number; readonly info: TransportInfo; readonly checkAnswerOwed?: boolean }
   | { readonly type: 'openFailed'; readonly epoch: number; readonly reason: string }
   | { readonly type: 'inbound'; readonly epoch: number; readonly at: number; readonly event: Inbound }
   /** The write of line `seq` completed. */
@@ -803,7 +771,7 @@ export type SessionEvent =
   | { readonly type: 'driftDetected'; readonly epoch: number }
   /** The user kept the board's settings as this computer's reference (C23, writes nothing): NEEDS_REVIEW is resolved (OD-13 §5). */
   | { readonly type: 'driftResolved'; readonly epoch: number }
-  | ({ readonly type: 'rotary' } & RotaryBinding)
+  | ({ readonly type: 'rotary' } & RotaryBinding) | LiftSettingEvent
   /** Phase 3 (H77): the page's remembered line mode for this board (0 or 1), or null when it remembers none. */
   | { readonly type: 'lineModeMemory'; readonly epoch: number; readonly remembered: number | null };
 

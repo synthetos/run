@@ -1,5 +1,6 @@
 import { RunningPanel, type StatusFacts } from './run/RunningPanel.tsx';
 import { FinishedPanel } from './run/FinishedPanel.tsx';
+import { DoneCard } from './run/DoneCard.tsx';
 /**
  * The Run job card while a job runs or after it ended (SAFETY §4.4a): progress, elapsed and remaining time
  * (estimates), the line executing, actual against programmed feed, and Pause, Resume and Stop job, which are
@@ -21,6 +22,7 @@ import { signalText } from '../../shell/signal.tsx';
 import type { WorkspaceModel } from '../model.ts';
 import { jobUi, PHASE_TEXT, type JobSnapshot, type JobUi } from '../jobUi.ts';
 import { jobLocation, jobProgress, showHoldHelp, type JobProgress } from './jobStatusProgress.ts';
+import { liftResultInFull } from '../safeZText.ts';
 import { feedUnits } from '../spindleReadout.ts';
 import { pressHandlers } from '../pressAction.ts';
 
@@ -68,11 +70,19 @@ function progressBar({ stopped, pct }: JobProgress): ComponentChild {
   return h('div', { class: `job-progress${stopped ? ' stopped' : ''}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, ...(stopped ? { 'aria-valuetext': `Stopped at ${pct}%`, 'data-stopped': 'true' } : {}) }, h('i', { style: { width: `${pct}%` } }));
 }
 
-function jobMessage(job: JobSnapshot, note: string | null, repeated: string | null): ComponentChild {
+function jobMessage(job: JobSnapshot, note: string | null, repeated: string | null, lift: string | null = null): ComponentChild {
   const message = note ?? job.message;
   if (message === repeated) return null;
   if (job.phase === 'toolChange' && job.toolChange && message === w37()) return null;
-  return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(message));
+  // The program stop's card has the warning (W17), and the Line fact its line: said once (bench 201, O-1).
+  if (job.phase === 'programStop' && note === null) return null;
+  return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' },
+    ...signalText(message), ...(lift === null ? [] : [h('br', null), lift]));
+}
+
+/** Where Z is after Stop job, whole: the strip has no room for it. */
+function liftNote(job: JobSnapshot, s: JobUi['snapshot']): string | null {
+  return job.phase === 'stopped' && s !== null ? liftResultInFull(s) : null;
 }
 
 export function jobControls(onPause: StopHooks['onPause'], onStopJob: StopHooks['onStopJob']): ComponentChild {
@@ -99,6 +109,12 @@ function lostStatus(job: JobSnapshot): ComponentChild {
       h('p', { class: 'job-message danger', 'data-job': 'message', role: 'alert' }, 'The machine may keep running what it had queued.')));
 }
 
+/** The endings with a card of their own: the link went away, or the whole file ran. */
+function endedCard(ui: JobUi, job: JobSnapshot): ComponentChild {
+  if (lostDuringJob(ui)) return lostStatus(job);
+  return job.phase === 'done' ? h(DoneCard, { job, ui }) : null;
+}
+
 // Keep the final line and progress on the receipt while the checklist shows the file check.
 function receiptJob(job: JobSnapshot | null): JobSnapshot | null {
   return job?.phase === 'loading' && job.previousEnd ? { ...job, phase: job.previousEnd } : job;
@@ -112,7 +128,8 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }:
   const actions = model?.actions.value ?? null;
   if (job === null || job.startedAt === null) return null;
   const s = ui.snapshot;
-  if (lostDuringJob(ui)) return lostStatus(job);
+  const ended = endedCard(ui, job);
+  if (ended !== null) return ended;
   const controls = !footer && jobActive(job) ? jobControls(onPause, onStopJob) : null;
   if (compact && job.phase === 'toolChange') return h('section', { class:'job-status tool-safety', 'data-job':'status' },
     jobMessage(job, null, null), controls);
@@ -129,7 +146,7 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }:
       resume === null ? null : resumeRow(s?.live.spe === 1, resume, help),
       progressBar(progress),
       h(jobActive(job) ? RunningPanel : FinishedPanel, { job, ui, line: progress.line, units: feedUnits(view), facts }),
-      jobMessage(job, note, resume === null ? null : s?.live.spe === 1 ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused),
+      jobMessage(job, note, resume === null ? null : s?.live.spe === 1 ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, liftNote(job, s)),
       controls,
     ),
   );

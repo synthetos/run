@@ -1,0 +1,47 @@
+/*
+ * The row under the picture (preview/RowUnderPicture.tsx; owner, 2026-12-31): Play, the line slider and its line, and
+ * on a second line inside the same row the colour keys or Play preview's notice. While a job owns the machine the job's
+ * colour key takes the row. From 651 px up the row's height never changes.
+ */
+.timeline { flex: none; height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 1px solid var(--rule); border-top: 0; background: var(--sheet); overflow: hidden; }
+.timeline-body { flex: 1 1 auto; min-width: 0; display: grid; align-content: center; gap: 1px; }
+.timeline-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.timeline .track-wrap { display: flex; align-items: center; height: 16px; min-width: 0; }
+.timeline input[type="range"] { width: 100%; margin: 0; }
+.timeline .time { min-width: 86px; line-height: 16px; white-space: nowrap; }
+@media (min-width: 651px) and (max-height: 920px) { .job-view .timeline { height: 32px; } }
+
+/* The colour keys: a stroke per tool or job state, a square per carved surface (ToolLegend.tsx, PlannerLegend.tsx, CarveKey.tsx). */
+.scene-key-line { display: flex; align-items: center; gap: 0 12px; min-width: 0; font-size: 11.5px; line-height: 14px; }
+.tool-legend { display: inline-flex; align-items: center; gap: 0 8px; }
+.tool-legend-entry { display: inline-flex; align-items: center; gap: 4px; min-height: 0; padding: 0 2px; border: 0; border-radius: 3px; background: transparent; color: var(--ink); font-size: 11.5px; line-height: 14px; white-space: nowrap; }
+button.tool-legend-entry { cursor: pointer; }
+button.tool-legend-entry:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+button.tool-legend-entry[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--rule); background: var(--blue-wash); }
+.tool-legend-entry.unknown { color: var(--muted); }
+.tool-swatch { width: 12px; height: 8px; flex: none; }
+.carve-swatch { width: 10px; height: 10px; flex: none; }
+/* The job's key: one line from 1280 px up. Narrower, a second line inside the same row. */
+.timeline.has-key .scene-key-line { flex: 1 1 auto; }
+.timeline.has-key .planner-legend { flex-wrap: wrap; gap: 0 14px; }
+.timeline.has-key .tool-legend-entry { gap: 5px; font-size: 12px; color: var(--muted); }
+.timeline.has-key .tool-swatch { width: 16px; }
+
+/* Play preview (OD-25): its controls at the start of the row, its notice whole and in view for the session. */
+.play-controls { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.play-controls .play-toggle { min-width: 64px; }
+.play-controls .play-speeds button { min-height: 24px; padding: 0 5px; }
+.play-notice { margin: 0; justify-self: start; padding: 0 4px; border-radius: 3px; font: 500 11px/14px var(--cond); color: var(--ink); background: color-mix(in srgb, var(--warn) 18%, var(--sheet)); white-space: nowrap; }
+/* During a session "End preview" sits with the slider's line, so the notice has the width it needs. */
+@media (min-width: 651px) {
+  .timeline:has(.play-stop) { position: relative; }
+  .play-controls .play-stop { position: absolute; right: 12px; top: 0; height: 17px; line-height: 17px; font-size: 11.5px; }
+  .timeline:has(.play-stop) .timeline-line { padding-right: 72px; }
+}
+@media (max-width: 650px) {
+  /* On a phone the page scrolls: the slider gets its own line and the keys wrap. */
+  .timeline { height: auto; min-height: 44px; flex-wrap: wrap; row-gap: 4px; padding-block: 5px; }
+  .timeline-body { flex: 1 1 100%; }
+  .scene-key-line, .tool-legend { flex-wrap: wrap; row-gap: 4px; }
+  .play-notice { white-space: normal; }
+}

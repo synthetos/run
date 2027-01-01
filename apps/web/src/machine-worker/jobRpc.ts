@@ -1,10 +1,12 @@
 export const MAX_BREAKPOINTS = 1000;
 import { plainKeys } from './plainKeys.ts';
+/** C42: the tool number confirmed as already in the spindle, for one file on one connection. */
+interface ToolIn { readonly job: number; readonly number: number; readonly epoch: number }
 export type JobCommand =
   | { readonly op: 'load'; readonly name: string; readonly text: string; readonly c22: boolean }
   | { readonly op: 'override'; readonly channel: 'feed' | 'spindle'; readonly percent: number }
   | { readonly op: 'unload' }
-  | { readonly op: 'start'; readonly breakpoints: readonly number[]; readonly confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel: string | null };
+  | { readonly op: 'start'; readonly breakpoints: readonly number[]; readonly confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel: string | null; readonly tool?: ToolIn };
       /** The count of stops (SnapshotMessage) when Start was pressed, from a page that waited before asking. */
       readonly stops?: number }
   | { readonly op: 'resume'; readonly skip: boolean; readonly spindleRestart: boolean }
@@ -30,11 +32,23 @@ function load(c: Record<string, unknown>, keys: string): JobCommand | null {
 function start(c: Record<string, unknown>, keys: string): JobCommand | null {
   const breakpoints = lineList(c['breakpoints']), confirm = c['confirm'];
   const stops = stopCount(c, keys);
-  if (stops === null || breakpoints === null || plainKeys(confirm) !== 'spindle,travel,unhomed,workZero') return null;
+  const tool = toolIn(confirm);
+  if (stops === null || breakpoints === null || tool === null) return null;
   const f = confirm as Record<string, unknown>;
   if (typeof f['unhomed'] !== 'boolean' || typeof f['workZero'] !== 'boolean' || typeof f['spindle'] !== 'boolean') return null;
   if (!(f['travel'] === null || (typeof f['travel'] === 'string' && f['travel'].length <= 600))) return null;
-  return Object.freeze({ op: 'start', breakpoints, confirm: Object.freeze({ unhomed: f['unhomed'], workZero: f['workZero'], spindle: f['spindle'], travel: f['travel'] }), ...stops });
+  return Object.freeze({ op: 'start', breakpoints, confirm: Object.freeze({ unhomed: f['unhomed'], workZero: f['workZero'], spindle: f['spindle'], travel: f['travel'], ...tool }), ...stops });
+}
+/** The optional tool of a start's confirmations: none, three whole numbers, or null for confirmations with other keys. */
+function toolIn(confirm: unknown): { tool?: ToolIn } | null {
+  const keys = plainKeys(confirm);
+  if (keys === 'spindle,travel,unhomed,workZero') return {};
+  if (keys !== 'spindle,tool,travel,unhomed,workZero') return null;
+  const { tool } = confirm as Record<string, unknown>;
+  if (plainKeys(tool) !== 'epoch,job,number') return null;
+  const { job, number, epoch } = tool as Record<string, unknown>;
+  const whole = [job, number, epoch].every((n) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0);
+  return whole ? { tool: Object.freeze({ job, number, epoch } as ToolIn) } : null;
 }
 /** The optional count of a start: none, a whole number, or null for a command with other keys. */
 function stopCount({ stops }: Record<string, unknown>, keys: string): { stops?: number } | null {

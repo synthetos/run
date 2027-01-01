@@ -5,7 +5,7 @@ import { fixed, type OutObject, type OutValue } from './output.ts';
 import { groupMembers, token, type TokenInfo } from './table.ts';
 import { machineStatus } from './edgeMachine.ts';
 import { layout3, spindleSpeedInUse } from './edgeCycle.ts';
-import { unitFactor, reportOffset } from './edgeMoves.ts';
+import { unitFactor, reportOffset, shownOffset } from './edgeMoves.ts';
 import { boardTime } from './edgeOutput.ts';
 import { edge45007OrLater, T, FW_BUILD, FW_VERSION, HW_PLATFORM, HW_VERSION } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
@@ -31,7 +31,7 @@ export function readValue(board: EdgeState, key: string): OutValue | undefined {
     case 'cm_get_mots':
       return ['stop', 'run', 'hold'].indexOf(board.motionState);
     case 'cm_get_vel':
-      return fixed(board.motion.velocity(now) / unitFactor(board, undefined), p);
+      return fixed(board.motion.reportedVelocity(now, board.options.reportedRampMs) / unitFactor(board, undefined), p);
     case 'cm_get_feed':
       return fixed(board.gm.feed / unitFactor(board, undefined), p);
     case 'cm_get_line':
@@ -43,7 +43,7 @@ export function readValue(board: EdgeState, key: string): OutValue | undefined {
     case 'cm_get_mpo':
       return fixed(board.motion.position(now)[axis] as number, p);
     case 'cm_get_ofs':
-      return fixed(reportOffset(board)[axis] as number, p);
+      return fixed(shownOffset(board)[axis] as number, p);
     default: return modalValue(board, reading);
   }
 }

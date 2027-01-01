@@ -31,6 +31,8 @@ export function executeBlock(board: EdgeState, g: GcodeInput): number {
   }
   applyModes(board, g);
   const status = runAction(board, g, hasAxes);
+  // cm_set_absolute_override(false) captures the offsets in force, also after a refused action (gcode_parser.c:723).
+  gm.endOffset = null;
   if (status !== 0) return status;
   finishBlock(board, g);
   return 0;
@@ -39,7 +41,7 @@ export function executeBlock(board: EdgeState, g: GcodeInput): number {
 // ---- homing (model limit LIM-EN-HOMING)
 
 function lostLatch(board: EdgeState, axis: number, min: boolean): boolean {
-  return board.options.lostZLatch === true && axis === 2 && min && (board.options.build?.fb === 450.07 || board.options.build?.fb === 450.08);
+  return board.options.lostZLatch === true && axis === 2 && min && (board.options.build?.fb ?? 0) >= 450.07;
 }
 
 /**

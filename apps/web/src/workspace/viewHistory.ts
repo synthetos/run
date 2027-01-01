@@ -128,9 +128,12 @@ export function useViewHistory(needsCheck: boolean, identified: boolean, active:
         landing.current = false;
         here = indexOf(event.state);
         const step = storedStep(event.state);
+        const before = jobStep.peek();
         if (view === 'job' && step) jobStep.value = active ? 'run' : step;
         if (view === current) {
-          requestAnimationFrame(() => document.querySelector<HTMLElement>('.job-panel-scroll')?.focus({ preventScroll: true }));
+          // Our own history.back() above arrives here after the step has changed. The person may already be on
+          // Start with the keyboard, so the focus moves only when this event is what changed the step.
+          if (jobStep.peek() !== before) requestAnimationFrame(() => document.querySelector<HTMLElement>('.job-panel-scroll')?.focus({ preventScroll: true }));
           return;
         }
         focus.current = current === 'analyze' && view === 'job' ? 'step' : 'heading';

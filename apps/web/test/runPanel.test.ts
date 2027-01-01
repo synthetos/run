@@ -221,7 +221,7 @@ it('pins the questions, safety details and refusal dialogs', () => {
     [
       "1c0ceccd9291b6f144aa73e6ece1cd1710d500d3e8c30163d262df815c9720f5",
       "66661f88ea29baf53e857ee34d0a07d7f99a26239cdfc41e1db2320f561ad1bb",
-      "768be40275b8b6433fb28771091fbb58f54234d6664fb7c36c7976bf463dc6b0",
+      "e32f230902af18e2b7576b0a6f3ec1cc1c1fafb9ac44fdc0e9a68f1f191fb134",
       "32fbe123c7ad68ddf5a970f857f170febfb3ce3272c7328f353e5b41db02f757",
       "86d6541480b376b954d955118079c8d14ffc446a3a895ef0202ee1ed4442b4a6",
     ]

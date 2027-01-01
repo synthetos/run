@@ -7,6 +7,8 @@ import {
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import { clearQueue, dropQueue } from './dropQueue.ts';
+import { closeSecondTry, trying } from './secondTry.ts';
+import { expireStopWish, giveUpAfterStop } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -49,14 +51,20 @@ export function bindTimers(deps: ReducerDeps): Pick<ReducerDeps, 'onTimer'> {
 function settleTimer(t: Tx, at: number, deps: ReducerDeps): void {
   const { enterFault, startProbe } = deps;
   const probe = t.s.probe;
-  if (probe === null || probe.settling === 'none') return;
+  if (closeSecondTry(t) || probe === null) return;
+  if (probe.settling === 'none') {
+    expireStopWish(t, probe);
+    return;
+  }
   if (probe.restarts >= MAX_PROBE_RESTARTS) {
     t.set({ probe: { ...probe, settling: 'none' } });
     enterFault(t, 'resetLoop', 'integrity', `the board reset ${probe.restarts + 1} times while it was being identified`, at);
     return;
   }
+  const { footerRev } = t.s;
   startProbe(t, probe.restarts + 1, probe.banner, probe.normalized);
-  return;
+  // No reset lies between the two tries: another footer revision now is a changed footer.
+  if (trying(t)) t.set({ footerRev });
 }
 
 function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
@@ -67,11 +75,20 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   if (index < 0) return;
   const missed = t.s.expected[index] as Expected;
   if (missed.receipt) failReadback(t, missed, at);
-  t.set({ expected: t.s.expected.map((e, i) => (i === index ? { ...e, late: true } : e)) });
+  // A single transport timer covers both phone pieces. By this timeout the
+  // travel deadline has passed. Neither lost reply may strand the stop polls.
+  t.set({ expected: t.s.expected.map((e, i) =>
+    i === index || (missed.phonePieceAt !== undefined && e.phonePieceAt !== undefined)
+      ? { ...e, late: true } : e) });
   if (missed.purpose === 'splice' || missed.purpose === 'probe') {
     // A busy or silent board (PN §2.3 step 0): only stop-class bytes from now on.
+    giveUpAfterStop(t);
     t.addOverlay('ORPHANED_MOTION');
     clearQueue(t, deps);
+    return;
+  }
+  if (missed.purpose === 'motion' && deps.features.onMotionTimeout?.(t, index, at, deps)) {
+    onAnswerMissed(t, missed, deps.features.POLL_TOKENS);
     return;
   }
   missedSetting(t, missed, deps);
@@ -94,11 +111,8 @@ function missedWork(t: Tx, message: { missed: Expected; at: number; }, deps: Red
   const { features } = deps;
   if (missed.purpose === 'jobPrep') features.abandonLoad?.(t, at, `the controller did not answer the ${missed.token} read in time`);
   if (missed.purpose === 'lineMode') features.onLineModeAnswer?.(t, null, at);
-  // A tool change's M5/M9 or a resume step unanswered: the job layer fails closed (independent review 2026-11-03, R6).
-  // The stop's own M5 and M9 are the stop's (motion/dropped.ts), at a tool change too.
-  if (missed.purpose === 'motion' && missed.intent !== 'stopJob') features.onJobMotionTimeout?.(t, missed.line, at);
   if (missed.purpose === 'probeZ') features.onProbeMissed?.(t, missed);
-
+  if (missed.afterJob) t.set({ offsetsMissed: (t.s.offsetsMissed as number) + 1, offsetsMissedAt: at });
 }
 
 function finishTimeout(t: Tx, message: { missed: Expected; at: number; }, deps: ReducerDeps): void {

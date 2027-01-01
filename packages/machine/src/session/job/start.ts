@@ -8,6 +8,7 @@ import { POLL_TOKENS } from '../motion.ts';
 import { settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
+import type { ToolInConfirm } from './holdTypes.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { ALLOWED, deny, jobsCapable, prepReads } from './shared.ts';
 
@@ -26,7 +27,7 @@ export function onStartJob(t: JobLayerTx, request: Extract<SessionIntent, { inte
   // file is checked again with them before anything is sent (R3): the lines checked at load may be stale after a
   // jog, an offset, a settings write or a mode change, and the earlier run itself changed the modal state.
   // The last idle feed is not an observation of this run.
-  const { travelConfirmed: _priorAnswer, offsetsReread: _priorRead, ...review } = j;
+  const { travelConfirmed: _priorAnswer, offsetsReread: _priorRead, toolIn: _priorTool, ...review } = j;
   const { feed: _previousFeed, ...live } = s.live;
   t.set({
     live,
@@ -55,15 +56,27 @@ export function onStartJob(t: JobLayerTx, request: Extract<SessionIntent, { inte
       faultStopAt: null,
       stopping: false,
       reportedLine: null,
+      restedAt: null,
       stoppedAt: null,
       startModes: { needs: [], modes: [], written: false }, // decided again with the values read now (jobModes.ts)
       ...(typeof confirm.travel === 'string' ? { travelConfirmed: confirm.travel } : {}),
+      toolIn: toolIn(s, j, confirm.tool),
       events: j.events,
     },
   });
   jobEvent(t, at, 'info', `Started ${j.name}: checking every line again with this board's current position, offsets, modes and limits.`);
   t.arm('job', JOB_LIMITS.drainPollMs);
   return ALLOWED;
+}
+
+/**
+ * C42 (H74): the confirmed tool, when it is for this file, this connection and the file's first tool change, and the
+ * board has proved the spindle and coolant off (outputProof.ts). Anything else is no refusal: the job starts and stops
+ * at the tool change as always.
+ */
+function toolIn(s: SessionState, j: JobState, confirm: ToolInConfirm | undefined): number | undefined {
+  const asked = confirm?.job === j.id && confirm.epoch === s.epoch && confirm.number === j.report?.firstTool?.tool;
+  return asked && s.live.outputsOff === true ? confirm.number : undefined;
 }
 
 function cleanBreakpoints(lines: unknown): readonly number[] | null {

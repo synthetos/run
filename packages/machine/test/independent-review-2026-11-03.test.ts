@@ -326,17 +326,17 @@ describe('R3: Start reads the board again and checks the file again before anyth
     expect(reduce(CONFIG, r.t.s, { type: 'intent', at: 8, request: { intent: 'startJob', breakpoints: [], confirm: CONFIRM } }).effects.find((e) => e.kind === 'decision')).toMatchObject({ decision: { allowed: false } });
   });
 
-  it('Stop job while checking: nothing was sent, the reads are dropped, "stopped"; the job starts again later with a fresh check', async () => {
+  it('Stop job while checking: no job line is sent, the reads are dropped, the full stop runs; the job starts again later with a fresh check', async () => {
     const h = await jobHarness({ rxm: 1 });
     const before = await start(h, 'G21 G90\nG1 X1 F600\nM30');
     expect(h.session.state.job?.phase).toBe('checking');
     expect(h.session.stopJob()).toEqual({ allowed: true });
-    expect(h.session.state.job?.phase).toBe('stopped');
+    expect(h.session.state).toMatchObject({ base: 'STOPPING_JOB', job: { stopping: true } });
     expect(h.session.state.queue.some((q) => q.purpose === 'jobPrep')).toBe(false);
     await h.run(2000);
-    expect(writes(h).slice(before).some((w) => w.startsWith('N'))).toBe(false);
-    expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
-    expect(h.session.snapshot.job?.message).toBe('Stopped before the first line: nothing was sent.');
+    expect(writes(h).slice(before).filter((w) => /^[MN]\d/.test(w))).toEqual(['M5', 'M9']); // no line of the file
+    const stopped = { phase: 'stopped', message: 'Stopped: queue cleared, spindle and coolant off' };
+    expect(h.session.snapshot).toMatchObject({ base: 'IDLE_UNHOMED', job: stopped });
     // Start again (a stopped job): checked again, then run to the end.
     const again = writes(h).length;
     expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
@@ -348,7 +348,7 @@ describe('R3: Start reads the board again and checks the file again before anyth
   it('Stop job after the check, while the line mode is being read: the job does not start', async () => {
     const h = await jobHarness({ rxm: 1 });
     const before = await start(h, 'G21 G90\nG1 X1 F600\nM30');
-    await runUntil(h, () => h.session.state.job?.phase === 'preparing', 10_000);
+    await runUntil(h, () => h.session.state.job?.phase === 'preparing', 10_000, 1);
     expect(h.session.state.rxm.step).toMatchObject({ kind: 'read', purpose: 'job' });
     expect(h.session.stopJob()).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.job?.phase === 'stopped', 10_000);
@@ -604,11 +604,11 @@ describe('R6: the tool-change card comes only after M5 and M9 are answered', () 
     const h = await jobHarness({ rxm: 1 });
     const before = await start(h, TC);
     await runUntil(h, () => h.session.snapshot.job?.phase === 'outputsOff', 20_000);
-    expect(h.session.snapshot.base).toBe('PROGRAM_PAUSED');
-    expect(h.session.snapshot.job?.message).not.toContain('turned the spindle and coolant off');
-    await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange', 5000);
+    expect(h.session.snapshot).toMatchObject({ base: 'PROGRAM_PAUSED', job: { message: expect.not.stringContaining('turned the spindle and coolant off') } });
+    await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange', 5000, 1);
     expect(model(h).snapshot().spindle).toBe('off');
-    expect(h.session.state.expected.some((e) => e.purpose === 'motion')).toBe(false);
+    expect([...h.session.state.queue, ...h.session.state.expected].filter((e) => e.purpose === 'motion')).toEqual([]);
+    await runUntil(h, () => h.session.state.expected.length === 0, 5000); // Resume waits for the other reads.
     const w = writes(h).slice(before);
     expect(w.slice(w.indexOf('M5'), w.indexOf('M5') + 2)).toEqual(['M5', 'M9']);
     expect(h.session.snapshot.job?.message).toMatch(/^WARNING — Tool change\./);

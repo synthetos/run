@@ -1,21 +1,17 @@
 /**
- * The scene's key over the drawing (owner, 2026-11-09: "the viewer shows the picture"): only the colour-by-tool
- * legend, compact, and a missing tool's note with its link to the tool table (dismissable; it is a note too). The
- * bed, the parts' settings links and the carving detail are in the viewer's settings menu (ViewerMenu.ts); every
+ * The scene's key: only the colour legends, compact, in the row under the picture (RowUnderPicture.tsx). The bed, the parts' settings links and the carving detail are in the viewer's settings menu (ViewerMenu.ts); every
  * explanation is in the Notes tab (previewNotes.ts). The tool the marker shows stays for screen readers.
  */
 import { h, type ComponentChild } from 'preact';
 import type { ActiveTool } from './activeTool.ts';
 import type { JobScene } from './sceneModel.ts';
 import type { ScenePart } from './sceneSettings.ts';
-import { Dismissable } from '../workspace/notes/Dismissable.tsx';
-import { ToolLabel, ToolNote } from './ToolKey.tsx';
+import { ToolLabel } from './ToolKey.tsx';
 import { PREVIEW_MARKER_NOTE } from './previewMarker.ts';
 import { CarveLabel, CarveLegend } from './CarveKey.tsx';
 import type { CarveInfo } from './useCarve.ts';
 import { ToolLegend } from './ToolLegend.tsx';
 import { PlannerLegend } from './PlannerLegend.tsx';
-import type { SpinDirection } from '@synthetos/gcode-view';
 import type { ToolColorView } from './useToolColors.ts';
 
 export interface SceneKeyProps {
@@ -34,54 +30,43 @@ export interface SceneKeyProps {
   readonly simple?: boolean;
   /** Colour by tool: the legend's entries, colours and pick (useToolColors.ts), or null. */
   readonly tools?: ToolColorView | null;
-  /** A job runs and its lines are drawn by planner state: the legend says what each look means. */
+  /** A job owns the machine and its lines are drawn by planner state: the legend says what each look means. */
   readonly planner?: boolean;
-  /** The planner has starved for over half a second while the job runs: a chip on the viewer's bar. */
-  readonly starved?: boolean;
-  readonly feedDiagnosis?: string | null;
-  /** The spindle as the board reports it: under reduced motion the bar shows a badge, as the bit does not turn. */
-  readonly spin?: SpinDirection | null;
 }
 
 function stockColor(scene: JobScene | null) {
   return scene?.layers.solids.find((s) => s.tag === 'stock')?.color ?? null;
 }
 
-function missingTool(tool: ActiveTool | null, onAddTool: SceneKeyProps['onAddTool']) {
-  const toolNote = tool?.note == null ? null : h(ToolNote, { tool, ...(onAddTool === undefined ? {} : { onAddTool }) });
-  return toolNote === null ? null : h(Dismissable, { id: `tool-note/${tool?.missing ?? 'first'}`, label: 'the tool note', class: 'viewer-key scene-notes' }, h('div', { role: 'status', 'data-scene': 'notes' }, toolNote));
+/** With more tools than this, the row has no room left for the carved stock's colours; a cut below the stock is a note. */
+const TOOLS_BESIDE_CARVE = 3;
+
+/** The colours at idle: the tools' (two or more), then the carved stock's where there is room. */
+function idleKeys(scene: JobScene | null, tools: ToolColorView | null, carve: CarveInfo | null): ComponentChild {
+  const count = tools?.entries.length ?? 0;
+  return [
+    tools === null || count < 2 ? null : h(ToolLegend, { entries: tools.entries, palette: tools.palette, focus: tools.focus, onFocus: tools.setFocus }),
+    carve === null || count > TOOLS_BESIDE_CARVE ? null : h(CarveLegend, { carve, stock: stockColor(scene) }),
+  ];
 }
 
-function colorLegend(tools: ToolColorView | null) {
-  return tools === null || tools.entries.length < 2 ? null : h(ToolLegend, { entries: tools.entries, palette: tools.palette, focus: tools.focus, onFocus: tools.setFocus });
-}
-
+/** For screen readers and tests, not drawn: the tool the marker shows, and that it is the planned position. */
 function markerLabel(tool: ActiveTool | null, markerPreview: boolean) {
   return h('span', { class: 'sr-only' }, tool === null ? null : h(ToolLabel, { tool }), markerPreview ? h('span', { 'data-scene': 'tool-preview' }, ` ${PREVIEW_MARKER_NOTE}`) : null);
 }
 
-export function SceneKey({ scene = null, tool = null, onAddTool, markerPreview = false, carve = null, tools = null, planner = false }: SceneKeyProps): ComponentChild {
-  const stock = stockColor(scene);
-  const toolNote = missingTool(tool, onAddTool);
-  const failed = carve !== null && carve.status.value.failed !== null;
+/** `quiet`: another line has the key's place (Play's notice); only the parts that are not drawn stay. */
+export function SceneKey({ scene = null, tool = null, markerPreview = false, carve = null, tools = null, planner = false, quiet = false }: SceneKeyProps & { readonly quiet?: boolean }): ComponentChild {
+  // The carve's test hooks, hidden; a stopped carve says so where nothing else has the place.
+  const label = carve === null ? null : h(CarveLabel, { carve, simple: true });
+  const undrawn = planner || quiet;
   return h(
     'div',
-    { class: 'scene-key', 'data-key-level': 'simple' },
-    // A missing tool keeps its link to the tool table, and can be hidden (its text is a note too).
-    toolNote,
-    h(
-      'div',
-      { class: 'viewer-key scene-key-line' },
-      // The colour legend is the key (owner, 2026-11-09): compact, over the drawing.
-      colorLegend(tools),
-      // While a job runs, what the lines' looks mean (done, executing, in the planner, waiting, not sent).
-      planner ? h(PlannerLegend, null) : null,
-      // The carved stock's colours: stock, cut, and below the stock when it goes there.
-      carve === null ? null : h(CarveLegend, { carve, stock }),
-      // For screen readers and tests: the tool the marker shows, and that it is the planned position. Not drawn.
-      markerLabel(tool, markerPreview),
-      // The carve's test hooks, hidden; a stopped carve says so.
-      carve !== null ? h(CarveLabel, { carve, simple: !failed }) : null,
-    ),
+    { class: undrawn && !planner ? 'sr-only' : 'scene-key-line' },
+    // While a job owns the machine, what the lines' looks mean (done, executing, in the planner, waiting, not sent).
+    planner ? h(PlannerLegend, null) : null,
+    undrawn ? null : idleKeys(scene, tools, carve),
+    markerLabel(tool, markerPreview),
+    undrawn ? h('span', { class: 'sr-only' }, label) : label,
   );
 }

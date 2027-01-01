@@ -3,7 +3,7 @@
  * answer the read ahead of it), the press ends there: nothing more of it goes out, and it is never called done.
  */
 import { expect, it } from 'vitest';
-import { LOST_MS, boardIn, expectIdle, gcode, loseOne, lostRead } from './droppedPressHarness.ts';
+import { LOST_MS, boardIn, expectIdle, expectLostMove, gcode, loseOne, lostRead } from './droppedPressHarness.ts';
 
 const NOT_SENT = 'Not sent: the board did not answer the check reads in time.';
 const STOPPED = 'Stopped before the move finished.';
@@ -48,8 +48,8 @@ it('Go to zero whose raise gets no answer: the move to X0 Y0 does not follow, on
   expect(h.session.request(toZero)).toEqual({ allowed: true });
   await h.run(20_000);
   expect(gcode(h)).toEqual(['G90 G21', expect.stringMatching(/^G53 G0 Z/), 'G90']);
-  expect(h.session.state.notices.motion).toMatchObject({ kind: 'refused', text: STOPPED });
-  expectIdle(h);
+  expect(h.session.snapshot.live.positionWarning).toBe(STOPPED);
+  expectLostMove(h);
 });
 
 it.each(CHANGES)('%s with the read before it lost: not written, not called done, and the next press works', async (_, press, line) => {

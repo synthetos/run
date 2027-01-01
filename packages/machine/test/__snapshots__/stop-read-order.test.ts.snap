@@ -1,0 +1,84 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`unchanged reads with phone control off, failed 1`] = `
+"3 {"hold":null}
+9 !
+18 {"unit":null}
+23 {"coor":null}
+29 {"ofs":null}
+40 {"g92":null}
+51 {"dist":null}
+57 {"plan":null}
+63 {"admo":null}
+69 {"g54":null}
+80 {"g55":null}
+91 {"g56":null}
+102 {"g57":null}
+126 {"g58":null}
+137 {"g59":null}"
+`;
+
+exports[`unchanged reads with phone control off, idle 1`] = `""`;
+
+exports[`unchanged reads with phone control off, stopped 1`] = `
+"0 !
+3 {"hold":null}
+11 {"vel":null}
+17 {"qr":null}
+23 {"unit":null}
+29 {"dist":null}
+35 {"stat":null}
+41 {"hold":null}
+47 {"vel":null}
+53 {"qr":null}
+59 {"stat":null}
+65 {"hold":null}
+71 {"vel":null}
+77 {"qr":null}
+83 {"stat":null}
+89 {"hold":null}
+95 {"vel":null}
+101 {"qr":null}
+107 {"stat":null}
+113 {"hold":null}
+119 {"vel":null}
+125 {"qr":null}
+131 {"stat":null}
+137 {"hold":null}
+143 {"vel":null}
+149 {"qr":null}
+155 %
+155 {"stat":null}
+161 {"hold":null}
+167 {"vel":null}
+173 {"qr":null}
+179 {"stat":null}
+185 {"hold":null}
+191 {"vel":null}
+197 {"qr":null}
+203 M5
+207 M9
+211 G90
+215 {"mpo":null}
+226 {"unit":null}
+232 {"coor":null}
+238 {"ofs":null}
+249 {"g92":null}
+260 {"dist":null}
+269 {"plan":null}
+274 {"admo":null}
+279 {"g54":null}
+290 {"g55":null}
+300 {"g56":null}
+311 {"g57":null}
+321 {"g58":null}
+332 {"g59":null}
+1338 {"mfo":null}
+1343 {"mfc":null}
+1349 {"mcp":null}
+1354 {"mfe":null}
+1359 {"sso":null}
+1365 {"ssc":null}
+1370 {"scp":null}
+1375 {"sse":null}"
+`;

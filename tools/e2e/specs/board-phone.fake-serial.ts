@@ -69,6 +69,16 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) for (const leve
       await item.scrollIntoViewIfNeeded();
       await expect(item).toBeInViewport({ ratio: 1 });
     }
+    // Whole at any strip height: the page's scroll area can start and end inside a pixel.
+    const column = page.locator('.fw-column');
+    const button = row.locator('[data-action=update-release]');
+    for (const strip of [48, 48.2, 48.4, 48.6, 48.8, 49]) {
+      await page.locator('.statebar .readouts').evaluate((el, px) => { (el as HTMLElement).style.setProperty('min-height', `${String(px)}px`); }, strip);
+      await column.evaluate(el => { el.scrollTop = 0; });
+      await button.scrollIntoViewIfNeeded();
+      const over = await button.evaluate(el => el.getBoundingClientRect().bottom - el.closest('.fw-column')!.getBoundingClientRect().bottom);
+      expect(over, `the button's lower edge with ${String(strip)} px of values in the strip`).toBeLessThanOrEqual(0);
+    }
     const options = page.locator('.fw-options');
     if (level === 'simple') return expect(options).toHaveCount(0);
     await options.locator(':scope > summary').click();

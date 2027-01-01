@@ -69,6 +69,9 @@ import '../styles/job-panel.css';
 import '../styles/stock-panel.css';
 import '../styles/zero-panel.css';
 import '../styles/overrides.css';
+import '../styles/timeline.css';
+import '../styles/live-job.css';
+import '../styles/done-mark.css';
 import '../styles/zebra.css';
 import '../styles/viewer-bar.css';
 import '../styles/insight.css';
@@ -106,8 +109,8 @@ const { stopControls, watcher } = startStopPaths({
   pauseOwnWorker: () => {
     if (worker !== null) void callMachineWorker(worker, { v: RPC_VERSION, kind: 'intent', intent: 'feedhold' });
   },
-  stopJobOwnWorker: () => {
-    if (worker !== null) void callMachineWorker(worker, { v: RPC_VERSION, kind: 'intent', intent: 'stopJob' });
+  stopJobOwnWorker: (press) => {
+    if (worker !== null) void callMachineWorker(worker, { v: RPC_VERSION, kind: 'intent', intent: 'stopJob', ...(press === undefined ? {} : { press }) });
   },
 });
 storageReady.value = false;

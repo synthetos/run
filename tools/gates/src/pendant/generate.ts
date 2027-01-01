@@ -67,7 +67,7 @@ function fixture(schema: Schema) {
 export function generate(input: unknown = source()): Map<URL, string> {
   const schema = validate(input);
   const phone = [1, 2, 3, 4, 5, 6, 16, 17, 18, 19, 21, 32, 33, 34, 35, 36, 37];
-  const pc = [64, 65, 66, 67, 68, 69, 70, 71, 72, 80, 81, 82, 83, 84];
+  const pc = [64, 65, 66, 67, 68, 69, 70, 71, 72, 74, 80, 81, 82, 83, 84];
   for (const row of schema.records) {
     if (!(row.from === 'phone' ? phone : pc).includes(row.id)) throw new Error('reserved ID or wrong sender');
   }

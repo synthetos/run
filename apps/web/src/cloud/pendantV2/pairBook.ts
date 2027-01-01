@@ -78,7 +78,7 @@ export class PairBook {
     if (scope.side === 'pc' && data.peers.length >= 4) throw new Error('full');
     if (data.peers.some(p => p.id === id)) throw new Error('duplicate pair');
     const state = scope.side === 'pc' ? 'pending' : 'confirmed';
-    data.peers.push({ id, name, kind, pub, h, state, n: 1, createdAt: now, lastUsedAt: now });
+    data.peers.push({ ...(input.computerApproved?{computerApproved:true as const}:{}), id, name, kind, pub, h, state, n: 1, createdAt: now, lastUsedAt: now });
     return current(await this.#save(scope, data), id);
   }
 

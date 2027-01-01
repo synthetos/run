@@ -169,6 +169,8 @@ export interface GcodeModel {
   g30: Vec;
   g92: Vec;
   g92Enabled: boolean;
+  /** cm.gm.work_offset after M2 or M30: still the last cut's, until the next block captures it again. */
+  endOffset: Vec | null;
 }
 
 export const ALL_AXES_UNHOMED = (): boolean[] => [false, false, false, false, false, false];
@@ -189,6 +191,7 @@ export function EN_FRESH_GCODE(): GcodeModel {
     g28: zeroVec(), g30: zeroVec(),
     g92: zeroVec(),
     g92Enabled: false,
+    endOffset: null,
   };
 }
 

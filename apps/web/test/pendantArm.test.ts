@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import {connected,realtimeNames} from '../../../packages/machine/test/motionHarness.ts';
+import {phoneBoard,realtimeNames} from '../../../packages/machine/test/motionHarness.ts';
 import {ArmGate, type ArmState} from '../src/machine-worker/pendant/armGate.ts';
 
 const rest = {seq:1,vel:0,qr:32};
@@ -16,7 +16,7 @@ function fixture(){
 
 it('releases A at 500 and waits for a later board report with both rest facts before authorizing B',()=>{
   const {a,b,release,gate,state,arm,indicator,result}=fixture();
-  const board=connected();
+  const board=phoneBoard();
   const owner={pendantId:'a',n:1,gesture:1};
   expect(a.arm(arm,0).result).toBe(1);
   expect(indicator).toHaveBeenCalledWith('a');

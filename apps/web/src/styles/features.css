@@ -538,7 +538,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 @media (max-width: 760px) { .tool-modal table.cutting-table :is(th, td) { display: table-cell; } }
 
 @media (max-width: 650px) {
-  .cl-hint, .preview-light-chip { white-space: normal; }
+  .cl-hint { white-space: normal; }
   .board-view > .view-head { gap: 6px; }
   .board-tabs .tabs, .material-form .utabs, #board-pane-axes .utabs { flex-wrap: wrap; }
   #board-pane-axes .utabs { padding-inline: 4px; }
@@ -574,6 +574,8 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .machine-axes .axis-list span { font-weight: 600; }
 .machine-axes summary { cursor: pointer; width: fit-content; }
 .machine-axes [data-axis-choice] { margin-top: 6px; }
+/* Its choice and height share the row with Coolant output; its words take the next one. */
+.safe-z-field { display: contents; }
 @media (max-width: 700px) {
   .my-machine .machine-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .my-machine .machine-edit .field:has(select) { grid-column: 1 / -1; }

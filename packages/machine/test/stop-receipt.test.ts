@@ -12,14 +12,14 @@ it.each([false, true])('Stop delivery follows the transport write (failure %s)',
   expect(writes(h).slice(before, before + 1)).toEqual(failed ? [] : ['!']);
 });
 
-it('accepts stopping during the recheck without a stop byte', async () => {
+it('stopping during the recheck is the full stop, and its byte is confirmed', async () => {
   const h = await jobHarness();
   await start(h, zigzag(30));
   expect(h.session.snapshot.job?.phase).toBe('checking');
   const before = writes(h).length;
-  expect(await h.session.stopWritten()).toBe('not-needed');
-  expect(h.session.snapshot.job?.phase).toBe('stopped');
-  expect(writes(h).slice(before)).not.toContain('!');
+  expect(await h.session.stopWritten()).toBe(true);
+  expect(writes(h).slice(before, before + 1)).toEqual(['!']);
+  expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'stopped', 3000)).toBe(true);
 });
 
 it('rejects delivery on loss during a write and records no further Stop byte on LOST', async () => {
@@ -55,4 +55,12 @@ it('waits for both idle output-off writes before confirming the observer request
   await h.run(150);
   expect(writes(h).slice(before).map(line => line.trim())).toEqual(expect.arrayContaining(['M5', 'M9']));
   expect(await result).toBe(true);
+});
+
+it('never acknowledges a scoped release as written for an absent gesture',async()=>{
+  const h=await jobHarness();
+  const before=writes(h).length;
+  const owner={pendantId:'a',n:1,gesture:42};
+  expect(await h.session.stopWritten({intent:'feedhold',release:true,owner})).toBe(false);
+  expect(writes(h).slice(before)).not.toContain('!');
 });

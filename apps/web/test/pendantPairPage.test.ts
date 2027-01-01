@@ -79,11 +79,12 @@ it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
     deliver(new MessageEvent('message',{data:{phase:'qr',matrix:[[true]]}}));
     vi.advanceTimersByTime(1000);
     expect(change).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr',seconds:119}));
-    deliver(new MessageEvent('message',{data:{phase:'compare',kind:2,code:'001234'}}));
-    expect(change).toHaveBeenLastCalledWith(expect.objectContaining({kind:2}));
+    deliver(new MessageEvent('message',{data:{phase:'pairing'}}));
+    deliver(new MessageEvent('message',{data:{phase:'digits',left:3}}));
+    expect(change).toHaveBeenLastCalledWith(expect.objectContaining({left:3,seconds:60}));
     const answer=change.mock.calls.at(-1)![0].answer;
-    answer(false);answer(true);
-    expect(postMessage.mock.calls.slice(1)).toEqual([[{ticket:1,start:true}],[{ticket:1,answer:false}]]);
+    answer('001234');answer('000000');
+    expect(postMessage.mock.calls.slice(1)).toEqual([[{ticket:1,start:true}],[{ticket:1,digits:'001234'}]]);
     cancel();
     change.mockClear();
     expect(terminate).not.toHaveBeenCalled();
@@ -156,12 +157,13 @@ it('separates a timed out code from a local refusal and a failed save',()=>{
     vi.advanceTimersByTime(120000);
     expect(change).toHaveBeenLastCalledWith({phase:'expired'});
     expect(worker.terminate).toHaveBeenCalledOnce();
-    for(const phase of ['declined','expired','notSaved'] as const){
+    for(const phase of ['wrong','twice','expired','notSaved'] as const){
       const html=render(h(PairPopover,{state:{phase},act:vi.fn()}));
       expect(html).toContain('New code');
-      expect(html.includes('same account')).toBe(phase==='notSaved');
+      expect(html.includes('same account')).toBe(false);
       expect(html.includes('This code ran out.')).toBe(phase==='expired');
-      expect(html.includes('Nothing was paired.')).toBe(phase==='declined');
+      expect(html.includes('Wrong number three times.')).toBe(phase==='wrong');
+      expect(html.includes('This code was scanned twice.')).toBe(phase==='twice');
     }
   }finally{vi.useRealTimers();}
 });

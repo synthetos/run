@@ -50,3 +50,17 @@ it('rechecks the current motion and base immediately before a manual read', asyn
   expect(canReadPosition(snap({ motion: { op: 'home' } }), 1, true)).toBe(false);
   expect(canReadPosition(snap({ job: { phase: 'checking' } }), 1, true)).toBe(false);
 });
+
+it('a lost final move shows the unverified position beside the fault until a fresh reading', async () => {
+  const { h } = await import('preact');
+  const { renderToString } = await import('preact-render-to-string');
+  const { PositionPanel } = await import('../src/workspace/views/run/position.tsx');
+  const model = createWorkspaceModel();
+  const fault = { cause: 'stopNotConfirmed', kind: 'integrity', at: 1, detail: 'The machine did not answer a command.' };
+  model.live.value = view(snap({ overlays: ['FAULT'], fault, live: { positionWarning: 'Position not verified.' } }));
+  const html = () => renderToString(h(PositionPanel, { model }));
+  expect(html()).toContain(fault.detail);
+  expect(html()).toContain('Position not verified.');
+  model.live.value = view(snap({ live: { xyzAt: 3000 } }));
+  expect(html()).not.toContain('Position not verified.');
+});
