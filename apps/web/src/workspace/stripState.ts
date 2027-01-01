@@ -159,10 +159,20 @@ function stoppingText(s: Snapshot): string {
   return s.lift?.outcome === 'lifting' ? SAFE_Z_TEXT.lifting : 'Clearing the queue, then spindle and coolant off.';
 }
 
-/** At rest with nothing of its own under way: a job held here (as before its first line) is paused, not idle. */
+/**
+ * At rest between two moves, or before the card of a stop comes, a job still owns the machine: never "Machine idle"
+ * (bench 201, 2026-12-31: 0.3 s of it before a program stop's card).
+ */
+const JOB_REST: Readonly<Record<string, Pick<StripStatus, 'title' | 'tone'>>> = {
+  running: { title: 'Running', tone: 'run' }, draining: { title: 'Running', tone: 'run' },
+  ending: { title: 'Running', tone: 'run' }, resuming: { title: 'Running', tone: 'run' },
+  outputsOff: { title: 'Tool change', tone: 'live' }, toolChange: { title: 'Tool change', tone: 'live' },
+};
+
+/** At rest: a job held here (as before its first line) is paused, not idle. */
 function restStatus(s: Snapshot, base: Base): Pick<StripStatus, 'title' | 'tone' | 'text'> {
   if (s.job?.phase === 'paused') return { title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', text: null };
-  return { title: s.job?.phase === 'toolChange' ? 'Tool change' : 'Machine idle', tone: 'live', text: idleNotice(s) ?? spindleNote(s, base) };
+  return { ...(JOB_REST[s.job?.phase ?? ''] ?? { title: 'Machine idle', tone: 'live' }), text: idleNotice(s) ?? spindleNote(s, base) };
 }
 
 function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {

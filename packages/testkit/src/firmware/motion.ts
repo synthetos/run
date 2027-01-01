@@ -189,7 +189,7 @@ export class Motion extends MotionPlanner {
   #start(block: Block, t: number): void {
     if (block.kind === 'command') {
       this.queue.shift();
-      this.runtime.lastLine = block.line;
+      this.runtime.lastLine = block.line ?? this.runtime.lastLine;
       this.#hooks.onStart(block, t);
       block.run();
       this.#hooks.onFree(block, this.queue.length === 0, t);

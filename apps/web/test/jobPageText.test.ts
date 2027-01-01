@@ -74,4 +74,13 @@ describe('guided Job step states', () => {
     expect(stepValues(preview(), live('done', 'old'), 'run').progress).toBe(90);
     expect(stepValues(preview(), live('stopped'), 'run').progress).toBe(90);
   });
+
+  // The step has two short lines (job-widths.fake-serial.ts measures the longest): the strip already says that a job runs.
+  it('says on the Run step only what is new in the phase', () => {
+    const said = (phase: string) => stepValues(preview(), live(phase), 'run').steps[4]?.value;
+    expect(['draining', 'ending', 'refused', 'outputsOff'].map(said))
+      .toEqual(['Stopping at the next stop point', 'Finishing', 'A line was refused', 'Turning the spindle and coolant off']);
+    expect(['checking', 'preparing', 'running', 'paused', 'breakpoint', 'programStop'].map(said))
+      .toEqual(['Checking again with this board', 'Preparing (line mode)', 'Job running', 'Paused', 'Stopped at a breakpoint', 'Program stop']);
+  });
 });

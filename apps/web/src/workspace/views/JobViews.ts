@@ -16,7 +16,7 @@ import { toolDisplayName } from '../tools/displayName.ts';
  */
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { STOP_TEXT, c33, c34, c35, w17, w37 } from '@synthetos/safety';
+import { STOP_TEXT, c33, c34, c35, w37 } from '@synthetos/safety';
 import { signalText } from '../../shell/signal.tsx';
 import { runTools } from '../run/reviewedRun.ts';
 import type { WorkspaceModel } from '../model.ts';
@@ -24,6 +24,7 @@ import { ConfirmCard } from '../ui.ts';
 import { jobUi, type JobSnapshot, type JobUi } from '../jobUi.ts';
 import type { StopHooks } from './JobStatusCard.ts';
 import { pressHandlers } from '../pressAction.ts';
+import { ProgramStopWarning } from './run/ProgramStopWarning.tsx';
 import { ToolResumeButton, toolResumeAsked } from './run/toolResume.ts';
 
 export { JobStatus, type StopHooks } from './JobStatusCard.ts';
@@ -177,7 +178,7 @@ function pauseCard(job: JobSnapshot, resume: StopState['resume'], onStopJob: Sto
   return h(
     'section',
     { class: `job-stop ${job.phase}`, 'data-job': job.phase, 'aria-label': job.phase === 'breakpoint' ? 'Breakpoint' : 'Program stop' },
-    h('p', { class: 'job-message', 'data-safety': job.phase === 'breakpoint' ? 'W43' : 'W17', role: 'status' }, ...signalText(job.phase === 'breakpoint' ? (job.message ?? '') : w17())),
+    job.phase === 'breakpoint' ? h('p', { class: 'job-message', 'data-safety': 'W43', role: 'status' }, ...signalText(job.message ?? '')) : h(ProgramStopWarning, null),
     h(
       'div',
       { class: 'job-controls' },
