@@ -131,7 +131,10 @@ function boardRefusal(s: SessionState, j: JobState): Decision | null {
   return zero === null ? null : deny(zero.text, '');
 }
 
-/** Start waits for the reads that say where the file's zero is, and goes before the others (afterJobReads.ts). */
+/**
+ * Start waits while the board saves a zero of the last job (offsetSave.ts) and for the reads that say where the file's
+ * zero is, both in startReads, and goes before the other reads (afterJobReads.ts).
+ */
 function startBusy(s: SessionState): Decision | null {
   const reads = startReads(s);
   if (reads !== null) return deny(...READS_REFUSAL[reads]);

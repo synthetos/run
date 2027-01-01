@@ -146,7 +146,7 @@ describe('after a stop, an alarm, a STALE link', () => {
 
   it('Stop job before the zero went out: the zero line is dropped and never queued again; the 207 is the result', async () => {
     const r = await zeroLine();
-    r.s = { ...r.s, queue: [r.s.writing as SessionState['queue'][number]], writing: null };
+    r.s = { ...r.s, queue: [r.s.writing as SessionState['queue'][number]], writing: null, offsetSave: undefined };
     r.intent({ intent: 'stopJob' });
     expect(r.s.probeZ.run?.zero).toBeNull();
     r.timer('probe');

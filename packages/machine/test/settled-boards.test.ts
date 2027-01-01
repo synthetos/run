@@ -51,7 +51,7 @@ it('B then follows the rules of an ordinary connection: same base, overlays and 
 });
 
 it.each<[string, InterruptedRecords, true | 'update']>([
-  ['a job that was cut off', { interruptedJobs: new Set([B]) }, true],
+  ['a job that was cut off', { interruptedJobs: new Map([[B, null]]) }, true],
   ['a homing search that was cut off', { interruptedHomes: new Map([[B, ['x'] as const]]) }, true],
   ['the boards are not known: an unnamed marker, a discarded page or a session left here', { previousBoards: undefined }, true],
   ['an update', { previousBoards: undefined }, 'update'],

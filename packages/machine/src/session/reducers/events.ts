@@ -1,6 +1,7 @@
 import { holdExpired } from '../holdDeadline.ts';
 import { bindRotary } from '../homedAxes.ts';
 import { allowed } from '@synthetos/safety';
+import { endSave, jobWaitsForSave, watchSave } from '../offsetSave.ts';
 import {
   type SessionConfig,
   type SessionEvent,
@@ -18,6 +19,7 @@ export function reduce(config: SessionConfig, message: { state: SessionState; ev
   const { linkUp, features, maybeConfigure, matrixSnapshot, pump, syncWatchdog } = deps;
   const t = new Tx(config, state);
   dispatchEvent(t, { event }, deps);
+  endSave(t, event);
   maybeConfigure(t);
   features.maybeRestoreLineMode?.(t, linkUp(t.s) && allowed(matrixSnapshot(t.s), 'lineMode', t.config.release).allowed);
   features.maybeRereadOffsets?.(t, linkUp(t.s) && allowed(matrixSnapshot(t.s), 'read', t.config.release).allowed);
@@ -26,8 +28,9 @@ export function reduce(config: SessionConfig, message: { state: SessionState; ev
     checkHold(t, event.at, deps);
   }
   pump(t);
-  features.pumpJob?.(t, linkUp(t.s) && allowed(matrixSnapshot(t.s), 'jobLine', t.config.release).allowed);
+  features.pumpJob?.(t, !jobWaitsForSave(t.s, event) && linkUp(t.s) && allowed(matrixSnapshot(t.s), 'jobLine', t.config.release).allowed);
   features.syncProbe?.(t, state.settingWrite);
+  watchSave(t, event);
   syncWatchdog(t);
   return t.done();
 }

@@ -13,6 +13,7 @@ import { Settings } from './settings.ts';
 import { T, SR_DEFAULTS, RX_BUFFER_SIZE, PLANNER_POOL, HOLD, FW_BUILD, EN_DEFAULTS, type MachineState, type CycleState, type MotionState, type PoolLine, type GcodeModel, ALL_AXES_UNHOMED, EN_FRESH_GCODE } from './edgeDefinitions.ts';
 
 interface DeviceCounters {
+  readonly baudRate: number;
   readonly sideEffects: SideEffect[];
   srListWrites: number;
   eepromWrites: number;
@@ -34,6 +35,15 @@ export class EdgeState {
   readonly hooks: EdgeHooks;
   eepromBusyUntil = Number.NEGATIVE_INFINITY;
   eepromTx: number[] = [];
+  /** A G10 changed an offset that is not saved yet (edgeOffsetSave.ts), and since when the board rests with it. */
+  offsetsOwed = false;
+  restSince = 0;
+  /** When the last byte went either way: one that goes out leaves later than it is printed. */
+  lastByteAt = 0;
+  /** The timer of the 100 ms in which the board listens before it saves an offset. */
+  listening: number | undefined;
+  /** Bytes came in while offsets were saved: the reader finds the loss when the save is over. */
+  lostInSave = false;
   readonly options: TinyGModelOptions;
   readonly overrides = new LiveOverrides();
   readonly overrideWire = new OverrideWire(this.overrides, {
