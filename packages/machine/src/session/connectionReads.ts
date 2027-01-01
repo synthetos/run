@@ -22,6 +22,12 @@ const SHORT: ReadonlySet<string> = new Set(['mpo', ...OVERRIDE_TOKENS]);
  */
 export type ReadsRunning = 'setup' | 'read' | 'silent';
 
+export const READS_REFUSAL: Readonly<Record<ReadsRunning, readonly [reason: string, remedy: string]>> = {
+  setup: ['The connection is still being set up.', 'Wait a moment.'],
+  read: ['Wait a moment.', ''],
+  silent: ['No status from the machine.', 'Wait for it to answer.'],
+};
+
 /** A settings group this connection has no answer for yet is part of its setup. */
 function firstRead(s: SessionState, token: string): boolean {
   return s.values[token] === undefined && settingsReadGroups(s.classification?.dialectId ?? '').some((g) => g.token === token);

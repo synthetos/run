@@ -1,7 +1,7 @@
 import { motion, request } from './machineWorker.ts';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, open, phase, settled, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, press, settled, start, zigzag } from './jobFlow.ts';
 
 const board = { build:{fb:450.07,fv:0.97,hv:8,layout:10003}, eeprom:{__layout:10003,p1csh:12000} };
 const screens = [[1280,800],[1280,700],[760,1024],[390,844]] as const;
@@ -123,7 +123,7 @@ test('G-code yields to running, paused and refused cards on laptops and tablets'
       await room(page, state);
     }
     if (state === 'running') await page.locator('.job-step-actions [data-machine-control=job-pause]').click();
-    if (state === 'paused') await page.locator('[data-machine-control=resume]:visible').first().click();
+    if (state === 'paused') await press(page.locator('[data-machine-control=resume]:visible').first());
   }
 });
 

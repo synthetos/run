@@ -30,9 +30,14 @@ function speedsText({ job, view }: PanelState): string {
   return speeds.length === 0 ? 'speed set by the machine' : speeds.map(s => speedList([s], ranges, '')).join(', ');
 }
 
-/** The one tick that confirms what applies (OD-32). */
-export function confirmTick({ ready, ticked, setTicked }: Pick<PanelState, 'ready' | 'ticked' | 'setTicked'>): ComponentChild {
-  return h('label', { key: 'confirm-start', class: 'job-tick ready-tick', 'data-job': 'confirm-start', ...pressGuard(true) }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick, ready.toolIn?.name));
+/**
+ * The one tick that confirms what applies (OD-32). It is off while Start waits, with the same reason: a tick set before
+ * the zero is read would be for a zero nobody saw, and the read would take it back.
+ */
+export function confirmTick({ ready, ticked, setTicked, startWaits }: Pick<PanelState, 'ready' | 'ticked' | 'setTicked' | 'startWaits'>): ComponentChild {
+  const off = startWaits === null ? {} : { disabled: true, title: startWaits };
+  // The guard counts from the drawing, not from the end of the wait: a tick that is on for the eye is taken.
+  return h('label', { key: 'confirm-start', class: 'job-tick ready-tick', 'data-job': 'confirm-start', ...pressGuard(true) }, h('input', { type: 'checkbox', checked: ticked, ...off, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick, ready.toolIn?.name));
 }
 
 function startWords(panel: PanelState, file: string): string {

@@ -51,11 +51,13 @@ for(const reason of ['stop','limit'] as const) test('a tall terminal leaves the 
   await start(page);
   await expect.poll(()=>phase(worker),{timeout:20000}).toBe('breakpoint');
   const resume=await settled(page.locator('.job-work-panel [data-machine-control=resume]'));
+  const button=await resume.elementHandle();
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     await expect(page.locator('.job-work-panel [data-safety=W43]')).toBeInViewport({ratio:0.99});
   }
-  // At once: another window size does not make the button a new one (pressGuard.ts).
+  // The same button through every window size, so a press right after a resize is taken (pressGuard.ts).
+  expect(await resume.evaluate((now,before)=>now===before,button)).toBe(true);
   await resume.click();
   await expect.poll(()=>phase(worker),{intervals:[50]}).toBe('running');
   if(reason==='stop'){

@@ -17,7 +17,7 @@ import { describeBackup, installedKey, memoryRepository, NOT_MILLIMETRES, openRe
 import { approvalEnvironment } from '../machine-worker/approval.ts';
 import type { FlashBackupsPost, FlashCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { FirmwareActions, FirmwareDownload, FirmwareHubView } from '../workspace/model.ts';
-import { draftStore } from '../workspace/boardFacts.ts';
+import { replaceStoredDraft } from '../workspace/boardFacts.ts';
 import { editBlockedFor } from '../workspace/settings/editGate.ts';
 import type { BackupFile } from './backup.ts';
 import type { DeviceSafetyStore } from './deviceSafety.ts';
@@ -263,6 +263,6 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
 }
 
 function replaceDraft(result: ReturnType<typeof restoreChanges>): null {
-  draftStore.set(Object.fromEntries(result.changes.map(({ key, value }) => [key, value])));
+  replaceStoredDraft(Object.fromEntries(result.changes.map(({ key, value }) => [key, value])));
   return null;
 }
