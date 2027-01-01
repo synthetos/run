@@ -1,6 +1,6 @@
 import { confirmedStopNotice } from '../stopNotice.ts';
 import { STOP_TEXT } from '@synthetos/safety';
-import { forgetJobLines } from '../jobState.ts';
+import { forgetJobLines, jobFlagFlushed } from '../jobState.ts';
 import { type MotionTx, type PollContext } from './contract.ts';
 import { message, requestPoll, setMotion, writeRealtime } from './effects.ts';
 import { finish } from './endings.ts';
@@ -29,6 +29,7 @@ export function pollHold(t: MotionTx, at: number, { ctx, s, p, confirm }: PollCo
     writeRealtime(t, 'flush', ctx.reason === 'stopJob' ? 'stopJob' : 'feedhold');
     // `%` drops the board's line buffers: job lines still owed may never be answered (Phase 3).
     forgetJobLines(t);
+    if (ctx.reason === 'stopJob') jobFlagFlushed(t);
     setMotion(t, { phase: 'flush', confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs });
     requestPoll(t);
     return;

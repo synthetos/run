@@ -96,7 +96,9 @@ function stopping(t: Tx, ctx: MotionCtx, at: number): MotionCtx {
 
 function outputsAtRisk(motion: MotionCtx, missed: Expected) {
   // A closing timeout bypasses dropQueue. Preserve an earlier failed output through a later G90 timeout.
-  return motion.outputsUnconfirmed || (missed.intent === 'stopJob' && (missed.line === 'M5' || missed.line === 'M9'));
+  // So does the M5 or M9 of a Spindle off pressed just before the move (motion/stopOutputs.ts).
+  const off = missed.intent === 'stopJob' || missed.intent === 'spindleOffNow';
+  return motion.outputsUnconfirmed || (off && (missed.line === 'M5' || missed.line === 'M9'));
 }
 
 function resumeClosing(t: Tx, { motion, queue, base }: Pick<Tx['s'], 'queue' | 'base'> & { motion: MotionCtx }): void {
