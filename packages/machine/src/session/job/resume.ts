@@ -5,6 +5,7 @@ import {
 } from '@synthetos/safety';
 import { forgetBoardModes } from '../boardModes.ts';
 import { jobEvent, patchJob } from '../jobState.ts';
+import { zerosGoneOnWith } from '../jobTravel.ts';
 import { receipt, resumeSteps } from './resumeCheck.ts';
 import { POLL_TOKENS, requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
@@ -185,7 +186,7 @@ function returnToJob(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'r
   if (tc.flood) steps.push({ line: 'M8', intent: 'resume' });
   if (steps.some((x) => motionLineKind(x.line) === undefined)) return deny('The way back is out of range.', 'Stop the job.');
   if (moved && (tc.dist === undefined || tc.units === undefined)) return deny("The job's distance mode or units are not known, so they cannot be put back after the return.", 'Stop the job.');
-  patchJob(t, { phase: 'resuming', resumeSteps: steps, passed: tc.index, confirmed: 0 });
+  patchJob(t, { phase: 'resuming', resumeSteps: steps, passed: tc.index, confirmed: 0, lastZeros: zerosGoneOnWith(s) });
   jobEvent(t, at, 'toolchange', `Resuming after the tool change${steps.length > 0 ? `: ${steps.map((x) => x.line).join(', ')}` : ''}.`, (s.job as JobState).lines[tc.index]?.sourceLine);
   nextResumeStep(t, at);
   return ALLOWED;
