@@ -25,6 +25,7 @@ import type { SpindleRanges } from '../../spindleReadout.ts';
 import type { FileFacts } from '../../samples.ts';
 import { JobStatus, JobStopCard, type StopHooks } from '../JobViews.ts';
 import { OverrideControls } from '../OverrideControls.tsx';
+import { BreakpointResume, breakpointNote } from './breakpointStop.tsx';
 import { ToolResumeButton } from './toolResume.ts';
 import { JobSetupPanel } from '../SetupView.tsx';
 import { JobFileBlock } from './fileBlock.tsx';
@@ -74,15 +75,17 @@ function RunningFooter({ job, stops, model }: {
 }) {
   const [note, setNote] = useState<string | null>(null);
   const send = model?.actions.value?.job;
-  const paused = job.phase === 'programStop' || job.phase === 'breakpoint';
+  const stopped = job.phase === 'programStop';
+  const breakpoint = job.phase === 'breakpoint';
   useEffect(() => setNote(null), [job.phase, model]);
   const tool = job.phase === 'toolChange' ? job.toolChange : null;
   return <>
-    {paused && send && <p role="status" class="unavailable resume-reason">{note}</p>}
+    {(stopped || breakpoint) && send && <p role="status" class="unavailable resume-reason">{breakpoint ? breakpointNote(job) : note}</p>}
     <div class="job-step-actions">
       {jobControls(stops.onPause, stops.onStopJob)}
       {tool && send && <ToolResumeButton tc={tool} send={send} />}
-      {paused && send && <button key="job-resume" type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
+      {breakpoint && send && <BreakpointResume job={job} send={send} />}
+      {stopped && send && <button key="job-resume" type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
         {...pressGuard(true, () => void send({ op:'resume', skip:false, spindleRestart:false }).then(setNote))}>Resume</button>}
     </div>
   </>;

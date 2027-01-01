@@ -10,7 +10,7 @@ import { job, liveModel, snap } from './jobFixtures.ts';
 import { miniHost } from './miniDom.ts';
 import { root, text } from './tree.ts';
 
-const change = (extra: object = {}) => ({ line: 10, tool: 7, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: false, moved: false, zero: null, zeroed: false, ...extra }) as unknown as Parameters<typeof resumeFace>[0];
+const change = (extra: object = {}) => ({ line: 10, tool: 7, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: false, moved: false, zero: null, zeroed: false, ...extra }) as unknown as Parameters<typeof resumeWay>[0];
 const RUN_STARTS = { spindle: 'cw', speed: 16000 };
 const SPEED_UNKNOWN = 'The spindle was on, but its speed is not known.';
 

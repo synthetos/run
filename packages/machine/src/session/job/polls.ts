@@ -3,7 +3,7 @@ import { STOP_TEXT } from '@synthetos/safety';
 import { ACTIVE_PHASES, jobEvent, patchJob, stopLocation } from '../jobState.ts';
 import { MOTION_LIMITS, atRestPolled, beginHold, completedPoll, heldPolled, requestPoll } from '../motion.ts';
 import type { JobState, PolledValues, SessionState } from '../types.ts';
-import { backToBreakpoint, fromBreakpoint } from './atBreakpoint.ts';
+import { pausedAtBreakpoint } from './atBreakpoint.ts';
 import { boardStopPoll } from './boardStop.ts';
 import { type JobDeps, type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -128,11 +128,7 @@ function pollPause(t: JobLayerTx, p: PolledValues, at: number): void {
     return;
   }
   t.cancel('job');
-  // Paused before the spindle started: back at the breakpoint, where the button says that it will.
-  if (j.phase === 'pausing' && fromBreakpoint(j) && j.resumeSteps.length > 0) {
-    backToBreakpoint(t);
-    return;
-  }
+  if (pausedAtBreakpoint(t, j)) return;
   t.set({ base: 'HELD', notices: { ...t.s.notices, motion: { kind: 'paused', text: s.live.spe === 1 ? 'Paused · spindle still on' : 'Paused', at } } });
   if (j.phase === 'pausing') {
     patchJob(t, { phase: 'paused', repeatOn: null, message: s.live.spe === 1 ? 'Paused · spindle still on' : 'Paused' });

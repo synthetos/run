@@ -304,7 +304,7 @@ test('a breakpoint stops the job before its line with the queue drained; Resume 
   await page.locator('[data-tab="gcode"]').click();
   await expect(page.locator('.preview-row[data-line="8"]')).toBeInViewport({ratio:0.99});
   await expect(page.locator('.preview-row[data-line="9"]')).toBeInViewport({ratio:0.99});
-  await expect(page.locator('[data-job="breakpoint"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · before line 9');
+  await expect(page.locator('[data-job="status"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · before line 9');
   expect((await writes(worker)).filter((w) => w.startsWith('N')).at(-1)).toMatch(/^N8 /);
   await pressResume(worker, page.locator('.job-step-actions'));
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');

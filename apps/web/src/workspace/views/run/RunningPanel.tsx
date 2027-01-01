@@ -5,6 +5,7 @@ import { runTools } from '../../run/reviewedRun.ts';
 import { toolLabel } from '../../tools/displayName.ts';
 import type { FileFacts } from '../../../gcode-worker/fileFacts.ts';
 import { duration, type JobSnapshot, type JobUi } from '../../jobUi.ts';
+import { SpindleWell } from './breakpointStop.tsx';
 
 export function Wells({ first, second }: { first: [string,string,string]; second: [string,string,string] }) {
   return <dl class="run-wells">{[first,second].map(([label,id,value]) =>
@@ -47,6 +48,9 @@ function currentOperation(job: JobSnapshot, facts?: FileFacts) {
 export function RunningPanel({job, ui, facts}: StatusFacts) {
   const { op,next,tool } = currentOperation(job, facts);
   const remaining = job.executing === null || job.remainingSeconds === null ? 'Unknown' : duration(job.remainingSeconds);
+  if (job.phase === 'breakpoint') return <div class="run-data">
+    <dl class="run-wells"><SpindleWell job={job} ui={ui} /><div><dt>Remaining</dt><dd data-job="remaining">{remaining}</dd></div></dl>
+  </div>;
   return <div class="run-data">
     {op && <strong class="run-operation">Cutting: {op.name}</strong>}
     <Wells first={['Elapsed','elapsed',elapsed(ui)]} second={['Remaining, estimate','remaining',remaining]} />

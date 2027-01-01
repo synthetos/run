@@ -187,9 +187,9 @@ const JOB_REST: Readonly<Record<string, Pick<StripStatus, 'title' | 'tone'>>> = 
   outputsOff: { title: 'Tool change', tone: 'live' }, toolChange: { title: 'Tool change', tone: 'live' },
 };
 
-/** At rest: a job held here (as before its first line) is paused, not idle. */
+/** At rest: a job held here (as before its first line), or at a breakpoint, is paused, not idle. */
 function restStatus(s: Snapshot, base: Base): Pick<StripStatus, 'title' | 'tone' | 'text'> {
-  if (s.job?.phase === 'paused') return { title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', text: s.outputsMayBeOn ?? null };
+  if (s.job?.phase === 'paused' || s.job?.phase === 'breakpoint') return { title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', text: s.outputsMayBeOn ?? null };
   return { ...(JOB_REST[s.job?.phase ?? ''] ?? { title: 'Machine idle', tone: 'live' }), text: idleNotice(s) ?? spindleNote(s, base) };
 }
 

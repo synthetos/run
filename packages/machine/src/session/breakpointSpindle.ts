@@ -5,7 +5,8 @@
 import type { SentLine } from '@synthetos/safety';
 import { WORD } from './fileModes.ts';
 import { motionLineKind, spindleLine } from './motionLines.ts';
-import type { BreakpointSpindle, SessionState } from './types.ts';
+import type { BreakpointSpindle } from './job/holdTypes.ts';
+import type { SessionState } from './types.ts';
 
 type Line = Pick<SentLine, 'body' | 'motion'>;
 interface Words {

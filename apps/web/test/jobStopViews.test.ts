@@ -18,9 +18,10 @@ import { job, liveModel, snap } from './jobFixtures.ts';
 beforeEach(() => { toolStore.value.value = SEED_TOOLS; });
 
 it.each([['breakpoint', 'W43'], ['programStop', 'W17']] as const)('keeps the %s warning and disables Stop without a handler', (phase, warning) => {
-  const { model, job: send } = liveModel(snap({ job: job({ phase, message: 'Stopped here' }) }));
-  const panel = renderToString(h(JobStopCard, { model }));
-  expect(panel).toContain(`data-safety="${warning}"`);
+  const { model, job: send } = liveModel(snap({ job: job({ phase, startedAt: 1, message: 'Stopped here', stop: { kind: phase === 'breakpoint' ? 'breakpoint' : 'barrier', line: 9 } }) }));
+  // On the Run step W43 is the heading of the job card.
+  const panel = renderToString(h(JobStopCard, { model })) + renderToString(h(JobStatus, { model, footer: true }));
+  expect(panel.split(`data-safety="${warning}"`)).toHaveLength(2);
   expect(panel).not.toMatch(/job-resume|data-machine-control="job-stop"/);
   const html = renderToString(h(JobStopCard, { model, compact:true }));
   expect(html).toContain(`data-safety="${warning}"`);

@@ -26,6 +26,7 @@ import { jobUi, type JobSnapshot, type JobUi } from '../jobUi.ts';
 import type { StopHooks } from './JobStatusCard.ts';
 import { pressHandlers } from '../pressAction.ts';
 import { ProgramStopWarning } from './run/ProgramStopWarning.tsx';
+import { BreakpointHeading, BreakpointResume, breakpointNote } from './run/breakpointStop.tsx';
 import { ToolResumeButton, dropToolRefusal, newToolStop, toolResumeAnswer } from './run/toolResume.ts';
 import { resumeFace, resumeWay } from './run/toolResumeFace.ts';
 
@@ -74,10 +75,9 @@ export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false 
   if (job.phase === 'refused' && job.refused !== null) {
     return refusedCard(job.refused, job.message, { asking, setAsking, resume, note, onStopJob, compact });
   }
-  if (job.phase === 'breakpoint' || job.phase === 'programStop') {
-    return pauseCard(job, { resume, onStopJob, note, compact });
-  }
-  return null;
+  if (job.phase === 'programStop') return programStopCard({ resume, onStopJob, note, compact });
+  // On the Run step the job card's heading and the fixed footer say it all (run/breakpointStop.tsx).
+  return compact ? breakpointCard(job, send, onStopJob) : null;
 }
 
 interface StopState {
@@ -166,7 +166,7 @@ function refusedCard(r: NonNullable<JobSnapshot['refused']>, message: JobSnapsho
     h(
       'div',
       { class: 'job-controls' },
-      compact && h('button', { type: 'button', class: 'small danger', 'data-machine-control': 'job-stop', ...(onStopJob === undefined ? { disabled: true } : pressHandlers('job-stop', onStopJob)) }, STOP_TEXT.stopJob),
+      compact && stopJobButton(onStopJob),
       h('button', { type: 'button', class: 'small', 'data-machine-control': 'resume', 'data-action': 'skip-line', onClick: () => setAsking(true) }, 'Skip line and continue…'),
     ),
     asking ? h(ConfirmCard, { text: c33({ line: r.line, text: r.text }), confirm: 'Skip line and continue', safety: 'C33', onCancel: () => setAsking(false), onConfirm: () => resume(true) }) : null,
@@ -174,17 +174,32 @@ function refusedCard(r: NonNullable<JobSnapshot['refused']>, message: JobSnapsho
   );
 }
 
-function pauseCard(job: JobSnapshot, { resume, onStopJob, note, compact }: Pick<StopState, 'resume' | 'note'> & { onStopJob: StopHooks['onStopJob']; compact: boolean }): ComponentChild {
+const stopJobButton = (onStopJob: StopHooks['onStopJob']): ComponentChild =>
+  h('button', { type: 'button', class: 'small danger', 'data-machine-control': 'job-stop', ...(onStopJob === undefined ? { disabled: true } : pressHandlers('job-stop', onStopJob)) }, STOP_TEXT.stopJob);
+
+function programStopCard({ resume, onStopJob, note, compact }: Pick<StopState, 'resume' | 'note'> & { onStopJob: StopHooks['onStopJob']; compact: boolean }): ComponentChild {
   return h(
     'section',
-    { class: `job-stop ${job.phase}`, 'data-job': job.phase, 'aria-label': job.phase === 'breakpoint' ? 'Breakpoint' : 'Program stop' },
-    job.phase === 'breakpoint' ? h('p', { class: 'job-message', 'data-safety': 'W43', role: 'status' }, ...signalText(job.message ?? '')) : h(ProgramStopWarning, null),
+    { class: 'job-stop programStop', 'data-job': 'programStop', 'aria-label': 'Program stop' },
+    h(ProgramStopWarning, null),
     compact && h(
       'div',
       { class: 'job-controls' },
       h('button', { type: 'button', class: 'small primary', 'data-machine-control': 'resume', 'data-action': 'job-resume', onClick: () => resume(false) }, 'Resume'),
-      h('button', { type: 'button', class: 'small danger', 'data-machine-control': 'job-stop', ...(onStopJob === undefined ? { disabled: true } : pressHandlers('job-stop', onStopJob)) }, STOP_TEXT.stopJob),
+      stopJobButton(onStopJob),
     ),
     note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
+  );
+}
+
+/** Beside the other steps, where the job card is not shown. */
+function breakpointCard(job: JobSnapshot, send: NonNullable<LiveActions['job']>, onStopJob: StopHooks['onStopJob']): ComponentChild {
+  if (job.phase !== 'breakpoint') return null;
+  return h(
+    'section',
+    { class: 'job-stop breakpoint', 'data-job': 'breakpoint', 'aria-label': 'Breakpoint' },
+    h('div', { class: 'job-status-head' }, h(BreakpointHeading, { job })),
+    h('div', { class: 'job-controls' }, h(BreakpointResume, { job, send }), stopJobButton(onStopJob)),
+    h('p', { class: 'unavailable', role: 'status' }, breakpointNote(job)),
   );
 }

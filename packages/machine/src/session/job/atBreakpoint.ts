@@ -15,8 +15,15 @@ export function breakpointText(j: JobState, index: number): string {
   return w43({ line: (j.lines[index] as SentLine).sourceLine });
 }
 
+/** A Pause before the spindle started: back at the breakpoint, where the button says that it will. */
+export function pausedAtBreakpoint(t: JobLayerTx, j: JobState): boolean {
+  if (j.phase !== 'pausing' || !fromBreakpoint(j) || j.resumeSteps.length === 0) return false;
+  backToBreakpoint(t);
+  return true;
+}
+
 /** Back at the breakpoint: the next Resume starts the spindle anew, and its button says so again. */
-export function backToBreakpoint(t: JobLayerTx, message?: string): void {
+function backToBreakpoint(t: JobLayerTx, message?: string): void {
   const j = job(t.s);
   const { index } = j.stop as NonNullable<JobState['stop']>;
   t.set({ base: 'PROGRAM_PAUSED' });

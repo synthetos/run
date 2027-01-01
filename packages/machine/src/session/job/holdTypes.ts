@@ -14,6 +14,20 @@ export interface ToolReport {
   readonly firstTool?: FirstTool;
 }
 
+export interface SpindleAtStop {
+  /** Spindle off was pressed at this breakpoint, and the file has it on (breakpointSpindle.ts). */
+  readonly spindleOff?: BreakpointSpindle;
+}
+
+/** What a Resume at a breakpoint starts again. */
+export interface BreakpointSpindle {
+  readonly spindle: 'cw' | 'ccw';
+  /** The file's speed, or null when it is not known. */
+  readonly speed: number | null;
+  /** The file itself turns it on before its next move, so Run does not. */
+  readonly restartsSpindle: boolean;
+}
+
 export interface JobHold {
   /** This run's one lift after Stop job (stopLift/chance.ts); absent: this run has none and says nothing about it. */
   readonly lift?: LiftChance | undefined;

@@ -9,6 +9,8 @@ import type { JobSnapshot } from '../../jobUi.ts';
 import { num } from '../../spindleReadout.ts';
 
 type ToolChange = NonNullable<JobSnapshot['toolChange']>;
+/** The spindle as the file had it at the stop, here or at a breakpoint (breakpointStop.tsx). */
+export type SpindleBefore = Pick<ToolChange, 'spindle' | 'speed' | 'restartsSpindle'>;
 
 export interface ResumeFace {
   readonly label: string;
@@ -23,7 +25,7 @@ function startsAt({ spindle, restartsSpindle, speed }: ToolChange): number | nul
   return spindle === 'off' || restartsSpindle ? null : speed;
 }
 
-export function resumeFace(tc: ToolChange): ResumeFace {
+export function resumeFace(tc: SpindleBefore): ResumeFace {
   if (tc.restartsSpindle) return { label: c35(), spindleRestart: false, off: null };
   if (tc.spindle === 'off') return { label: 'Resume', spindleRestart: false, off: null };
   if (tc.speed === null) return { label: 'Resume', spindleRestart: false, off: 'The spindle was on, but its speed is not known.' };

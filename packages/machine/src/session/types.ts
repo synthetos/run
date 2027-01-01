@@ -1,5 +1,5 @@
 import type { SessionTimings } from './sessionOptions.ts';
-import type { JobHold, ToolInConfirm, ToolReport } from './job/holdTypes.ts';
+import type { JobHold, SpindleAtStop, ToolInConfirm, ToolReport } from './job/holdTypes.ts';
 import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
@@ -304,20 +304,9 @@ export type JobPhase =
   | 'failed';
 
 /** Where feeding stops: before `index` (a tool change, a breakpoint), or after it (a program stop line, the end). */
-export interface JobStopPoint {
+export interface JobStopPoint extends SpindleAtStop {
   readonly kind: 'toolChange' | 'breakpoint' | 'barrier' | 'end';
   readonly index: number;
-  /** Spindle off was pressed at this breakpoint, and the file has it on (breakpointSpindle.ts). */
-  readonly spindleOff?: BreakpointSpindle;
-}
-
-/** What a Resume at a breakpoint starts again. */
-export interface BreakpointSpindle {
-  readonly spindle: 'cw' | 'ccw';
-  /** The file's speed, or null when it is not known. */
-  readonly speed: number | null;
-  /** The file itself turns it on before its next move, so Run does not. */
-  readonly restartsSpindle: boolean;
 }
 
 export interface JobEvent {

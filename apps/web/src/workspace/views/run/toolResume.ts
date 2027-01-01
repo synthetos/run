@@ -9,10 +9,9 @@
  */
 import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
-import type { JobSnapshot } from '../../jobUi.ts';
 import type { LiveActions } from '../../model.ts';
 import { pressGuard } from '../../pressGuard.ts';
-import { resumeFace } from './toolResumeFace.ts';
+import { resumeFace, type SpindleBefore } from './toolResumeFace.ts';
 
 export const TOOL_RESUME_GUARD_MS = 1000;
 
@@ -44,15 +43,23 @@ async function resume(send: Send, spindleRestart: boolean): Promise<void> {
   if (toolResumeAnswer.peek() === sent) toolResumeAnswer.value = { sending: false, note };
 }
 
-export function ToolResumeButton({ tc, send }: { readonly tc: NonNullable<JobSnapshot['toolChange']>; readonly send: Send }): ComponentChild {
+interface ResumeProps {
+  readonly tc: SpindleBefore;
+  readonly send: Send;
+  /** Its name in the page, and how long it takes no press; a breakpoint has its own (breakpointStop.tsx). */
+  readonly action?: string;
+  readonly guardMs?: number;
+}
+
+export function ToolResumeButton({ tc, send, action = 'tool-resume', guardMs = TOOL_RESUME_GUARD_MS }: ResumeProps): ComponentChild {
   const { label, spindleRestart, off } = resumeFace(tc);
   const ready = off === null && !toolResumeAnswer.value.sending;
   // Asked again at the press: a second one can come before the page is drawn again.
   const press = (): void => { if (off === null && !toolResumeAnswer.peek().sending) void resume(send, spindleRestart); };
   return h('button', {
-    type: 'button', key: 'tool-resume', class: 'small primary', 'data-machine-control': 'resume', 'data-action': 'tool-resume',
+    type: 'button', key: action, class: 'small primary', 'data-machine-control': 'resume', 'data-action': action,
     // Not `disabled`: the focus stays on it.
     'aria-disabled': ready ? undefined : 'true', title: off ?? undefined,
-    ...pressGuard(ready, press, { ms: TOOL_RESUME_GUARD_MS }),
+    ...pressGuard(ready, press, { ms: guardMs }),
   }, label);
 }
