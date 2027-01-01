@@ -139,6 +139,14 @@ describe('what comes before the press', () => {
     expect(card(zeroAsk(board(2), null))).not.toContain('Select G55');
   });
 
+  it('the card keeps room for it as long as the file names a system, whatever is selected or set', () => {
+    const roomy = (s: Snapshot) => card(zeroAsk(s, null)).includes('class="zero-panel names-system"');
+    open(ONE);
+    expect([board(1), board(2), board(2, { 2: HERE })].map(roomy)).toEqual([true, true, true]);
+    open(ONE.replace(' G55', ''));
+    expect(roomy(board(1))).toBe(false);
+  });
+
   it('the position, in Position (WK-7)', () => {
     const html = card({ ...PRESS_HERE, press: 'check' });
     expect(html).toContain('Press Check… in Position first.');

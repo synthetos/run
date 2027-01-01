@@ -129,7 +129,7 @@ export function PlacePanel({ job, edit, advanced, travel, tooHigh, again, ask }:
     h('div', { class: 'zero-plan' }, onMachine ? 'Work zero: ' : "Plan's zero: ",
       h('span', { 'data-job': 'planned-zero' }, `X ${mm(zero.x)} · Y ${mm(zero.y)} · Z ${mm(zero.z)}`)),
     !isReason({ tooHigh, again, ask }) && travelLine(travel));
-  return h('div', { class: 'zero-panel' },
+  return h('div', { class: namesSystem(preview) ? 'zero-panel names-system' : 'zero-panel' },
     !advanced && guess && fileNote(guess, onMachine),
     h('div', { class: onMachine ? 'zero-machine' : 'zero-pick' },
       h(ZeroMap, { job, margins, compact: advanced || moreOpen('zero'), machine: onMachine,
@@ -140,6 +140,11 @@ export function PlacePanel({ job, edit, advanced, travel, tooHigh, again, ask }:
     !onMachine && setAxes(job),
     problem(issue, plannedIssue(job, placement, issue), edit),
     advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));
+}
+
+/** "Select G54 first." can come and go in the line below: its room is kept, so that Next stays where it is (zero-panel.css). */
+function namesSystem(preview: ReturnType<typeof placementCut>['preview']): boolean {
+  return preview?.cutSystems?.systems.some((system) => system !== 'board') === true;
 }
 
 function noMargins(preview: ReturnType<typeof placementCut>['preview']) {
