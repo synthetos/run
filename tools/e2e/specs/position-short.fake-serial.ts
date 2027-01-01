@@ -99,6 +99,10 @@ for (const axes of [3, 4])
         await page.keyboard.press('Shift+Tab');
         await expect(button).toBeFocused();
         const fit = await inspect(panel);
+        const widths = await panel.locator('.jog .seg button:visible').evaluateAll(nodes =>
+          nodes.map(n => n.getBoundingClientRect().width),
+        );
+        expect.soft(Math.min(...widths)).toBeGreaterThanOrEqual(24);
         expect.soft(fit, unit).toMatchObject({ x: 0, near: [], clips: [] });
         expect.soft(fit.y, unit).toBeLessThanOrEqual(axes === 3 ? 0 : 28);
         await shot(page, level + '-' + axes + '-' + unit);
@@ -125,4 +129,33 @@ test('Short Position keeps inch work and metric machine values visible', async (
     await expect(panel.getByText(label, { exact: true })).toBeInViewport({ ratio: 1 });
   expect(await inspect(panel)).toMatchObject({ x: 0, clips: [] });
   await shot(page, 'inch-work');
+});
+
+test('Four axes fit Home and Offsets and keep Simple spindle Off steady', async ({ page }) => {
+  await selectRotaryProfile(page);
+  await connect(page, { eeprom: { __layout: 10003, aam: 3 } });
+  await open(page, zigzag(100, [], ['M3 S8000']));
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const panel = page.locator('.run-inspector');
+  await page.locator('[data-action=ui-level-advanced]').click();
+  for (const name of ['Home', 'Offsets']) {
+    await panel.getByRole('tab', { name }).click();
+    await shot(page, name);
+    expect.soft((await inspect(panel)).y).toBe(0);
+  }
+  await page.locator('[data-action=ui-level-simple]').click();
+  const off = panel.locator('[data-output-off]').first();
+  const sizes = async () => {
+    const boxes = [];
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 700 });
+      boxes.push(await off.boundingBox());
+    }
+    return boxes;
+  };
+  const before = await sizes();
+  await start(page);
+  await expect(page.locator('[data-job=status]')).toBeVisible();
+  await shot(page, 'live');
+  expect.soft(await sizes()).toEqual(before);
 });

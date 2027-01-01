@@ -76,7 +76,7 @@ function useDockBounds(dock: RefObject<HTMLDivElement | null>, panel: RefObject<
 
 // During a job reserve the overrides, a resumable line and the footer.
 function cardMinimum(running: boolean, receipt: boolean): number {
-  if (running) return 310;
+  if (running) return 325;
   return receipt ? 350 : CARD_MIN_PX;
 }
 

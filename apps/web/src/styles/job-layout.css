@@ -219,3 +219,22 @@
 @media (min-width: 1051px) and (max-height: 759px) {
   .job-view .job-work-panel .job-panel-scroll:has([data-job-panel="stock"]:not([hidden])) { padding-bottom: 21px; }
 }
+
+@media (min-width: 651px) {
+  /* A manually enlarged dock still leaves the program-stop warning in view. */
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.dock[data-dock-sized]):has(.job-step-actions > .job-controls) {
+    .job-panel-heading { height: 34px; padding-block: 2px; }
+    .job-work-panel .ov-row { padding-block: 1px; }
+    .job-work-panel .job-stop.programStop { padding-block: 0; }
+    .job-panel-scroll:has(.phase-programStop) { padding-block: 0; }
+    .phase-programStop { padding-top: 0; }
+    .phase-programStop .run-wells > div { padding-block: 2px; }
+    .phase-programStop .run-wells dd { margin-top: 1px; }
+    .programStop h2 { margin-bottom: 2px; }
+    .ov-note { line-height: 1.2; height: 1.2em; margin-top: 0; }
+    .phase-programStop .job-status-grid { row-gap: 2px; }
+    .phase-programStop .run-data { gap: 2px; }
+    .programStop .job-message { line-height: 1.25; }
+    .job-step-actions { min-height: 48px; padding-block: 3px; }
+  }
+}

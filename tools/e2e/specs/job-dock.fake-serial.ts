@@ -56,6 +56,11 @@ test('during a job the dock can grow without losing stop controls', async ({ pag
   test.setTimeout(85000);
   await ownTools(page);
   const worker = await connect(page);
+  await page.locator('[data-tab=terminal]').click();
+  await page.locator('#terminal-input').fill('?');
+  await page.locator('#terminal-input').press('Enter');
+  await expect(page.locator('.term-entry').first()).toBeVisible();
+  await page.locator('[data-tab=gcode]').click();
   await open(page, zigzag(48, ['M0', 'G1 X1 F800', 'T2 M6', 'G1 X2 F800'], ['T1 M6', '(Operation: Pocket)']));
   await start(page);
   const wait = (p: string) => expect.poll(() => phase(worker), { timeout: 30000 }).toBe(p);
@@ -71,6 +76,13 @@ test('during a job the dock can grow without losing stop controls', async ({ pag
   await resizePaused(page);
   await resume.first().click();
   await wait('programStop');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('.dock-resizer').press('End');
+  if (process.env['M_PROOF']) await page.screenshot({ path: process.env['M_PROOF'] + '/max-stop.png' });
+  await expect.soft(page.locator('.job-work-panel [data-safety=W17]')).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => page.locator('.dock-panel').evaluate(el => el.clientHeight)).toBeGreaterThan(140);
+  expect.soft(await page.locator('.job-panel-scroll').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+  await page.locator('.dock-resizer').press('Home');
   expect.soft(await measure(page, 'programStop')).toEqual(running);
   await resume.first().click();
   await wait('toolChange');
@@ -114,6 +126,9 @@ async function resizePaused(page: Page) {
     await page.locator('[data-tab=' + tab + ']').click();
     expect((await dock.boundingBox())!.height).toBeGreaterThanOrEqual(90);
   }
+  if (process.env['M_PROOF']) await page.screenshot({ path: process.env['M_PROOF'] + '/terminal-paused.png' });
+  expect.soft(await dock.locator('.term .cl-head').evaluate(el => el.clientHeight)).toBeLessThanOrEqual(26);
+  expect.soft(await dock.locator('.term-log').evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(32);
   const box = (await handle.boundingBox())!;
   const x = box.x + box.width / 2;
   await page.mouse.move(x, box.y + 4);
