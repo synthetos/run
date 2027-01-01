@@ -1,4 +1,4 @@
-import { tinyG45007OrLater } from '@synthetos/protocol';
+import { namedReturn } from '@synthetos/protocol';
 import {
   WCS_CODES,
   type Axis,
@@ -19,8 +19,10 @@ export function applyActions(ctx: InterpreterContext, { has, params, axisWords, 
   if (has('G10')) {
     g10(ctx, params, axisWords, src, n, i);
   } else if (has('G28.1')) {
+    ctx.notes.store('G28');
     ctx.g28 = { ...ctx.machine };
   } else if (has('G30.1')) {
+    ctx.notes.store('G30');
     ctx.g30 = { ...ctx.machine };
   } else if (has('G92')) {
     setTemporaryZero(ctx, axisWords, src);
@@ -73,7 +75,10 @@ export function g10(ctx: InterpreterContext, ...[params, axisWords, src, n, i]: 
     addFinding(ctx, src, n, 'block', 'bad-parameter', 'G10 needs P1 to P6');
     return;
   }
-  if (axisWords.size > 0) ctx.cuts.write(target);
+  if (axisWords.size > 0) {
+    ctx.cuts.write(target);
+    ctx.notes.write(target, src, axisWords.has('Z'), l === 2);
+  }
   for (const [a, v] of axisWords) {
     const mm = offsetMm(ctx, a, v);
     if (l === 2) ctx.wcsOffsets[target][a] = mm;
@@ -86,6 +91,8 @@ export function g10(ctx: InterpreterContext, ...[params, axisWords, src, n, i]: 
 
 /** G28/G30: an optional intermediate point, then the stored position on the selected axes (@cite EN canonical_machine.c:1390-1405). */
 export function storedMove(ctx: InterpreterContext, ...[code, axisWords, src, n, i]: [code: 'G28' | 'G30', axisWords: ReadonlyMap<Axis, number>, src: number, n: number, i: number]): void {
+  const named = namedReturn(ctx.job, ctx.options.start?.firmwareBuild) && axisWords.size > 0;
+  if (!named || axisWords.has('Z')) ctx.notes.returnTo(code, src);
   if (axisWords.size > 0) {
     const to = { ...ctx.machine };
     for (const [a, v] of axisWords) {
@@ -102,7 +109,6 @@ export function storedMove(ctx: InterpreterContext, ...[code, axisWords, src, n,
     addFinding(ctx, src, n, 'warn', 'stored-position-unknown', `the stored ${code} position was not read from the board: the preview cannot draw this move and every later position is uncertain`);
     return;
   }
-  const named = tinyG45007OrLater(ctx.dialect.id, ctx.options.start?.firmwareBuild) && axisWords.size > 0;
   const target = named ? { ...ctx.machine } : { ...stored };
   for (const axis of axisWords.keys()) target[axis] = stored[axis];
   linearMove(ctx, target, 'G0', i);

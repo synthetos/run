@@ -116,6 +116,7 @@ export interface JobAnalysis {
   readonly pausePoints: readonly number[];
   /** Where the program frame meets the path frame, by file line (frames.ts): `vertices` = program position + offset. */
   readonly frameTable: ProgramFrames;
+  readonly fileNotes: import('./fileNotes.ts').FileFacts;
   /** Which work systems its feed moves use (cutSystems.ts). */
   readonly cutSystems: CutSystems;
   /** The analytic event tape (events.ts): what each sent line does, in order, for the job analysis. */

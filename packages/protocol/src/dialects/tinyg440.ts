@@ -190,6 +190,7 @@ export const TINYG_440: Dialect = deepFreeze<Dialect>({
     // disagree), M114/M115/M400 (host-only) and M201.3 (parsed here too, @cite TG gcode_parser.c:370-375, and
     // it changes jerk at parse time as on EN, PN §9.3; PN lists it as n/a for TG, which this source corrects).
     job: {
+      manualToolChange: false, storedReturn: 'all',
       codes: [
         'G0', 'G1', 'G2', 'G3', 'G4', 'G10', 'G17', 'G18', 'G19', 'G20', 'G21', 'G28', 'G28.1', 'G30', 'G30.1',
         'G40', 'G49', 'G53', 'G54', 'G55', 'G56', 'G57', 'G58', 'G59', 'G61', 'G61.1', 'G64', 'G80',

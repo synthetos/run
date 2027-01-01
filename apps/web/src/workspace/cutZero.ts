@@ -37,7 +37,7 @@ function value(s: Snapshot, token: string): unknown {
 }
 
 /** The board's system now, `G54` to `G59`, or null (G53, not read). */
-function activeCode(s: Snapshot): string | null {
+export function activeCode(s: Snapshot): string | null {
   const coor = s.live.coor ?? value(s, 'coor');
   return typeof coor === 'number' && Number.isInteger(coor) && coor >= 1 && coor <= 6 ? `G${String(53 + coor)}` : null;
 }
@@ -61,7 +61,7 @@ function shiftTo(s: Snapshot, system: string): ZeroPoint | null {
 
 const tidy = (n: number): number => Math.round(n * 1e4) / 1e4;
 
-function zeroOf(s: Snapshot, system: string): ZeroPoint | null {
+export function zeroOf(s: Snapshot, system: string): ZeroPoint | null {
   const board = boardZero(s);
   const shift = shiftTo(s, system);
   return board === null || shift === null ? null : { x: tidy(board.x + shift.x), y: tidy(board.y + shift.y), z: tidy(board.z + shift.z) };

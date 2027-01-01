@@ -343,6 +343,10 @@ export interface DialectGcode {
  * only this data: it has no `if (dialect)` branches (RUN_PLAN §5.1 rule 4).
  */
 export interface DialectJobGcode {
+  /** Whether the host stops for a manual tool change at M6. */
+  readonly manualToolChange: boolean;
+  /** Stored returns move all axes unless a build with named-axis support is known. */
+  readonly storedReturn: 'all' | { readonly namedFrom: number };
   /**
    * G and M codes a job may contain, in canonical form: the letter, the
    * integer without leading zeros and, for a sub-code, the decimal without

@@ -3,6 +3,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+import { scrubRequest } from '../src/workspace/analysisState.ts';
 import { spindleToolChoice } from '../src/workspace/advisorState.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { activeJobStore, fixtureTop, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
@@ -88,4 +89,37 @@ it('an empty Operations tab says so', () => {
   const page = (tab: string) => text(root(JobDetails({ result: { ...result, analysis: { ...result.analysis, operations: [] } }, facts: { ...result.facts, operations: [] }, tab, travel: null })));
   expect(page('Operations')).toContain('This file names no operations.');
   expect(page('Details')).not.toContain('names no operations');
+});
+
+it('shows a single plain note per kind, pointing to the original line', () => {
+  const textFile = 'T1\nG1 X2 F60\nT2\nG1 X3\nG92 X1\nG10 L2 P1 X6\nG53 G0 Z-5';
+  const result = analyseBytes(new TextEncoder().encode(textFile), { dialect: 'tinyg-en', mode: 'full' }).result;
+  const ui = card({ result });
+  expect(text(ui)).toContain('No stop for the new tool (T2, line 3)');
+  expect(text(ui)).toContain('Moves its zero (G92, line 5)');
+  expect(text(ui)).toContain('Changes the saved G54 zero (G10, line 6)');
+  expect(text(ui)).not.toContain('machine Z');
+  expect(text(ui)).not.toContain('No problems in the file');
+});
+
+it('opens the source line, and never invents a stored machine zero', () => {
+  const source = new TextEncoder().encode('G21 G90\n(retract)\nG28 Z0');
+  const file = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full', firmwareBuild: 450.07 }).result;
+  currentFile.value = { name: 'return.nc', bytes: source, preview: file };
+  const show = (value: number | null, home = 1) => card({
+    result: file, snapshot: {
+      live: { home, unit: 0, mpo: { z: 1 } }, notices: { homedAxes: ['z'] }, overlays: [],
+      values: { g28: { status: value === null ? 1 : 0, value: { z: value ?? 0 } } },
+    } as never
+  });
+  const row = one(show(-0.5), byAttr('data-file-note', 'machine'));
+  expect(text(row)).toBe('Goes down to machine Z-12.7 (G28, line 3)');
+  (row.props['onClick'] as () => void)();
+  expect(scrubRequest.value?.sourceLine).toBe(3);
+  scrubRequest.value = null;
+  expect(text(show(1))).not.toContain('machine Z');
+  // mpo is mm even on an inch board. Half an inch is above the current 1 mm.
+  expect(text(show(0.5))).not.toContain('machine Z');
+  expect(text(show(0, 0))).toContain('Goes to machine Z0 (G28, line 3)');
+  expect(text(show(null))).toContain('Goes to a stored Z (G28, line 3)');
 });

@@ -34,6 +34,7 @@ export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords, src }
     if (!has(w)) continue;
     ctx.wcs = w;
     ctx.cuts.select(w);
+    ctx.notes.system = w;
   }
   for (const d of ['G90', 'G91'] as const) {
     if (has(d)) {

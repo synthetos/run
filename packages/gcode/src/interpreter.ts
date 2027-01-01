@@ -72,6 +72,7 @@ export function interpretJob(result: SanitizeResult, dialect: Dialect, options: 
     seen.add(key);
     findings.push(f);
   }
+  const cutSystems = it.cuts.finish();
   return {
     dialect: dialect.id,
     blocked: findings.some((f) => f.severity === 'block'),
@@ -84,7 +85,8 @@ export function interpretJob(result: SanitizeResult, dialect: Dialect, options: 
     findings,
     pausePoints: it.pausePoints,
     frameTable: it.frameTable.finish(),
-    cutSystems: it.cuts.finish(),
+    fileNotes: it.notes.finish(cutSystems),
+    cutSystems,
     events: it.events.finish(),
     stats: { lines: lines.length, rapidMm: it.rapidMm, feedMm: it.feedMm, arcs: it.arcs, estimatedSeconds: it.seconds, chordMm: emitted.chordMm },
     end: {

@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { DIALECTS, TINYG_EN } from '@synthetos/protocol';
+import { fileNotes } from '../src/index.ts';
+import { analyse, start } from './helpers.ts';
+
+const board = { homed: true, z: 9, zero: 10, G28: 0, G30: -5, system: 'G54' } as const;
+function facts(text: string, dialect = TINYG_EN) {
+  return analyse(text, dialect, { start: { ...start(), firmwareBuild: 450.07 }, sanitize: { c14: false } }).analysis.fileNotes;
+}
+
+describe.each(DIALECTS)('$id file notes', dialect => {
+  it('derives all four kinds only from supported lines', () => {
+    const tests = ['T1\nG1 X1 F600\nT2\nG1 X2', 'G92 X5', 'G10 L2 P1 Z8', 'G53 G0 Z0'];
+    const kinds = tests.map(text => fileNotes(facts(text, dialect), board)[0]?.kind);
+    expect(kinds).toEqual(dialect.gcode.job ? ['tool', 'zero', 'saved', 'machine'] : Array(4).fill(undefined));
+  });
+});
+
+it('notes a second selection once, only if followed by a cut without a stop', () => {
+  const prefix = 'T1\nG1 X1 F600\nT2\n';
+  for (const end of ['G0 X5', 'M0\nG1 X2', 'M60\nG1 X2', 'M6\nG1 X2']) expect(fileNotes(facts(prefix + end))).toEqual([]);
+  expect(fileNotes(facts(prefix + 'G1 X2\nT3\nG1 X3'))).toEqual([{ kind: 'tool', tool: 2, line: 3 }]);
+});
+
+it('separates writes used by a later cut from other saved changes', () => {
+  expect(fileNotes(facts('G10 L2 P2 Z3\nG10 L2 P1 Z4\nG54 G1 X2 F60'))).toEqual([
+    { kind: 'saved', system: 'G55', line: 1 }, { kind: 'zero', code: 'G10', line: 2 },
+  ]);
+  expect(fileNotes(facts('G0 X2\nG92 X2\nG92.2\nG92.3\nG43.1 Z0'))).toEqual([]);
+  expect(fileNotes(facts('G43.1 Z1\nG92 X2'))).toEqual([{ kind: 'zero', code: 'G43.1', line: 1 }]);
+});
+
+it('uses only a reported or file-set return and the actual direction', () => {
+  const f = facts('G0 Z-1\nG28 Z0');
+  expect(fileNotes(f)).toEqual([]);
+  expect(fileNotes(f, board)).toEqual([{ kind: 'machine', line: 2, code: 'G28', target: 0, down: true }]);
+  expect(fileNotes(f, { ...board, G28: 15 })).toEqual([]);
+  expect(fileNotes(f, { ...board, G28: null })[0]).toMatchObject({ target: null, down: false });
+  expect(fileNotes(f, { ...board, homed: false })[0]).toMatchObject({ down: false });
+  expect(fileNotes(facts('G0 Z-4\nG30.1\nG0 Z3\nG30 Z0'), board)[0]).toMatchObject({ target: 6, down: true });
+  expect(fileNotes(facts('G28 X0'), board)).toEqual([]);
+});
+
+it('does not infer a downward return from an offset replaced by the file', () => {
+  const changed = facts('G54\nG10 L2 P1 Z-2\nG0 Z1\nG53 G0 Z0');
+  expect(fileNotes(changed, { ...board, extra: 0 })).toHaveLength(1);
+  expect(fileNotes(changed, board)).not.toContainEqual(expect.objectContaining({ kind: 'machine', down: true }));
+});
+
+it('names the first unswitched tool on a file with an optional stop', () => {
+  const program = 'T1\nG1 X1 F60\nM1\nT2\nG0 Z2\nG1 Z-2';
+  expect(fileNotes(facts(program))).toEqual([{ kind: 'tool', tool: 2, line: 4 }]);
+});

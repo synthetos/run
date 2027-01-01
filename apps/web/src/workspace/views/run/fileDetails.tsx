@@ -1,3 +1,5 @@
+import { goToSourceLine } from '../../analysisState.ts';
+import { checkNotes, noteText } from '../check/fileNotes.ts';
 import { speedList } from '../../run/boardSpeed.ts';
 import { zeroTooHigh, zeroTooHighText } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
@@ -40,6 +42,7 @@ function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
 }
 
 interface Board {
+  readonly snapshot?: import('../../jobUi.ts').JobUi['snapshot'];
   readonly job?: JobSnapshot | null;
   readonly ranges?: SpindleRanges | null;
   /** Opens the view where a tool Run does not know is put right. */
@@ -64,7 +67,10 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
 
   const counts = shownCounts(result);
   const changes = counts.change;
-  const rows = reviewRows(result, stock, board, changes);
+  const notes = checkNotes(result, board.snapshot);
+  const rows = reviewRows(result, stock, board, changes + notes.length);
+  for (const note of notes) rows.push(h('li', { key: note.kind },
+    h('button', { type: 'button', class: 'link', 'data-file-note':note.kind, onClick: () => goToSourceLine(note.line) }, noteText(note))));
   for (const f of s.blocks ?? []) rows.push(h('li', { class: 'tone-danger' }, '× ', f.line ? 'Line '+f.line+' · ' : '', f.message));
   if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));
