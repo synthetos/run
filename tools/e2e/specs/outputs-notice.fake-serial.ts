@@ -27,8 +27,7 @@ test('a stop that could not turn the spindle off says so in the message window',
   const notice = page.locator('[data-event-notice="fault"] p');
   const words = `Fault. ${MAY_BE_ON} The machine did not answer a command. Press Stop job, then acknowledge the fault.`;
   await expect(notice).toHaveText(words, { timeout: 15_000 });
-  // OK closes it; the next stop fails as well, so it comes again. It cannot be turned off for good (MW-3).
-  await expect(page.locator('[data-action="hide-notice"]')).toHaveCount(0);
+  // OK closes it; the next stop fails as well, so it comes again.
   await page.locator('[data-action="dismiss-notice"]').click();
   await expect(notice).toHaveCount(0);
   await stop.click();
@@ -41,8 +40,17 @@ test('a stop that could not turn the spindle off says so in the message window',
     await stop.click({ trial: true });
     await page.screenshot({ path: testInfo.outputPath(`message-${String(width)}.png`) });
   }
+  // Hidden for good: no window, and the line at the top goes on saying it until a stop has turned them off (MW-4).
+  await page.locator('[data-action="hide-notice"]').click();
+  await expect(notice).toHaveCount(0);
+  const line = page.locator('.statebar').getByText(MAY_BE_ON);
+  for (const [width, height] of [[390, 844], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(line).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`hidden-${String(width)}.png`) });
+  }
   await stop.click();
-  await expect(notice).toHaveText('Fault. The machine did not answer a command. Acknowledge the fault.', { timeout: 15_000 });
-  // With both off it is a message like any other again.
-  await expect(page.locator('[data-action="hide-notice"]')).toHaveCount(1);
+  await expect(page.locator('.statebar').getByText('The machine did not answer a command.')).toBeVisible({ timeout: 15_000 });
+  await expect(line).toHaveCount(0);
+  await expect(notice).toHaveCount(0);
 });

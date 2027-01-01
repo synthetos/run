@@ -35,7 +35,7 @@ export interface EventNotice {
   readonly title: string;
   readonly detail: string;
   readonly event: ReportEvent;
-  /** The spindle and coolant may still be on: "Don't show this again" is not offered and not followed (MW-3). */
+  /** The spindle and coolant may still be on: OK counts for this stop only (AppShell). */
   readonly outputs?: true;
 }
 
@@ -49,7 +49,7 @@ export const noticeKey = (n: EventNotice | null): string | null => (n === null ?
 
 /** The notice that stands in the window. */
 export function shownNotice(n: EventNotice | null, { seen, hidden }: NoticeChoices): EventNotice | null {
-  return n === null || noticeKey(n) === seen || (!n.outputs && hidden.includes(n.kind)) ? null : n;
+  return n === null || noticeKey(n) === seen || hidden.includes(n.kind) ? null : n;
 }
 
 const ALARM_CLASSES = new Set(['alarm', 'shutdown', 'panic', 'softAlarm', 'interlock']);

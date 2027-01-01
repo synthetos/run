@@ -158,7 +158,7 @@ it('shows the output warning alongside the job remedy after a lost closing answe
   const warning = "The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
   const s = snap({ overlays: ['FAULT'], fault: { cause: 'stopNotConfirmed', detail },
     job: job({ phase: 'stopped', startedAt: 1, endedAt: 2, message: detail }),
-    notices: { adviseEstop: true, motion: { kind: 'failed', outputWarning: true, text: warning } } });
+    notices: { adviseEstop: true, motion: { kind: 'failed', outputWarning: true, text: warning } }, outputsMayBeOn: warning });
   expect(stripStatus(view(s), null)).toMatchObject({ stopPriority: true, text: warning });
   expect(renderToString(h(JobStatus, { model: liveModel(s).model }))).toContain(detail);
   expect(stripStatus(view(snap({ ...s, fault: { ...s.fault, detail: w12() } })), null).text).toBe(w12());

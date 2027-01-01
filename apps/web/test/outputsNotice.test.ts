@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { jobHarness, runUntil, start, zigzag } from '../../../packages/machine/test/jobHarness.ts';
 import type { Harness } from '../../../packages/machine/test/sessionHarness.ts';
 import { eventNotice, noticeKey, shownNotice, UNEXPECTED_REPLY } from '../src/report/notice.ts';
+import { connectedStatus } from '../src/workspace/stripState.ts';
 
 const MAY_BE_ON = "The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
 const UNANSWERED = 'The machine did not answer a command.';
@@ -138,14 +139,57 @@ describe('without a fault of its own', () => {
   });
 });
 
-describe('"Don\'t show this again" (MW-3)', () => {
+/** The line at the top, which is all there is once "Don't show this again" is saved. */
+describe('the line at the top', () => {
+  const line = (h: Harness) => connectedStatus({ message: { snapshot: h.session.snapshot } } as never, h.session.snapshot as never, { connected: true, name: '', readouts: [], spindleOn: false } as never);
+  const hidden = (h: Harness) => shownNotice(eventNotice(h.session.snapshot as never), { seen: null, hidden: ['fault'] });
+
+  it('says it all the time while the board owes the M5, with the window hidden for good (MW-4)', async () => {
+    const h = await running();
+    lose(h, 'M5', 2);
+    await stop(h);
+    expect(hidden(h)).toBeNull();
+    expect(line(h)).toMatchObject({ title: 'Fault', text: MAY_BE_ON, stopPriority: true });
+    h.session.request({ intent: 'spindleOffNow' });
+    await h.run(3000);
+    let taken = false;
+    const send = h.endpoint.hostWrite.bind(h.endpoint);
+    h.endpoint.hostWrite = (bytes) => { taken ||= new TextDecoder().decode(bytes).trim() === 'M5'; send(bytes); };
+    expect(h.session.stopJob()).toEqual({ allowed: true });
+    for (let ms = 0; ms < 8000 && !taken; ms += 20) {
+      if (line(h).text !== w12()) expect(line(h).text, `${String(ms)} ms after the press`).toBe(MAY_BE_ON);
+      await h.run(20);
+    }
+    expect(taken).toBe(true);
+    await h.run(3000);
+    expect(line(h).text).not.toContain(MAY_BE_ON);
+  });
+
+  it('at rest without a fault: a jog does not clear it, and the M5 does (MW-5)', async () => {
+    const h = await jobHarness({ rxm: 1 });
+    lose(h, 'M5');
+    h.session.request({ intent: 'spindleOffNow' });
+    await h.run(3000);
+    expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
+    await h.run(3000);
+    expect(line(h).text).toBe(MAY_BE_ON);
+    h.session.request({ intent: 'spindleOffNow', outputs: 'spindle' });
+    await h.run(3000);
+    expect(line(h).text ?? '').not.toContain(MAY_BE_ON);
+  });
+
+  it('a job that runs since: its own M3 decides, and it is not said', () => {
+    const s = { base: 'IDLE_HOMED', overlays: [], live: {}, notices: {}, motion: null, outputsMayBeOn: MAY_BE_ON, job: { phase: 'running', startedAt: 1, endedAt: null } };
+    expect(connectedStatus({ message: { snapshot: s } } as never, s as never, { connected: true, name: '', readouts: [], spindleOn: true } as never)).toMatchObject({ title: 'Running', text: null });
+  });
+});
+
+describe('the window after OK and after "Don\'t show this again"', () => {
   const fault = (mayBeOn: boolean) => eventNotice({ base: 'CONNECTED_UNKNOWN', overlays: ['FAULT'], live: {}, fault: { cause: 'stopNotConfirmed', kind: 'integrity', detail: 'x', at: 1 }, ...(mayBeOn && { outputsMayBeOn: MAY_BE_ON }) } as never);
 
-  it('ticked before: this message shows all the same, every other one stays hidden', () => {
-    const choices = { seen: null, hidden: ['fault'] };
-    expect(shownNotice(fault(true), choices)).toMatchObject({ outputs: true });
-    expect(shownNotice(fault(false), choices)).toBeNull();
-    expect(shownNotice(fault(false), { ...choices, hidden: [] })).not.toHaveProperty('outputs');
+  it.each([true, false])('a saved choice is respected, also while the spindle may be on (%s)', (mayBeOn) => {
+    expect(shownNotice(fault(mayBeOn), { seen: null, hidden: ['fault'] })).toBeNull();
+    expect(shownNotice(fault(mayBeOn), { seen: null, hidden: [] })).not.toBeNull();
   });
 
   it('OK closes it', () => {
