@@ -11,6 +11,7 @@ import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
 import { panelFooter } from '../views/run/PanelShell.tsx';
 import { missingCutter, openMissingTool } from '../views/check/verdict.ts';
 import { jobStep } from '../jobWorkflow.ts';
+import { checkTime } from '../views/check/checkFacts.ts';
 import { ReadyList } from './ReadyList.tsx';
 import { refusedBody } from './runCopy.ts';
 import { askUnknownAgain } from '../unknownModal.ts';
@@ -99,28 +100,27 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
 
 type Actions = ReturnType<typeof actions>;
 
-function footer(panel: PanelState, begin: Actions['begin']): ComponentChild {
-  const { ready, note, canStart, pressWaits, starting } = panel;
+function startButton({ canStart, starting, pressWaits, ready }: PanelState, begin: Actions['begin']) {
   return h(
-    'div',
-    { class: 'ready-footer' },
+    'button',
+    {
+      type: 'button',
+      class: 'primary start-job',
+      'data-action': 'start-job',
+      'data-machine-control': 'start',
+      ...(canStart ? { onClick: begin } : { disabled: true }),
+      title: canStart || starting ? 'Start the job' : pressWaits ?? (ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.'),
+    },
+    'Start job',
+  );
+}
+
+function footer(panel: PanelState, begin: Actions['begin']): ComponentChild {
+  const { ready, note } = panel;
+  return h('div', { class: 'ready-footer' },
     ready.tick.length === 0 ? null : confirmTick(panel),
     note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
-    panelFooter('run',
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'primary start-job',
-          'data-action': 'start-job',
-          'data-machine-control': 'start',
-          ...(canStart ? { onClick: begin } : { disabled: true }),
-          title: canStart || starting ? 'Start the job' : pressWaits ?? (ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.'),
-        },
-        'Start job',
-      ),
-    ),
-  );
+    panelFooter('run', startButton(panel, begin)));
 }
 
 /** The question that is open, if any. A job that did not start shows its receipt, and its question over it. */
@@ -135,13 +135,20 @@ export function runDialogs(panel: PanelState): ComponentChild {
   }, () => setModal(null));
 }
 
-export function runActions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void): ComponentChild {
+export function runActions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void, bar = false): ComponentChild {
   const { act, begin } = actions(panel, onView);
   if (panel.ui.active) return null;
+  const list = h(ReadyList, { items: panel.ready.items, onAction: act, wait: panel.pressWaits });
+  if (bar && panel.result) {
+    const time = checkTime(panel.result);
+    return h('div', { class: 'ready-bar' },
+      h('div', null, h('strong', null, h('span', null, 'Ready'), time === 'Not known yet' ? null : ', '+time.toLowerCase()), list),
+      startButton(panel, begin));
+  }
   return h(
     'div',
     { class: 'job-steps run-panel', 'data-job': 'steps' },
-    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: panel.ready.items, onAction: act, wait: panel.pressWaits })),
+    h('div', { class: 'ready-scroll' }, list),
     // The tick and Start, right under the list (the list folds what passed, so they fit without scrolling).
     footer(panel, begin),
     runDialogs(panel),

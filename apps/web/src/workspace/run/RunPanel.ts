@@ -8,7 +8,8 @@
  * The file goes to the worker to be checked with this board, and Start sends every confirmation the session requires
  * (unhomed, work zero, spindle, travel); the session decides again (SAFETY §4.4a, H73).
  */
-import { useEffect } from 'preact/hooks';
+import { jobStep } from '../jobWorkflow.ts';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { screenLock } from '../../machine-worker/wakeLock.ts';
 import type { ComponentChild } from 'preact';
 import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
@@ -18,7 +19,27 @@ import { useRunWarnings } from './RunWarnings.ts';
 import { useStartJob } from './startJob.ts';
 import { runActions, runDialogs } from './RunActions.tsx';
 
-export function RunPanel({ parts, model, onView, receipt }: { receipt?: boolean; readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onView?: (view: 'analyze' | 'tools') => void }): ComponentChild {
+type Place = (card: ComponentChild, bar?: ComponentChild, dialog?: ComponentChild) => ComponentChild;
+
+// Sample focus before Preact detaches the old button. Never focus a motion command on entry.
+function useStartFocus(bar: boolean) {
+  const previous = useRef(bar);
+  const moving = previous.current !== bar && globalThis.document?.activeElement?.matches('[data-action="start-job"]');
+  useLayoutEffect(() => {
+    previous.current = bar;
+    if (moving && document.activeElement === document.body) {
+      document.querySelector<HTMLButtonElement>('[data-action="start-job"]')?.focus();
+    }
+  }, [bar, moving]);
+}
+
+function readyForBar(panel: ReturnType<typeof useRunPanelState>) {
+  return jobStep.value === 'run' && panel.job?.phase === 'ready' && !!panel.result &&
+    (panel.canStart || panel.starting) && !panel.note && !panel.ready.tick.length &&
+    panel.ready.items.every(row => row.mark === 'done' || row.mark === 'info');
+}
+
+export function RunPanel({ parts, model, onView, receipt, place }: { place?: Place; receipt?: boolean; readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onView?: (view: 'analyze' | 'tools') => void }): ComponentChild {
   const panel = useRunPanelState(parts, model);
   const interrupted = panel.s?.overlays.some(o => o === 'FAULT' || o === 'LOST');
   const review = !interrupted && panel.ui.connected && panel.ui.enabled && panel.job !== null && ['ready', 'done', 'stopped', 'failed'].includes(panel.job.phase) && !panel.ready.blocked;
@@ -28,5 +49,10 @@ export function RunPanel({ parts, model, onView, receipt }: { receipt?: boolean;
   }, [review, panel.key, panel.job?.endedAt]);
   useRunWarnings(panel);
   const start = useStartJob(panel);
-  return receipt ? runDialogs({ ...panel, start }) : runActions({ ...panel, start }, onView);
+  const bar = !!place && !receipt && readyForBar(panel);
+  useStartFocus(bar);
+  const state = { ...panel, start };
+  if (bar) return place(null, runActions(state, onView, true), runDialogs(state));
+  const card = receipt ? runDialogs(state) : runActions(state, onView);
+  return place ? place(card) : card;
 }

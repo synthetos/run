@@ -6,7 +6,7 @@
 import { h, type ComponentChild } from 'preact';
 import { accountIdentity, CONNECT_RESTRICTED } from '../../live/account.ts';
 import type { ReadyActionId, ReadyItem } from './readyModel.ts';
-import { uiLevel } from '../jobWorkflow.ts';
+import { checksDisclosure } from './checksDisclosure.ts';
 import { MARK_TEXT, MARK_WORDS } from './runCopy.ts';
 
 /**
@@ -56,10 +56,10 @@ function Item({ item, onAction, wait }: Presses & { readonly item: ReadyItem }):
  */
 export function ReadyList({ items, onAction, wait }: Presses & { readonly items: readonly ReadyItem[] }): ComponentChild {
   const machineBlocked = items.some(i => i.id === 'machine' && i.actions.some(a => a.id === 'connect'));
-  const shown = (i: ReadyItem) => machineBlocked ? i.id === 'machine' || i.mark === 'info' : i.mark !== 'done';
+  const shown = (i: ReadyItem) => machineBlocked ? i.id === 'machine' || i.mark === 'info' : i.mark !== 'done' && i.mark !== 'info';
   const attention = items.filter(shown);
   const passed = items.filter(i => !shown(i));
-  const fold = !passed.length ? null : h('details', { class: 'ready-passed', 'data-job': 'ready-passed' },
+  const fold = !passed.length ? null : h('details', { ...checksDisclosure, class: 'ready-passed', 'data-job': 'ready-passed' },
     h('summary', null, machineBlocked ? null : checkMark(), foldLabel(passed, machineBlocked)),
     h('ul', { class: 'rows' }, passed.map(item => h(Item, { key: item.id, item, onAction, wait }))));
   const list = h('ul', { class: 'rows ready-attention' }, attention.map(item => h(Item, { key: item.id, item, onAction, wait })));
@@ -68,9 +68,8 @@ export function ReadyList({ items, onAction, wait }: Presses & { readonly items:
 }
 
 function foldLabel(passed: readonly ReadyItem[], waiting: boolean) {
-  const n = passed.length;
+  const n = waiting ? passed.length : passed.filter(i => i.mark === 'done').length;
   if (waiting) return n+' more '+(n===1 ? 'check' : 'checks')+' after you connect';
-  if (uiLevel.value.value === 'advanced') return n+' passed: '+passed.map(i => i.label).join(', ');
   return n+(n===1 ? ' check' : ' checks')+' passed';
 }
 

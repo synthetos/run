@@ -201,12 +201,12 @@ function withOverride(summary: string, percent: number | null | undefined): stri
 function feedsItem({ feeds, overrides }: ReadyInput): ReadyItem {
   const review = /needs review|open a cutting file/.test(feeds);
   const summary = review ? 'Not checked. Optional.' : feeds.replace(/^Feeds: /,'').replace(/^./,c => c.toUpperCase());
-  return { id: 'feeds', label: 'Feeds and speeds', mark: 'info', summary: withOverride(summary, overrides?.feed), actions: [{ id: 'analyze', label: 'Check feeds' }] };
+  return { id: 'feeds', label: 'Feeds and speeds', mark: (overrides?.feed ?? 100) === 100 ? 'info' : 'needs', summary: withOverride(summary, overrides?.feed), actions: [{ id: 'analyze', label: 'Check feeds' }] };
 }
 
 function spindleItem({ spindle, overrides }: ReadyInput): ReadyItem[] {
   if (spindle?.starts !== true) return [];
-  return [{ id: 'spindle', label: 'Spindle', mark: 'needs', summary: withOverride(`Run turns it on. ${spindle.speeds}.`, overrides?.spindle), actions: [] }];
+  return [{ id: 'spindle', label: 'Spindle', mark: (overrides?.spindle ?? 100) === 100 ? 'done' : 'needs', summary: withOverride(`Run turns it on. ${spindle.speeds}.`, overrides?.spindle), actions: [] }];
 }
 
 /** `inSpindle`: the tick covers the first tool change, so the row counts only the ones Run stops for. */

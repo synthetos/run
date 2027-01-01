@@ -56,6 +56,12 @@ test('Run leaves space above Start with the board and plan comparison visible', 
   await page.locator('[data-job-step="run"]').click();
   await expect(page.locator('[data-job="confirm-start"]')).toBeVisible();
   await expect(page.locator('[data-ready-item="feeds"]')).toHaveAttribute('data-mark','info');
+  const checks = page.locator(".ready-passed summary");
+  await expect(page.locator("[data-ready-item=feeds]")).toBeHidden();
+  await checks.hover();
+  await expect(page.locator("[data-ready-item=feeds]")).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(page.locator("[data-ready-item=feeds]")).toBeHidden();
   await expect(page.locator('[data-ready-item="zero"]')).toContainText('Can’t compare.');
   await expect(page.locator('.ready-zero')).toHaveCount(0);
   await page.locator('[data-action="ui-level-simple"]').click();
