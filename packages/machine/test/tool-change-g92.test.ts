@@ -137,14 +137,26 @@ describe('a second tool change where Z is not zeroed: the zero of the first one 
     expect(low).toBeCloseTo(-6, 1);
   });
 
+  it.each([
+    { label: 'the shift of the first one is gone', off: ['G92.1'], answer: { allowed: false, reason: refused(18) } },
+    { label: 'the shift stays', off: [], answer: { allowed: true } },
+  ])('each system has its own: G54 zeroed at T1, G55 at T2, none at T3, which cuts in G54 again; $label', async ({ off, answer }) => {
+    const h = await atSecond([...CUT, 'G55', 'G53 G0 Z0', 'T2 M6', 'S1000 M3', ...CUT, 'G53 G0 Z0', ...off, 'G54', 'T3 M6', 'S1000 M3', ...CUT]);
+    await touchAndZero(h);
+    expect(await resumed(h)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange' && h.session.state.job.toolChange?.tool === 3, 60_000)).toBe(true);
+    await h.run(1000);
+    expect(await resumed(h)).toMatchObject(answer);
+  });
+
   it('the zero of an earlier run of the job counts no more', async () => {
     const h = await atSecond(['T2 M6', 'S1000 M3', ...CUT]);
-    expect(h.session.state.job?.lastZero).toMatchObject({ line: 3, system: 1 });
+    expect(h.session.state.job?.lastZeros).toMatchObject([{ line: 3, system: 1 }]);
     expect(await resumed(h)).toEqual({ allowed: true });
     expect(await runUntil(h, () => h.session.state.job?.phase === 'done', 60_000)).toBe(true);
     await start(h, h.session.state.job?.source.text as string);
     expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange', 30_000)).toBe(true);
-    expect(h.session.state.job?.lastZero).toBeUndefined();
+    expect(h.session.state.job?.lastZeros).toBeUndefined();
   });
 });
 
