@@ -63,7 +63,7 @@ for (const [word,stop] of [['M0','programStop'],['T2 M6','toolChange'],['','brea
     // A jog still moves the machine when Resume is pressed.
     expect(await motion(worker,{op:'jog',axes:{z:1},distanceMm:3,feed:60})).toMatchObject({ok:true});
     await resume.evaluate(el=>{(el as HTMLElement).click();});
-    await expect(panel.locator('.tool-reason')).toHaveText('The job is not paused. Wait for the pause to complete.');
+    await expect(panel.locator('.tool-reason')).toHaveText('Resume is only for a held or paused job started in this session.');
     await expect(resume).toBeEnabled();
   } else {
     // A real feed override occupies the controller when Resume is pressed.
