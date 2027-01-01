@@ -59,7 +59,7 @@ async function depths(h: Harness): Promise<{ readonly checked: number; readonly 
   return { checked: Number(note), cut: low };
 }
 
-const refused = (line: number) => `The work offsets changed at the tool change and the rest of the job cannot be checked again: line ${line} of the file sets the G92 offset after the tool change.`;
+const refused = (line: number) => `The work offsets changed at the tool change and the rest of the job cannot be checked again: line ${line} of the file changes the G92 offset after the tool change.`;
 
 describe('the check after the zero says where the machine goes', () => {
   it.each([
