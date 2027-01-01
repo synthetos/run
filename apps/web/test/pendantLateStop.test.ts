@@ -31,7 +31,7 @@ it.each(['rt','cmd','bulk'] as const)('authenticates a stop even as %s becomes o
   }finally{wire.close();}
 });
 
-it('dispatches an authenticated Arm to the endpoint only after DirectUp',async()=>{
+it.each([5,37])('dispatches an authenticated Arm only after DirectUp (features %i)',async features=>{
   const key=await aes(crypto.getRandomValues(new Uint8Array(32)));
   const row={id:16,cmdId:1,machine:42,grantGen:1,tickSeq:1,challenge:[1,2]};
   const bytes=await new Sender(key.seal).send({axes:7,features:5,from:'phone',channel:'cmd'},[row]);
@@ -40,7 +40,7 @@ it('dispatches an authenticated Arm to the endpoint only after DirectUp',async()
   const room={
     dispatchDirect:(_path:string,r:unknown,forward:(value:unknown)=>void)=>forward(r),
   } as unknown as Parameters<typeof traffic>[0];
-  const wire=traffic(room,{...key,features:5,session:vi.fn(),fail:vi.fn(),control});
+  const wire=traffic(room,{...key,features,session:vi.fn(),fail:vi.fn(),control});
   const page={onmessage:vi.fn(),close:vi.fn(),postMessage:vi.fn()};
   const route={page:()=>page,state:vi.fn(),direct:{},record,received:vi.fn()};
   wire.start(route as unknown as Parameters<typeof wire.start>[0]);
@@ -52,6 +52,7 @@ it('dispatches an authenticated Arm to the endpoint only after DirectUp',async()
     page.onmessage({data:{channels}});
     channels[1]!.onmessage({data:bytes.buffer});
     await vi.waitFor(()=>expect(control).toHaveBeenCalledWith(row));
+    expect(route.received).toHaveBeenCalled();
     expect(record).not.toHaveBeenCalled();
   }finally{wire.close();}
 });

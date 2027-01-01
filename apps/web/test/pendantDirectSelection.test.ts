@@ -9,7 +9,7 @@ vi.mock('../src/pendant-worker/directPath.ts',()=>({
   directPath:()=>({up:()=>true,generation:()=>1,send:direct,close:vi.fn()}),
 }));
 
-it.each([[2,255,4,false],[3,5,4,false],[1,4,0,false],[2,5,5,true],[3,1,0,true],[1,5,0,true]] as const)(
+it.each([[2,255,36,false],[2,37,37,true],[3,33,32,true],[3,32,32,false],[2,0,0,false],[1,37,0,true],[3,5,4,false],[1,4,0,false],[2,5,5,true],[3,1,0,true],[1,5,0,true]] as const)(
   'kind %i offering %i selects only %i with direct enabled',async(kind,offer,expected,control)=>{
     const local=await generate(),peer=await generate();
     const pc=await watchRoom(local,{kind,pub:peer.pub,h:new Uint8Array(32),name:'phone',

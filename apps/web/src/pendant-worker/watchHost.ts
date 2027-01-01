@@ -106,9 +106,11 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     },active.send);
     if(token!==epoch) return;
     confirmed=true;
-    controlled=features===5;
+    // Stop kind is for the viewer only. Keep the machine's capability set unchanged.
+    const machineFeatures=features & ~32;
+    controlled=machineFeatures===5;
     publish(active);
-    const route=ctx.route?.open({session,features,pendantId:peer.id,n:number,clientKind:peer.kind},
+    const route=ctx.route?.open({session,features:machineFeatures,pendantId:peer.id,n:number,clientKind:peer.kind},
       active.send,()=>{if(token===epoch) reset(true);});
     // Older viewers discarded Grants before MachineInfo. Only replay the room grant for viewers.
     admission.start(active,probe,route,()=>{if(ctx.route) publish(active);});
