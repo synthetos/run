@@ -163,7 +163,9 @@ export class UpdateController {
     const changes = this.state.value.changes;
     this.patch({ changes: [] });
     const result = await this.#applier.apply(changes);
-    if (result.kind === 'done') this.#readout.reread(result.steps);
+    // A restore that stopped halfway has changed the board too: compare it again, and plan the rest from what it holds now.
+    const ended = result.kind === 'done' || result.kind === 'failed';
+    if (ended && result.steps.some(({ status }) => status !== 'pending' && status !== 'notRun')) this.#readout.reread(result.steps);
   }
   async action(run: () => Promise<string | null>): Promise<void> {
     const before = this.state.value.message;
