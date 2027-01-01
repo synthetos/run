@@ -1,15 +1,20 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
+import { byAttr, one, root } from './tree.ts';
+import { HomingOffNote } from '../src/workspace/homingNote.tsx';
 import { BoardView } from '../src/workspace/views/BoardView.tsx';
-import { boardTab, openBoard, visitTables, requestedPart } from '../src/workspace/boardNavigation.ts';
+import { boardTab, openBoard, viewRequest, visitTables, requestedPart } from '../src/workspace/boardNavigation.ts';
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
 import { clearDraft, setDraft } from '../src/workspace/boardFacts.ts';
+
+vi.mock('../src/workspace/notes/usePublishNotes.ts', () => ({usePublishNotes: vi.fn()}));
 
 const tabs = () => [...renderToString(h(BoardView,{model:null})).matchAll(/data-board-tab="([^"]+)"/g)].map(m=>m[1]);
 afterEach(()=>{
   uiLevel.set('simple');
   openBoard('overview');
+  viewRequest.value = null;
   clearDraft();
 });
 
@@ -24,7 +29,9 @@ it('Simple offers Setup, Firmware and Backups and counts all drafts including ta
 });
 
 it('a homing speeds link opens the Axes table for one visit without changing Simple',()=>{
-  openBoard('axes');
+  const button = one(root(h(HomingOffNote, {})), byAttr('data-action', 'homing-setup'));
+  (button.props['onClick'] as () => void)();
+  expect(viewRequest.value).toBe('board');
   expect(uiLevel.value.value).toBe('simple');
   expect(boardTab.value).toBe('axes');
   expect(tabs()).toContain('axes');
