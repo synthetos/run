@@ -35,6 +35,7 @@ export { G2CORE_EDGE } from './g2core.ts';
 export { BYTE, READ_ONLY_STOP_JOB } from './shared.ts';
 export {
   DIALECTS,
+  namedReturn,
   checkFooterForDialect,
   dialectById,
   footerFitsDialect,

@@ -1,3 +1,4 @@
+import { clearToolOffset } from './commit.ts';
 import { type Word } from '../lex.ts';
 import { type ModelContext } from './context.ts';
 import { selectWcs, setG92 } from './offsets.ts';
@@ -21,6 +22,7 @@ export function resetProgram(ctx: ModelContext): void {
   ctx.plane = d.plane ?? null;
   ctx.motionMode = 'G80';
   setG92(ctx, false, zeroPos(), exactUnc());
+  if (ctx._job.toolOffsetEndsWithProgram) clearToolOffset(ctx);
   selectWcs(ctx, d.wcs ?? null);
   if (ctx._job.programEndStopsOutputs) {
     ctx.spindle = 'off';

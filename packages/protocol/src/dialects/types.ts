@@ -296,7 +296,7 @@ export interface DialectTransport {
  * A preflight block rule, as data for the sanitiser (P0-10, SAFETY §4.7).
  * Every rule has a stable id for reports and a reason with its source.
  */
-export type GcodeRule =
+export type GcodeRule = { readonly fix: string; readonly explanation?: string } & (
   /** Non-whitespace after a comment opener, or an unclosed `(`: TinyG drops it silently. */
   | { readonly id: string; readonly kind: 'textAfterComment'; readonly reason: string }
   /** Any block containing this code (`G28.4`, `G93`, `M201.3`, `M100`). */
@@ -320,7 +320,7 @@ export type GcodeRule =
       readonly max: number;
       readonly counted: readonly string[];
       readonly reason: string;
-    };
+    });
 
 export interface DialectGcode {
   /** G10 L values allowed; any other L is blocked. */
@@ -343,6 +343,16 @@ export interface DialectGcode {
  * only this data: it has no `if (dialect)` branches (RUN_PLAN §5.1 rule 4).
  */
 export interface DialectJobGcode {
+  /** Short name used in file findings. */
+  readonly controllerName: string;
+  /** Whether the host stops for a manual tool change at M6. */
+  readonly manualToolChange: boolean;
+  /** G53 under G91. Distance interpretation is refused. Leave job null until verified. */
+  readonly g53UnderG91: 'distance' | 'machine';
+  /** Whether M2/M30 cancels a tool length offset. */
+  readonly toolOffsetEndsWithProgram: boolean;
+  /** Stored returns move all axes unless a build with named-axis support is known. */
+  readonly storedReturn: 'all' | { readonly namedFrom: number };
   /**
    * G and M codes a job may contain, in canonical form: the letter, the
    * integer without leading zeros and, for a sub-code, the decimal without

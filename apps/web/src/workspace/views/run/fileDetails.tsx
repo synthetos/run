@@ -1,3 +1,6 @@
+import { analysisDialect } from '../../../preview/analysisDialect.ts';
+import { goToSourceLine } from '../../analysisState.ts';
+import { checkNotes, noteText } from '../check/fileNotes.ts';
 import { speedList } from '../../run/boardSpeed.ts';
 import { zeroTooHigh, zeroTooHighText } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
@@ -21,12 +24,12 @@ import { CheckRow } from '../../ui.ts';
 
 const fmtMm = (n: number): string => String(Math.round(n * 100) / 100);
 
-function verdictRows(s: PreviewResult['summary'], stock: string | null, changes: number, review: { board: ComponentChild; checked: boolean }): ComponentChild[] {
+function verdictRows(s: PreviewResult['summary'], stock: string | null, canPass: boolean, review: { board: ComponentChild; checked: boolean }): ComponentChild[] {
   const { board, checked } = review;
   const rows: ComponentChild[] = [];
   if (s.blocked) rows.push(h(CheckRow, { key: 'v', tone: 'danger', label: `Blocked: ${num(Math.max(1, s.counts.block))} ${s.counts.block === 1 ? 'finding stops' : 'findings stop'} this file`, attr: 'verdict' }));
   else if (board) rows.push(board);
-  else if (!checked && !changes && stock === null && !s.counts.warn) rows.push(h(CheckRow, { key: 'v', tone: 'ok', label: 'No problems in the file', attr: 'verdict' }));
+  else if (!checked && canPass && stock === null && !s.counts.warn) rows.push(h(CheckRow, { key: 'v', tone: 'ok', label: 'No problems in the file', attr: 'verdict' }));
   if (stock !== null) rows.push(h(CheckRow, { key: 'stock', tone: 'warn', label: stock, attr: 'stock' }));
   return rows;
 }
@@ -42,6 +45,7 @@ function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
 }
 
 interface Board {
+  readonly snapshot?: import('../../jobUi.ts').JobUi['snapshot'];
   readonly job?: JobSnapshot | null;
   readonly ranges?: SpindleRanges | null;
   /** Opens the view where a tool Run does not know is put right. */
@@ -63,13 +67,23 @@ function toolRows(result: PreviewResult, onView: Board['onView'], leads: boolean
   return rows;
 }
 
-function reviewRows(result: PreviewResult, stock: string | null, { job = null, onView }: Board, changes: number) {
+function reviewRows(result: PreviewResult, stock: string | null, { job = null, onView }: Board, canPass: boolean) {
   const board = boardVerdict(job, result.hash);
   const stopped = Boolean(board) || result.summary.blocked;
   const [first = null, ...others] = toolRows(result, onView, !stopped);
-  const rows = verdictRows(result.summary, stock, changes, { board: board || first, checked: reviewed(job, result.hash) });
+  const rows = verdictRows(result.summary, stock, canPass, { board: board || first, checked: reviewed(job, result.hash) });
   if (stopped) rows.push(first);
   rows.push(...others);
+  return rows;
+}
+
+function fileRows(result: PreviewResult, board: Board, stock: string | null, changes: number) {
+  // The preview can draw with a fallback dialect. Only the selected board can pass Check.
+  const covered = !board.snapshot || analysisDialect(true, board.snapshot.classification?.dialectId, board.snapshot.classification?.mode === 'readOnly').note === null;
+  const notes = covered ? checkNotes(result, board.snapshot) : [];
+  const rows = reviewRows(result, stock, board, covered && !changes && !notes.length);
+  for (const note of notes) rows.push(h('li', { key: note.kind },
+    h('button', { type: 'button', class: 'link', 'data-file-note':note.kind, onClick: () => goToSourceLine(note.line) }, noteText(note))));
   return rows;
 }
 
@@ -80,7 +94,7 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
 
   const counts = shownCounts(result);
   const changes = counts.change;
-  const rows = reviewRows(result, stock, board, changes);
+  const rows = fileRows(result, board, stock, changes);
   for (const f of s.blocks ?? []) rows.push(h('li', { class: 'tone-danger' }, '× ', f.line ? 'Line '+f.line+' · ' : '', f.message));
   if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));

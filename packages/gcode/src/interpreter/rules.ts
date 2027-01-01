@@ -42,7 +42,7 @@ export function queuedRule({ codes, r, letters, out }: QueuedRuleInput): void {
 
 interface QueuedRuleInput {
   codes: readonly string[];
-  r: { readonly id: string; readonly kind: "queuedCommandsPerLine"; readonly max: number; readonly counted: readonly string[]; readonly reason: string; };
+  r: Extract<GcodeRule, { kind: 'queuedCommandsPerLine' }>;
   letters: ReadonlySet<string>;
   out: GcodeRule[]
 }
