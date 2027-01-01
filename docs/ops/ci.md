@@ -60,6 +60,11 @@ It does real work in two cases:
   and `packages/safety/vitest.stryker.config.ts`:** an incremental pass
   against the restored results. Time limit 20 minutes.
 
+What a PR changes is read from GitHub's merge commit against its first parent,
+the main it is tested with. The PR's recorded `base.sha` is not used: it can be
+an older main, and then main's own later changes counted as the PR's. If the
+merge commit cannot be read, the job runs.
+
 On pushes to main and on other PRs the job starts, finds nothing to do and
 skips its steps. Editing SAFETY.md, `docs/safety/OLD-S.md`, `.nvmrc`,
 `package.json`, `pnpm-lock.yaml`, `test-fixtures/` or this workflow no longer
