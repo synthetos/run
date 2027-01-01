@@ -1,3 +1,4 @@
+import { keepBlock, type Block } from '../src/session/job/summaryBlocks.ts';
 import { complete } from '../src/session/steps.ts';
 import { checkFile } from '../src/session/job/loadRunner.ts';
 import { reduceWorkspace } from '../src/session/loadCompletion.ts';
@@ -106,4 +107,12 @@ describe('more of the job layer, through its edges', () => {
     expect(two.job?.events.at(-1)?.text).toMatch(/, 2 tool changes\.$/);
     expect((await ready('G21\n$H\nM30')).job?.events.at(-1)?.text).toBe("Checked with this board's values: 1 finding stops this file.");
   });
+});
+
+it('keeps at most eight samples even if every rule differs', () => {
+  const blocks: Block[] = [];
+  const rules = ['first-character', 'n-word-stripped', 'axis-mode', 'inhibited-axis', 'dropped-empty',
+    'read-only-dialect', 'control-byte', 'unclosed-comment', 'realtime-character'] as const;
+  rules.forEach((rule, i) => keepBlock(blocks, { line: i + 1, rule, message: 'Same wording' }));
+  expect(blocks.map(b => b.rule)).toEqual(rules.slice(0, 8));
 });

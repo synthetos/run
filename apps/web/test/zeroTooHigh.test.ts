@@ -25,7 +25,7 @@ function blocked(lowerZero: boolean): JobSnapshot {
   const block = { kind: 'outside' as const, line: 2, text: `line 2: ${LIMIT}`, ...(lowerZero ? { lowerZero: true as const } : {}) };
   const base = job();
   return { ...base, hash: result.hash, phase: 'blocked', report: { ...base.report!, blocked: true, counts: { block: 1, warn: 0, change: 0, info: 0 },
-    blocks: [{ line: 2, message: LIMIT }], travel: { block, confirm: null } } };
+    blocks: [{ rule: block.kind, line: 2, message: LIMIT }], travel: { block, confirm: null } } };
 }
 
 function check(state: JobSnapshot): El {

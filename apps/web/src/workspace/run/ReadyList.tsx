@@ -31,6 +31,13 @@ interface Presses {
 /** Home moves the machine and Set machine zero changes where zero is: both wait, with the reason as the title only. */
 const waits = (id: ReadyActionId, wait: string | null) => wait !== null && (id === 'home' || id === 'machine-zero') ? { disabled: true, title: wait } : {};
 
+function modeReason(item: ReadyItem) {
+  return h('details', { class: 'ready-text ready-modes', key: item.summary },
+    h('summary', null, h('strong', { class: 'ready-label' }, item.label),
+      h('span', { class: 'ready-summary', 'data-ready-summary': item.id }, item.summary)),
+    item.moreAboutModes?.map(line => h('div', null, line)));
+}
+
 function Item({ item, onAction, wait }: Presses & { readonly item: ReadyItem }): ComponentChild {
   const restricted = item.actions.some(a => a.id === 'connect') && accountIdentity.value?.canConnect === false;
   return h(
@@ -38,7 +45,7 @@ function Item({ item, onAction, wait }: Presses & { readonly item: ReadyItem }):
     { class: `ready-item mark-${item.mark}`, 'data-ready-item': item.id, 'data-mark': item.mark },
     item.mark === 'info' ? infoMark() : h('span', { class: 'ready-mark', 'aria-hidden': 'true' }, MARK_TEXT[item.mark]),
     h('span', { class: 'sr-only' }, `${MARK_WORDS[item.mark]}: `),
-    h('span', { class: 'ready-text' }, h('strong', { class: 'ready-label' }, item.label), h('span', { class: 'ready-summary', 'data-ready-summary': item.id }, restricted ? CONNECT_RESTRICTED : item.summary),
+    item.moreAboutModes ? modeReason(item) : h('span', { class: 'ready-text' }, h('strong', { class: 'ready-label' }, item.label), h('span', { class: 'ready-summary', 'data-ready-summary': item.id }, restricted ? CONNECT_RESTRICTED : item.summary),
       item.comparison?.map(line => h('small', { class: 'ready-zero', key: line }, line.replace(/([XYZ]) /g, '$1\u00a0')))),
     restricted || item.actions.length === 0
       ? null
