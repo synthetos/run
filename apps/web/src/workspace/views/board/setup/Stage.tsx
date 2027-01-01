@@ -84,7 +84,7 @@ function FlatStage({editor,motor,choose,id,select,place,busy}:StageProps) {
         return <button type="button" key={m.id} aria-label={m.name}
           data-flat-place={empty ? m.id : undefined} data-over={over===m.id}
           class={empty?'bs-empty':''} disabled={!active && !(empty && editor.editable(m.keys.power))}
-          aria-pressed={m===motor||shared.includes(m)} style={{left:50+m.spot[0]/1.14+'%'}}
+          aria-pressed={m===motor} data-partner={shared.includes(m)} style={{left:50+m.spot[0]/1.14+'%'}}
           onClick={()=>choose(m)}>
           {active ? <><span class="bs-leads"/><span class="bs-motor"/></> : empty?'＋':'–'}
           <b data-short={empty ? m.connector : undefined}>{active && axis ? axis.name : m.name}</b>

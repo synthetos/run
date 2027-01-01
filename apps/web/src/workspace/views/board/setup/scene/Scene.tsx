@@ -6,7 +6,7 @@ import { pendingPlan } from '../../../../settings/pending.ts';
 import { selectedMachine } from '../../../../library.ts';
 import { freePlaces, items, partners } from '../parts.ts';
 import { type StageProps } from '../Stage.tsx';
-import { Outline } from './Outline.tsx';
+import { Outline, Terminal } from './Outline.tsx';
 import { portraits } from './portraits.ts';
 import { shapes } from './shapes.ts';
 import { watchDrag } from './drag.ts';
@@ -31,6 +31,9 @@ export function Scene(props: StageProps & { ready: () => void; fail: () => void 
   const [drag, setDrag] = useState<Drag>();
   const parts = connected(props);
   const focus = parts.find((p) => p.item.id === id)?.item;
+  const terminal = drag
+    ? drag.over
+    : parts.find((p) => p.item.id === id && (p.kind === 'switch' || p.kind === 'coolant'))?.item;
   const view = drag ? dragView(size.width, size.height, drag.kind) : setupView(size.width, size.height, focus);
   const kind = drag?.kind ?? inputKind(id);
   const free = freePlaces(board, values, kind);
@@ -80,10 +83,11 @@ export function Scene(props: StageProps & { ready: () => void; fail: () => void 
   }, [scene, size, key, focus?.id, drag]);
   return (
     <div class="bs-room" data-drag={!!drag} data-open={!!drag || !!id} data-focus={!!focus}>
-      <canvas ref={canvas} aria-hidden="true" />
       {free.map((item) => (
-        <Outline key={'slot-' + item.id} {...{ item, kind, view, picture }} active={drag?.over?.id === item.id} />
+        <Outline key={'slot-' + item.id} {...{ item, kind, view }} active={drag?.over?.id === item.id} />
       ))}
+      <canvas ref={canvas} aria-hidden="true" />
+      {terminal && <Terminal {...{view,picture}} item={terminal}/>}
       <Labels {...{ props, view, kind, free, parts, drag }} />
       {drag?.over && <strong class="bs-target">{drag.over.name}</strong>}
       <Coils editor={editor} view={view} />
@@ -124,6 +128,21 @@ function Coils({ editor, view }: { editor: StageProps['editor']; view: ReturnTyp
   );
 }
 
+// Anchor axis letters below the projected front edge, including at phone zoom.
+function motorFrame(view: ReturnType<typeof setupView>, x: number, z: number) {
+  const r = shapes.motor.halfWidth * shapes.motor.scale;
+  const [left, bottom] = project(view, [x - r, floor, z + r]);
+  const [right] = project(view, [x + r, floor, z + r]);
+  const [, top] = project(view, [x, floor + shapes.motor.height * shapes.motor.scale, z - r]);
+  return {
+    left: (left + right) / 2 + 'px',
+    top: bottom + 'px',
+    width: right - left + 'px',
+    height: bottom - top + 'px',
+    transform: 'translate(-50%,-100%)',
+  };
+}
+
 function Labels({
   props,
   view,
@@ -151,7 +170,8 @@ function Labels({
     const isMotor = 'connector' in item;
     const axis = isMotor && board.axes.find((a) => a.value === values[item.keys.axis]);
     const [left, top] = project(view, [x, floor, z]);
-    const active = id === item.id || (isMotor && shared.some((m) => m.id === item.id));
+    const partner = isMotor && shared.some((m) => m.id === item.id);
+    const frame = isMotor && !empty ? motorFrame(view, x, z) : {};
     const refused = 'key' in item && board.inputs.some((i) => i.axis === item.axis && conflicts.has(i.key));
     return (
       <button
@@ -164,8 +184,9 @@ function Labels({
         data-refused={refused}
         title={item.name}
         aria-label={item.name}
-        aria-pressed={active}
-        style={{ left: left + 'px', top: top + 'px' }}
+        aria-pressed={id === item.id}
+        data-partner={partner}
+        style={{ left: left + 'px', top: top + 'px', ...frame }}
         onClick={() => (empty ? place(k, item.id) : isMotor ? choose(item) : select(item.id))}
       >
         {empty && !drag && '＋'}

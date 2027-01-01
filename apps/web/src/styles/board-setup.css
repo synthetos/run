@@ -133,16 +133,15 @@
 .bs-flat { display:contents; }
 .bs-room { position:absolute;inset:0;overflow:hidden; }
 .bs-stage[data-3d=false] .bs-room { visibility:hidden; }
-.bs-room canvas { width:100%;height:100%; }
+.bs-room canvas { position:relative;width:100%;height:100%; }
 .bs-room button[data-place],.bs-room button.bs-coil { position:absolute;transform:translate(-50%,-80%);padding:0;background:transparent!important;border:2px solid transparent;min-height:0;color:var(--muted);width:5cqh;height:5cqh; }
 .bs-room button[data-kind=motor] { width:14cqh;height:15cqh; }
 .bs-room button[data-place] b { position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:600 13px/1 var(--cond); }
-.bs-room button[data-kind=motor] b { top:124%;bottom:auto;white-space:nowrap; }
+.bs-room button[data-kind=motor] b { top:calc(100% + 5px);bottom:auto;white-space:nowrap; }
 .bs-room button[data-place] strong { display:block;color:var(--ink);font:600 min(28px,4.6cqh)/1 var(--cond); }
 .bs-room button[data-free=true] { border:2px dashed var(--muted);transform:translate(-50%,-50%);height:4cqh;font-size:18px; }
 .bs-room button[data-free=true][data-kind=motor] { height:14cqh; }
 .bs-room[data-open=true] button[data-free=true],.bs-room button[data-place][aria-pressed=true] { border-color:var(--blue); }
-.bs-room button[data-over=true] { background:var(--blue-wash)!important; }
 .bs-room button.bs-coil { width:10cqh;height:6cqh;transform:translate(-50%,-50%); }
 .bs-target { position:absolute;top:8px;left:50%;transform:translateX(-50%); }
 .bs-parts button:enabled { cursor:grab;user-select:none; }
@@ -162,11 +161,10 @@
 .bs-flat .bs-held.bs-motor { width:15cqh; }
 .bs-flat:has(.bs-held) button[data-flat-place] { border:2px dashed var(--blue); }
 .bs-flat button[data-over=true] { outline:3px solid var(--blue); }
-.bs-room button[data-refused=true] b { color:var(--danger); }
+
 .bs-room .bs-outline { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 5; }
 .bs-room[data-open=true] .bs-outline { stroke:var(--blue); }
 .bs-room .bs-outline[data-active=true] { fill:none;stroke-dasharray:none; }
-.bs-room button[data-place][data-free=true]:not(:hover) { border-color:transparent;background:transparent!important; }
 .bs-room button[data-over=true] b { color:var(--blue); }
 .bs-room .bs-target { font:600 20px var(--cond);color:var(--blue); }
 
@@ -174,13 +172,11 @@
 .bs-parts button:is(:disabled,[data-fixed=true]) img { touch-action:auto; }
 
 .bs-room button[data-kind=spindle] b { bottom:205%; }
-.bs-room button[data-kind=motor][data-free=true] b { top:105%; }
 .bs-room button[data-kind=coolant] b { bottom:158%; }
 .bs-room button[data-kind=probe] b { bottom:115%; }
 .bs-room .bs-target { pointer-events:none; }
 @media(max-width:600px) {
   .bs-room button[data-kind=motor] { width:10cqh; }
-  .bs-room button[data-kind=motor] b { top:114%; }
   .bs-room button[data-kind=spindle] b { bottom:225%; }
 }
 .bs-room button[data-place][data-kind=switch] b { width:min-content;white-space:normal;text-align:center; }
@@ -258,4 +254,20 @@
   .bs-panel .bs-foot small { display:flex; align-items:center; gap:6px; line-height:1.2; }
   .bs-panel .bs-foot small button { flex:none; min-height:32px; padding:4px 8px; }
   .bs-panel .bs-foot:empty { min-height:0; border:0; padding:0; }
+}
+
+/* The transparent 3D canvas occludes floor markings, never terminal marks. */
+.bs-terminal { position:absolute; pointer-events:none; border:2px solid var(--blue); border-radius:2px; }
+.bs-room[data-drag=true] button[data-place][data-free=true], .bs-room button[data-place][data-free=true]:not(:hover) { border-color:transparent; }
+.bs-room button[data-place][data-free=true][data-kind=motor] b { top:calc(100% + 3cqh + 3px); }
+.bs-room[data-drag=true] button[data-free=true][data-kind=switch] b { bottom:calc(100% + 1cqh + 5px); }
+.bs-room[data-drag=true] button[data-free=true] b { background:var(--sheet); border-radius:2px; }
+.bs-grid button[data-partner=true] { border:2px dashed var(--blue); }
+.bs-room button[data-refused=true][data-place] { color:var(--danger); border-color:currentColor; }
+.bs-room button[data-kind=motor]:is([aria-pressed=true],[data-partner=true]) strong { color:var(--blue); }
+.bs-foot[data-dragging=true] button { visibility:hidden; }
+@media (max-width:760px) {
+  .bs-room[data-focus=true] button[data-place][data-kind=switch] { width:18px; height:16px; transform:translate(-50%,-61%); border-radius:3px; }
+  .bs-panel .bs-body:has(.bs-axes + p) .bs-axes button { height:44px; }
+  .bs-panel .bs-body:has(.bs-axes + p) .bs-axes small { margin-top:3px; padding-top:2px; }
 }

@@ -20,7 +20,12 @@ async function openBoard(page:Page,width:number,settings:Record<string,number>) 
 async function shot(page:Page,name:string) {
   const dir=process.env['BOARD_PROOF'];
   for(let i=0;i<2;i++)await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
-  if(dir) await page.screenshot({path:dir+'/'+name+'-'+page.viewportSize()!.width+'-dark.png',animations:'disabled'});
+  if(!dir || !['pair','refused','switch','coolant-chosen','drag-one','drag-switch'].includes(name))return;
+  for(const colorScheme of ['dark','light'] as const){
+    await page.emulateMedia({colorScheme});
+    await page.screenshot({path:dir+'/'+name+'-'+page.viewportSize()!.width+'-'+colorScheme+'.png',animations:'disabled'});
+  }
+  await page.emulateMedia({colorScheme:'dark'});
 }
 
 async function drag(page:Page,kind:string,count:number,index:number) {
@@ -46,6 +51,10 @@ async function drag(page:Page,kind:string,count:number,index:number) {
     expect(Math.max(...offsets)).toBeLessThan(4);
   }
   const labels=await targets.locator('b').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect()));
+  for(const label of labels){
+    expect(label.bottom).toBeLessThanOrEqual(canvas.y+canvas.height);
+    expect(label.top).toBeGreaterThanOrEqual(canvas.y);
+  }
   for(let i=1;i<labels.length;i++)expect(labels[i]!.left).toBeGreaterThanOrEqual(labels[i-1]!.right);
 }
 
@@ -64,6 +73,8 @@ for(const width of [1280,390]) {
     await panel.getByRole('button',{name:'Close',exact:true}).click();
     await drag(page,'motor',3,2);
     await shot(page,'drag-one');
+    await expect(write).toBeHidden();
+    expect(await page.locator('.bs-outline[data-active=true]').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement!.querySelector('canvas')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     await page.mouse.up();
     await panel.getByRole('button',{name:'Close',exact:true}).click();
     await panel.getByText('Discard',{exact:true}).click();
@@ -98,6 +109,14 @@ for(const width of [1280,390]) {
     const y=await top();
     if(width===1280)await expect(panel.getByLabel('Belt pitch')).toBeInViewport({ratio:1});
     await shot(page,'pair');
+    await expect(panel.getByText('Moves Y together with Motor 2.')).toBeInViewport({ratio:1});
+    const motors=page.locator('.bs-room button[data-kind=motor]');
+    await expect(motors.locator('strong')).toHaveCount(4);
+    await expect(motors.and(page.locator('[aria-pressed=true]'))).toHaveCount(1);
+    await expect(page.locator('.bs-room [data-place=motor2]')).toHaveCSS('border-top-style','dashed');
+    for(const label of await motors.locator('strong').all()){
+      expect(await label.evaluate(el=>el.getBoundingClientRect().top-el.closest('button')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(1);
+    }
     await press('Close');
     await panel.locator('[data-part=switch]').click();
     await press('X max');
@@ -106,6 +125,14 @@ for(const width of [1280,390]) {
     expect(await top()).toBe(y);
     await expect(panel.locator('.bs-issue')).toBeInViewport({ratio:1});
     await shot(page,'refused');
+    const conflicts=page.locator('.bs-room [data-refused=true]');
+    await expect(conflicts).toHaveCount(2);
+    await expect.poll(()=>conflicts.evaluateAll(nodes=>{
+      const danger=getComputedStyle(document.querySelector('.bs-issue')!).color;
+      for(const el of nodes)if(getComputedStyle(el).borderTopColor!==danger)return false;
+      return nodes.length===2;
+    })).toBe(true);
+    await expect(page.locator('.bs-terminal')).toBeVisible();
     await press('Stop homing at X min');
     await expect(write).toBeEnabled();
     expect(await top()).toBe(y);
