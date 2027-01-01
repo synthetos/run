@@ -107,7 +107,15 @@ test('after a restart and Later the card leads to Check… first', async ({ page
   await step(page, 'zero').click();
   await expect(card(page)).toContainText('Press Check… in Position first.');
   await expect(card(page)).not.toContainText('Jog the tool');
+  // Check… is the next press: Next works and is not blue.
+  await expect(next(page)).toBeEnabled();
+  await expect(next(page)).not.toHaveClass(/primary/);
+  const place = await next(page).boundingBox();
   await shots(page, 'restart-later');
+  await step(page, 'check').click();
+  await expect(next(page)).toHaveClass(/primary/);
+  const blue = await next(page).boundingBox();
+  expect([place?.y, place?.height]).toEqual([blue?.y, blue?.height]);
 });
 
 test('at a tool change the Z step is ticked once Z is zeroed, and its button is not blue any more', async ({ page }) => {

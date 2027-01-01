@@ -40,10 +40,11 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const receipt = useReceipt(ui, result);
   const again = zeroAgain(ui, result);
   const current = currentFacts(result, ui);
+  const ask = zeroAsk(ui.snapshot, block);
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
-  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: tooHigh || zeroComesNext(ui.snapshot, again) },
+  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: tooHigh || ask.press === 'check' || zeroComesNext(ui.snapshot, again) },
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui, result), tooHigh, again, ask: zeroAsk(ui.snapshot, block) }),
+      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui, result), tooHigh, again, ask }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onView }),
