@@ -33,10 +33,13 @@ it('an analysis that never ran knows nothing', () => {
 });
 
 it.each<[string, string[], object]>([
-  ['moves its zero with G92', ['G92 Z10'], { known: false }],
+  ['moves its zero with G92', ['G92 Z10'], { known: false, moves: true }],
+  ['sets its zero with G92 where the tool starts', ['G92 X0 Y0 Z0'], { known: false, moves: true }],
+  ['moves its zero with G92 after it wrote it', ['G10 L2 P1 Z-9', 'G92 Z10'], { known: false }],
+  ['moves its zero with G92 after it took the tool length away', ['G49', 'G92 Z10'], { known: false }],
   ['takes up the stored G92 with a G92 without axes', ['G92'], { known: false }],
   ['takes up the stored G92 with G92.3', ['G92.3'], { known: false }],
-  ['sets a tool length', ['G43.1 Z4'], { known: false }],
+  ['sets a tool length', ['G43.1 Z4'], { known: false, moves: true }],
   ['moves only a rotary axis', ['G92 A0'], { known: true }],
   ['sets a tool length for a rotary axis only', ['G43.1 A4'], { known: true }],
   ['takes the board\'s G92 away', ['G92.1'], { known: true, clears: true }],
@@ -44,8 +47,8 @@ it.each<[string, string[], object]>([
   ['takes the board\'s tool length away', ['G49'], { known: true, clears: true }],
   ['takes its own G92 away', ['G92 Z10', 'G92.1'], { known: true, clears: true }],
   ['takes its own tool length away', ['G43.1 Z5', 'G49'], { known: true, clears: true }],
-  ['suspends its G92 and takes it up again', ['G92 Z10', 'G92.2', 'G92.3'], { known: false }],
-  ['suspends its G92, and a rotary G92 takes it up again', ['G92 Z10', 'G92.2', 'G92 A0'], { known: false }],
+  ['suspends its G92 and takes it up again', ['G92 Z10', 'G92.2', 'G92.3'], { known: false, moves: true }],
+  ['suspends its G92, and a rotary G92 takes it up again', ['G92 Z10', 'G92.2', 'G92 A0'], { known: false, moves: true }],
 ])('a file that %s before the cut', (_name, lines, expected) => {
   const { shift: _shift, ...before } = cuts('G54', ...lines, 'G1 Z-1 F100');
   expect(before).toEqual({ systems: ['G54'], ...expected });

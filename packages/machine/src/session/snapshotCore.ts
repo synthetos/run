@@ -66,6 +66,8 @@ export interface JobView {
     readonly moved: boolean | null;
     /** Where Z zero goes, when not to the active system. */
     readonly zero?: ToolZeroView | null;
+    /** Z was zeroed at this stop, and its read-back came. */
+    readonly zeroed?: true;
   } | null;
   /** Only an interrupted idle review may be submitted again automatically. */
   readonly retryCheck?: boolean;

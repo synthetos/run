@@ -117,10 +117,15 @@ describe('what the page is told', () => {
   it('the position in the system the zero goes to, before and after the zero', async () => {
     const h = await atChange(file(...CUT('G54')));
     const zero = () => h.session.snapshot.job?.toolChange?.zero;
+    const done = () => h.session.snapshot.job?.toolChange?.zeroed;
+    expect(done()).toBeUndefined();
     expect(h.session.state.live.pos.z).toBeCloseTo(15, 3); // in G55
     expect(zero()).toMatchObject({ system: 'G54', work: { x: 0, y: 0, z: 5 }, offset: { z: -10 }, refusal: null });
     h.session.request({ intent: 'setWorkZero', axes: ['z'] });
+    // Sent is not done: only the read-back is.
+    expect(done()).toBeUndefined();
     await h.run(3000);
+    expect(done()).toBe(true);
     expect(h.session.state.notices.change?.kind).toBe('done');
     // The total offset read back is the active system's: not the point that was zeroed.
     expect(h.session.state.notices.change?.workZero).toBeUndefined();
@@ -145,6 +150,55 @@ describe('what the page is told', () => {
     expect(without({ live: { ...state.live, coor: undefined } as never })).toMatchObject({ system: 'G54', work: null, offset: { z: -10 } });
     // An axis the offset does not hold has no number.
     expect(without(values('g54', { ...g54, value: { z: -10 } }))?.work).toEqual({ z: 5 });
+  });
+});
+
+describe('"Z was zeroed here" is for that stop only', () => {
+  const TEXT = file(...CUT('G54'));
+  const change = (h: Harness) => h.session.snapshot.job?.toolChange;
+  const atTool = (h: Harness, tool: number) => runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange' && change(h)?.tool === tool);
+
+  it('the second tool change of a job starts without it', async () => {
+    const h = await zeroedAtChange(file(...CUT('G54'), 'M5', 'T2 M6', 'S1000 M3', ...CUT('G54')));
+    expect(change(h)).toMatchObject({ tool: 1, zeroed: true });
+    const answer = h.session.resumeChecked({ intent: 'resume' });
+    await h.run(5);
+    expect(await answer).toEqual({ allowed: true });
+    expect(await atTool(h, 2)).toBe(true);
+    await h.run(1000);
+    expect(change(h)?.zeroed).toBeUndefined();
+  });
+
+  it('after Stop job the same file starts without it', async () => {
+    const h = await zeroedAtChange(TEXT);
+    expect(change(h)?.zeroed).toBe(true);
+    expect(h.session.request({ intent: 'stopJob' })).toEqual({ allowed: true });
+    await h.run(12_000);
+    expect(h.session.snapshot.job?.phase).toBe('stopped');
+    await start(h, TEXT);
+    expect(await atTool(h, 1)).toBe(true);
+    await h.run(1000);
+    expect(change(h)?.zeroed).toBeUndefined();
+  });
+
+  it('after a reset of the board the same file starts without it', async () => {
+    const h = await zeroedAtChange(TEXT);
+    expect(change(h)?.zeroed).toBe(true);
+    h.device.receive(0x18, false);
+    await h.run(4000);
+    expect(h.session.snapshot.job?.phase).toBe('failed');
+    h.session.request({ intent: 'ackFault' });
+    await h.run(5000);
+    expect(h.session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    await h.run(5000);
+    expect(h.session.snapshot.overlays).toEqual([]);
+    // After a restart the zeros are set again before Start.
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    await h.run(3000);
+    await start(h, TEXT);
+    expect(await atTool(h, 1)).toBe(true);
+    await h.run(1000);
+    expect(change(h)?.zeroed).toBeUndefined();
   });
 });
 

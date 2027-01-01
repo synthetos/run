@@ -22,8 +22,9 @@ export function queueMotionLine(t: MotionTx, line: string, intent: Intent): void
   queueLine(t, line, intent);
 }
 
+/** A `!` starts no dwell, and a stop repeats it: restarting the wait with it would never let it end (job/shared.ts). */
 export function writeRealtime(t: MotionTx, name: 'feedhold' | 'flush' | 'resume', intent: Intent): void {
-  restartDwellWait(t);
+  if (name !== 'feedhold') restartDwellWait(t);
   const realtime = dialect(t.s).realtime;
   const byte = name === 'feedhold' ? realtime.feedhold.byte : name === 'flush' ? (realtime.flush as { readonly byte: number }).byte : realtime.resume.byte;
   t.set({ sent: { ...t.s.sent, realtime: t.s.sent.realtime + 1 } });

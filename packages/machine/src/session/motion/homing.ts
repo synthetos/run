@@ -1,3 +1,4 @@
+import { checkAgain } from '../changeReceipt.ts';
 import { settleCutJob } from '../cutJob.ts';
 import { retireAlarmNotices } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
@@ -128,6 +129,12 @@ export function onPositionRead(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'
   // Nothing else of ours runs and the base is idle-class (an alarm meanwhile has moved it to ALARM): follow the homing state.
   if (t.s.motion !== null || !SETTLE_BASES.has(t.s.base)) return;
   t.set({ base: settledBase(t.s) });
+  if (then === 'homed') checkHomed(t);
+}
+
+/** The travel of an open file was judged with this axis not homed (travelCheck.ts). An unknown position comes first. */
+function checkHomed(t: MotionTx): void {
+  if (t.s.base !== 'CONNECTED_UNKNOWN') checkAgain(t);
 }
 
 function settledBase(s: SessionState): SessionState['base'] {

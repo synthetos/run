@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { ownTools } from './ownTools.ts';
 import { connect, open, phase, press, start, zigzag } from './jobFlow.ts';
 
 const sizes = [
@@ -35,6 +36,9 @@ async function measure(page: Page, state: string) {
     });
     const label = state + ' ' + width + 'x' + height;
     if (process.env['MEASURE_JOB']) console.log(label, JSON.stringify(m));
+    if (process.env['M_PROOF'] && width === 1280 && height === 700) {
+      await page.screenshot({ path: process.env['M_PROOF'] + '/dock-' + state + '.png' });
+    }
     heights.push(m.card);
     expect.soft(m.handle, label).toBe(true);
     expect.soft(m.lines, label).toBeGreaterThanOrEqual(44);
@@ -50,12 +54,15 @@ async function measure(page: Page, state: string) {
 }
 test('during a job the dock can grow without losing stop controls', async ({ page }) => {
   test.setTimeout(85000);
+  await ownTools(page);
   const worker = await connect(page);
-  await open(page, zigzag(32, ['M0', 'G1 X1 F800', 'T2 M6', 'G1 X2 F800']));
+  await open(page, zigzag(48, ['M0', 'G1 X1 F800', 'T2 M6', 'G1 X2 F800'], ['T1 M6', '(Operation: Pocket)']));
   await start(page);
   const wait = (p: string) => expect.poll(() => phase(worker), { timeout: 30000 }).toBe(p);
   await wait('running');
   await page.locator('[data-tab=gcode]').click();
+  await expect(page.locator('.run-operation')).toContainText('Pocket');
+  await expect(page.locator('.run-data .job-facts dt')).toHaveText(['Tool', 'Next']);
   const running = await measure(page, 'running');
   await page.locator('[data-region="machine-strip"] [data-safety="W2"]').click();
   await wait('paused');
@@ -67,7 +74,7 @@ test('during a job the dock can grow without losing stop controls', async ({ pag
   expect.soft(await measure(page, 'programStop')).toEqual(running);
   await press(resume.first());
   await wait('toolChange');
-  await measure(page, 'toolChange');
+  expect.soft(await measure(page, 'toolChange')).toEqual(running);
   const handle = page.locator('.dock-resizer');
   await expect(handle).toBeVisible();
   await handle.press('End');
@@ -128,3 +135,33 @@ async function resizePaused(page: Page) {
   await expect(page.locator('.dock')).not.toHaveAttribute('data-dock-sized', '');
   await page.locator('[data-tab=gcode]').click();
 }
+
+test('two tools keep Next clear of the phone bar and two G-code lines on a short laptop', async ({ page }) => {
+  await ownTools(page);
+  await connect(page);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.locator('[data-job-step="file"]').click();
+  await page.locator('[data-sample="mounting-plate"]').click();
+  await expect(page.locator('[data-preview="file-name"]')).toHaveText('mounting-plate.nc');
+  await page.locator('[data-job-step="check"]').click();
+  await expect(page.locator('.check-tool')).toHaveCount(2);
+  await expect(page.locator('.check-card')).not.toContainText('Checking with this board');
+  await page.locator('[data-tab=gcode]').click();
+  const list = page.locator('.dock .preview-list');
+  await expect(list.locator('.preview-row').first()).toBeVisible();
+  if (process.env['M_PROOF']) await page.screenshot({ path: process.env['M_PROOF'] + '/check-desktop.png' });
+  const visible = await list.evaluate(el => {
+    const frame = el.getBoundingClientRect();
+    return Array.from(el.querySelectorAll('.preview-row')).filter(row => {
+      const box = row.getBoundingClientRect();
+      return box.height > 0 && box.top >= frame.top && box.bottom <= frame.bottom;
+    }).length;
+  });
+  expect.soft(visible).toBeGreaterThanOrEqual(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const next = page.locator('[data-action=job-step-next]');
+  await expect(next).toHaveText('Next: Run');
+  if (process.env['M_PROOF']) await page.screenshot({ path: process.env['M_PROOF'] + '/check-phone.png' });
+  const box = (await next.boundingBox())!;
+  expect.soft(box.y + box.height).toBeLessThanOrEqual((await page.locator('[data-region=rail]').boundingBox())!.y);
+});
