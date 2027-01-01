@@ -115,7 +115,7 @@
 
 /* Keep the tool-change facts and Zero Z in reach above the fixed footer. */
 .job-work-panel .job-stop.tool-change { padding-block: 0; }
-.job-work-panel .tool-change .tool-steps { gap: 4px; margin-block: 6px; }
+.job-work-panel .tool-change .tool-steps { gap: 2px; margin-block: 3px; }
 .job-work-panel .tool-change .tool-steps li { margin: 0; padding-block: 0; }
 .job-work-panel .job-stop.tool-change .job-facts { row-gap: 2px; }
-.job-work-panel .job-stop.tool-change .job-facts > div { padding-block: 2px; }
+.job-work-panel .job-stop.tool-change .job-facts > div { padding-block: 1px; }

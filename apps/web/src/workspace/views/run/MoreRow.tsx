@@ -1,4 +1,4 @@
-import { h, type ComponentChild, type ComponentChildren } from 'preact';
+import { h, type ComponentChild, type ComponentChildren, type TargetedMouseEvent } from 'preact';
 import { JOB_STEPS, type JobStep } from '../../jobWorkflow.ts';
 import { stored } from '../../storage.ts';
 
@@ -12,16 +12,20 @@ export function moreOpen(step: JobStep): boolean {
 interface Props {
   readonly step: JobStep;
   readonly label: string;
+  readonly onOpen?: (button: HTMLButtonElement) => void;
   readonly changed?: number;
   readonly children?: ComponentChildren;
 }
 
-export function MoreRow({ step, label, changed = 0, children }: Props): ComponentChild {
+export function MoreRow({ step, label, onOpen, changed = 0, children }: Props): ComponentChild {
   const choice = choices.get(step);
   const open = choice?.value.value ?? false;
   const id = 'job-more-' + step;
   return h('div', { class: 'job-more' },
-    h('button', { type: 'button', 'aria-expanded': open, 'aria-controls': id, onClick: () => choice?.set(!open) },
+    h('button', { type: 'button', 'aria-expanded': open, 'aria-controls': id, onClick: (e: TargetedMouseEvent<HTMLButtonElement>) => {
+      if (!open) onOpen?.(e.currentTarget);
+      choice?.set(!open);
+    } },
       h('svg', { viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': true },
         h('path', { d: 'M2 5l5 5 5-5', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 })),
       open ? 'Fewer' : 'More · ' + label,

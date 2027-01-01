@@ -1,6 +1,6 @@
 import { analysisDialect } from '../../../preview/analysisDialect.ts';
-import { goToSourceLine } from '../../analysisState.ts';
-import { checkNotes, noteText } from '../check/fileNotes.ts';
+import { FileNoteList } from '../check/FileNoteList.tsx';
+import { checkNotes } from '../check/fileNotes.ts';
 import { speedList } from '../../run/boardSpeed.ts';
 import { zeroTooHigh, zeroTooHighText } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
@@ -82,8 +82,7 @@ function fileRows(result: PreviewResult, board: Board, stock: string | null, cha
   const covered = !board.snapshot || analysisDialect(true, board.snapshot.classification?.dialectId, board.snapshot.classification?.mode === 'readOnly').note === null;
   const notes = covered ? checkNotes(result, board.snapshot) : [];
   const rows = reviewRows(result, stock, board, covered && !changes && !notes.length);
-  for (const note of notes) rows.push(h('li', { key: note.kind },
-    h('button', { type: 'button', class: 'link', 'data-file-note':note.kind, onClick: () => goToSourceLine(note.line) }, noteText(note))));
+  if (notes.length) rows.push(h(FileNoteList, {key:'notes',notes}));
   return rows;
 }
 
@@ -96,7 +95,8 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
   const changes = counts.change;
   const rows = fileRows(result, board, stock, changes);
   for (const f of s.blocks ?? []) rows.push(h('li', { class: 'tone-danger' }, '× ', f.line ? 'Line '+f.line+' · ' : '', f.message));
-  if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
+  for (const f of s.warnings ?? []) rows.push(h(CheckRow, { tone:'warn', label:f.message, attr:'warn' }));
+  if (!s.warnings && s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));
   const tools = facts.toolRuns.map(({tool: named, speeds}, i) => {
     const tool = named === UNNAMED_TOOL ? null : named;

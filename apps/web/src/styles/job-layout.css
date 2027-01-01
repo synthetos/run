@@ -111,12 +111,28 @@
 .job-view .dock .gcode-tools:has(.warn) .gcode-bp-note:not(.warn) { display: none; }
 
 @media (min-width: 651px) {
-  /* Reserve room for the dock tabs, G-code tools and at least two file lines. */
+  /* Keep the dock tabs, G-code tools and a file line in view below Check. */
   .job-view:not([data-preview-expanded="true"]) .job-grid:has([data-job-panel="check"]:not([hidden])):has(.preview-list):not(:has(.dock[data-dock-sized])) {
-    grid-template-rows: minmax(0,auto) minmax(144px,1fr);
+    grid-template-rows: minmax(0,auto) minmax(116px,1fr);
   }
   .job-view .job-panel-scroll:has(:is([data-job-panel="zero"], [data-job-panel="stock"], [data-job-panel="file"]):not([hidden])) { padding-bottom: 38px; }
   .job-view:not([data-preview-expanded="true"]) .job-grid .job-work-panel:has(:is([data-job-panel="zero"], [data-job-panel="stock"], [data-job-panel="file"]):not([hidden])) { max-height: calc(100vh - 220px); }
   .job-view .zero-panel .zero-map { max-width: 248px; }
   .job-view .zero-height, .job-view .zero-issue { padding-block: 3px; }
+}
+
+/* While running the card owns the split. Restore the saved dock height afterwards. */
+@media (min-width:651px) {
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.job-step-actions > .job-controls):has(.dock[data-dock-tab="gcode"]) {
+    grid-template-rows:minmax(0,auto) minmax(124px,1fr);
+  }
+}
+.job-view .dock .gcode-tools { padding-inline:4px; gap:4px; }
+.job-view .dock .gcode-jump input { width:71px; padding-inline:3px; }
+.job-view .dock .gcode-follow { padding-inline:5px; font-size:12px; }
+.job-view .dock .gcode-bp-note:not(.warn) { font-size:11px; }
+@media (max-width:650px) {
+  .check-card .check-stat, .check-card .check-tool { min-height:26px; }
+  .check-card .check-feeds { min-height:38px; }
+  .check-card .check-side { margin-block:2px; }
 }

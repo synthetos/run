@@ -174,3 +174,27 @@ for (const [word, expected] of [['M0','programStop'], ['T2 M6','toolChange']] as
     expect(spare).toBe(0);
   });
 }
+
+test('a tool change brings the full warning back from the jog pad',async({page})=>{
+  await page.setViewportSize({width:760,height:1024});
+  const worker = await connect(page,BOARD);
+  await open(page,zigzag(32,['T2 M6','G1 X1 F800']));
+  await start(page);
+  await expect.poll(()=>phase(worker)).toBe('running');
+  await page.locator('[data-job-step="check"]').click();
+  await page.locator('.job-view').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await expect.poll(()=>phase(worker),{timeout:30000}).toBe('toolChange');
+  await expect(page.locator('.job-work-panel [data-safety="W37"]')).toBeInViewport({ratio:0.99});
+});
+
+test('a tall saved dock leaves the limit switch reason in view',async({page})=>{
+  await page.setViewportSize({width:1280,height:700});
+  const worker = await connect(page,BOARD);
+  await open(page,zigzag(100));
+  await page.locator('.dock-resizer').press('End');
+  await start(page);
+  await expect.poll(()=>phase(worker)).toBe('running');
+  await limitSwitch(worker);
+  await expect.poll(()=>phase(worker),{timeout:15000}).toMatch(/^(failed|stopped)$/);
+  await expect(page.locator('.job-work-panel').getByText(/X max limit hit/).first()).toBeInViewport({ratio:0.99});
+});

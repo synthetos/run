@@ -27,13 +27,19 @@ function TabButton({ tab, ctx, selected, onSelect }: { readonly tab: DockTab; re
   );
 }
 
-function roomForPanel(grid: Element, chrome: number): number {
+function roomForPanel(grid: Element, chrome: number, receipt: boolean): number {
   const style = getComputedStyle(grid);
   const available = grid.clientHeight - parseFloat(style.paddingBottom) - parseFloat(style.rowGap);
-  return Math.max(DOCK_MIN_PX, Math.floor(available - chrome - CARD_MIN_PX));
+  return Math.max(DOCK_MIN_PX, Math.floor(available - chrome - (receipt ? 350 : CARD_MIN_PX)));
 }
 
-export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops?: StopHooks }): ComponentChild {
+function desiredHeight(view: number, saved: number | null, tab: string, css: number) {
+  if (!view) return null;
+  if (saved !== null) return saved;
+  return tab === 'terminal' ? Math.max(terminalHeight(view), css) : null;
+}
+
+export function Dock({ parts, model, stops = {}, fixed = false, receipt = false }: { readonly fixed?: boolean; readonly receipt?: boolean; readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops?: StopHooks }): ComponentChild {
   const all = dockTabs();
   const [tab, setTab] = useState<string>(all[0]?.id ?? 'gcode');
   const ctx: DockContext = { parts, model, advanced: uiLevel.value.value === 'advanced', stops };
@@ -76,7 +82,7 @@ export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewPart
         return;
       }
       const chrome = d.getBoundingClientRect().height - ph;
-      setFitPx(roomForPanel(column, chrome));
+      setFitPx(roomForPanel(column, Math.max(0, chrome), receipt));
     };
     measure();
     if (typeof ResizeObserver === 'undefined' || view === null) return;
@@ -84,10 +90,10 @@ export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewPart
     watch.observe(view);
     if (panel.current) watch.observe(panel.current);
     return () => watch.disconnect();
-  }, []);
+  }, [receipt, fixed]);
   const max = Math.min(dockMax(viewPx), fitPx);
-  const wanted = viewPx === 0 ? null : userHeight !== null ? userHeight : tab === 'terminal' ? Math.max(terminalHeight(viewPx), cssPx) : null;
-  const height = wanted === null ? null : Math.min(clampDock(wanted, viewPx), max);
+  const wanted = desiredHeight(viewPx, userHeight, tab, cssPx);
+  const height = fixed || wanted === null ? null : Math.min(clampDock(wanted, viewPx), max);
   const resize = (px: number): void => {
     const next = Math.min(clampDock(px, viewPx === 0 ? globalThis.innerHeight : viewPx), max);
     setUserHeight(next);
@@ -96,7 +102,7 @@ export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewPart
   return h(
     'div',
     { class: 'dock', 'data-dock-tab': tab, ref: dock, ...(height === null ? {} : { 'data-dock-sized': '' }) },
-    h(DockResizer, { height: height ?? cssPx, max, onResize: resize }),
+    !fixed && h(DockResizer, { height: height ?? cssPx, max, onResize: resize }),
     h(
       'div',
       { class: 'dock-tabs', role: 'tablist', 'aria-label': 'File and machine' },
