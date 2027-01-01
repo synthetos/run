@@ -1,3 +1,4 @@
+import { keepBlock, type Block } from './summaryBlocks.ts';
 import { firstToolSteps, sanitizeSteps, spindleStartSpeed, type SanitizeResult, type SentLine } from '@synthetos/safety';
 import { withTravel } from '../jobTravel.ts';
 import { travelSteps } from '../travelCheck.ts';
@@ -14,13 +15,11 @@ function freezeDeep<T>(value: T): T {
 
 function* summary(result: SanitizeResult, k: number): Generator<void, JobReportSummary> {
   const counts = { block: 0, warn: 0, change: 0, info: 0 };
-  const blocks: JobReportSummary['blocks'][number][] = [];
+  const blocks: Block[] = [];
   for (const e of result.report.entries) {
     yield;
     counts[e.severity]++;
-    if (e.severity === 'block' && blocks.length < 8) blocks.push({
-      line: e.line, message: e.message, ...(e.rule === 'inhibited-axis' ? { rule: 'inhibited-axis' } : {}),
-    });
+    if (e.severity === 'block') keepBlock(blocks, e);
   }
   const speeds = new Set<number>();
   const toolChanges: number[] = [];

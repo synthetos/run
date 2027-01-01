@@ -482,3 +482,19 @@ it('keeps an unrelated file refusal alongside a blocked motor', () => {
   expect(text(node)).toContain('Line 2: unsupported command');
   expect(text(node)).toContain(reason.cause);
 });
+
+it('keeps a different file finding beside the axis refusal in either order', () => {
+  const s = snapshot('IDLE_HOMED', 'blocked');
+  const reason = { cause: 'X is inhibited (xam=2) and it reads 5.', until: 'Motion stays blocked until X reads 0.' };
+  const motor = { line: 2, message: 'Controller finding', rule: 'inhibited-axis' as const };
+  const other = { line: 9, message: 'Unsupported command.', rule: 'first-character' as const };
+  for (const blocks of [[motor, other], [other, motor]]) {
+    const report = { ...s.job!.report!, blocks, counts: { ...s.job!.report!.counts, block: 2 } };
+    const state = { ...s, job: { ...s.job!, report }, positionCount: { ...s.positionCount, inhibitedReasons: [reason] } };
+    const node = root(panel('IDLE_HOMED', 'blocked', false, { s: state })());
+    expect(text(node)).toContain('Line 9: unsupported command');
+    expect(text(node).split(reason.cause)).toHaveLength(2);
+    expect(text(node)).not.toContain(motor.message);
+    expect(text(one(node, byAttr('data-ready-item', 'file')))).toContain(reason.cause);
+  }
+});

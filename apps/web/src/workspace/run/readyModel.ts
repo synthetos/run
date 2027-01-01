@@ -67,7 +67,7 @@ export interface ReadyInput {
   /** The travel check: null until the file is checked; `fits` when nothing is asked. */
   readonly travel: null | { readonly kind: 'fits' } | TravelAsk;
   readonly modes: string | null;
-  readonly modeBlock?: { readonly summary: string; readonly moreAboutModes: string; readonly onFile: boolean } | null;
+  readonly modeBlock?: { readonly summary: string; readonly moreAboutModes: string; readonly onFile: boolean; readonly findings: readonly { readonly line: number; readonly message: string; readonly rule: string }[] } | null;
   /** The Analyze summary ("Feeds: within range", "Feeds: needs review in Analyze"). */
   readonly feeds: string;
   readonly toolSequence?: readonly number[];
@@ -127,16 +127,23 @@ function fileItem(input: ReadyInput): ReadyItem {
     return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   }
   if (c.state === 'blocked' && c.lowerZero) return { id: 'file', label: 'File', mark: 'blocked', summary: zeroTooHighText(), actions: [GO_TO_ZERO], note: 'file-check' };
-  if (c.state === 'blocked') return blockedItem(c, input.modeBlock?.onFile ? input.modeBlock : null);
+  if (c.state === 'blocked') return blockedItem(c, input.modeBlock);
   if (c.state !== 'done') return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
 }
 
 function blockedItem(c: Extract<ReadyInput['check'], { state: 'blocked' }>, modes: ReadyInput['modeBlock']): ReadyItem {
-  const reason = modes?.summary ?? findingReason(c.message);
+  const reason = modes?.findings[0]?.rule === 'inhibited-axis' ? modes.summary : findingReason(c.message);
   const where = c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}${c.system ? ` (${c.system})` : ''}: `;
   const actions = [...(c.recheck ? [{ id: 'recheck', label: 'Check again' } as const] : []), ...(c.system || c.atZero ? [GO_TO_ZERO] : [])];
-  return { id: 'file', label: 'File', mark: 'blocked', ...(modes ? { moreAboutModes: modes.moreAboutModes } : {}), summary: `${where}${reason}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions, note: 'file-check' };
+  const others = modes?.findings.slice(1).map(b => {
+    const text = b.rule === 'inhibited-axis' ? modes.summary : findingReason(b.message);
+    return `Line ${b.line.toLocaleString('en-US')}: ${text}`;
+  }) ?? [];
+  const more = c.more - others.length;
+  const summary = [where + reason, ...others].join('\n') + (more > 0 ? ` (+${more} more)` : '');
+  return { id: 'file', label: 'File', mark: 'blocked', summary, actions, note: 'file-check',
+    ...(modes?.onFile ? { moreAboutModes: modes.moreAboutModes } : {}) };
 }
 
 /** `zeroRows`: what the list says of the zero. One Go to Zero is enough. */

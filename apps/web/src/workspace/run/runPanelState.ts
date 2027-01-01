@@ -246,9 +246,11 @@ function position({ s, result }: Session, { zero, established }: Facts) {
 function boardHolds({ s, ui }: Session, report: Facts['report']) {
   const reasons = ui.active ? undefined : s?.positionCount.inhibitedReasons;
   // The file check can have found the same risk on every move. Keep its line and count, once.
-  const onFile = report?.blocks[0]?.rule === 'inhibited-axis';
+  const blocks = report?.blocks ?? [];
+  const distinct = blocks.filter((b, i) => blocks.findIndex(first => first.rule === b.rule) === i);
   const modeBlock = reasons?.length ? {
-    onFile, summary: reasons.map(r => r.cause).join(' '), moreAboutModes: reasons.map(r => r.until).join(' '),
+    summary: reasons.map(r => r.cause).join(' '), moreAboutModes: reasons.map(r => r.until).join(' '),
+    onFile: distinct.some(b => b.rule === 'inhibited-axis'), findings: distinct,
   } : null;
   return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing, modeBlock };
 }

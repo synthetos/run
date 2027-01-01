@@ -42,7 +42,7 @@ describe('the travel check at Start', () => {
     const travel = check(s, PAST_X);
     expect(travel).toEqual({ block: { kind: 'outside', line: 2, text: 'line 2: X would reach machine 200 mm, beyond its travel limit of 150 mm' }, confirm: null });
     const report = withTravel({ blocked: false, counts: { block: 0, warn: 0, change: 0, info: 0 }, blocks: [] } as unknown as JobReportSummary, travel);
-    expect(report).toMatchObject({ blocked: true, counts: { block: 1 }, blocks: [{ line: 2, message: 'X would reach machine 200 mm, beyond its travel limit of 150 mm' }] });
+    expect(report).toMatchObject({ blocked: true, counts: { block: 1 }, blocks: [{ line: 2, rule: 'outside', message: 'X would reach machine 200 mm, beyond its travel limit of 150 mm' }] });
   });
 
   it('the same file on a board whose position was set by hand (or before this connection): C40, not a block', async () => {

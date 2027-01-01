@@ -228,5 +228,21 @@ test('inhibited axes at file check appear in one refusal and clear after setting
   expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y'] })).toMatchObject({ ok: true });
   await rest(worker);
   await expect(ready.locator('[data-ready-item="modes"]')).toHaveAttribute('data-mark', 'done');
+  await expect.poll(() => session(worker)).toMatchObject({ job: { phase: 'ready', report: { blocks: [], blocked: false } } });
   await expect(ready).not.toContainText('inhibited');
+});
+
+test('inhibited motors and a different file error stay distinct through a new check', async ({ page }) => {
+  const worker = await inhibitedBoard(page);
+  await openFile(page, worker, SQUARE.replace('M30', 'G38.2\nM30'), 'blocked');
+  await step(page, 'run').click();
+  const ready = page.locator('[data-job=ready]');
+  await expect(ready).toContainText(/X is inhibited.*Y is inhibited/);
+  await expect(ready).toContainText('Line 10:');
+  await shot(page, 'inhibited-mixed');
+  expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y'] })).toMatchObject({ ok: true });
+  await rest(worker);
+  await expect(ready).not.toContainText('inhibited');
+  await expect(ready).toContainText('Line 10:');
+  await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
 });

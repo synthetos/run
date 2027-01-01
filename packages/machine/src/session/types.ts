@@ -30,7 +30,7 @@ import type { JobLocationState } from './jobLocationState.ts'; import type { Lif
 import type { StartMode } from './fileModes.ts';
 import type { TravelCheck, TravelFinding } from './travelTypes.ts';
 import type { ClassifyReason, Dialect, DialectId, FooterRev, Inbound } from '@synthetos/protocol';
-import type { BaseState, Decision, Intent, Overlay, SentLine } from '@synthetos/safety';
+import type { BaseState, Decision, Intent, Overlay, SanitizeRule, SentLine } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
 import type { ReportStep } from './reports.ts';
 import type { ProbeZState } from './probe/state.ts';
@@ -322,8 +322,8 @@ export interface JobEvent {
 export interface JobReportSummary extends ToolReport, ZeroReport {
   readonly blocked: boolean;
   readonly counts: Readonly<Record<'block' | 'warn' | 'change' | 'info', number>>;
-  /** The first blocking findings, in plain words with their file line. */
-  readonly blocks: readonly { readonly line: number; readonly message: string; readonly rule?: 'inhibited-axis' }[];
+  /** Up to eight blocking findings in file order, preferring a new rule over a repeat. */
+  readonly blocks: readonly { readonly line: number; readonly message: string; readonly rule: SanitizeRule | TravelFinding['kind'] }[];
   readonly splits: number;
   readonly longestMoveSeconds: number;
   readonly endState: { readonly spindle: 'off' | 'cw' | 'ccw'; readonly mist: boolean; readonly flood: boolean };

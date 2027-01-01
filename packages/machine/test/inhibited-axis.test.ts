@@ -266,3 +266,46 @@ it('reports every Start refusal and retires each one with its cause', async () =
   await done(h, SET_A);
   expect(reasons()).toEqual([]);
 });
+
+const MOVE_FILE = 'G21 G90\nG1 X5 F600\nM30';
+
+it('keeps a later unrelated rule after thousands of inhibited moves in a bounded report', async () => {
+  const h = await inhibited();
+  await load(h, 'G21 G90\n' + 'G1 X5 F600\n'.repeat(2000) + 'G38.2\nM30');
+  const report = h.session.snapshot.job?.report;
+  expect(report?.counts.block).toBeGreaterThan(2000);
+  expect(report?.blocks.length).toBeLessThanOrEqual(8);
+  expect(report?.blocks.find(b => b.line === 2002)?.rule).toBeTruthy();
+  expect(report?.blocks.every(b => b.rule)).toBe(true);
+});
+
+it.each(['file first', 'position first'])('%s: the check before Start uses the new position', async order => {
+  const h = await inhibited();
+  if (order === 'file first') {
+    await load(h, MOVE_FILE);
+    expect(h.session.snapshot.job?.phase).toBe('blocked');
+  }
+  await done(h, SET_A);
+  if (order === 'position first') await load(h, MOVE_FILE);
+  expect(h.session.snapshot.positionCount.inhibitedReasons).toBeUndefined();
+  expect(h.session.snapshot.job).toMatchObject({ phase: 'ready', report: { blocked: false, blocks: [] } });
+  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
+});
+
+it.each(['file first', 'home first'])('%s: homing after restoring the mode uses a fresh check', async order => {
+  const h = await board();
+  await typed(h, 'G1 X5 F500');
+  await write(h, 'xam', 2);
+  await write(h, 'xam', 1);
+  if (order === 'file first') {
+    await load(h, MOVE_FILE);
+    expect(h.session.startJob([], confirmFor(h)).allowed).toBe(false);
+    expect(h.session.writeSetting('xam', 2)).toMatchObject({ allowed: false });
+  }
+  const before = h.session.state.job?.report;
+  await done(h, { intent: 'home', axes: ['x'] }, 60_000);
+  if (order === 'home first') await load(h, MOVE_FILE);
+  expect(h.session.state.job?.report).not.toBe(before);
+  expect(h.session.snapshot.job?.phase).toBe('ready');
+  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
+});
