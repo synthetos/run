@@ -16,7 +16,9 @@ import { PositionStatus } from '../../positionStatus.tsx';
 import { ProbeZ } from '../../probe/ProbeZ.ts';
 import { ageText } from '../../reportAge.ts';
 import { coord } from '../../status.ts';
-import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, zeroBlocked } from '../../toolChangeControls.ts';
+import { selectSystemFirst } from '../../run/zeroFirst.ts';
+import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON } from '../../toolChangeControls.ts';
+import { selectFirstLabel, systemBeforeZero, zeroWaits } from '../../zeroSystem.ts';
 import { IconButton } from '../../ui.ts';
 import { UnknownChip } from '../../unknownModal.ts';
 import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -87,10 +89,18 @@ function positionSection({ m, age, block, model, actions, advanced, units, axes,
     block === null ? null : h(UnknownChip, { model: model ?? null }),
     snap?.overlays.includes('LOST') ? h('span', { class: 'muted' }, 'Last reported') : null,
     positionGrid({ actions, advanced, units, axes, row, act, choose, snap, m, wcs, homed, tool, view, xyz }),
-    actions ? h(ProbeZ, { model: model ?? null }) : null,
+    actions ? belowGrid(snap, model ?? null) : null,
     card,
     note === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-position': 'note' }, note)
   );
+}
+
+/** Probe Z sets a zero too: while the file's system is to be selected first, that button has its place. */
+function belowGrid(snap: SessionSnapshot | null, model: WorkspaceModel | null): ComponentChild {
+  const probe = probeSnapshotOf(snap);
+  const system = probe === null || (probe.step === 'closed' && !probe.plateOut) ? systemBeforeZero(snap) : null;
+  if (system === null) return h(ProbeZ, { model });
+  return h('button', { type: 'button', class: 'primary', 'data-action': 'zero-select', onClick: () => selectSystemFirst(system) }, selectFirstLabel(system));
 }
 
 function positionReadouts({ m, view, axes, ui }: { readonly m: SnapshotMessage | null; readonly view: LiveView | null; readonly axes: readonly ("x" | "y" | "z" | "a")[]; readonly ui: MotionUi }) {
@@ -142,7 +152,7 @@ function positionAxisRow({ a, d, advanced, actions, act, choose, snap }: { reado
     h('span', { class: 'axis', role: 'rowheader' }, a.toUpperCase()),
     h('strong', { role: 'cell', 'data-position': 'work' }, coord(d.work)),
     advanced ? h('span', { role: 'cell', 'data-position': 'machine' }, coord(d.machine)) : null,
-    actions ? h('span', { class: 'dro-actions', role: 'cell' }, act('zeroHere', `Set ${a.toUpperCase()} work zero here`, () => choose({ kind: 'set', axes: [a] }), zeroBlocked(snap, [a])), act('goZero', `Go to ${a.toUpperCase()} zero`, () => choose({ kind: 'go', axes: [a] }), atToolChange(snap) ? TC_GO_REASON : null)) : null
+    actions ? h('span', { class: 'dro-actions', role: 'cell' }, act('zeroHere', `Set ${a.toUpperCase()} work zero here`, () => choose({ kind: 'set', axes: [a] }), zeroWaits(snap, [a])), act('goZero', `Go to ${a.toUpperCase()} zero`, () => choose({ kind: 'go', axes: [a] }), atToolChange(snap) ? TC_GO_REASON : null)) : null
   );
 }
 
@@ -162,7 +172,7 @@ function positionStatusRow({ m, wcs, homed, tool, advanced, units, view, actions
     'div',
     { class: 'dro-row pos-status-row', role: 'row' },
     h('span', { class: 'pos-status-cell', role: 'cell' }, m === null ? null : h(PositionStatus, { wcs, homed, missing: axesText(m.snapshot.missingSwitchAxes ?? []), by: homed ? 'homing' : m.snapshot.notices.position?.by, tool: typeof tool === 'number' ? tool : null, units: advanced || units === null ? null : `Work in ${units}`, temporary: m.dro.marker?.g92 === true || offsetsView(view).temporaryInForce })),
-    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, 'XYZ'), act('zeroHere', `Set ${axesText(xyz)} work zero here`, () => choose({ kind: 'set', axes: xyz }), zeroBlocked(snap, xyz)), act('goZero', `Go to ${axesText(xyz)} zero`, () => choose({ kind: 'go', axes: xyz }), atToolChange(snap) ? TC_GO_REASON : null)) : null
+    actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, h('span', { class: 'all-axis-label' }, 'XYZ'), act('zeroHere', `Set ${axesText(xyz)} work zero here`, () => choose({ kind: 'set', axes: xyz }), zeroWaits(snap, xyz)), act('goZero', `Go to ${axesText(xyz)} zero`, () => choose({ kind: 'go', axes: xyz }), atToolChange(snap) ? TC_GO_REASON : null)) : null
   );
 }
 

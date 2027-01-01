@@ -104,12 +104,14 @@ test('Zero set in G55 does not tick the step of a file that cuts in G54', async 
   const worker = await board(page);
   expect(await motion(worker, { op: 'selectCoord', system: 2 })).toMatchObject({ ok: true });
   await openFile(page, 'g54.nc', square('G54 T1 M6', 12));
-  await step(page, 'zero').click();
   const card = page.locator('[data-job-panel="zero"]');
   const press = page.getByRole('button', { name: 'Set X, Y and Z work zero here', exact: true });
   await expect(press).toBeEnabled();
   await press.click();
   await expect.poll(async () => (await session(worker) as unknown as { notices: { workZeros?: object } }).notices.workZeros).toMatchObject({ 2: { x: 0, y: 0, z: 0 } });
+  // In the Zero step itself the button waits until G54 is selected (select-system.fake-serial.ts).
+  await step(page, 'zero').click();
+  await expect(press).toBeDisabled();
   await expect(card.locator('.zero-act')).toContainText('Jog the tool to the blue point');
   await step(page, 'check').click();
   await expect(step(page, 'zero')).not.toHaveAttribute('data-state', 'done');

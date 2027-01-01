@@ -22,6 +22,38 @@ async function travelQuestion(page: Page): Promise<void> {
 }
 
 for (const level of ['simple', 'advanced'] as const) {
+  test(`in ${level}, the Zero step leads to G54 first, then zeroes in it`, async ({ page }, testInfo) => {
+    const worker = await connect(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator(`[data-action="ui-level-${level}"]`).click();
+    expect(await motion(worker, { op: 'selectCoord', system: 2 })).toMatchObject({ ok: true });
+    await open(page, zigzag(4, [], ['G54']), 'g54.nc');
+    await page.locator('[data-job-step="zero"]').click();
+    const zero = page.getByRole('button', { name: 'Set X, Y and Z work zero here', exact: true });
+    const select = page.locator('[data-action="zero-select"]');
+    await expect(zero).toBeDisabled();
+    await expect(select).toHaveText('Select G54 first');
+    for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await select.scrollIntoViewIfNeeded();
+      await expect(select).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: testInfo.outputPath(`zero-step-${String(width)}.png`) });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const before = await written(worker);
+    await select.click();
+    const g54 = page.getByRole('group', { name: 'Work coordinate system' }).getByRole('button', { name: 'G54' });
+    await expect(g54).toBeInViewport({ ratio: 1 });
+    expect(await written(worker)).toEqual(before);
+    await g54.click();
+    await expect.poll(() => written(worker)).toEqual([...before, 'G54']);
+    await expect(select).toHaveCount(0);
+    await expect(zero).toBeEnabled();
+    await zero.click();
+    await expect.poll(async () => (await written(worker)).at(-1)).toMatch(/^G10 L20 P1 /);
+    await expect(page.locator('[data-job-step="zero"]')).toHaveAttribute('data-state', /done|current/);
+  });
+
   test(`in ${level}, a job past travel leads to G54 first, then to its zero`, async ({ page }, testInfo) => {
     const worker = await connect(page);
     await page.setViewportSize({ width: 1280, height: 800 });

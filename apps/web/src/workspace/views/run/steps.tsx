@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { currentBlock } from '../../ControlBlockCard.tsx';
 import { CheckCard } from '../check/CheckCard.tsx';
+import { systemToSelect } from '../../cutZero.ts';
 import { switchHomed } from '../../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
 import { jobControls } from '../JobStatusCard.ts';
@@ -36,7 +37,7 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
   return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui), tooHigh: zeroTooHighFor(ui.job, result) }),
+      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui, result), tooHigh: zeroTooHighFor(ui.job, result) }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onView }),
@@ -80,16 +81,16 @@ function fileCheckPanel({ tools, step, ui, result, facts, onView, ranges }: { re
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
     h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.')
-      : h(CheckCard, { key: result.hash, ranges, tools, result, job: ui.job, onView, travel: setupTravel(ui) }));
+      : h(CheckCard, { key: result.hash, ranges, tools, result, job: ui.job, onView, travel: setupTravel(ui, result) }));
 }
 
 export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase;
 
-function setupTravel(ui: JobUi): string | null {
+function setupTravel(ui: JobUi, result: PreviewResult | null): string | null {
   const travel = ui.job?.report?.travel;
   // A block is about an axis that is homed, whatever the others are.
   if (!ui.connected || !travel || (travel.block === null && !switchHomed(ui.snapshot))) return null;
-  return placeTravelText({ connected: true, homed: true, travel });
+  return placeTravelText({ connected: true, homed: true, travel, other: systemToSelect(ui.snapshot, result?.cutSystems) });
 }
 
 function currentFacts(result: PreviewResult | null, ui: JobUi) {

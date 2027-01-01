@@ -8,6 +8,7 @@ import { c40, c41 } from '@synthetos/safety';
 import type { TravelAsk } from './readyModel.ts';
 import { ChoiceModal, Details } from './ChoiceModal.ts';
 import { c41ZeroFirst } from '@synthetos/safety';
+import { selectFirstLabel } from '../zeroSystem.ts';
 import { travelPastText, travelUncheckedText } from './runCopy.ts';
 
 export function TravelModal({ ask, onHome, onZero, onStart, onCancel }: { readonly ask: TravelAsk; readonly onHome?: () => void; readonly onZero?: () => void; readonly onStart: () => void; readonly onCancel: () => void }): ComponentChild {
@@ -15,7 +16,7 @@ export function TravelModal({ ask, onHome, onZero, onStart, onCancel }: { readon
     const t = travelPastText(ask);
     // The board's work zero is not the plan's: that is the likely cause, so setting it leads; Start anyway follows.
     const zeroFirst = ask.zeroFirst === true && onZero !== undefined;
-    const first = ask.select ? { id: 'travel-select', label: `Select ${ask.select} first` } : { id: 'travel-zero', label: 'Set work zero first' };
+    const first = ask.select ? { id: 'travel-select', label: selectFirstLabel(ask.select) } : { id: 'travel-zero', label: 'Set work zero first' };
     return h(ChoiceModal, { onDismiss: onCancel,
       title: t.title,
       body: zeroFirst ? `${t.body} ${c41ZeroFirst()}` : t.body,
