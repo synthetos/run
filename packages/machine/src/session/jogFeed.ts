@@ -1,3 +1,5 @@
+import type { ReadValue } from './readTypes.ts';
+
 export type JogAxis = 'x' | 'y' | 'z' | 'a';
 
 export interface PendantOwner {
@@ -19,6 +21,8 @@ export interface JogContext {
   readonly changeUnanswered?: true;
   /** `change`: the position was known when it was pressed. */
   readonly positionKnown?: true;
+  /** `change`: G92 as read before the press. A read answered while the change runs may already show the new one. */
+  readonly temporaryBefore?: ReadValue | undefined;
 }
 
 export type JogIntent =

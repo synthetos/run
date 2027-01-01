@@ -11,11 +11,10 @@ type Change = NonNullable<SessionState['notices']['change']>;
 export function beginReceipt(t: Tx, tokens: readonly string[], text: string, at: number): ChangeReceipt {
   const pending: Change = { kind: 'pending', text: '', at };
   const values = { ...t.s.values };
-  const temporaryBefore = values['g92'];
   for (const token of tokens) delete values[token];
   const { posAt: _previous, ...live } = t.s.live;
   t.set({ values, live: { ...live, pos: {} }, notices: { ...t.s.notices, change: pending }, changeAnswers: {} });
-  return { pending, tokens, text, temporaryBefore, epoch: t.s.epoch };
+  return { pending, tokens, text, epoch: t.s.epoch };
 }
 
 function valid(token: string, read: ReadValue): boolean {
