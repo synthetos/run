@@ -15,7 +15,7 @@ function LoadViewer(props: Parameters<Viewer>[0]) {
     },()=>{if (active) props.fallback('loadFailed');});
     return ()=>{active=false;};
   },[]);
-  return Viewer ? <Viewer {...props}/> : <span role="status">Loading the 3D board…</span>;
+  return Viewer ? <Viewer {...props}/> : null;
 }
 
 interface Props {
@@ -94,13 +94,30 @@ function tip(node: SVGElement, pin: Terminal, detail: string): Tip {
 }
 
 const fallbackMessage = {
-  top: '', '3d': '',
+  top: '', loading: '', '3d': '',
   unavailable: "The 3D board can't be shown in this browser.",
   loadFailed: "The 3D board didn't load.",
 };
 
+function useBoardMode() {
+  const [mode,setMode] = useState<keyof typeof fallbackMessage>('top');
+  const turning = mode === 'loading' || mode === '3d';
+  const [slow,setSlow] = useState(false);
+  useEffect(()=>{
+    if (mode !== 'loading') return;
+    const timer = setTimeout(()=>setSlow(true),2000);
+    return ()=>clearTimeout(timer);
+  },[mode]);
+  function toggle() {
+    setSlow(false);
+    setMode(turning?'top':'loading');
+  }
+  const message = mode==='loading' && slow ? 'Loading the 3D board…' : fallbackMessage[mode];
+  return { mode, setMode, turning, toggle, message, label: turning ? "From above" : "Turn in 3D" };
+}
+
 export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
-  const [mode,setMode] = useState<'top'|'3d'|'unavailable'|'loadFailed'>('top');
+  const { mode, setMode, turning, toggle, message, label } = useBoardMode();
   const [failed,setFailed] = useState(false);
   const [hint,show] = useState<Tip | null>(null);
   const mask = useId();
@@ -126,12 +143,13 @@ export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
     </g>;
   }
   return <>
-    {!close || mode==='3d' ? <button type="button" class="small bp-turn" onClick={() => {
+    {!close || turning ? <button type="button" class="small bp-turn" onClick={() => {
       show(null);
-      setMode(mode==='3d'?'top':'3d');
-    }}>{mode==='3d'?'From above':'Turn in 3D'}</button> : null}
-    {fallbackMessage[mode] && <span class="bp-unavailable" role="status">{fallbackMessage[mode]}</span>}
-    {mode==='3d' ? <LoadViewer drawing={drawing} selected={selected} select={choose} fallback={setMode}/> : <div class={'bp-face'+(close?' bp-near':'')} data-picture={failed?'fallback':'render'}>
+      toggle();
+    }}>{label}</button> : null}
+    {message && <span class="bp-unavailable" role="status">{message}</span>}
+    {turning && <LoadViewer drawing={drawing} selected={selected} select={choose} fallback={setMode} onReady={()=>{show(null);setMode('3d');}}/>}
+    {mode!=='3d' && <div class={'bp-face'+(close?' bp-near':'')} data-picture={failed?'fallback':'render'}>
     <svg viewBox={view.join(' ')} role="group" aria-label={drawing.label}>
       {failed ? <rect {...rect(drawing.outline)} class="bp-outline" /> :
         <image href={drawing.image} width={drawing.width} height={drawing.height} onError={() => setFailed(true)} />}
