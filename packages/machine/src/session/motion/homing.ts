@@ -5,6 +5,7 @@ import { mapStat } from '@synthetos/protocol';
 import { OVERLAYS, type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
 import { allSwitchHomed, homeRecordKey, homReads, noteHomed, rotaryAvailable } from '../homedAxes.ts';
+import { stepsCounted, unsureMotors } from '../inhibitedAxes.ts';
 import {
   homeLine,
   setPositionLine
@@ -52,7 +53,8 @@ export function onSetMachinePosition(t: MotionTx, request: Extract<SessionIntent
   /* c8 ignore next -- defence in depth, as for home */
   if (!motionCapable(s, t.config)) return deny('This board is not approved for motion in this session.', 'Use an approved firmware build.');
   if (!validAxisList(request.axes)) return deny('Set machine position names one or more of X, Y, Z and A.', 'Choose an axis.');
-  if (request.axes.includes('a') && !rotaryAvailable(s)) return deny('Choose a machine on the Job page first.', 'Choose an axis.');
+  // It moves nothing, and for an A that blocks every motion it is the only way out (inhibitedAxes.ts).
+  if (request.axes.includes('a') && !rotaryAvailable(s) && !unsureMotors(s).includes('a')) return deny('Choose a machine on the Job page first.', 'Choose an axis.');
   if (missesSearch(s, request.axes)) return unverified();
   return startChange(t, 'setPosition', setPositionLine(request.axes.map((a) => LETTER[a])), 'setMachinePosition', request.axes);
 }
@@ -114,6 +116,7 @@ export function onPositionRead(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'
   if (then === 'homed' && recordHomeFailure(t, at)) return;
   if (then === 'homed' && s.motion?.axes) {
     noteHomed(t, s.motion.axes);
+    stepsCounted(t, s.motion.axes);
     homedBySwitch(t, s.motion.axes);
     forgetWorkZeros(t, s.motion.axes);
   }

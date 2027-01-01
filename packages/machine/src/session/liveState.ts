@@ -121,6 +121,8 @@ interface ZeroState {
   readonly switchZeros: ByZero<true>;
   /** The axes the board now counts from their switches. */
   readonly frame: readonly ZeroAxis[];
+  /** The axes that were inhibited since their position was last established (inhibitedAxes.ts). */
+  readonly inhibited?: readonly Axis[] | undefined;
 }
 
 /** Kept per board, for every page of this browser. */
