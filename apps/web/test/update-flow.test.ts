@@ -260,3 +260,9 @@ it.each(['failed', 'recovery'])('shows the complete W28 once on the %s card', ph
   expect(out).not.toContain('Keep spindle mains off.');
   if (phase === 'recovery') expect(out).toContain('data-safety="W49"');
 });
+
+it.each([true, false])('says W28 once for a board found in its bootloader (start allowed=%s)', startAllowed => {
+  const m = flashing('failed', { wrote: true, bootloader: { startAllowed } });
+  const out = html({ message: { ...m, snapshot: snapshotOf(initialState()) } });
+  expect(out.match(/data-safety="W28"/g)).toHaveLength(1);
+});
