@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { initialState, restNote, type InterruptedJobs, type RestNote, type SessionState } from '../src/index.ts';
 import { runningTimeRead } from '../src/session/positionCount.ts';
 import { ackedJob, nextPage, type Records } from './restNoteHarness.ts';
-import { ID, REFUSED, RESET, VERIFY, count, fromElsewhere, open } from './restartHarness.ts';
+import { ID, REFUSED, RESET, VERIFY, count, fromElsewhere, open, settled, silence } from './restartHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
 /** The browser's record for the one board, on the session's own clock. */
@@ -15,9 +15,9 @@ class Notes implements Records {
 
 async function left() {
   const notes = new Notes();
-  const { h } = await ackedJob(() => notes);
+  const { h, mute } = await ackedJob(() => notes);
   expect(notes.note).not.toBeNull();
-  return { h, notes };
+  return { h, mute, notes };
 }
 const cut = (h: Harness) => h.session.snapshot.live.interruptedJob;
 
@@ -32,7 +32,7 @@ it('found as it was left: the answer is taken, and the job no longer matters', a
 });
 
 it.each<[string, (h: Harness) => Promise<void>, object]>([
-  ['restarted', async (h) => { await h.run(200_000); h.device.receive(RESET, false); await h.run(5000); }, open('restart')],
+  ['restarted', async (h) => { await h.run(20_000); h.device.receive(RESET, false); await h.run(5000); }, open('restart')],
   ['moved', async (h) => { fromElsewhere(h, 'G91 G0 X0.01'); await h.run(60_000); }, {}],
 ])('%s: refused as before', async (_what, away, zeros) => {
   const { h, notes } = await left();
@@ -40,6 +40,22 @@ it.each<[string, (h: Harness) => Promise<void>, object]>([
   expect(cut(next)).toBe(true);
   expect(next.session.request(VERIFY)).toMatchObject(REFUSED);
   expect(count(next).zeros).toEqual(zeros);
+});
+
+it.each([false, true])('the running time is refused twice while the question is open, restarted %s: the answer goes until the count is proven', async (restart) => {
+  const { h, mute, notes } = await left();
+  const next = await nextPage(h, notes, () => h.run(5000));
+  const reads = await silence({ h: next, mute }, 2, restart);
+  expect(await settled(next, reads)).toBe(true);
+  expect(next.session.snapshot).toMatchObject({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], fault: null });
+  expect(count(next)).toMatchObject({ trusted: false, zeros: open('doubt') });
+  expect(next.session.request(VERIFY)).toMatchObject(REFUSED);
+  // The page after that compares with the same note, and finds the restart.
+  const later = await nextPage(next, notes, () => h.run(5000));
+  expect(later.session.snapshot).toMatchObject({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'] });
+  expect(cut(later)).toBe(restart ? true : undefined);
+  expect(count(later).zeros).toEqual(restart ? open('restart') : {});
+  expect(later.session.request(VERIFY)).toMatchObject(restart ? REFUSED : { allowed: true });
 });
 
 const initial = initialState();

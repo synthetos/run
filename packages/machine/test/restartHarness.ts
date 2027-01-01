@@ -82,6 +82,37 @@ export async function pulled(h: Harness, meanwhile: () => Promise<void> = () => 
   await again(h);
 }
 
+/** The board gets the next `times` reads of the running time damaged. `asked` counts all of them. */
+export function damaged(h: Harness, times: number): { asked: number } {
+  const send = h.endpoint.hostWrite.bind(h.endpoint);
+  const state = { asked: 0 };
+  h.endpoint.hostWrite = (bytes) => {
+    const line = new TextDecoder().decode(bytes);
+    if (!line.startsWith('{"rt"')) return send(bytes);
+    state.asked += 1;
+    return send(state.asked > times ? bytes : new TextEncoder().encode(line.replace('"rt"', '"r~"')));
+  };
+  return state;
+}
+
+/** A silence on a board at rest, ended by an answer: a heartbeat would bring the running time itself. */
+export async function silence({ h, mute }: Board, times: number, restart: boolean): Promise<{ asked: number }> {
+  mute(true);
+  if (restart) h.device.receive(RESET, false);
+  expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'), 30_000)).toBe(true);
+  // Away from 0, so that the position alone proves nothing.
+  if (restart) fromElsewhere(h, 'G91 G0 X1');
+  await h.run(2000);
+  const reads = damaged(h, times);
+  mute(false);
+  expect(h.session.read(['stat'])).toEqual({ allowed: true });
+  return reads;
+}
+
+/** Both reads of the running time are answered, before the next heartbeat. */
+export const settled = (h: Harness, reads: { asked: number }): Promise<boolean> =>
+  runUntil(h, () => reads.asked === 2 && h.session.state.expected.length === 0 && h.session.state.positionCount.look === undefined, 900, 1);
+
 /** A press that is taken and has ended. */
 export async function done(h: Harness, request: Parameters<Harness['session']['request']>[0], ms = 5000): Promise<void> {
   expect(h.session.request(request)).toEqual({ allowed: true });

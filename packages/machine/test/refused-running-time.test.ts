@@ -4,41 +4,16 @@
  */
 import { expect, it } from 'vitest';
 import { runUntil } from './jobHarness.ts';
-import { FILE, REFUSED, RESET, VERIFY, connected, count, cutting, done, fromElsewhere, open } from './restartHarness.ts';
-import type { Harness } from './sessionHarness.ts';
+import { FILE, REFUSED, VERIFY, connected, count, cutting, damaged, done, open, settled, silence } from './restartHarness.ts';
 
 const jog = { intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 300 } as const;
 
-/** The board gets the next `times` reads of the running time damaged. `asked` counts all of them. */
-function damaged(h: Harness, times: number): { asked: number } {
-  const send = h.endpoint.hostWrite.bind(h.endpoint);
-  const state = { asked: 0 };
-  h.endpoint.hostWrite = (bytes) => {
-    const line = new TextDecoder().decode(bytes);
-    if (!line.startsWith('{"rt"')) return send(bytes);
-    state.asked += 1;
-    return send(state.asked > times ? bytes : new TextEncoder().encode(line.replace('"rt"', '"r~"')));
-  };
-  return state;
-}
-
-/** A silence on an idle board, ended by an answer: a heartbeat would bring the running time itself. */
+/** A silence on an idle board that was moved before. */
 async function silent(times: number, restart: boolean) {
-  const { h, mute } = await connected();
-  await done(h, { ...jog, distanceMm: 5, feed: 600 });
-  mute(true);
-  if (restart) h.device.receive(RESET, false);
-  expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'), 30_000)).toBe(true);
-  // Away from 0, so that the position alone proves nothing.
-  if (restart) fromElsewhere(h, 'G91 G0 X1');
-  await h.run(2000);
-  const reads = damaged(h, times);
-  mute(false);
-  expect(h.session.read(['stat'])).toEqual({ allowed: true });
-  return { h, reads };
+  const board = await connected();
+  await done(board.h, { ...jog, distanceMm: 5, feed: 600 });
+  return { h: board.h, reads: await silence(board, times, restart) };
 }
-
-const settled = (h: Harness, reads: { asked: number }) => runUntil(h, () => reads.asked === 2 && h.session.state.expected.length === 0 && h.session.state.positionCount.look === undefined, 900, 1);
 
 it('refused once, no restart: asked once more, and nothing is held up', async () => {
   const { h, reads } = await silent(1, false);

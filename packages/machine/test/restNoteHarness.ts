@@ -2,7 +2,7 @@
 import { expect } from 'vitest';
 import { MachineSession, type InterruptedJobs, type RestNote, type SessionState } from '../src/index.ts';
 import { EN_APPROVED, JOBS_RELEASE } from './jobHarness.ts';
-import { acknowledged, again, connected, cutting } from './restartHarness.ts';
+import { acknowledged, again, connected, cutting, type Board } from './restartHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 import { SimTransport, simSource } from './simTransport.ts';
 
@@ -18,7 +18,7 @@ function observed(session: MachineSession, records: Records): void {
 }
 
 /** A job is cut off by a silence of the board, and its fault is acknowledged, or not. */
-export async function ackedJob(recordsOn: (clock: Harness['clock']) => Records, { acknowledge = true } = {}): Promise<{ readonly h: Harness }> {
+export async function ackedJob(recordsOn: (clock: Harness['clock']) => Records, { acknowledge = true } = {}): Promise<Board> {
   const { h, mute } = await connected();
   observed(h.session, recordsOn(h.clock));
   await h.run(30_000);
@@ -28,7 +28,7 @@ export async function ackedJob(recordsOn: (clock: Harness['clock']) => Records, 
   mute(false);
   expect(h.session.snapshot.overlays).toContain('FAULT');
   if (acknowledge) await acknowledged(h);
-  return { h };
+  return { h, mute };
 }
 
 /** The page goes without a word; `away` passes on the board, and a new page with nothing but the records connects to it. */
