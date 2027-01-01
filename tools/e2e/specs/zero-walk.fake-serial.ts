@@ -115,7 +115,8 @@ test('after a restart and Later the card leads to Check… first', async ({ page
   await step(page, 'check').click();
   await expect(next(page)).toHaveClass(/primary/);
   const blue = await next(page).boundingBox();
-  expect([place?.y, place?.height]).toEqual([blue?.y, blue?.height]);
+  // The card is as tall as its step needs, so only the size compares; select-system holds the place within the step.
+  expect(place?.height).toBe(blue?.height);
 });
 
 test('at a tool change the Z step is ticked once Z is zeroed, and its button is not blue any more', async ({ page }) => {
