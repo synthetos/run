@@ -79,6 +79,7 @@ export class BootloaderLink implements ByteLink {
   #exitOnce = false;
   #reply: PrecheckReply | null = null;
   readonly #replySignal: ByteBuffer;
+  #answerOwed = false;
   /** The application probe's answer while it listens (null after; undefined before it ran). */
   #answer: ApplicationAnswer | null | undefined = undefined;
   readonly #answerSignal: ByteBuffer;
@@ -206,6 +207,7 @@ export class BootloaderLink implements ByteLink {
     catch (error) { this.#writeFailed = true; throw error; }
     try { await this.#replySignal.read(1, 200); } catch { /* Silence belongs to the ordinary probe. */ }
     this.#app.push(this.#reply.finish());
+    this.#answerOwed = !this.#reply.answered;
     this.#reply = null;
     this.#ordinaryReady = true;
     return this.applicationTransport();
@@ -237,6 +239,7 @@ export class BootloaderLink implements ByteLink {
     if (this.#banner !== null) return true;
     const reply = new PrecheckReply();
     this.#app.push(Uint8Array.from([...reply.push(answer.bytes()), ...reply.finish()]));
+    this.#answerOwed = !reply.answered;
     return true;
   }
 
@@ -294,6 +297,7 @@ export class BootloaderLink implements ByteLink {
     let opened = false;
     return {
       info: () => this.#inner.info(),
+      checkAnswerOwed: this.#answerOwed && this.#banner === null,
       open: async options => {
         if (opened || this.closed || options.baudRate !== this.#part.baudRate || options.flowControl !== 'none' || options.bufferSize !== TRANSPORT_BUFFER_SIZE) throw new BootloaderLinkError('invalid application handoff');
         opened = true;

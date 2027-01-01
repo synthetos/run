@@ -17,6 +17,8 @@ export interface StopBarView {
    */
   readonly outputsOff?: boolean;
   readonly band: 'held' | 'pausing' | 'pause-no-answer' | 'paused-idle' | null;
+  /** Stop job would send only `!` now: the held band leaves W10 out, which promises the spindle off. */
+  readonly onlyHolds?: boolean;
   /** The last stop request's result, per machine (SAFETY §4.3), and what was asked for. */
   readonly outcome: {
     readonly kind: 'delivered' | 'not-delivered';

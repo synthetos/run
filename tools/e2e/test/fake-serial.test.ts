@@ -164,7 +164,9 @@ describe('the transport seam contract (apps/web/src/machine-worker/transport.ts)
     expect(fakeSeam.createTransportSource.length).toBe(productionSeam.createTransportSource.length);
     const prod = productionSeam.createTransportSource();
     const fake = fakeSeam.createTransportSource();
-    expect(Object.keys(prod).sort()).toEqual(Object.keys(fake).sort());
+    // The boards that may lift Z after Stop job come from the product's own list; only the fake names a simulated one.
+    expect(Object.keys(prod).sort()).toEqual(['kind', 'request']);
+    expect(Object.keys(fake).sort()).toEqual(['kind', 'liftBuilds', 'request']);
     expect(prod.request.length).toBe(fake.request.length);
   });
 });

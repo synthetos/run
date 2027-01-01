@@ -6,6 +6,7 @@ import {
   type MotionAxisLetter
 } from '../motionLines.ts';
 import { POLL_CONFIRMATIONS } from '../pollCycle.ts';
+import { STOP_STEP_MS } from '../stopStep.ts';
 import type { JogAxis, SessionBase } from '../types.ts';
 export { POLL_TOKENS } from '../pollCycle.ts';
 
@@ -20,7 +21,7 @@ export const MOTION_LIMITS = Object.freeze({
   /** A hold jog ends when the page has not renewed it for this long. */
   keepAliveMs: 500,
   /** Each stop step (hold, flush) must complete within this. */
-  stopStepMs: 3000,
+  stopStepMs: STOP_STEP_MS,
   /** Consecutive polled reads that must agree (SAFETY §4.2). */
   confirmations: POLL_CONFIRMATIONS,
   /**

@@ -4,7 +4,9 @@ export function pairAccount(host:string,account:Account|null){
     ? account.subject:null;
 }
 
+export type PhoneControl={owner:string|null;needsFirmware:boolean};
 export type PairTicket={
+  control?:import('@preact/signals').ReadonlySignal<PhoneControl>|undefined;
   (subject:string,change:(state:PageState)=>void):()=>void;
   summary?:(id:string,report:(phones:boolean)=>void)=>()=>void;
   listen?:(subject:string,open:()=>void)=>()=>void;

@@ -348,7 +348,7 @@ describe('R3: Start reads the board again and checks the file again before anyth
   it('Stop job after the check, while the line mode is being read: the job does not start', async () => {
     const h = await jobHarness({ rxm: 1 });
     const before = await start(h, 'G21 G90\nG1 X1 F600\nM30');
-    await runUntil(h, () => h.session.state.job?.phase === 'preparing', 10_000);
+    await runUntil(h, () => h.session.state.job?.phase === 'preparing', 10_000, 1);
     expect(h.session.state.rxm.step).toMatchObject({ kind: 'read', purpose: 'job' });
     expect(h.session.stopJob()).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.job?.phase === 'stopped', 10_000);
@@ -604,11 +604,11 @@ describe('R6: the tool-change card comes only after M5 and M9 are answered', () 
     const h = await jobHarness({ rxm: 1 });
     const before = await start(h, TC);
     await runUntil(h, () => h.session.snapshot.job?.phase === 'outputsOff', 20_000);
-    expect(h.session.snapshot.base).toBe('PROGRAM_PAUSED');
-    expect(h.session.snapshot.job?.message).not.toContain('turned the spindle and coolant off');
-    await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange', 5000);
+    expect(h.session.snapshot).toMatchObject({ base: 'PROGRAM_PAUSED', job: { message: expect.not.stringContaining('turned the spindle and coolant off') } });
+    await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange', 5000, 1);
     expect(model(h).snapshot().spindle).toBe('off');
-    expect(h.session.state.expected.some((e) => e.purpose === 'motion')).toBe(false);
+    expect([...h.session.state.queue, ...h.session.state.expected].filter((e) => e.purpose === 'motion')).toEqual([]);
+    await runUntil(h, () => h.session.state.expected.length === 0, 5000); // Resume waits for the other reads.
     const w = writes(h).slice(before);
     expect(w.slice(w.indexOf('M5'), w.indexOf('M5') + 2)).toEqual(['M5', 'M9']);
     expect(h.session.snapshot.job?.message).toMatch(/^WARNING — Tool change\./);

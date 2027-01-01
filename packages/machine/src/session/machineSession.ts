@@ -1,5 +1,5 @@
 /** Workspace session: the shared executor with the full control reducer and byte gate. */
-import { profileBinding } from './profileBinding.ts';
+import { liftBinding, profileBinding } from './profileBinding.ts';
 import { SessionExecutor, type MachineSessionOptions } from './sessionExecutor.ts';
 import { workspaceRuntime } from './workspaceRuntime.ts';
 import { assertWorkspaceFeatures } from './workspaceFeatureContract.ts';
@@ -10,10 +10,19 @@ import { OffWrites } from './offWrites.ts';
 import { PageWatch } from './pageWatch.ts';
 import { jobActive } from './jobState.ts';
 import { LoadRunner } from './job/loadRunner.ts';
+import type { StopOrigin, StopSource } from './stopLift/types.ts';
 import type { SessionIntent, SessionEvent } from './types.ts';
 import type { Decision } from '@synthetos/safety';
 export { escape } from './sessionExecutor.ts';
 export type { ConnectOutcome, LogEntry, MachineSessionOptions, SessionClock, TranscriptExport } from './sessionExecutor.ts';
+
+type StopIntent = 'stopJob' | 'feedhold' | 'spindleOffNow';
+
+/** Only Stop job says where it was pressed. */
+function stopRequest(intent: StopIntent, from: StopSource | undefined): SessionIntent {
+  if (intent === 'stopJob') return { ...from, intent };
+  return intent === 'feedhold' ? { intent } : { intent: 'spindleOffNow' };
+}
 
 export class MachineSession extends SessionExecutor {
   readonly #page: PageWatch;
@@ -26,7 +35,7 @@ export class MachineSession extends SessionExecutor {
     return (epoch, sequence, visible) => {
       const wasVisible = this.#page.visible;
       this.#page.pulse(epoch, sequence, visible);
-      if (wasVisible && !this.#page.visible && this.state.motion?.jog?.remainingMm === null) {
+      if (wasVisible && !this.#page.visible && this.state.motion?.jog?.remainingMm === null && this.state.motion.jogOwner === 'page') {
         this.request({ intent: 'feedhold', release: true });
       }
     };
@@ -82,8 +91,8 @@ export class MachineSession extends SessionExecutor {
   }
 
   /** Phase 1 / READ_ONLY: `!` plus "Use your E-stop" (SAFETY §4.4). */
-  stopJob(): Decision {
-    return this.request({ intent: 'stopJob' });
+  stopJob(origin?: StopOrigin, press?: string): Decision {
+    return this.request({ intent: 'stopJob', ...(origin === undefined ? {} : { origin }), ...(press === undefined ? {} : { press }) });
   }
 
   /** Idle Spindle off queues M5 and M9 instead of a realtime byte. Wait for both transport completions. */
@@ -94,11 +103,11 @@ export class MachineSession extends SessionExecutor {
   }
 
   /** Delivery only. Physical standstill is verified separately by the polled sequence. */
-  async stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow' = 'stopJob'): Promise<boolean> {
+  async stopWritten(intent: Extract<SessionIntent, {release:true}> | StopIntent = 'stopJob', from?: StopSource): Promise<boolean> {
     const before = this.realtimeWrite;
     const { epoch, overlays } = this.state;
     const prior = new Set(this.#offWrites.pending());
-    const decision = this[intent]();
+    const decision = this.request(typeof intent === 'string' ? stopRequest(intent, from) : intent);
     const issued = this.realtimeWrite;
     if (!decision.allowed || overlays.includes('LOST')) return false;
     const off = this.#offWrites.pending().filter(key => !prior.has(key));
@@ -121,11 +130,14 @@ export class MachineSession extends SessionExecutor {
   }
 
   /** Phase 3: start the loaded job, with the page's breakpoints and confirmations. */
-  startJob(breakpoints: readonly number[], confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel?: string | null }): Decision {
+  startJob(breakpoints: readonly number[], confirm: Extract<SessionIntent, { intent: 'startJob' }>['confirm']): Decision {
     return this.request({ intent: 'startJob', breakpoints: [...breakpoints], confirm: { ...confirm } });
   }
 
   readonly bindRotary = profileBinding(this, event => this.dispatch(event));
+
+  /** The choice for the lift after Stop job on this machine and board (stopLift/chance.ts). Sends nothing. */
+  readonly bindLift = liftBinding(event => this.dispatch(event));
 
   /** Phase 3: the page's breakpoints for the loaded job. */
   setBreakpoints(lines: readonly number[]): Decision {

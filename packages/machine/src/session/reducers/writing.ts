@@ -32,11 +32,15 @@ export function onLineWritten(t: Tx, at: number, deps: ReducerDeps): void {
   armAnswer(t, at, deps);
 }
 
-/** The answer timer runs for the oldest line waited for: a read that went past another one does not start it again. */
+/**
+ * The answer timer runs for the oldest line waited for: a read that went past another one does not start it again.
+ * The two travel lines of a phone share one timer, which runs for the second.
+ */
 export function armAnswer(t: Tx, at: number, deps: ReducerDeps): void {
-  const oldest = t.s.expected.find((e) => !e.late && e.purpose !== 'job');
-  if (oldest === undefined) t.cancel('answer');
-  else t.arm('answer', (oldest.writtenAt as number) + deps.answerTimeout(t, oldest.purpose) - at);
+  const owed = t.s.expected.filter((e) => !e.late && e.purpose !== 'job');
+  const line = owed[0]?.phonePieceAt === undefined ? owed[0] : owed.at(-1);
+  if (line === undefined) t.cancel('answer');
+  else t.arm('answer', (line.writtenAt as number) + deps.answerTimeout(t, line.purpose) - at);
 }
 
 export function answerTimeout(t: Tx, purpose: ReadPurpose, _deps: ReducerDeps): number {
@@ -48,15 +52,25 @@ export function answerTimeout(t: Tx, purpose: ReadPurpose, _deps: ReducerDeps): 
 
 // --- Writing ----------------------------------------------------------------
 
+function canSend(s: SessionState, next: PendingRead): boolean {
+  // Only a second phone travel line may follow an unanswered one. Even in
+  // line mode, a control read could overtake travel and falsely free slots.
+  if (s.expected.some(e => !e.late && e.phonePieceAt !== undefined)) {
+    return next.phonePieceAt !== undefined && s.expected.length === 1;
+  }
+  return mayWrite(s, next);
+}
+
 /**
  * Writes the next queued read when nothing is in flight and the matrix allows a read now. One line at a time, except
- * job lines in line mode (H76), which are paced by the free slots (job.ts), and a slow read of a stop (stopReads.ts).
+ * job lines in line mode (H76), which are paced by the free slots (job.ts), a slow read of a stop (stopReads.ts) and
+ * the second travel line of a phone.
  */
 export function pump(t: Tx, deps: ReducerDeps): void {
   const { linkUp, matrixSnapshot, lineFor, enterFault, isDataEntry } = deps;
   stopFirst(t, deps);
   const [first] = t.s.queue;
-  if (t.s.writing !== null || first === undefined || !linkUp(t.s) || !mayWrite(t.s, first)) return;
+  if (t.s.writing !== null || first === undefined || !linkUp(t.s) || !canSend(t.s, first)) return;
   settleBefore(t, deps.features.POLL_TOKENS);
   const ahead = readAhead(t.s, t.s.queue[0] as PendingRead, isDataEntry);
   if (ahead !== undefined) t.set({ queue: [ahead, ...t.s.queue] });

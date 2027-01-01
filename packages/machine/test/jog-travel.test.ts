@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { answers, connected, motionLines, realtimeNames } from './motionHarness.ts';
+import { answers, connected, phoneBoard, motionLines, realtimeNames } from './motionHarness.ts';
 
 const step = { intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } as const;
 const hold = { ...step, distanceMm: null, owner: 'workspace', holdId: 'h' } as const;
@@ -162,4 +162,12 @@ it('a speed answer after the jog ended cannot provide travel limits without the 
   d.state = { ...idle, values: d.state.values };
   expect(d.intent(step)).toMatchObject({ allowed: false, reason: 'Checking X travel…' });
   expect(motionLines(d)).toEqual([]);
+});
+
+it('keeps the phone burst inside the travel limit even at startup',()=>{
+  const d=phoneBoard(atX(149.5));
+  d.intent({...hold,feed:500,owner:{pendantId:'a',n:1,gesture:1},until:250});
+  d.answer(answers(),()=>realtimeNames(d).length>0 || motionLines(d).length>3);
+  expect(motionLines(d).filter(l=>l.includes('G91'))).toEqual(['G21 G91 G1 X0.4166 F500']);
+  expect(d.state.motion?.refusal).toBe('X would go past its travel limit.');
 });

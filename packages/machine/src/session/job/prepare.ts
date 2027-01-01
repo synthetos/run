@@ -1,9 +1,9 @@
-import { sanitizeSteps, spindleStartSpeed, type SanitizeResult, type SentLine } from '@synthetos/safety';
+import { firstToolSteps, sanitizeSteps, spindleStartSpeed, type SanitizeResult, type SentLine } from '@synthetos/safety';
 import { withTravel } from '../jobTravel.ts';
 import { travelSteps } from '../travelCheck.ts';
 import type { JobReportSummary, SessionState } from '../types.ts';
 import { markLowerZero } from '../zeroTooHigh.ts';
-import { liveStart, liveMotion } from './model.ts';
+import { liveStart, liveMotion, optionalStopOn } from './model.ts';
 import { dialect, job } from './shared.ts';
 
 function freezeDeep<T>(value: T): T {
@@ -34,7 +34,9 @@ function* summary(result: SanitizeResult, k: number): Generator<void, JobReportS
     startsSpindle = true;
     if (speed !== null && speeds.size < 8) speeds.add(speed);
   }
+  const firstTool = yield* firstToolSteps(result.lines);
   return {
+    ...(firstTool === null ? {} : { firstTool: Object.freeze(firstTool) }),
     blocked: result.report.blocked, counts, blocks, splits: result.report.splits.length,
     longestMoveSeconds: result.report.longestMoveSeconds, endState: result.report.endState,
     toolChanges: Object.freeze(toolChanges), startsSpindle, speeds: [...speeds], seconds: seconds * k,
@@ -49,7 +51,7 @@ export function* prepare(s: SessionState) {
   // Position, offsets, modal state and switch-homing evidence stay live.
   const axes = previousEnd ? { ...s, values: axisReadings ?? {} } : s;
   const motion = liveMotion(axes);
-  const result = yield* sanitizeSteps(text, dialect(s), { motion, start: liveStart(s), c22 });
+  const result = yield* sanitizeSteps(text, dialect(s), { motion, start: liveStart(s), c22, optionalStop: optionalStopOn(s) });
   const facts = yield* summary(result, motion.k);
   const travel = yield* travelSteps(s, result.extents, 1, axes);
   const report = withTravel(facts, yield* markLowerZero(s, result, travel, axes));

@@ -111,11 +111,29 @@ describe('the reads of a stop, one step at a time', () => {
     expect(answered({ ...s, polled: { ...earlier, cycle: 9 } }, 'hold', 1010).state.polled).toEqual({ ...earlier, cycle: 9 });
   });
 
+  it('a cycle asked for before the `%` is not read after it: only a later one can show an empty queue (SR-6)', async () => {
+    const s = await holding([{ ...poll('qr', 1000), cycle: 9, passed: true }]);
+    const early = ['stat', 'hold', 'vel', 'qr'].map((token) => ({ token, purpose: 'poll' as const, cycle: 10 }));
+    const proof = { ...s, queue: early, polled: { failed: false, stat: 6, hold: 6, vel: 0, cycle: 9 }, motion: { ...s.motion!, confirmed: 1 } };
+    const { state, effects } = answered(proof, 'qr', 1260);
+    expect(effects).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'flush' }));
+    const reads = [state.writing, ...state.queue].filter((q) => q?.purpose === 'poll');
+    expect(reads.map((q) => q?.token)).toEqual(['stat', 'hold', 'vel', 'qr']);
+    expect(reads.some((q) => q?.cycle === 10)).toBe(false);
+  });
+
   it('the answer to a passed read: the timer runs on for the later one, from when that was written', async () => {
     const s = await holding([{ ...poll('stat', 1000), passed: true }, poll('hold', 1100)]);
     const { effects } = answered(s, 'stat', 1150);
     const armed = effects.filter((e) => 'id' in e && e.id === 'answer');
     expect(armed).toEqual([expect.objectContaining({ kind: 'armTimer', ms: 1950 })]);
+  });
+
+  it('the two travel lines of a phone: one timer, and it runs for the second', async () => {
+    const line = { token: 'gc', purpose: 'motion' as const, intent: 'jog' as const, line: 'G1 X1 F100', phonePieceAt: 990 };
+    const s = await holding([{ ...line, late: false, writtenAt: 1000 }]);
+    const { effects } = reduce(CONFIG, { ...s, writing: { ...line, seq: 9 } }, { type: 'lineWritten', epoch: s.epoch, seq: 9, at: 1050 });
+    expect(effects.filter((e) => 'id' in e && e.id === 'answer')).toEqual([expect.objectContaining({ kind: 'armTimer', ms: 2000 })]);
   });
 
   it('the `home` read of Clear alarm is not passed: its owner has to learn that it got no answer', async () => {

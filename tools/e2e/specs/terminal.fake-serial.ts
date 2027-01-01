@@ -24,6 +24,7 @@ interface Session {
   readonly base: string;
   readonly reports: { readonly phase: string };
   readonly motion: { readonly op: string; readonly phase: string; readonly held: boolean } | null;
+  readonly spindleBlocks?: { readonly cw?: string; readonly ccw?: string };
 }
 
 async function session(worker: Worker): Promise<Session> {
@@ -194,6 +195,8 @@ for (const theme of ['light', 'dark'] as const) {
     expect((await board(worker)).spindle).toBe('cw');
     await type(page, 'M5');
     await expect.poll(async () => (await board(worker)).spindle, { timeout: 10_000 }).toBe('off');
+    // The board is off before Run has read that it is. Until then a start is refused.
+    await expect.poll(async () => (await session(worker)).spindleBlocks, { timeout: 10_000 }).toEqual({});
 
     await type(page, 'M3 S12000');
     await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
