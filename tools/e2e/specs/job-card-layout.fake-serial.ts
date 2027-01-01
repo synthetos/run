@@ -51,8 +51,8 @@ async function checkCard(page: Page, label: string): Promise<number> {
   expect(await controls.count()).toBeGreaterThanOrEqual(2);
   await expect(footer.locator('[data-machine-control="job-pause"]')).toBeVisible();
   await expect(footer.locator('[data-machine-control="job-stop"]')).toBeVisible();
-  const facts = await card.locator('.run-data dt, .run-data dd').all();
-  expect(facts).toHaveLength(8);
+  const facts = await card.locator('.run-data dt, .run-data dd, .job-status-head [data-job="line"], .job-status-head [data-job="pct"]').all();
+  expect(facts).toHaveLength(6); // b-running-line-dark-1280: line and percent in the heading, then the two time wells.
   const factBoxes = await Promise.all(facts.map(box));
   for (const f of factBoxes) expect(inside(f, cardBox), `${label}: a fact runs out of the card ${JSON.stringify({ f, cardBox })}`).toBe(true);
   for (const button of await controls.all()) {

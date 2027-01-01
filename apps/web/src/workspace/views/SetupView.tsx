@@ -235,8 +235,9 @@ export function JobBedEditor(): ComponentChild {
 export function JobSetupPanel({ step, locked, travel = null, tooHigh = false }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null; readonly tooHigh?: boolean }): ComponentChild {
   const state = useSetup(true);
   const { job, advanced, edit } = state;
-  return h('div', { class: 'job-setup-panels' },
-    locked ? h('p', { class: 'fine', role: 'status' }, 'Setup is locked while this job owns the machine.') : null,
+  const reason = locked ? 'Setup is locked while this job owns the machine.' : undefined;
+  return h('div', { class: 'job-setup-panels', title: reason },
+    locked ? h('p', { class: 'sr-only', role: 'status' }, reason) : null,
     h('fieldset', { class: 'job-edit-fields', key: job.id, disabled: locked },
       h('div', { hidden: step !== 'stock', 'data-job-panel': 'stock' },
         stockSection(state),

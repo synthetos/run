@@ -108,7 +108,9 @@ function previewProps({ ui, spawn, spawnCarve, marker, tool, reportedLine, job, 
 }
 
 function previewJob({ job, ui }: { readonly job: JobView | null; readonly ui: JobUi }): NonNullable<PreviewPanelProps['job']> | null {
-  return job === null ? null : { executing: job.executing?.line ?? null, sentThrough: job.sentThrough, toolChange: job.toolChange, carve: { id: job.id, hash: job.hash, startedAt: job.startedAt, executing: job.executing?.line ?? null, active: ui.active } };
+  return job === null ? null : {
+    stoppedLine: job.phase === 'toolChange' ? job.toolChange?.line ?? null : job.phase === 'breakpoint' ? job.stop?.line ?? null : null,
+    executing: job.executing?.line ?? null, sentThrough: job.sentThrough, toolChange: job.toolChange, carve: { id: job.id, hash: job.hash, startedAt: job.startedAt, executing: job.executing?.line ?? null, active: ui.active } };
 }
 
 function previewSession({ model }: { readonly model: WorkspaceModel | null }) {

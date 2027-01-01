@@ -1,7 +1,7 @@
 import type { ViewPreset } from '@synthetos/gcode-view';
 import { w13 } from '@synthetos/safety';
 import { h, type ComponentChild } from 'preact';
-import { useEffect, useState, type Dispatch, type StateUpdater } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type StateUpdater } from 'preact/hooks';
 import type { FileTool } from '../../../gcode-worker/camTools.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { ExpandButton, previewExpanded } from '../../../preview/expandPreview.tsx';
@@ -43,15 +43,28 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
   const [tab, setTab] = useState<InspTab>('jog');
   const [preset, setPreset] = useState<ViewPreset>('iso');
   const step = jobStep.value;
-  const active = jobUi(model?.live.value ?? null).active;
+  const { active, job } = jobUi(model?.live.value ?? null);
+  const phase = job?.phase ?? '';
+  const view = useRef<HTMLDivElement>(null);
+  // Bring a new stop into view once. Leave the jog pad and other steps
+  // accessible again while the same stop is waiting.
+  useLayoutEffect(() => {
+    if (!phase || !['toolChange','programStop','breakpoint','refused','failed'].includes(phase)) return;
+    previewExpanded.value = false;
+    jobStep.value = 'run';
+    const root = view.current;
+    if (root) root.scrollTop = 0;
+    const panel = root?.querySelector('.job-panel-scroll');
+    if (panel) panel.scrollTop = 0;
+  }, [phase]);
   useEffect(() => { if (active) jobStep.value = 'run'; }, [active]);
   const loading = state.status === 'loading';
-  const disabled = !state.ready || loading || jobUi(model?.live.value ?? null).active;
+  const disabled = !state.ready || loading || active;
   const result = state.status === 'ready' ? state.result : null;
   const sceneKey = sceneKeyOf({ parts, result, simple, active, onView });
   return h(
     'div',
-    { class: 'run-view job-view', 'data-region': 'preview', 'data-job-stage': step, 'data-preview-expanded': previewExpanded.value ? 'true' : 'false' },
+    { ref: view, class: 'run-view job-view', 'data-region': 'preview', 'data-job-stage': step, 'data-preview-expanded': previewExpanded.value ? 'true' : 'false' },
     h(RunBridge, { parts }),
     // The file's tools against the tool table (tool-mismatch): a note, its actions and their confirmation.
     h(ToolMismatchNotes, { fileTools: result?.fileTools ?? NO_FILE_TOOLS, onView }),
@@ -72,8 +85,8 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
           { class: 'canvas-column' },
           previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, sceneKey, loading }),
           h(RowUnderPicture, { play: parts.play, state, result, actions, sceneKey }),
-          h(Dock, { parts, model, stops }),
         ),
+        h(Dock, { parts, model, stops, running: active, receipt: step === 'run' && ['failed','stopped'].includes(phase) }),
       ),
     ),
     h(RunInspector, { model, stops, tab, setTab, fileTool: parts.tool?.number ?? null }),

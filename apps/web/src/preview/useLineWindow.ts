@@ -21,6 +21,7 @@ export interface LineListProps {
   /** The key breakpoints are stored under (gcodeList `fileKey`); null keeps them for this page only. */
   readonly fileKey?: string | null;
   /** The file line the controller reports executing (from the status report `line`), or null. */
+  readonly stoppedLine?: number | null;
   readonly executingLine?: number | null;
   /** The last file line already sent to the planner (jobs, Phase 3), or null. */
   readonly sentThrough?: number | null;
@@ -38,7 +39,7 @@ function reducedMotion(): boolean {
   }
 }
 
-export function useLineWindow({ data, revealLine, finding, fetchFindings, fileKey = null, executingLine = null, sentThrough = null, onBreakpoints }: LineListProps) {
+export function useLineWindow({ data, revealLine, finding, fetchFindings, fileKey = null, executingLine = null, stoppedLine = null, sentThrough = null, onBreakpoints }: LineListProps) {
   const count = data.spans.length / 2;
   const box = useRef<HTMLDivElement>(null);
   const [explained, setExplained] = useState<number | null>(null);
@@ -82,9 +83,16 @@ export function useLineWindow({ data, revealLine, finding, fetchFindings, fileKe
 
   useEffect(() => {
     if (!follow.follow || box.current === null) return;
+    // At a planned stop show the preceding line and the stop itself, without
+    // calling the unsent M6 or breakpoint the controller's executing line.
+    if (stoppedLine !== null) {
+      const context = height >= 2 * ROW_HEIGHT ? 1 : 0;
+      scrollTo(Math.max(0, stoppedLine - 1 - context) * ROW_HEIGHT, false);
+      return;
+    }
     const top = followScrollTop(executingLine, { scrollTop: box.current.scrollTop, viewportHeight: height, rowHeight: ROW_HEIGHT, count });
     if (top !== null) scrollTo(top, false);
-  }, [executingLine, follow.follow, height, count]);
+  }, [executingLine, stoppedLine, follow.follow, height, count]);
 
   useEffect(() => {
     let live = true;
