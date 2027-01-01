@@ -271,3 +271,22 @@ test('the 3D module waits for the press and a failed load keeps one flat board',
   expect(errors).toEqual([]);
   await expect(page.locator('.bp-unavailable')).toHaveText("The 3D board didn't load.");
 });
+
+test('a slow 3D load leaves the flat board usable', async ({ page }) => {
+  await page.route('**/Board3D-*.js', async route => {
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    await route.continue();
+  });
+  await page.setViewportSize(desktop);
+  await connect(page);
+  const pin = page.locator('[data-pin="M2.1"]');
+  await page.getByRole('button',{name:'Turn in 3D'}).click();
+  const loading = page.getByText('Loading the 3D board…');
+  expect(await loading.isVisible()).toBe(false);
+  await pin.click({ timeout: 1500 });
+  await expect(pin).toHaveAttribute('aria-pressed','true');
+  await expect(loading).toBeVisible();
+  await expect(pin).toBeVisible();
+  await expect(loading).toBeHidden();
+  await expect(page.locator('.bp-space svg, .bp-unavailable')).toBeVisible();
+});
