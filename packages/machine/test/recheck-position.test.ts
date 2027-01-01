@@ -4,7 +4,7 @@
  * wrong both ways, until the next zero. Start always reads everything again.
  */
 import { expect, it } from 'vitest';
-import { JOBS_RELEASE_NO_FI, load, runUntil, writes } from './jobHarness.ts';
+import { confirmFor, JOBS_RELEASE_NO_FI, load, runUntil, writes } from './jobHarness.ts';
 import { BUILD_450_02, EN_450_02_APPROVED, PROBE_EEPROM } from './probeHarness.ts';
 import { harness, type Harness } from './sessionHarness.ts';
 import { PORT } from './simTransport.ts';
@@ -67,6 +67,24 @@ it('raised, then zeroed at once: the cut past the top is found', async () => {
   await jog(h, 18);
   await zero(h);
   expect(block(h)).toContain('Z would reach machine 63 mm');
+});
+
+it('Start reads everything again: raised after the check, the cut past the top is refused and no line of the file goes out', async () => {
+  const h = await zeroedAt(40, OWN_ZERO);
+  await jog(h, 18);
+  await h.run(1000);
+  // Nothing has checked the file since the jog: what stands there is the answer for the old place.
+  expect(h.session.snapshot.job?.phase).toBe('ready');
+  expect(block(h)).toBeUndefined();
+  const from = writes(h).length;
+  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
+  expect(await runUntil(h, () => !['checking', 'ready'].includes(h.session.snapshot.job?.phase ?? ''))).toBe(true);
+  await h.run(3000);
+  const sent = writes(h).slice(from);
+  expect(sent).toContain('{"mpo":null}');
+  expect(sent.filter((line) => /^N\d|G92|G0 ?Z/.test(line))).toEqual([]);
+  expect(block(h)).toContain('Z would reach machine 63 mm');
+  expect(h.session.snapshot.live.mpo.z).toBeCloseTo(58, 3);
 });
 
 it('a zero without a move before it takes no more reads than it did', async () => {
