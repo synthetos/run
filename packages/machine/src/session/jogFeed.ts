@@ -23,6 +23,8 @@ export interface JogContext {
   readonly positionKnown?: true;
   /** `change`: G92 as read before the press. A read answered while the change runs may already show the new one. */
   readonly temporaryBefore?: ReadValue | undefined;
+  /** `change`, a Set zero: `G92.1` goes before its line (clearFirst.ts). `done`: the board took it. */
+  readonly clearFirst?: 'due' | 'done';
 }
 
 export type JogIntent =

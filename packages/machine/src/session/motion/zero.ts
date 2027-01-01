@@ -57,7 +57,7 @@ export function onSetWorkZero(t: MotionTx, request: Extract<SessionIntent, { rea
   const system = zeroSystem(s);
   if (system === null) return deny('The active work coordinate system is not known (or is G53).', 'Select G54 to G59 first.');
   // G10 L20 in the ACTIVE system (at a tool change the one the file goes on in, toolZero.ts), saved on the controller
-  // (C16); then its offsets are read back.
+  // (C16); then its offsets are read back. A G92 on the board goes first (clearFirst.ts).
   return startChange(t, 'setZero', setZeroLine(request.axes.map((a) => LETTER[a]), system), 'setWorkZero', request.axes);
 }
 

@@ -17,6 +17,7 @@ import type { ChangeExpectation } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx } from '../types.ts';
 import { setByHand } from '../positionCount.ts';
 import { forgetWorkZeros } from '../workZeros.ts';
+import { temporary } from './clearFirst.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, dropPolls, message, queueLine, readBack, setMotion } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
@@ -55,7 +56,8 @@ export function finish(t: MotionTx, at: number): void {
 /** The read-back of each change (amendment 2026-11-02): what it changed, read once. */
 const CHANGE_READBACK: Readonly<Record<ChangeKind, (ctx: MotionCtx) => readonly string[]>> = {
   // At a tool change also the G92 in force, which the file may have set: Resume checks with it (jobTravel.ts).
-  setZero: (ctx) => [...(ctx.returnTo === 'PROGRAM_PAUSED' ? ['g92'] : []), offsetToken(zeroedSystem(ctx.line as string)), 'ofs', 'pos'],
+  // And when the zero took a G92 off first (clearFirst.ts).
+  setZero: (ctx) => [...(ctx.returnTo === 'PROGRAM_PAUSED' || ctx.clearFirst ? ['g92'] : []), offsetToken(zeroedSystem(ctx.line as string)), 'ofs', 'pos'],
   setPosition: () => ['mpo', 'pos', 'hom', 'ofs', 'home'],
   tempOffset: () => ['g92', 'ofs', 'pos'],
   clearTempOffset: () => ['g92', 'ofs', 'pos'],
@@ -64,7 +66,7 @@ const CHANGE_READBACK: Readonly<Record<ChangeKind, (ctx: MotionCtx) => readonly 
 
 /** What the read-back holds when a change reached the board. G28.3 moves the machine zero, which no read tells from the old one. */
 const CHANGE_SHOWS: Readonly<Record<ChangeKind, (ctx: MotionCtx) => ChangeExpectation | null>> = {
-  setZero: (ctx) => ({ token: 'pos', axes: ctx.axes as readonly JogAxis[], value: 0 }),
+  setZero: (ctx) => ({ token: 'pos', axes: ctx.axes as readonly JogAxis[], value: 0, ...(ctx.clearFirst ? { and: { token: 'g92', value: 0 } } : {}) }),
   setPosition: () => null,
   tempOffset: (ctx) => ({ token: 'pos', axes: ctx.axes as readonly JogAxis[], value: 0 }),
   clearTempOffset: () => ({ token: 'g92', value: 0 }),
@@ -78,6 +80,12 @@ const CHANGE_DONE: Readonly<Record<ChangeKind, (axes: string) => string>> = {
   clearTempOffset: () => 'Temporary offset cleared (G92.1).',
   selectCoord: () => 'Work coordinate system changed; offsets read back.',
 };
+
+/** A zero that took a G92 off says so: with one axis zeroed, the work position of the others changes too. */
+function doneText(ctx: MotionCtx): string {
+  const own = CHANGE_DONE[ctx.change as ChangeKind](axisNames(ctx.axes as readonly JogAxis[]));
+  return ctx.clearFirst && temporary(ctx.temporaryBefore) ? `${CHANGE_DONE.clearTempOffset('')} ${own}` : own;
+}
 
 export function complete(t: MotionTx, at: number): void {
   if (beginLift(t, at)) return;
@@ -142,13 +150,13 @@ function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   // The reported position and `ofs` show a zero in the active system only (another one: at a tool change, toolZero.ts).
   const elsewhere = system !== null && system !== activeSystem(t.s);
   if (system !== null) noteZeroed(t, system);
-  const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(axes)), at);
+  const receipt = beginReceipt(t, tokens, doneText(ctx), at);
   if (stopped && !stopAnswered(t, ctx)) return failReceipt(t, receipt, at);
   readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
     ...receipt, settingTemporary: change === 'tempOffset', temporaryBefore: ctx.temporaryBefore,
     ...(system === null ? {} : { zeroed: { system, axes } }),
     ...(system !== null && !elsewhere ? { settingWorkZero: { system, axes } } : {}),
-    ...(ctx.changeUnanswered || stopped ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
+    ...(ctx.changeUnanswered || stopped || ctx.clearFirst ?{ expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
   });
 }
 

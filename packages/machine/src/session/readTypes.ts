@@ -77,10 +77,12 @@ export interface ChangeExpectation {
   readonly token: string;
   readonly axes?: readonly string[];
   readonly value: number;
+  /** This too. */
+  readonly and?: ChangeExpectation;
 }
 
 export interface ChangeReceipt {
-  /** Only when the change itself got no answer: it is done only if the read-back shows this. Null: no read can. */
+  /** When the change got no answer, or took a G92 off first: it is done only if the read-back shows this. Null: no read can. */
   readonly expected?: ChangeExpectation | null;
   /** A Zero: the system it writes (1 = G54 .. 6 = G59) and its axes. */
   readonly zeroed?: { readonly system: number; readonly axes: readonly string[] };

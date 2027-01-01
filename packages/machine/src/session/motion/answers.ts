@@ -1,5 +1,5 @@
 import { phoneAnswer } from './phoneQueue.ts';
-import { CLEAR_LINE } from '../motionLines.ts';
+import { CLEAR_LINE, CLEAR_TEMP_OFFSET_LINE } from '../motionLines.ts';
 import { onClearAnswered } from '../alarmRestore.ts';
 import { motionRefusal } from '../limitHit.ts';
 import { onLiftAnswer } from '../stopLift/sequence.ts';
@@ -39,6 +39,7 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
   // OD-19: a Clear alarm answered with status 0 sends the G90 a noted alarm asks for (its answer is routed on its own
   // intent in the reducer, alarmRestore.ts).
   recordClear(t, line, status);
+  noteCleared(t, line, status);
   onClearAnswered(t, line, status);
   if (retryableOffset(ctx, line, status)) {
     return retryOffset(t, ctx, line, at);
@@ -47,12 +48,7 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
     const text = motionRefusal(t.s, line, status);
     // Once Stop job is pressed its sequence goes on to M5 and M9, whatever is refused.
     if (ctx !== null && refusedBeforeStart(ctx)) {
-      // Nothing was started: end without a hold, and say why.
-      t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
-      t.cancel('motion');
-      changeNotice(t, 'refused', text, at);
-      if (ctx.op === 'home') readBack(t, ['hom', 'home']);
-      return;
+      return endRefused(t, ctx, text, at);
     }
     if (ctx === null) {
       message(t, 'refused', text, at);
@@ -65,23 +61,39 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
   continueAfterAnswer(t, status, at);
 }
 
+/** Nothing was started: end without a hold, and say why. */
+function endRefused(t: MotionTx, ctx: MotionCtx, text: string, at: number): void {
+  t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
+  t.cancel('motion');
+  changeNotice(t, 'refused', text, at);
+  if (ctx.op === 'home') readBack(t, ['hom', 'home']);
+  // The zero was refused, but the G92 before it is gone (clearFirst.ts).
+  if (ctx.clearFirst === 'done') readBack(t, ['g92', 'ofs', 'pos']);
+}
+
+/** The G92.1 before a zero was taken: it is not written again with the zero (clearFirst.ts). */
+function noteCleared(t: MotionTx, line: string | undefined, status: number): void {
+  if (status === 0 && line === CLEAR_TEMP_OFFSET_LINE && t.s.motion?.clearFirst === 'due') setMotion(t, { clearFirst: 'done' });
+}
+
 function retryOffset(t: MotionTx, ctx: MotionCtx & { readonly attempts: number }, line: string | undefined, at: number): void {
   if (ctx.attempts < MOTION_LIMITS.offsetAttempts) {
+    // A zero never goes out without the G92.1 before it: both are written again.
+    if (ctx.clearFirst === 'due') t.set({ queue: t.s.queue.filter((q) => q.line !== ctx.line) });
     // Status 13 (buffer full) on an offset write: wait, then write the same line again (bug hunt 2026-11-02).
     t.emit({ kind: 'log', text: `offset: the controller refused ${String(line)} with status 13 (buffer full), attempt ${ctx.attempts} of ${MOTION_LIMITS.offsetAttempts}; writing it again in ${MOTION_LIMITS.offsetRetryMs} ms` });
     setMotion(t, { retryAt: at + MOTION_LIMITS.offsetRetryMs, confirmed: 0 });
     return;
   }
   t.emit({ kind: 'log', text: `offset: the controller refused ${String(line)} with status 13 (buffer full) ${ctx.attempts} times; not written` });
-  t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
-  t.cancel('motion');
-  changeNotice(t, 'refused', `The controller refused ${String(line)} ${ctx.attempts} times (status 13, its buffer was full). Nothing was changed: try again in a moment.`, at);
-  return;
+  const next = ctx.clearFirst === 'done' ? 'Try again in a moment.' : 'Nothing was changed: try again in a moment.';
+  endRefused(t, ctx, `The controller refused ${String(line)} ${ctx.attempts} times (status 13, its buffer was full). ${next}`, at);
 }
 
 /** Not once Stop job is pressed: its zero is not written again, and giving it up must not end the stop. */
 function retryableOffset(ctx: MotionCtx | null, line: string | undefined, status: number): ctx is MotionCtx & { readonly attempts: number } {
-  return status === 13 && ctx !== null && ctx.op === 'change' && ctx.reason !== 'stopJob' && ctx.line === line && ctx.attempts !== undefined;
+  if (status !== 13 || ctx === null || ctx.op !== 'change' || ctx.reason === 'stopJob' || ctx.attempts === undefined) return false;
+  return ctx.line === line || (ctx.clearFirst === 'due' && line === CLEAR_TEMP_OFFSET_LINE);
 }
 
 function continueAfterAnswer(t: MotionTx, status: number, at: number): void {
