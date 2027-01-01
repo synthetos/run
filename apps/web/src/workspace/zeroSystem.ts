@@ -58,14 +58,13 @@ export function systemOffered(s: JobUi['snapshot']): string | null {
   if (cuts === undefined || cuts.systems.length < 2 || cuts.systems.includes('board')) return null;
   const active = activeCode(s);
   const open = notZeroedHere(s, cuts);
-  return active === null || open.includes(active) ? null : open[0] ?? stopsElsewhere(s, active);
+  const stop = stopsIn(s);
+  // The cut past travel is in the board's own: that zero is set again first (ZW-2).
+  return active === null || active === stop || open.includes(active) ? null : open[0] ?? stop;
 }
 
-/** The system of the cut past travel, unless the board is in it. */
-function stopsElsewhere(s: JobUi['snapshot'], active: string): string | null {
-  const system = zeroStops(s)?.system ?? null;
-  return system === active ? null : system;
-}
+/** The system of the cut past travel, or null. */
+const stopsIn = (s: JobUi['snapshot']): string | null => zeroStops(s)?.system ?? null;
 
 /**
  * The system to write into the first part of the file, which names none, or null. No button can set the other zeros:
