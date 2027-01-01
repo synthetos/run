@@ -105,7 +105,10 @@ test('Done opens File and the demo keeps its declared zero through Check and Run
   await page.locator('[data-action=start-job]').click();
   await expect(page.locator('[data-action=travel-zero]')).toBeVisible();
   await expect(page.locator('[data-safety=C41]').first()).toContainText("Your work zero isn't where you planned it.");
-  await page.locator('[data-action=travel-start]').click();
-  await page.locator('[data-safety=C30] summary').click();
+  // The main button stands on the right, Cancel on the left; Start anyway is there but does not lead.
+  await expect(page.locator('[data-safety=C41] .motion-confirm-actions button')).toHaveText(['Cancel', 'Start anyway', 'Set work zero first']);
+  await expect(page.locator('[data-safety=C41] button.primary')).toHaveText('Set work zero first');
+  await page.locator('[data-safety=C41] summary').click();
   await expect(page.locator('[data-full=C31]')).toContainText('front-left corner of the top of the stock');
+  await expect(page.locator('[data-full=C31]')).toBeVisible();
 });
