@@ -441,6 +441,8 @@ describe('Machine strip stop buttons and observer panel', () => {
   });
 
   it('a delivered request says what happened in plain words; Stop job and Spindle off went out as Pause (Phase 1)', () => {
+    const held = bar({ available: true, band: null, outcome: { kind: 'delivered', action: 'stopJob', holdOnly: true, machines: [{ machine: 'synthetos-machine:BOARD-A', delivered: true }] } });
+    expect(one(held, e => e.props['data-stop-outcome'] === 'delivered').props['data-delivery']).toBe('feedhold');
     const delivered = (action: 'pause' | 'stopJob' | 'spindleOff', idle?: boolean) =>
       text(one(bar({ available: true, band: null, outcome: { kind: 'delivered', action, machines: [{ machine: 'synthetos-machine:BOARD-A', delivered: true }], ...(idle === undefined ? {} : { idle }) } }), (e) => e.props['data-stop-outcome'] === 'delivered'));
     expect(delivered('pause')).toBe('Pause went out to BOARD-A');

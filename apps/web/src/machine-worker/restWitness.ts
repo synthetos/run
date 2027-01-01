@@ -41,7 +41,8 @@ export class RestWitness {
   #rx: number | undefined;
   #at = 0;
   #name = '';
-  #leaving = false;
+  /** When the tab said that it is being closed. */
+  #leavingAt = -Infinity;
   readonly #options: StopServiceOptions;
 
   constructor(options: StopServiceOptions) { this.#options = options; }
@@ -64,12 +65,16 @@ export class RestWitness {
 
   /**
    * The tab is being closed. With a fresh proof at this moment, the port going from now on is the browser's doing
-   * (onlyLinkGone). A port that went before has already ended the proof.
+   * (onlyLinkGone), for as long as a proof counts: a worker that lives on has a link to lose again. A port that went
+   * before has already ended the proof.
    */
-  pageLeaving(): void { this.#leaving = this.#name !== '' && Date.now() - this.#at < REST_PROOF_MS; }
+  pageLeaving(): void {
+    const now = Date.now();
+    this.#leavingAt = this.#name !== '' && now - this.#at < REST_PROOF_MS ? now : -Infinity;
+  }
 
   retire(): void {
-    this.#leaving = false;
+    this.#leavingAt = -Infinity;
     this.#revoke(this.#letGo());
   }
 
@@ -92,7 +97,7 @@ export class RestWitness {
   /** The machine is no longer at proven rest. */
   #end(lock: LockState, s: SessionSnapshot): void {
     // Kept, not renewed: should the worker live on, the proof is too old after 3 s (releaseEvidence.ts).
-    if (this.#leaving && onlyLinkGone(lock, s)) return;
+    if (Date.now() - this.#leavingAt < REST_PROOF_MS && onlyLinkGone(lock, s)) return;
     if (disconnected(lock, s)) void this.#quietIfClosed(this.#letGo());
     else this.retire();
   }

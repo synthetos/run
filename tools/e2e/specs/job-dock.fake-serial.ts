@@ -56,6 +56,11 @@ test('during a job the dock can grow without losing stop controls', async ({ pag
   test.setTimeout(85000);
   await ownTools(page);
   const worker = await connect(page);
+  await page.locator('[data-tab=terminal]').click();
+  await page.locator('#terminal-input').fill('?');
+  await page.locator('#terminal-input').press('Enter');
+  await expect(page.locator('.term-entry').first()).toBeVisible();
+  await page.locator('[data-tab=gcode]').click();
   await open(page, zigzag(48, ['M0', 'G1 X1 F800', 'T2 M6', 'G1 X2 F800'], ['T1 M6', '(Operation: Pocket)']));
   await start(page);
   const wait = (p: string) => expect.poll(() => phase(worker), { timeout: 30000 }).toBe(p);
@@ -71,6 +76,17 @@ test('during a job the dock can grow without losing stop controls', async ({ pag
   await resizePaused(page);
   await resume.first().click();
   await wait('programStop');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('.dock-resizer').press('End');
+  if (process.env['M_PROOF']) await page.screenshot({ path: process.env['M_PROOF'] + '/max-stop.png' });
+  await expect.soft(page.locator('.job-panel-scroll')).toHaveCSS('background-attachment', 'local, scroll');
+  await expect.soft(page.locator('.job-work-panel [data-safety=W17]')).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => page.locator('.dock-panel').evaluate(el => el.clientHeight)).toBeGreaterThan(140);
+  expect.soft(await page.locator('.job-panel-scroll').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('.dock-resizer').press('End');
+  await expect.soft(page.locator('.job-work-panel [data-safety=W17]')).toBeInViewport({ ratio: 1 });
+  await page.locator('.dock-resizer').press('Home');
   expect.soft(await measure(page, 'programStop')).toEqual(running);
   await resume.first().click();
   await wait('toolChange');
@@ -114,6 +130,9 @@ async function resizePaused(page: Page) {
     await page.locator('[data-tab=' + tab + ']').click();
     expect((await dock.boundingBox())!.height).toBeGreaterThanOrEqual(90);
   }
+  if (process.env['M_PROOF']) await page.screenshot({ path: process.env['M_PROOF'] + '/terminal-paused.png' });
+  expect.soft(await dock.locator('.term .cl-head').evaluate(el => el.clientHeight)).toBeLessThanOrEqual(26);
+  expect.soft(await dock.locator('.term-log').evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(32);
   const box = (await handle.boundingBox())!;
   const x = box.x + box.width / 2;
   await page.mouse.move(x, box.y + 4);
@@ -164,4 +183,66 @@ test('two tools keep Next clear of the phone bar and two G-code lines on a short
   if (process.env['M_PROOF']) await page.screenshot({ path: process.env['M_PROOF'] + '/check-phone.png' });
   const box = (await next.boundingBox())!;
   expect.soft(box.y + box.height).toBeLessThanOrEqual((await page.locator('[data-region=rail]').boundingBox())!.y);
+});
+
+test('ending a job while dragging leaves the everyday dock height alone', async ({ page }) => {
+  const worker = await connect(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, zigzag(100));
+  const handle = page.locator('.dock-resizer');
+  await handle.press('Home');
+  await handle.press('ArrowUp');
+  const height = () => handle.evaluate(el => Number(el.getAttribute('aria-valuenow')));
+  await expect.poll(height).toBe(120);
+  await start(page);
+  await expect.poll(() => phase(worker)).toBe('running');
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y - 50);
+  await expect(page.locator('.dock')).toHaveAttribute('data-dock-sized', '');
+  await page.locator('[data-region=machine-strip] [data-action=stop-job]').evaluate((el: HTMLElement) => el.click());
+  await expect.poll(() => phase(worker)).toBe('stopped');
+  await expect.poll(height).toBe(120);
+  await page.mouse.move(x, box.y - 100);
+  await page.mouse.up();
+  await expect.poll(height).toBe(120);
+});
+
+test('two lines of operation name leave Next visible while cutting and paused', async ({ page }) => {
+  await ownTools(page);
+  const worker = await connect(page);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await open(page, zigzag(100, ['T2 M6', 'G1 X2 F800'], ['T1 M6', '(Operation: Pocket around the outside of the mounting plate)']));
+  await start(page);
+  await expect(page.locator('.run-operation')).toContainText('Pocket');
+  for (const state of ['running', 'paused']) {
+    if (state === 'paused') await page.locator('[data-region=machine-strip] [data-safety=W2]').click();
+    await expect.poll(() => phase(worker)).toBe(state);
+    for (const height of [700, 800, 801, 900]) {
+      await page.setViewportSize({ width: 1280, height });
+      const panel = page.locator('.job-panel-scroll');
+      await expect(panel.locator('.job-facts dt')).toHaveText(['Tool', 'Next']);
+      const size = await panel.evaluate(async el => {
+        await document.fonts.ready;
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        const op = el.querySelector('.run-operation')!;
+        return {
+          lines: Math.round(op.getBoundingClientRect().height / parseFloat(getComputedStyle(op).lineHeight)),
+          overflow: el.scrollHeight - el.clientHeight,
+          spare: el.getBoundingClientRect().bottom - el.querySelector('.run-data .job-facts')!.getBoundingClientRect().bottom,
+        };
+      });
+      const label = state + '-' + height;
+      if (process.env['WRAP_SHOTS'] && state === 'paused' && [700, 801].includes(height)) {
+        await panel.screenshot({ path: process.env['WRAP_SHOTS'] + '/' + label + '.png' });
+      }
+      if (process.env['MEASURE_JOB']) console.log(label, size);
+      expect.soft(size.lines, label).toBe(2);
+      expect.soft(size.overflow, label).toBe(0);
+      expect.soft(size.spare, label).toBeGreaterThanOrEqual(0);
+    }
+  }
 });

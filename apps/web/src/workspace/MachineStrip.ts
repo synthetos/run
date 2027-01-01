@@ -127,7 +127,7 @@ function connectedMeta(status: StripStatus, stopsOnly?: boolean): ComponentChild
 const idleText = (view: StopBarView | null): string => view?.changeOut === true ? PAUSED_AT_REST : STOP_TEXT.pausedIdle;
 
 /** The last stop request's result, in plain words (SAFETY §4.3; OD-6). */
-export function outcomeText(view: StopBarView | null, motion = false): { readonly kind: 'delivered' | 'not-delivered'; readonly text: string } | null {
+export function outcomeText(view: StopBarView | null, motion = false): { readonly kind: 'delivered' | 'not-delivered'; readonly text: string; readonly feedhold?: true } | null {
   const outcome = view?.outcome;
   if (outcome === null || outcome === undefined) return null;
   if (outcome.kind === 'delivered' && outcome.action === 'pause' && outcome.idle === true && outcome.machines.length === 1) return { kind: 'delivered', text: idleText(view) };
@@ -141,13 +141,13 @@ export function outcomeText(view: StopBarView | null, motion = false): { readonl
   return delivery(outcome, outcome.machines.map(m => machineLabel(m.machine)).join(', '), motion);
 }
 
-function delivery(outcome: NonNullable<StopBarView['outcome']>, machines: string, motion: boolean): { kind: 'delivered'; text: string } {
+function delivery(outcome: NonNullable<StopBarView['outcome']>, machines: string, motion: boolean): { kind: 'delivered'; text: string; feedhold?: true } {
   if (outcome.action === 'pause') return { kind: 'delivered', text: `${w2Label()} went out to ${machines}` };
   // Phase 2: the session runs the flush sequence and reports "Stopped: …" in the strip from polled state.
   if (motion && outcome.holdOnly !== true) return { kind: 'delivered', text: `${outcome.action === 'stopJob' ? STOP_TEXT.stopJob : 'Spindle off'} delivered to ${machines}.` };
   // Phase 1, and any board in a state without the full stop: only `!` went out (machine reducer, SAFETY §4.4), so
   // "delivered" alone would read as "the job is stopped, spindle off". Say what the machine actually got.
-  return { kind: 'delivered', text: `${outcome.action === 'stopJob' ? STOP_TEXT.stopJob : 'Spindle off'} went out as ${w2Label()} (feedhold) to ${machines}. Use your E-stop to remove power.` };
+  return { kind: 'delivered', feedhold: true, text: `${outcome.action === 'stopJob' ? STOP_TEXT.stopJob : 'Spindle off'} went out as ${w2Label()} (feedhold) to ${machines}. Use your E-stop to remove power.` };
 }
 
 function stopButtons({ stop: view, onPause, onStopJob, motion, holdOutputs }: MachineStripProps): ComponentChild {
@@ -248,6 +248,7 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
     !props.connection?.refused ? null : h('p', { class: 'strip-disconnect-refused', role: 'alert', 'data-disconnect': 'refused' }, props.connection.refused),
     outcome === null
       ? null
-      : h('p', { class: `stop-outcome ${outcome.kind}`, 'data-stop-outcome': outcome.kind, role: outcome.kind === 'not-delivered' ? 'alert' : 'status' }, outcome.text),
+      : h('p', { class: `stop-outcome ${outcome.kind}`, 'data-stop-outcome': outcome.kind,
+        'data-delivery': outcome.feedhold ? 'feedhold' : undefined, role: outcome.kind === 'not-delivered' ? 'alert' : 'status' }, outcome.text),
   ];
 }

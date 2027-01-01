@@ -42,10 +42,16 @@ export function axisMode(s: SessionState, a: Axis): unknown {
   return fields['am'] ?? fields[a + 'am'];
 }
 
-/** The board took a write of this mode. Its read-back can still fail to come, and then nothing read says so. */
-function written(s: SessionState, axis: Axis): boolean {
-  const { key, value, phase } = s.settingWrite ?? {};
-  return phase === 'readback' && key === `${axis}am` && value === INHIBITED;
+/**
+ * In this step the board took a write of this mode, or it ended and the board may hold it: the answer was lost, or it
+ * was not saved (`er` 9 or 106). Nothing read has to say so later. Only in this step: that write stays the last one, and
+ * homing or Set machine zero could never end it. A restart in the middle of it began both counts at 0.
+ */
+function written(before: SessionState, s: SessionState, axis: Axis): boolean {
+  const { key, value, phase, outcome, exception } = s.settingWrite ?? {};
+  if (key !== `${axis}am` || value !== INHIBITED || before.settingWrite?.phase !== 'writing') return false;
+  const restarted = s.positionCount.check === 'refused' && before.positionCount.check !== 'refused';
+  return phase === 'readback' || (!restarted && (outcome === 'unconfirmed' || outcome === 'interrupted' || exception !== undefined));
 }
 
 /** After every step of the session, whichever way a mode came in: an axis that is inhibited now is remembered. */
@@ -53,7 +59,7 @@ export function withInhibitedAxes(before: SessionState, result: Transition): Tra
   const { state, effects } = result;
   if (before.values === state.values && before.settingWrite === state.settingWrite) return result;
   const known = state.positionCount.inhibited ?? [];
-  const more = AXES.filter((axis) => !known.includes(axis) && (axisMode(state, axis) === INHIBITED || written(state, axis)));
+  const more = AXES.filter((axis) => !known.includes(axis) && (axisMode(state, axis) === INHIBITED || written(before, state, axis)));
   if (more.length === 0) return result;
   return { state: Object.freeze({ ...state, positionCount: { ...state.positionCount, inhibited: [...known, ...more] } }), effects };
 }
@@ -82,11 +88,16 @@ export function unsureMotors(s: SessionState): readonly Axis[] {
   return AXES.filter((axis) => away(s, axis) || leftOpen(s, axis));
 }
 
-function awayText(s: SessionState, axis: Axis): string {
+export interface MotorReason {
+  readonly cause: string;
+  readonly until: string;
+}
+
+function awayText(s: SessionState, axis: Axis): MotorReason {
   const name = axis.toUpperCase();
   const at = s.live.mpo[axis];
   const where = at === undefined ? 'its position is not known' : `it reads ${String(Number(at.toFixed(3)))}`;
-  return `${name} is inhibited (${axis}am=2) and ${where}. Motion stays blocked until ${name} reads 0.`;
+  return { cause: `${name} is inhibited (${axis}am=2) and ${where}.`, until: `Motion stays blocked until ${name} reads 0.` };
 }
 
 /** Where Run has the way out: no button sets the position of A. */
@@ -104,8 +115,24 @@ function wayOut(axis: Axis): string {
 export function inhibitedBlock(s: SessionState, { except = [], inJob = false }: { readonly except?: readonly string[]; readonly inJob?: boolean } = {}): InhibitedBlock | null {
   const axis = unsureMotors(s).find((a) => !except.includes(a) && !(inJob && away(s, a)));
   if (axis === undefined) return null;
+  const { cause, until } = motorReason(s, axis);
+  return { reason: cause + ' ' + until, remedy: wayOut(axis) };
+}
+
+function motorReason(s: SessionState, axis: Axis): MotorReason {
   const name = axis.toUpperCase();
-  const reason = away(s, axis) ? awayText(s, axis)
-    : `The motor of ${name} may not be where its position says. Motion stays blocked until ${name} is re-homed or its position is set.`;
-  return { reason, remedy: wayOut(axis) };
+  if (away(s, axis)) return awayText(s, axis);
+  return {
+    cause: `The motor of ${name} may not be where its position says.`,
+    until: `Motion stays blocked until ${name} is re-homed or its position is set.`,
+  };
+}
+
+/** Every axis that would block a new job, with the same words as the first refusal. */
+export function inhibitedReasons(s: SessionState): readonly (MotorReason & {
+  readonly axis: Axis; readonly needsZero: boolean; readonly remedy: string;
+})[] {
+  return unsureMotors(s).map(axis => ({
+    axis, needsZero: away(s, axis), remedy: wayOut(axis), ...motorReason(s, axis),
+  }));
 }

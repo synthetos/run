@@ -32,7 +32,7 @@ function checked(line: number | null, message = LIMIT): Snapshot['job'] {
   const hash = currentFile.value!.preview!.hash;
   if (line === null) return { ...base, hash } as Snapshot['job'];
   return { ...base, hash, phase: 'blocked', report: { ...base.report!, blocked: true, counts: { block: 1, warn: 0, change: 0, info: 0 },
-    blocks: [{ line, message }], travel: { block: { kind: 'outside', line, text: `line ${line}: ${message}` }, confirm: null } } } as Snapshot['job'];
+    blocks: [{ line, message, rule: 'outside' }], travel: { block: { kind: 'outside', line, text: `line ${line}: ${message}` }, confirm: null } } } as Snapshot['job'];
 }
 
 /** The board in `coor` (1 = G54), homed, with `workZeros` set here. */

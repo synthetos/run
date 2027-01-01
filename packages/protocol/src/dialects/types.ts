@@ -184,6 +184,8 @@ export interface DialectCaps {
    */
   readonly coolantPauseOnHold: 'never' | 'probe';
   readonly lineInSr: boolean;
+  /** From this build on, `stat` is "running" for as long as a G4 runs or waits. Absent: no build of it is known to do so. */
+  readonly dwellReportedFrom?: number;
   readonly footerRevs: readonly FooterRev[];
   /**
    * Whether a revision-1 footer carries the fourth, checksum field. 440.21

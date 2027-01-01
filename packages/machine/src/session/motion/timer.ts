@@ -5,7 +5,7 @@ import { passSlowRead } from '../stopReads.ts';
 import { typedCheckTimedOut } from '../typedNotice.ts';
 import type { MotionCtx } from '../types.ts';
 import { type MotionDeps, type MotionTx } from './contract.ts';
-import { message, queueLine, requestPoll, setMotion, tick } from './effects.ts';
+import { message, queueChange, requestPoll, setMotion, tick } from './effects.ts';
 import { complete } from './endings.ts';
 import { MOTION_LIMITS } from './limits.ts';
 import { returnBase } from './model.ts';
@@ -44,7 +44,7 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
   }
   if (ctx.retryAt !== undefined && ctx.retryAt !== null && at >= ctx.retryAt && ctx.line !== undefined) {
     setMotion(t, { retryAt: null, attempts: (ctx.attempts as number) + 1, confirmed: 0 });
-    queueLine(t, ctx.line, ctx.change === 'setZero' ? 'setWorkZero' : 'selectCoordSystem');
+    queueChange(t, ctx.line,ctx.change === 'setZero' ? 'setWorkZero' : 'selectCoordSystem');
     requestPoll(t);
     tick(t);
     return;

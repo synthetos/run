@@ -80,9 +80,13 @@ export async function refusals(h: Harness, request: SessionIntent): Promise<numb
 }
 
 /** From now on the board gets none of these reads. */
-export function deafTo(h: Harness, token: string): { heard: () => void } {
+export function deafTo(h: Harness, token: string): { heard: () => void; missed: () => number } {
   const send = h.endpoint.hostWrite.bind(h.endpoint);
-  h.endpoint.hostWrite = (bytes) => { if (new TextDecoder().decode(bytes).trim() !== `{"${token}":null}`) send(bytes); };
-  return { heard: () => { h.endpoint.hostWrite = send; } };
+  let missed = 0;
+  h.endpoint.hostWrite = (bytes) => {
+    if (new TextDecoder().decode(bytes).trim() === `{"${token}":null}`) missed++;
+    else send(bytes);
+  };
+  return { heard: () => { h.endpoint.hostWrite = send; }, missed: () => missed };
 }
 export const asked = (h: Harness, from: number, token: string) => writes(h).slice(from).filter((w) => w === `{"${token}":null}`).length;

@@ -36,10 +36,10 @@ it('the record says how the board rested, by the computer\'s clock', async () =>
 
 it('the board ran on and stands still: the next page takes "It hasn\'t moved", and the record goes', async () => {
   const { h, store } = await left();
-  const next = await nextPage(h, page(store, h.clock), () => h.run(60_000));
+  const next = await nextPage(h, page(store, h.clock), () => h.run(5000));
   expect(asked(next)).toEqual({ ...OPEN_QUESTION, cut: undefined });
   // Nobody has answered: it is still asked on the page after that.
-  const later = await nextPage(next, page(store, h.clock), () => h.run(60_000));
+  const later = await nextPage(next, page(store, h.clock), () => h.run(5000));
   expect(asked(later)).toEqual({ ...OPEN_QUESTION, cut: undefined });
   expect(later.session.request(VERIFY)).toEqual({ allowed: true });
   expect(asked(later)).toEqual({ base: 'IDLE_UNHOMED', overlays: [], cut: undefined });
@@ -49,9 +49,10 @@ it('the board ran on and stands still: the next page takes "It hasn\'t moved", a
 });
 
 it.each<[string, (h: Harness) => Promise<void>, object]>([
+  // Early reset: let the new uptime exceed the old reading. Late reset: only the order and a completed boot matter.
   ['the board restarted right away', async (h) => { h.device.receive(RESET, false); await h.run(200_000); }, open('restart')],
-  ['the board restarted just before', async (h) => { await h.run(200_000); h.device.receive(RESET, false); await h.run(5000); }, open('restart')],
-  ['the machine was moved 0.01 mm', async (h) => { fromElsewhere(h, 'G91 G0 X0.01'); await h.run(60_000); }, {}],
+  ['the board restarted just before', async (h) => { await h.run(5000); h.device.receive(RESET, false); await h.run(5000); }, open('restart')],
+  ['the machine was moved 0.01 mm', async (h) => { fromElsewhere(h, 'G91 G0 X0.01'); await h.run(5000); }, {}],
 ])('%s: only Home or Set position, as before', async (_why, away, zeros) => {
   const { h, store } = await left();
   const next = await nextPage(h, page(store, h.clock), () => away(h));
@@ -65,7 +66,7 @@ it.each<[string, (h: Harness) => Promise<void>, object]>([
 // Put on, it looks like a restart, as for the open zeros (zeroTabs.test.ts).
 it.each([['on by 10 minutes', 600_000, open('restart')], ['back by 10 minutes', -600_000, {}]])('the computer\'s clock was put %s meanwhile: not proven', async (_way, by, zeros) => {
   const { h, store } = await left();
-  const next = await nextPage(h, page(store, h.clock, WALL + by), () => h.run(60_000));
+  const next = await nextPage(h, page(store, h.clock, WALL + by), () => h.run(5000));
   expect(asked(next)).toEqual({ ...OPEN_QUESTION, cut: true });
   expect(next.session.request(VERIFY)).toMatchObject(REFUSED);
   expect(count(next).zeros).toEqual(zeros);
@@ -74,6 +75,6 @@ it.each([['on by 10 minutes', 600_000, open('restart')], ['back by 10 minutes', 
 it('a fault that nobody acknowledged leaves no note', async () => {
   const { h, store } = await left(false);
   expect([...store]).toEqual([[ID, true]]);
-  const next = await nextPage(h, page(store, h.clock), () => h.run(60_000));
+  const next = await nextPage(h, page(store, h.clock), () => h.run(5000));
   expect(asked(next)).toEqual({ ...OPEN_QUESTION, cut: true });
 });

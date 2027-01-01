@@ -12,8 +12,7 @@ function job(n: number): Uint8Array {
   const lines: string[] = ['G21 G90 G17', 'G0 Z5', 'M3 S1000'];
   for (let i = 0; i < n; i++) lines.push(i % 2 === 0 ? `G1 X10 Y${String(i % 20)} F800` : `G2 X12 Y${String((i - 1) % 20)} I1 J0`);
   lines.push('M5', 'M30', '');
-  const text = lines.join('\n');
-  return Uint8Array.from(text, (c) => c.charCodeAt(0));
+  return new TextEncoder().encode(lines.join('\n'));
 }
 
 /** A WebGL2 stand-in that accepts every call (the GPU work is not on the main thread's clock in a browser either). */

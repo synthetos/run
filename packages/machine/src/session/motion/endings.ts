@@ -1,8 +1,9 @@
 import { beginReceipt, failReceipt } from '../changeReceipt.ts';
 import { OVERLAYS, STOP_TEXT } from '@synthetos/safety';
 import { noteSetByHand } from '../homedAxes.ts';
-import { jobStopped } from '../jobState.ts';
+import { jobActive, jobStopped } from '../jobState.ts';
 import {
+  CLEAR_TEMP_OFFSET_LINE,
   restoreLine
 } from '../motionLines.ts';
 import { unanswered } from '../stopNotice.ts';
@@ -17,8 +18,9 @@ import type { ChangeExpectation, ChangeReceipt } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx } from '../types.ts';
 import { setByHand } from '../positionCount.ts';
 import { forgetWorkZeros } from '../workZeros.ts';
+import { clearsAfterStop, temporary } from './clearFirst.ts';
 import { type MotionTx } from './contract.ts';
-import { changeNotice, dropPolls, message, queueLine, readBack, setMotion } from './effects.ts';
+import { changeNotice, dropPolls, message, queueLine, readBack, setMotion, startChange } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
 
 function closingLines(ctx: MotionCtx, stop: boolean): readonly string[] {
@@ -55,7 +57,8 @@ export function finish(t: MotionTx, at: number): void {
 /** The read-back of each change (amendment 2026-11-02): what it changed, read once. */
 const CHANGE_READBACK: Readonly<Record<ChangeKind, (ctx: MotionCtx) => readonly string[]>> = {
   // At a tool change also the G92 in force, which the file may have set: Resume checks with it (jobTravel.ts).
-  setZero: (ctx) => [...(ctx.returnTo === 'PROGRAM_PAUSED' ? ['g92'] : []), offsetToken(zeroedSystem(ctx.line as string)), 'ofs', 'pos'],
+  // And when the zero took a G92 off first (clearFirst.ts).
+  setZero: (ctx) => [...(ctx.returnTo === 'PROGRAM_PAUSED' || ctx.clearFirst ? ['g92'] : []), offsetToken(zeroedSystem(ctx.line as string)), 'ofs', 'pos'],
   setPosition: () => ['mpo', 'pos', 'hom', 'ofs', 'home'],
   tempOffset: () => ['g92', 'ofs', 'pos'],
   clearTempOffset: () => ['g92', 'ofs', 'pos'],
@@ -64,7 +67,7 @@ const CHANGE_READBACK: Readonly<Record<ChangeKind, (ctx: MotionCtx) => readonly 
 
 /** What the read-back holds when a change reached the board. G28.3 moves the machine zero, which no read tells from the old one. */
 const CHANGE_SHOWS: Readonly<Record<ChangeKind, (ctx: MotionCtx) => ChangeExpectation | null>> = {
-  setZero: (ctx) => ({ token: 'pos', axes: ctx.axes as readonly JogAxis[], value: 0 }),
+  setZero: (ctx) => ({ token: 'pos', axes: ctx.axes as readonly JogAxis[], value: 0, ...(ctx.clearFirst ? { and: { token: 'g92', value: 0 } } : {}) }),
   setPosition: () => null,
   tempOffset: (ctx) => ({ token: 'pos', axes: ctx.axes as readonly JogAxis[], value: 0 }),
   clearTempOffset: () => ({ token: 'g92', value: 0 }),
@@ -79,6 +82,12 @@ const CHANGE_DONE: Readonly<Record<ChangeKind, (axes: string) => string>> = {
   selectCoord: () => 'Work coordinate system changed; offsets read back.',
 };
 
+/** A zero that took a G92 off says so: with one axis zeroed, the work position of the others changes too. */
+function doneText(ctx: MotionCtx): string {
+  const own = CHANGE_DONE[ctx.change as ChangeKind](axisNames(ctx.axes as readonly JogAxis[]));
+  return ctx.clearFirst && temporary(ctx.temporaryBefore) ? `${CHANGE_DONE.clearTempOffset('')} ${own}` : own;
+}
+
 export function complete(t: MotionTx, at: number): void {
   if (beginLift(t, at)) return;
   const ctx = t.s.motion as MotionCtx;
@@ -86,7 +95,9 @@ export function complete(t: MotionTx, at: number): void {
   if (changed && ctx.change === 'setPosition') setHere(t, ctx.axes as readonly JogAxis[]);
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  if (changed) changeEnded(t, ctx, at);
+  // Nobody pressed it, so nothing is reported. The reads after a job show whether the G92 is off (jobOffsets.ts).
+  if (ctx.afterStop) readBack(t, ['pos']);
+  else if (changed) changeEnded(t, ctx, at);
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
     readBack(t, ['hom', 'pos', 'home']);
@@ -147,14 +158,14 @@ function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   // The reported position and `ofs` show a zero in the active system only (another one: at a tool change, toolZero.ts).
   const elsewhere = system !== null && system !== activeSystem(t.s);
   if (system !== null) noteZeroed(t, system);
-  const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(axes)), at);
+  const receipt = beginReceipt(t, tokens, doneText(ctx), at);
   if (stopped && !stopAnswered(t, ctx)) return failReceipt(t, receipt, at);
   readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
     ...receipt, settingTemporary: change === 'tempOffset', temporaryBefore: ctx.temporaryBefore,
     ...positioned(ctx),
     ...(system === null ? {} : { zeroed: { system, axes } }),
     ...(system !== null && !elsewhere ? { settingWorkZero: { system, axes } } : {}),
-    ...(ctx.changeUnanswered || stopped ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
+    ...(ctx.changeUnanswered || stopped || ctx.clearFirst ?{ expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
   });
 }
 
@@ -165,8 +176,14 @@ function stopEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
     return jobStopped(t, at, OUTPUTS_MAY_BE_ON);
   }
   if (!released) return;
-  message(t, 'stopped', STOP_TEXT.stopped, at);
+  const ended = jobActive(t.s);
   jobStopped(t, at);
+  // A change of its own, once the stop is over: whatever becomes of it, the stop stays a good one.
+  if (ended && clearsAfterStop(t.s)) {
+    startChange(t, 'clearTempOffset', CLEAR_TEMP_OFFSET_LINE, 'tempOffset');
+    setMotion(t, { afterStop: true });
+  }
+  message(t, 'stopped', STOP_TEXT.stopped, at);
 }
 
 // Only the local stop sequence can retire the warning. The hold or flush
