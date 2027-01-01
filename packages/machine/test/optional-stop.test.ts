@@ -135,6 +135,21 @@ describe('a board that holds at a stop Run did not plan for', () => {
     expect(poll(past, held)).toMatchObject({ phase: 'programStop', stop: { kind: 'barrier', index: 4 } });
   });
 
+  it.each([
+    ['a move between them', ['M1', 'G1 X6', 'M1'], [3, 5]],
+    ['nothing that moves between them', ['M1', 'M5', 'M1'], [3, 5]],
+    ['one right after the other', ['M1', 'M1'], [3, 4]],
+  ] as const)('two such stops, %s: each names its own line', async (_name, stops, lines) => {
+    const h = await surprised(['G21 G90', 'G1 X5 F600', ...stops, 'G1 X7', 'M30'].join('\n'));
+    for (const line of lines) {
+      expect(await until(h, 'programStop')).toBe(true);
+      expect(h.session.snapshot.job).toMatchObject({ stop: { kind: 'barrier', line }, message: `Program stop at line ${String(line)}: the spindle and coolant may still be running.` });
+      expect(h.session.request({ intent: 'resume' })).toEqual({ allowed: true });
+      expect(phase(h)).not.toBe('programStop');
+    }
+    expect(await until(h, 'done')).toBe(true);
+  });
+
   it('Stop job there clears the lines behind the M1', async () => {
     const h = await surprised(JOB);
     await until(h, 'programStop');
