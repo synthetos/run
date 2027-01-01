@@ -92,7 +92,6 @@ describe('the cut would be off by the shift: Resume is refused, and nothing is s
   it.each([
     { label: 'G92 before the change, G92.1 after it', before: ['G92 Z0'], after: ['G92.1', ...CUT], board: [], line: 5 },
     { label: 'G92 on the board, G92.1 after the change', before: [], after: ['G92.1', ...CUT], board: ['G92 Z12'], line: 4 },
-    { label: 'G92.1 with a Z word, which does nothing', before: ['G92 Z0'], after: ['G92.1 Z0', ...CUT], board: [], line: 5 },
     { label: 'the file sets Z itself with G92, then takes that away too', before: ['G92 Z0'], after: ['G0 Z1', 'G92 Z1', 'G92.1', ...CUT], board: [], line: 7 },
     { label: 'the same with the G92 on the board', before: [], after: ['G0 Z1', 'G92 Z1', 'G92.1', ...CUT], board: ['G92 Z12'], line: 6 },
   ])('$label', async ({ before, after, board, line }) => {

@@ -57,6 +57,22 @@ describe('a G92 that sets Z where the tool was jogged to', () => {
   });
 });
 
+/**
+ * 450.07 to 450.09 skip the Z word, so the file is refused at load (droppedAxisWords.test.ts), and 440.21 gets no file
+ * with a tool change. For a board whose data does not list the code, the line still takes the shift away.
+ */
+it.each(['G92.1', 'G92.2'])('%s with a Z word: refused at load, or else the line that changes the shift', (code) => {
+  const text = `G21 G90 G17\nG92 Z2\nT1 M6\n${code} Z0\nG1 Z1 F500\nM30\n`;
+  const refused = run(text, TINYG_EN).report.entries.filter((e) => e.severity === 'block');
+  expect(refused).toMatchObject([{ line: 4, rule: 'modal-conflict', message: `Z is beside ${code}. The board would skip the move. Put ${code} on its own line.` }]);
+  const { job } = TINYG_EN.gcode;
+  if (!job) throw new Error('Missing job data');
+  const board = { ...TINYG_EN, gcode: { ...TINYG_EN.gcode, job: { ...job, dropsAxisWords: [] } } };
+  const r = run(text, board, { rezero: at(-7, -2) });
+  expect(r.report.blocked, JSON.stringify(r.report.entries)).toBe(false);
+  expect(r.zeroLost).toEqual({ line: 4, by: 'shift' });
+});
+
 describe('the line that changes the shift before a cut by the zero', () => {
   it.each([
     { label: 'G92.1', before: 'G92 Z2', after: 'G92.1\nG1 Z1 F500', rezero: at(-7, -2), lost: 4 },
@@ -70,8 +86,6 @@ describe('the line that changes the shift before a cut by the zero', () => {
     { label: 'only a move in machine coordinates after it', before: 'G92 Z2', after: 'G92.1\nG53 G0 Z0', rezero: at(-7, -2), lost: undefined },
     { label: 'the file sets Z itself after it', before: 'G92 Z2', after: 'G92.1\nG92 Z0\nG1 Z1 F500', rezero: at(-7, -2), lost: undefined },
     { label: 'the next tool change comes first', before: 'G92 Z2', after: 'G92.1\nT2 M6\nG1 Z1 F500', rezero: at(-7, -2), lost: undefined },
-    { label: 'G92.1 with a Z word', before: 'G92 Z2', after: 'G92.1 Z0\nG1 Z1 F500', rezero: at(-7, -2), lost: 4 },
-    { label: 'G92.2 with a Z word', before: 'G92 Z2', after: 'G92.2 Z0\nG1 Z1 F500', rezero: at(-7, -2), lost: 4 },
     { label: 'the file sets Z itself, then takes that away', before: 'G92 Z2', after: 'G1 Z1 F500\nG92 Z0\nG92.1\nG1 Z1', rezero: at(-7, -2), lost: 6 },
     { label: 'the file sets Z itself, then switches that off', before: 'G92 Z2', after: 'G1 Z1 F500\nG92 Z0\nG92.2\nG1 Z1', rezero: at(-7, -2), lost: 6 },
     { label: 'the file sets Z itself, off and on again', before: 'G92 Z2', after: 'G1 Z1 F500\nG92 Z0\nG92.2\nG92.3\nG1 Z1', rezero: at(-7, -2), lost: undefined },
@@ -84,6 +98,7 @@ describe('the line that changes the shift before a cut by the zero', () => {
   ])('$label', ({ before, after, rezero, lost }) => {
     expect(check(before, after, rezero).zeroLost).toEqual(lost === undefined ? undefined : { line: lost, by: 'shift' });
   });
+
 
   it.each([
     { label: 'G49', before: 'G43.1 Z3', after: 'G49\nG1 Z1 F500', lost: { line: 4, by: 'tool' } },
