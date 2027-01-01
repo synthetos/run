@@ -69,6 +69,12 @@ it('the board\'s clock starts again after 48.5 days: less running time across th
   expect(after(60, 10, { up: WRAP - 100 })).toEqual(RESTARTED);
 });
 
+it('a computer\'s clock that went back proves nothing, also by just as long as the board had been on before its restart', () => {
+  expect(after(10 - HOUR, 10)).toEqual(DOUBT);
+  expect(after(-1, HOUR)).toEqual(DOUBT);
+  expect(after(0, HOUR)).toEqual(SAME);
+});
+
 describe('the last look from another page', () => {
   const seen = (look: { up: number; at: number }, count: Partial<PositionCount> = {}) => after(60, HOUR + 60, { check: undefined, ...count, seen: look });
 
