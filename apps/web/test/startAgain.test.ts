@@ -2,7 +2,7 @@
 import { h, render } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { act } from 'preact/test-utils';
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { screenLock } from '../src/machine-worker/wakeLock.ts';
@@ -124,6 +124,53 @@ it('the question asked again names the bit in the spindle, and sends it only wit
   await run.press('travel-start');
   const tool = { job: 1, number: 1, epoch: 1 };
   expect(run.starts().map(confirm => confirm['tool'])).toEqual([tool, tool]);
+});
+
+describe('a failed start ends a job, so the board\'s zero is unknown until it is read again (SQ-4)', () => {
+  const unknown = { values: { ofs: { value: null, status: -1, at: 0 } }, connectionReads: 'read' };
+
+  async function failedWithZeroUnknown(): Promise<Run> {
+    const run = await runStep(null);
+    await startOnce(run, 'motion-confirm');
+    await run.board({ ...loaded(null), phase: 'checking', startedAt: 5 });
+    await run.board(failed(-2), unknown);
+    expect(run.words()).toBe('');
+    expect(run.card()).not.toContain('did not start');
+    return run;
+  }
+
+  it('asks once the zero is back, and the question stands', async () => {
+    const run = await failedWithZeroUnknown();
+    await run.board(failed(-2));
+    expect(run.words()).toContain('Line 3 moves X to -2 mm.');
+    await run.board(failed(-2));
+    expect(run.button('travel-start')).toBeDefined();
+    // Another zero than the one it was asked with still takes it away.
+    await run.board(failed(-2), { values: { ofs: { value: { x: 11, y: 20, z: -5 }, status: 0, at: 1 } } });
+    expect(run.button('travel-start')).toBeUndefined();
+    expect(run.starts()).toHaveLength(1);
+  });
+
+  it.each([
+    ['the zero read gets no answer', 'The job did not start.', { ...unknown, connectionReads: 'silent' }],
+    ['the board stops answering', 'The job did not start.', { ...unknown, connectionReads: null, overlays: ['STALE'] }],
+    ['the connection is lost', 'Connection lost', { ...unknown, connectionReads: null, overlays: ['LOST'] }],
+  ])('when %s the card says "%s", and nothing is asked later', async (_name, said, end) => {
+    const run = await failedWithZeroUnknown();
+    await run.board(failed(-2), end);
+    expect(run.card()).toContain(said);
+    await run.board(failed(-2));
+    expect(run.button('travel-start')).toBeUndefined();
+  });
+
+  it('does not ask when the person went to another step meanwhile', async () => {
+    const run = await failedWithZeroUnknown();
+    jobStep.value = 'zero';
+    await run.draw();
+    jobStep.value = 'run';
+    await run.board(failed(-2));
+    expect(run.button('travel-start')).toBeUndefined();
+  });
 });
 
 it('asks again when the number that was answered is an old one, and Cancel leaves it at that', async () => {

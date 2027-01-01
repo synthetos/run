@@ -79,8 +79,13 @@ function settle(panel: PanelState, wait: Wait, here: boolean, setWait: (wait: nu
  * The check at Start can find a travel the page had not asked about: a jog since the file was checked moves where the
  * job starts. The start has then ended with nothing sent, and the question is asked with the new finding. Only a new
  * press starts the job.
+ *
+ * A failed start ends a job, and after a job the board's work zero is unknown until it is read again. The question
+ * names that zero, so it waits for the read. When the read gets no answer or the connection ends, it is not asked, and
+ * the card says that the job did not start.
  */
-function useAskAgain({ model, sent, setSent, starting, job, ready, modal, setModal }: PanelState, here: boolean): void {
+function useAskAgain({ model, sent, setSent, starting, job, ready, modal, setModal, s, board }: PanelState, here: boolean): void {
+  const reading = s?.connectionReads === 'read' || s?.connectionReads === 'setup';
   // While the question stands, the job card behind it does not say yet that the job did not start (JobStatusCard.ts).
   useLayoutEffect(() => {
     if (!model) return;
@@ -89,10 +94,12 @@ function useAskAgain({ model, sent, setSent, starting, job, ready, modal, setMod
   }, [model, sent, modal]);
   useEffect(() => {
     if (!sent || starting || job?.phase === 'checking') return;
-    setSent(null);
     const found = ready.travelAsk;
-    if (job?.phase === 'failed' && found !== null && found.text !== sent.travel && here) setModal('again');
-  }, [sent, starting, job?.phase]);
+    const ask = job?.phase === 'failed' && found !== null && found.text !== sent.travel && here && !s?.overlays.length;
+    if (ask && reading) return;
+    setSent(null);
+    if (ask && board !== null) setModal('again');
+  }, [sent, starting, job?.phase, reading, here, s?.overlays.length]);
 }
 
 /** The Run step's Start: one press sends at most one job. `travel`: the travel finding that was answered, or null. */
