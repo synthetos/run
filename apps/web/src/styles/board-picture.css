@@ -1,0 +1,51 @@
+.viewer.board-canvas { display: flex; flex-direction: column; min-width: 0; padding: 10px; border-radius: var(--r); }
+.board-canvas .bp-skip { position: absolute; top: 6px; left: 6px; z-index: 2; }
+.board-canvas .bp-skip:not(:focus) { clip-path: inset(100%); }
+.bp-label { position: absolute; left: 14px; top: 12px; color: var(--muted); font-size: 13px; z-index: 1; }
+.bp-empty { margin: auto; text-align: center; max-width: 340px; padding: 16px; }
+.bp-empty h2 { font-size: 19px; }
+.bp-empty p { color: var(--muted); line-height: 1.5; }
+.bp-face { flex: 1; min-height: 0; position: relative; }
+.bp-face svg { position: absolute; width: 100%; height: 100%; overflow: hidden; }
+.bp-face text { text-anchor: middle; font: 600 38px var(--cond); fill: var(--ink); pointer-events: none; }
+.bp-terminal, .bp-driver, .bp-target { cursor: pointer; fill: transparent; }
+.bp-terminal { outline: none; }
+.bp-outline { fill: #20594b; }
+.bp-face[data-picture=fallback] .bp-terminal rect { fill: #377662; stroke: #afc8bb; stroke-width: 3; }
+.bp-face[data-picture=fallback] circle { fill: #e9f1eb; }
+.bp-dim { fill: #06101a; opacity: .56; }
+.bp-face mask:not(.bp-cut) { mask-type: alpha; }
+.bp-mark, .bp-terminal:focus-visible rect, .bp-terminal[aria-pressed=true] rect,
+.bp-terminal:hover rect, .bp-driver:hover { fill: transparent; stroke: #8fc0ff; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.bp-face .bp-terminal:is(:focus-visible,:hover,[aria-pressed=true]) circle { fill: #7db0f54d; }
+.bp-tip { position: absolute; width: 206px; pointer-events: none; background: var(--ink); color: var(--paper); text-align: center; border: 1px solid var(--rule); box-shadow: 0 4px 20px #0003; border-radius: var(--r); font-size: 13px; line-height: 1.4; padding: 10px; }
+.bp-tip strong { display: block; font-size: 15px; }
+@media (max-width: 760px) {
+  .configure-grid .viewer.board-canvas { flex: none; height: 384px; padding: 29px 6px 6px; }
+  .board-canvas .bp-label { top: 7px; }
+  .bp-face text { font-size: 66px; }
+  .configure-grid .viewer.board-canvas:has(.bp-near) { height: 230px; padding-top: 44px; }
+  .bp-whole { position: absolute; top: -40px; right: 0; }
+}
+.bp-face text.bp-active { fill: var(--blue); }
+.bp-face .bp-terminal:focus-visible rect { stroke-dasharray: 6px 3px; }
+.bp-face .bp-terminal[aria-pressed=true] rect { fill: #7db0f54d; }
+.bp-details .pin-card header { margin-bottom: 4px; }
+.bp-details .pin-card h2 { font: 600 30px/1.12 var(--cond); }
+.bp-details .pin-function { font-size: 15px; }
+.bp-strip { display: flex; background: #237e5a; border-radius: 6px; padding: 4px; gap: 3px; }
+.bp-strip button { flex: 1; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 0; min-height: 56px; font: 600 15px var(--cond); background: #103830; color: white; border: none; border-radius: 4px; }
+.bp-strip button::before { display: block; content: ''; margin: 0 auto; width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(90deg, currentColor 44%, transparent 44% 56%, currentColor 56%); }
+.bp-strip button[aria-pressed=true], .bp-strip button:hover { background: #cce2ff; color: #103866; }
+.bp-empty button { margin-top: 14px; }
+.bp-strip-wrap { position: relative; margin: 16px 0; }
+.bp-strip[data-vertical=true] { flex-direction: column; width: 132px; }
+.bp-strip[data-vertical=true] button { flex-direction: row; justify-content: flex-start; gap: 8px; padding-left: 12px; min-height: 46px; }
+.bp-strip[data-vertical=true] button::before { margin: 0; }
+.bp-coils { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 5px 4px 0; font-size: 13px; color: var(--muted); text-align: center; }
+.bp-coils span { border-top: 2px solid; padding-top: 3px; }
+.bp-explanation { display: none; position: absolute; bottom: calc(100% + 5px); background: var(--ink); color: var(--paper); padding: 8px 10px; font-size: 13px; line-height: 1.4; border-radius: var(--r); pointer-events: none; }
+.bp-strip:is(:hover, :focus-within) ~ .bp-explanation { display: block; }
+.bp-details:has([data-motor-facts]) .pin-card { padding-bottom: 0; border: 0; }
+.bp-details [data-motor-facts] { padding-top: 0; }
+.bp-details [data-action=open-motors] { margin-top: 18px; font-weight: 600; border-color: var(--blue); color: var(--blue); }
