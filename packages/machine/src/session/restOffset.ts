@@ -10,7 +10,8 @@
 import { offsetAddsUp } from '@synthetos/schema';
 import type { AxisValues } from '@synthetos/safety';
 import { motionLineKind, type MotionLineKind } from './motionLines.ts';
-import type { ReadValue,SessionEffect, SessionEvent, SessionState, Transition } from './types.ts';
+import { totalOffsetOld } from '../offsetParts.ts';
+import type { JobState, ReadValue, SessionEffect, SessionEvent, SessionState, Transition } from './types.ts';
 
 /** The three reads, in the order that proves the offset. */
 export const REST_TOKENS: readonly string[] = Object.freeze(['mpo', 'pos', 'mpo']);
@@ -53,6 +54,14 @@ export function withRestOffset(before: SessionState, event: SessionEvent, result
   const over = reset || before.epoch !== result.state.epoch || result.effects.some(ownLine);
   const state = over ? forget(result.state) : observe(before, result.state);
   return state === result.state ? result : { state: Object.freeze(state), effects: result.effects };
+}
+
+/**
+ * The check of the open file from the values as they are. Undefined while `ofs` does not add up: it is an old one, or a
+ * tool length was kept. Then the full prep reads come first and prove the offset (jobOffsets.ts refreshPrep).
+ */
+export function loadCheck(s: SessionState, source: JobState['source']): JobState['check'] {
+  return totalOffsetOld(s) ? undefined : { purpose: 'load', epoch: s.epoch, source };
 }
 
 const xyz = (v: AxisValues | undefined): Xyz | null =>

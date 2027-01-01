@@ -1,5 +1,6 @@
 import { reportedOffsets, TRAVEL_AXES } from '@synthetos/schema';
 import { changeShown } from './changeShown.ts';
+import { loadCheck } from './restOffset.ts';
 import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
 import { noteWorkZero } from './workZeros.ts';
 
@@ -88,7 +89,7 @@ function recheckOffsets(t: Tx) {
       job: {
         ...job, phase: 'loading', report: ended ? job.report : null,
         previousEnd: ended ? phase : undefined,
-        check: refresh ? undefined : { purpose: 'load', epoch: t.s.epoch, source: job.source },
+        check: refresh ? undefined : loadCheck(t.s, job.source),
       },
     });
   }

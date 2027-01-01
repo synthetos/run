@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { liveStart } from '../src/session/job/model.ts';
+import { acceptReadback, beginReceipt } from '../src/session/changeReceipt.ts';
 import { JOB_PREP_TOKENS } from '../src/session/job/limits.ts';
 import { prepare } from '../src/session/job/prepare.ts';
 import { resumeSteps } from '../src/session/job/resumeCheck.ts';
@@ -177,6 +178,22 @@ describe('the check after Stop job', () => {
     expect(old.s.job).toMatchObject({ phase: 'loading', previousEnd: 'stopped', check: undefined });
     maybeRereadOffsets(old, true);
     expect(old.s.queue.map((q) => q.token)).toEqual(JOB_PREP_TOKENS);
+  });
+});
+
+describe('the check after Zero with a tool length kept', () => {
+  it('reads the board again, and the file is not blocked for an offset that is not read', async () => {
+    const h = await jobHarness({ rxm: 1 });
+    await load(h, 'G21 G90\nG1 X5 F600\nM30');
+    const s = h.session.state;
+    const t = new Tx({} as never, s);
+    const receipt = beginReceipt(t, ['ofs', 'pos'], 'Offsets read back.', 9);
+    // 7 mm of tool length in `ofs`, which the saved offset and the G92 do not explain.
+    acceptReadback(t, { receipt, token: 'ofs', purpose: 'request' }, { at: 10, value: { x: 0, y: 0, z: 7 }, status: 0 });
+    acceptReadback(t, { receipt, token: 'pos', purpose: 'request' }, { at: 11, value: { x: 0, y: 0, z: 0 }, status: 0 });
+    expect(t.s.job).toMatchObject({ phase: 'loading', previousEnd: undefined, check: undefined });
+    maybeRereadOffsets(t, true);
+    expect(t.s.queue.map((q) => q.token)).toEqual(JOB_PREP_TOKENS);
   });
 });
 

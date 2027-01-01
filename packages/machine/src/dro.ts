@@ -27,7 +27,8 @@
 import { stationaryDisplay, positionTime } from './session/positionTime.ts';
 import { DEFAULT_TIMINGS, type Axis } from './session/types.ts';
 import type { SessionSnapshot } from './session/snapshot.ts';
-import { temporaryOffsetActive, totalOffsetOld } from './temporaryOffset.ts';
+import { totalOffsetOld } from './offsetParts.ts';
+import { temporaryOffsetActive } from './temporaryOffset.ts';
 
 export const DRO_AXES: readonly Axis[] = Object.freeze(['x', 'y', 'z', 'a', 'b', 'c']);
 /** Red at the silence window with the heartbeat on (the default timings). */

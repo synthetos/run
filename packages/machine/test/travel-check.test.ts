@@ -279,6 +279,9 @@ describe('Resume after a Z re-zero at a tool change', () => {
     expect(variant((t) => (t.s = { ...t.s, job: { ...job(t), startValues: { ...job(t).startValues, ofs: { value: 7, status: 0, at: 0 } } } }))).toContain('the total offset was not read at Start');
     const { hom: _hom, ...noHom } = base.s.values;
     expect(variant((t) => (t.s = { ...t.s, values: noHom }))).toBe('allowed');
+    // Without the work position at Start the total offset alone is enough, while it adds up.
+    const { pos: _pos, ...noPos } = job(base).startValues as SessionState['values'];
+    expect(variant((t) => (t.s = { ...t.s, job: { ...job(t), startValues: noPos } }))).toBe('allowed');
   });
 
   it('S1: position not known, no C40 at Start, a re-zero that puts a later line past travel: refused', async () => {
