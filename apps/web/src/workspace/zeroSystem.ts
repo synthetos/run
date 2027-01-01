@@ -6,6 +6,7 @@
  * After a restart the session names the systems with a zero to set again (zeroAgain.ts). Then these come first, also
  * for a file with two systems.
  */
+import { c41SelectFirst } from '@synthetos/safety';
 import type { MotionAxis } from '../machine-worker/rpc.ts';
 import { activeCode, systemToSelect } from './cutZero.ts';
 import { currentFile } from './fileBridge.ts';
@@ -14,7 +15,7 @@ import { jobStep } from './jobWorkflow.ts';
 import { atToolChange, zeroBlocked } from './toolChangeControls.ts';
 import { zeroAgain, type ZeroBlock } from './zeroAgain.ts';
 
-export const selectFirstLabel = (system: string): string => `Select ${system} first`;
+export const selectFirstLabel = (system: string): string => c41SelectFirst({ system });
 
 const cutIn = (s: JobUi['snapshot']): string | null => systemToSelect(s, currentFile.value?.preview?.cutSystems);
 
