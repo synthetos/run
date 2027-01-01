@@ -64,8 +64,7 @@ test('once the zero is set here and there is no plan to compare it with, no butt
   await expect.poll(async () => (await session(worker)) as unknown).toMatchObject({ motion: null, notices: { workZeros: { 1: { x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) } } } });
   await page.locator('[data-job-step="run"]').click();
   await expect(page.locator('[data-ready-item="travel"]')).toHaveAttribute('data-mark', 'needs', { timeout: 15_000 });
-  await page.locator('[data-job="confirm-start-box"]').check();
-  await page.locator('[data-action="start-job"]').click();
+  await tickAndStart(page);
   const modal = page.locator('[data-safety="C41"]');
   await expect(modal.locator('.motion-confirm-actions button')).toHaveText(['Cancel', 'Start anyway']);
   await expect(modal.locator('button.primary')).toHaveCount(0);
@@ -84,8 +83,7 @@ test('an axis that can be homed, and no plan to compare the zero with: Home X le
   await page.getByRole('tab', { name: 'Home', exact: true }).click();
   await expect(page.locator('.sec-home button', { hasText: /^Home all$/ })).toBeEnabled({ timeout: 15_000 });
   await open(page, 'G21 G90\nG1 X200 F600\nM30\n', 'past-x.nc');
-  await page.locator('[data-job="confirm-start-box"]').check();
-  await page.locator('[data-action="start-job"]').click();
+  await tickAndStart(page);
   const modal = page.locator('[data-safety="C41"]');
   // The main button stands on the right, as in the other cases.
   await expect(modal.locator('.motion-confirm-actions button')).toHaveText(['Cancel', 'Start anyway', 'Home X']);
