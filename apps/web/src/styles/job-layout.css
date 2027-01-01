@@ -111,7 +111,8 @@
 .job-view .dock .gcode-tools:has(.warn) .gcode-bp-note:not(.warn) { display: none; }
 
 @media (min-width: 651px) {
-  /* Keep the dock tabs, G-code tools and a file line in view below Check. */
+  /* Leave two G-code lines below the Run card, including before Start. */
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.run-mode):has(.dock[data-dock-tab="gcode"]):not(:has(.dock[data-dock-sized])) { grid-template-rows:minmax(0,auto) minmax(136px,1fr); }
   .job-view:not([data-preview-expanded="true"]) .job-grid:has([data-job-panel="check"]:not([hidden])):has(.preview-list):not(:has(.dock[data-dock-sized])) {
     grid-template-rows: minmax(0,auto) minmax(116px,1fr);
   }

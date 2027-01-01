@@ -128,7 +128,7 @@ function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRe
     ),
     toolControls(compact, onZeroZ),
     toolResumeAsked.value ? resumeConfirm(tc, { restart, setRestart, resume }) : null,
-    note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
+    h('p', { class: 'unavailable tool-reason', role: 'status' }, note),
   );
 }
 

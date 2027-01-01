@@ -170,8 +170,11 @@ for (const [word, expected] of [['M0','programStop'], ['T2 M6','toolChange']] as
     expectSame(await boxes(page, parts), running, expected);
     await expect(page.locator('.job-step-actions [data-machine-control="resume"]')).toBeVisible();
     await expect(page.locator('.job-work-panel [data-machine-control="job-stop"]')).toHaveCount(1);
-    const spare = await page.locator(".job-panel-scroll").evaluate(el=>el.clientHeight-el.scrollHeight);
-    expect(spare).toBe(0);
+    const spare = await page.locator(".job-panel-scroll").evaluate(el=>{
+      const bottom=Math.max(...Array.from(el.children).map(child=>child.getBoundingClientRect().bottom));
+      return el.getBoundingClientRect().bottom-bottom;
+    });
+    expect(spare).toBeGreaterThanOrEqual(8);
   });
 }
 

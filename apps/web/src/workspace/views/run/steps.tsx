@@ -55,15 +55,20 @@ function runningFooter(ui: JobUi, stops: StopHooks, onRunStep: WorkspaceModel | 
   const send = onRunStep?.actions.value?.job;
   const resume = send && ui.job.phase === 'toolChange' && ui.job.toolChange !== null;
   const paused = ui.job.phase === 'programStop' || ui.job.phase === 'breakpoint';
-  return h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob), resume ? h(ToolResumeButton, null) : null,
-    paused && send ? h(StopResume, { key: ui.job.phase, send: () => send({ op:'resume', skip:false, spindleRestart:false }) }) : null);
+  if (paused && send) {
+    return h(StopResume, { key: ui.job.phase, stops, send: () => send({ op:'resume', skip:false, spindleRestart:false }) });
+  }
+  return h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob), resume ? h(ToolResumeButton, null) : null);
 }
 
-function StopResume({ send }: { send: () => Promise<string | null> }) {
+function StopResume({ send, stops }: { send: () => Promise<string | null>; stops: StopHooks }) {
   const [note,setNote] = useState<string | null>(null);
   return <>
-    <button type="button" class="small primary" data-machine-control="resume" data-action="job-resume" onClick={() => void send().then(setNote)}>Resume</button>
-    {note && <p role="status" class="unavailable">{note}</p>}
+    <p role="status" class="unavailable resume-reason">{note}</p>
+    <div class="job-step-actions">
+      {jobControls(stops.onPause,stops.onStopJob)}
+      <button type="button" class="small primary" data-machine-control="resume" data-action="job-resume" onClick={() => void send().then(setNote)}>Resume</button>
+    </div>
   </>;
 }
 

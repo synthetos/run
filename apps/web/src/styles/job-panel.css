@@ -82,3 +82,13 @@
 .job-source-readout dd { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .job-source-readout .job-source-details { font-size: 12px; }
 .job-source-details :is(dt, dd) { padding: 4px 0; }
+
+/* Keep a refusal out of the control row. On phones the card grows with its
+   contents, so reserve space for the reason even before the press. */
+.job-work-panel .resume-reason { flex:none; margin:0 14px; padding:2px 0; }
+.job-work-panel :is(.resume-reason,.tool-reason):empty { visibility:hidden; }
+.job-work-panel .tool-reason:empty { display:none; }
+@media (max-width:650px) {
+  .job-work-panel .resume-reason { min-height:42px; }
+  .job-work-panel .tool-change .tool-reason { min-height:108px; display:block; margin:0; }
+}
