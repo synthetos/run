@@ -224,7 +224,7 @@ function tickParts(input: ReadyInput): TickPart[] {
 
 /**
  * The file and its zero. With a zero to set again that comes first, in place of the plan's comparison, and what was
- * worked out with the old zero (the travel, a Z zero that is too high) waits for the new one.
+ * worked out with the old zero (the travel, a Z zero that is too high, a cut past the edge) waits for the new one.
  */
 function fileItems(input: ReadyInput): { readonly first: ReadyItem[]; readonly zero: ReadyItem[] } {
   const { zeroAgain, check } = input;
@@ -233,7 +233,7 @@ function fileItems(input: ReadyInput): { readonly first: ReadyItem[]; readonly z
     return { first: [fileItem(input), travelItem(input)], zero: [...rows, ...cutItem(input, rows)] };
   }
   const again: ReadyItem = { id: 'zero', label: 'Work zero', mark: 'blocked', summary: zeroAgain, actions: [GO_TO_ZERO] };
-  return { first: check.state === 'blocked' && check.lowerZero ? [again] : [again, fileItem(input)], zero: cutItem(input, [again]) };
+  return { first: check.state === 'blocked' && check.lowerZero ? [again] : [again, fileItem(input)], zero: [] };
 }
 
 /** The list and what Start needs, from what the page knows now. */
