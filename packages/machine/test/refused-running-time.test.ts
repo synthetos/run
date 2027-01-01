@@ -3,8 +3,10 @@
  * damaged on the way, it is asked once more; refused again, the position is in doubt (positionCount.ts).
  */
 import { expect, it } from 'vitest';
-import { runUntil } from './jobHarness.ts';
-import { FILE, REFUSED, VERIFY, connected, count, cutting, damaged, done, open, settled, silence } from './restartHarness.ts';
+import { confirmFor, load, runUntil } from './jobHarness.ts';
+import {
+  FILE, REFUSED, VERIFY, connected, count, cutting, damaged, done, open, openButG54, restarted, setPosition, setZero, settled, silence,
+} from './restartHarness.ts';
 
 const jog = { intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 300 } as const;
 
@@ -48,6 +50,35 @@ it.each([false, true])('refused twice, restarted %s: the position is in doubt, a
   if (restart) await done(h, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }, 500);
   expect(h.session.snapshot).toMatchObject({ base: 'IDLE_UNHOMED', overlays: [] });
   expect(count(h)).toMatchObject({ trusted: true, zeros: open('doubt') });
+});
+
+it.each([false, true])('refused twice with only the zero of A still open, restarted %s: the others open again, and A goes on naming the restart', async (restart) => {
+  const board = await connected();
+  const { h } = board;
+  await cutting(h);
+  await restarted(h);
+  await setPosition(h);
+  await setZero(h);
+  expect(count(h).zeros).toEqual(openButG54('restart'));
+  const reads = await silence(board, 2, restart);
+  expect(await settled(h, reads)).toBe(true);
+  expect(count(h)).toMatchObject({ trusted: false, zeros: { ...open('restart'), 1: { x: 'doubt', y: 'doubt', z: 'doubt', a: 'restart' } } });
+  await done(h, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }, 500);
+  if (restart) {
+    // Its heartbeat is off: the next silence asks again and finds the restart, for A too.
+    await setZero(h, ['a']);
+    expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'), 30_000)).toBe(true);
+    expect(h.session.read(['stat'])).toEqual({ allowed: true });
+    await h.run(1000);
+    expect(count(h).zeros).toEqual(open('restart'));
+    return;
+  }
+  await load(h, 'G21 G90\nG0 A90\nG0 X1\nM30');
+  expect(count(h).start?.text).toBe('The board restarted. Set X and A zero again.');
+  await setZero(h);
+  expect(h.session.startJob([], confirmFor(h))).toMatchObject({ allowed: false, reason: 'The board restarted. Set A zero again.' });
+  await setZero(h, ['a']);
+  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
 });
 
 it('refused twice after a restart: the heartbeat is off, so the next silence asks again and finds it', async () => {
