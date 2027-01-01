@@ -100,6 +100,6 @@ it('each says in one sentence what the board would do, and what to write', () =>
     const entry = check(body).report.entries.find((e) => e.severity === 'block');
     return blockFindingText(entry?.rule ?? '', entry?.message ?? '', 2, TINYG_EN.gcode.blocked);
   };
-  expect(text('G2 X1 Y1 I1 P1 F100')).toBe('With an end point on the line, P makes this firmware cut one turn too many. Fix: Remove P, and put the full turns on a line of their own without an end point.');
-  expect(text('G2 X0 Y0 Z1 R1 F100')).toBe('This arc with R ends where it starts, so this firmware skips it and then counts Z wrong. Fix: Use I and J for a full circle, or G1 for a move in Z alone.');
+  expect(text('G2 X1 Y1 I1 P1 F100')).toBe('With P and an end point, this firmware cuts one turn too many. Fix: Remove P. Put full turns on their own line, without an end point.');
+  expect(text('G2 X0 Y0 Z1 R1 F100')).toBe('This R arc ends where it starts. This firmware skips it and then counts Z wrong. Fix: Use I and J for a full circle, or G1 to move only Z.');
 });
