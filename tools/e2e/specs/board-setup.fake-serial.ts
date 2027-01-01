@@ -9,15 +9,24 @@ test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
 
 async function capture(page:Page,state:string) {
   const dir = process.env['BOARD_PROOF'];
-  for (const [width,height] of [[1280,800],[1280,700],[390,844]] as const) {
+  for (const [width,height] of [[1280,800],[1280,700],[390,844],[390,667],[375,600]] as const) {
     await page.setViewportSize({width,height});
     if (state.startsWith('mesh')) {      await nextFrame(page);      await nextFrame(page);    }
     for (const colorScheme of ['dark','light'] as const) {
       await page.emulateMedia({colorScheme});
       await page.evaluate(()=>document.fonts.ready.then(()=>true));
-      if (state==='blocked') await page.locator('.bs-foot').scrollIntoViewIfNeeded();
+      if (state==='blocked' && (width>390 || height>740)) await page.locator('.bs-foot').scrollIntoViewIfNeeded();
       if(state!=='no-picture') await checkRoom(page,state,width,height);
-      if(dir) await page.screenshot({animations:'disabled',path:dir+'/'+state+'-'+width+'x'+height+'-'+colorScheme+'.png'});
+      if(dir) {
+        const path=dir+'/'+state+'-'+width+'x'+height+'-'+colorScheme;
+        await page.screenshot({animations:'disabled',path:path+'.png'});
+        if(state==='motor' && width<=390 && height<=740) {
+          const grid=page.locator('.bs-grid');
+          await grid.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+          await page.screenshot({animations:'disabled',path:path+'-end.png'});
+          await grid.evaluate(el=>{el.scrollTop=0;});
+        }
+      }
     }
     expect(await page.evaluate(()=>document.body.scrollWidth<=innerWidth)).toBeTruthy();
   }
@@ -354,7 +363,34 @@ async function checkRoom(page:Page,state:string,width:number,height:number) {
     expect.soft(metrics.foot,state).toBeLessThanOrEqual(height);
     expect.soft(metrics.spare,state).toBeGreaterThanOrEqual(20);
   }
-  if(width===390) {
+  if(width<=390 && height<=740) {
+    const grid=page.locator('.bs-grid');
+    const fit=await grid.evaluate(el=>{
+      const foot=el.querySelector('.bs-foot')!;
+      const body=el.querySelector('.bs-body')!;
+      const bounds=el.getBoundingClientRect();
+      const saved=el.scrollTop;
+      el.scrollTop=0;
+      const start=foot.getBoundingClientRect();
+      el.scrollTop=el.scrollHeight;
+      const end=foot.getBoundingClientRect();
+      const last=body.lastElementChild!.getBoundingClientRect();
+      const result={top:bounds.top,available:start.top-bounds.top,first:start.bottom,last:end.bottom,clearance:end.top-last.bottom,
+        buttons:Array.from(foot.querySelectorAll('button'),button=>button.getBoundingClientRect().top),
+        hidden:body.scrollHeight-body.clientHeight,actions:foot.childElementCount};
+      el.scrollTop=saved;
+      return result;
+    });
+    const where=state+' at '+width+'×'+height;
+    expect.soft(fit.hidden,where).toBeLessThanOrEqual(1);
+    expect.soft(fit.clearance,where).toBeGreaterThanOrEqual(0);
+    expect.soft(fit.last,where).toBeLessThanOrEqual(metrics.nav);
+    if(fit.actions) {
+      expect.soft(Math.abs(fit.first-fit.last),where).toBeLessThanOrEqual(1);
+      for(const y of fit.buttons)expect.soft(y,where).toBeGreaterThanOrEqual(fit.top);
+      expect.soft(fit.available,where).toBeGreaterThanOrEqual(44);
+    }
+  } else if(width===390) {
     expect.soft(metrics.foot,state).toBeLessThanOrEqual(metrics.nav);
     if(state==='mesh'||state==='new'||state==='empty') expect.soft(metrics.spare,state).toBeGreaterThanOrEqual(0);
   }

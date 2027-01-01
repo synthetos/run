@@ -239,3 +239,19 @@
   .bs-grid .bs-stage button b[data-short] { font-size:0; }
   .bs-stage b[data-short]::after { content:attr(data-short);font:600 12px/1 var(--cond); }
 }
+
+/* On short phones the picture and settings share a scroll area. Keep the
+   actions anchored to that area, even before the settings reach the top. */
+@media (max-width: 760px) and (max-height: 740px) {
+  .configure-grid.bs-grid { overflow-y:auto; gap:0; scroll-padding-bottom:68px; }
+  .bs-grid .bs-stage { margin-bottom:10px; }
+  .bs-grid .bs-panel { display:contents; }
+  .bs-panel .bs-body { flex:none; overflow:visible; border-radius:var(--r) var(--r) 0 0; }
+  .bs-panel .bs-issue { max-height:none; overflow:visible; }
+  .bs-panel :is(.bs-body,.bs-issue,.bs-foot) { background:var(--sheet); }
+  .bs-panel .bs-foot { position:sticky; bottom:0; z-index:3; padding-block:7px; min-height:55px; }
+  .bs-panel .bs-foot:has(small) { padding:3px 10px; row-gap:0; }
+  .bs-panel .bs-foot small { display:flex; align-items:center; gap:6px; line-height:1.2; }
+  .bs-panel .bs-foot small button { flex:none; min-height:32px; padding:4px 8px; }
+  .bs-panel .bs-foot:empty { min-height:0; border:0; padding:0; }
+}
