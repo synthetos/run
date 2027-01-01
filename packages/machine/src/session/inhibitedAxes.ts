@@ -123,6 +123,10 @@ function motorReason(s: SessionState, axis: Axis): MotorReason {
 }
 
 /** Every axis that would block a new job, with the same words as the first refusal. */
-export function inhibitedReasons(s: SessionState): readonly MotorReason[] {
-  return unsureMotors(s).map(axis => motorReason(s, axis));
+export function inhibitedReasons(s: SessionState): readonly (MotorReason & {
+  readonly axis: Axis; readonly needsZero: boolean; readonly remedy: string;
+})[] {
+  return unsureMotors(s).map(axis => ({
+    axis, needsZero: away(s, axis), remedy: wayOut(axis), ...motorReason(s, axis),
+  }));
 }

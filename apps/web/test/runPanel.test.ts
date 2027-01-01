@@ -1,3 +1,4 @@
+import { motorHelp } from '../src/workspace/run/motorHelp.ts';
 import { useJobLock } from '../src/workspace/useJobLock.ts';
 import { pendingUnloads } from '../src/workspace/fileBridge.ts';
 import { screenLock, WAKE_REFUSAL } from '../src/machine-worker/wakeLock.ts';
@@ -460,14 +461,20 @@ it.each(['motion', 'busy', 'STALE', 'NEEDS_REVIEW', 'UNKNOWN', 'ORPHANED_MOTION'
 });
 
 it('replaces the Board modes pass with the current worker reasons, once each, even when ticked', () => {
-  const x = { cause: 'X is inhibited (xam=2) and it reads 5.', until: 'Motion stays blocked until X reads 0.' };
-  const a = { cause: 'The motor of A may not be where its position says.', until: 'Motion stays blocked until A is re-homed or its position is set.' };
+  const x = { axis: 'x' as const, needsZero: true, remedy: 'Use Home or Set machine zero.', cause: 'X is inhibited (xam=2) and it reads 5.', until: 'Motion stays blocked until X reads 0.' };
+  const a = { axis: 'a' as const, needsZero: false, remedy: 'Type G28.3 A0 in the Terminal.', cause: 'The motor of A may not be where its position says.', until: 'Motion stays blocked until A is re-homed or its position is set.' };
   const s = snapshot('IDLE_HOMED', 'plain');
   for (const reasons of [[x, a], [a], []]) {
     const state = { ...s, positionCount: { ...s.positionCount, inhibitedReasons: reasons } };
     const node = root(panel('IDLE_HOMED', 'plain', true, { s: state })());
     expect(one(node, byAttr('data-ready-item', 'modes')).props['data-mark']).toBe(reasons.length ? 'blocked' : 'done');
     expect(!!one(node, byAttr('data-action', 'start-job')).props['disabled']).toBe(reasons.length > 0);
+    if (reasons.length) {
+      const visible = text(one(node, byAttr('data-ready-summary', 'modes')));
+      expect(visible).toContain('Type G28.3 A0 in the Terminal.');
+      if (reasons.includes(x)) expect(visible).toContain('X must read 0.');
+      expect(visible).not.toContain(a.cause);
+    }
     for (const reason of [x, a]) {
       for (const sentence of [reason.cause, reason.until]) expect(text(node).split(sentence).length - 1).toBe(reasons.includes(reason) ? 1 : 0);
     }
@@ -476,7 +483,7 @@ it('replaces the Board modes pass with the current worker reasons, once each, ev
 
 it('keeps an unrelated file refusal alongside a blocked motor', () => {
   const s = snapshot('IDLE_HOMED', 'blocked');
-  const reason = { cause: 'X is inhibited (xam=2) and it reads 5.', until: 'Motion stays blocked until X reads 0.' };
+  const reason = { axis: 'x' as const, needsZero: true, remedy: 'Use Home or Set machine zero.', cause: 'X is inhibited (xam=2) and it reads 5.', until: 'Motion stays blocked until X reads 0.' };
   const state = { ...s, positionCount: { ...s.positionCount, inhibitedReasons: [reason] } };
   const node = root(panel('IDLE_HOMED', 'blocked', false, { s: state })());
   expect(text(node)).toContain('Line 2: unsupported command');
@@ -485,7 +492,7 @@ it('keeps an unrelated file refusal alongside a blocked motor', () => {
 
 it('keeps a different file finding beside the axis refusal in either order', () => {
   const s = snapshot('IDLE_HOMED', 'blocked');
-  const reason = { cause: 'X is inhibited (xam=2) and it reads 5.', until: 'Motion stays blocked until X reads 0.' };
+  const reason = { axis: 'x' as const, needsZero: true, remedy: 'Use Home or Set machine zero.', cause: 'X is inhibited (xam=2) and it reads 5.', until: 'Motion stays blocked until X reads 0.' };
   const motor = { line: 2, message: 'Controller finding', rule: 'inhibited-axis' as const };
   const other = { line: 9, message: 'Unsupported command.', rule: 'first-character' as const };
   for (const blocks of [[motor, other], [other, motor]]) {
@@ -497,4 +504,13 @@ it('keeps a different file finding beside the axis refusal in either order', () 
     expect(text(node)).not.toContain(motor.message);
     expect(text(one(node, byAttr('data-ready-item', 'file')))).toContain(reason.cause);
   }
+});
+
+it('offers Home only for a fully configured group and keeps the worker’s rotary remedy', () => {
+  const reasons = (['x', 'y'] as const).map(axis => ({ axis, needsZero: false, cause: '', until: '', remedy: '' }));
+  expect(motorHelp(reasons, ['x', 'y'])).toBe('Home X and Y, or set their position.');
+  expect(motorHelp(reasons, ['x'])).toBe('Set the position of X and Y.');
+  expect(motorHelp(reasons.map(r => ({ ...r, needsZero: true })), ['x', 'y'])).toBe('X and Y must read 0.');
+  const a = { axis: 'a' as const, needsZero: true, cause: '', until: '', remedy: 'Type G28.3 A0 in the Terminal.' };
+  expect(motorHelp([a], ['a'])).toBe('A must read 0. Type G28.3 A0 in the Terminal.');
 });

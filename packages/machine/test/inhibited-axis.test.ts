@@ -144,7 +144,7 @@ describe('after an axis was inhibited', () => {
     await write(h, 'xam', 2);
     await write(h, 'xam', 1);
     expect(h.session.request(JOG_Y).allowed).toBe(false);
-    expect(h.session.snapshot.positionCount.inhibitedReasons).toHaveLength(1);
+    expect(h.session.snapshot.positionCount.inhibitedReasons).toMatchObject([{ axis: 'x', needsZero: false }]);
     expect(h.session.request({ intent: 'home', axes: ['x'] })).toEqual({ allowed: true });
     expect(await runUntil(h, () => h.session.state.notices.homedAxes?.includes('x') === true, 60_000)).toBe(true);
     await h.run(500);

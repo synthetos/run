@@ -193,7 +193,7 @@ test.describe('inhibited axes at Start', () => {
       for (const colorScheme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme });
         await expect(start).toBeDisabled();
-        await expect(modes).toHaveText(/motor of X.*motor of Y/);
+        await expect(modes.locator('summary')).toContainText(/(Home X and Y, or set their position|Set the position of X and Y)\./);
         await shot(page, `inhibited-${width}-${colorScheme}`);
         await expect(modes).toBeInViewport({ ratio: 1 });
         await expect(start).toBeInViewport({ ratio: 1 });
@@ -203,6 +203,7 @@ test.describe('inhibited axes at Start', () => {
           await expect(modes.locator('details')).toHaveJSProperty('open', true);
           await expect(modes).toContainText(/until X is re-homed.*until Y is re-homed/);
           await expect(start).toBeInViewport({ ratio: 1 });
+          await shot(page, 'inhibited-open');
           await summary.tap();
         }
       }
@@ -222,7 +223,7 @@ test('inhibited axes at file check appear in one refusal and clear after setting
   await step(page, 'run').click();
   const ready = page.locator('[data-job=ready]');
   await expect(ready.locator('.mark-blocked')).toHaveCount(1);
-  await expect(ready).toContainText(/X is inhibited.*Y is inhibited/);
+  await expect(ready.locator('[data-ready-summary=file]')).toContainText('X and Y must read 0.');
   await shot(page, 'inhibited-file');
   await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
   expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y'] })).toMatchObject({ ok: true });
@@ -230,6 +231,7 @@ test('inhibited axes at file check appear in one refusal and clear after setting
   await expect(ready.locator('[data-ready-item="modes"]')).toHaveAttribute('data-mark', 'done');
   await expect.poll(() => session(worker)).toMatchObject({ job: { phase: 'ready', report: { blocks: [], blocked: false } } });
   await expect(ready).not.toContainText('inhibited');
+  await expect(ready).not.toContainText('must read 0');
 });
 
 test('inhibited motors and a different file error stay distinct through a new check', async ({ page }) => {
@@ -237,12 +239,13 @@ test('inhibited motors and a different file error stay distinct through a new ch
   await openFile(page, worker, SQUARE.replace('M30', 'G38.2\nM30'), 'blocked');
   await step(page, 'run').click();
   const ready = page.locator('[data-job=ready]');
-  await expect(ready).toContainText(/X is inhibited.*Y is inhibited/);
+  await expect(ready.locator('[data-ready-summary=file]')).toContainText('X and Y must read 0.');
   await expect(ready).toContainText('Line 10:');
   await shot(page, 'inhibited-mixed');
   expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y'] })).toMatchObject({ ok: true });
   await rest(worker);
   await expect(ready).not.toContainText('inhibited');
+  await expect(ready).not.toContainText('must read 0');
   await expect(ready).toContainText('Line 10:');
   await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
 });
