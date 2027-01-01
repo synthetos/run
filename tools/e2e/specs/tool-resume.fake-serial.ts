@@ -84,6 +84,19 @@ test('a file that begins with a tool change: a second press where Start was does
   expect((await sent(worker)).filter((x) => x.includes('M6'))).toHaveLength(1);
 });
 
+test('a file that moves first and turns the spindle on then: the button says so', async ({ page }) => {
+  test.setTimeout(60_000);
+  const worker = await connect(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await atToolChange(page, worker, file('T1 M6', 'G0 X1', 'S12000 M3', ...CUT));
+  await expect(resume(page)).toHaveText('Resume, spindle on');
+  await shot(page, 'file-starts-spindle-after-move');
+  const from = (await sent(worker)).length;
+  await resumeTool(page);
+  await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
+  expect((await sent(worker)).slice(from, from + 3).map((x) => x.replace(/^N\d+ /, ''))).toEqual(['T1 M6\n', 'G0 X1\n', 'S12000 M3\n']);
+});
+
 test('the keyboard: a held Enter does not resume, a fresh one does, and the spindle starts first', async ({ page }) => {
   test.setTimeout(90_000);
   const worker = await connect(page);

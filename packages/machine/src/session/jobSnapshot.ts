@@ -1,5 +1,7 @@
 import { stopText, unanswered } from './stopNotice.ts';
 import { DEFAULT_K } from '@synthetos/safety';
+import type { SpindleAhead } from './job/holdTypes.ts';
+import { spindleFollows } from './job/spindleFollows.ts';
 import { forecastStartModes, startModesText } from './jobModes.ts';
 import { cap, capLong, type JobView } from './snapshotCore.ts';
 import { movedFromStop } from './stopPosition.ts';
@@ -36,9 +38,9 @@ export function jobView(state: SessionState, job: JobState): JobView {
     startedAt: job.startedAt,
     endedAt: job.endedAt,
     ...motionEstimates(job, exec, running),
-    stop: job.stop === null ? null : { kind: job.stop.kind, line: fileLine(job.stop.index) as number, ...startsAgain(job.stop) },
+    stop: job.stop === null ? null : { kind: job.stop.kind, line: fileLine(job.stop.index) as number, ...startsAgain(job, job.stop) },
     refused: job.refused === null ? null : { line: fileLine(job.refused.index) as number, status: job.refused.status, text: cap(job.refused.text) },
-    toolChange: tc === null ? null : { line: fileLine(tc.index) as number, tool: tc.tool, spindle: tc.spindle, speed: tc.speed, mist: tc.mist, flood: tc.flood, restartsSpindle: tc.restartsSpindle, moved, zero: toolZeroView(state), ...zeroedHere(tc) },
+    toolChange: tc === null ? null : { line: fileLine(tc.index) as number, tool: tc.tool, spindle: tc.spindle, speed: tc.speed, mist: tc.mist, flood: tc.flood, restartsSpindle: tc.restartsSpindle, moved, zero: toolZeroView(state), ...zeroedHere(tc), ...followsHere(job, tc) },
     retryCheck: job.retryCheck === true,
     message: job.message === null ? null : capLong(jobMessage(state, job.message)),
     events: job.events.map((e) => ({ ...e, text: capLong(e.text) })),
@@ -57,7 +59,11 @@ export function jobView(state: SessionState, job: JobState): JobView {
 
 const zeroedHere = ({ zeroRead }: NonNullable<JobState['toolChange']>): { readonly zeroed?: true } => (zeroRead === true ? { zeroed: true } : {});
 
-const startsAgain = ({ spindleOff }: NonNullable<JobState['stop']>) => (spindleOff === undefined ? {} : { spindleOff });
+const followsHere = (job: JobState, { index, spindleAt }: SpindleAhead & { readonly index: number }): { readonly spindleFollows?: true } =>
+  (spindleFollows(job, index, spindleAt) ? { spindleFollows: true } : {});
+
+const startsAgain = (job: JobState, stop: NonNullable<JobState['stop']>) =>
+  ({ ...(stop.spindleOff === undefined ? {} : { spindleOff: stop.spindleOff }), ...followsHere(job, stop) });
 
 function jobMessage(state: SessionState, message: string) {
   return message === unanswered && state.motion?.outputsUnconfirmed && state.notices.motion?.outputWarning

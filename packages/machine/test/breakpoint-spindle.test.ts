@@ -139,6 +139,23 @@ it('the next line is the file\'s own M3: the button says so, and Run sends none 
   expect(starts(h, from)).toEqual(['M3 S2000']);
 });
 
+it.each([
+  ['the file turns it off, moves and turns it on', ['M5', 'G0 X1', 'M3 S2000', 'G1 X20'], true],
+  ['it stops before it turns it on', ['M5', 'G0 X1', 'M0', 'M3 S2000', 'G1 X20'], undefined],
+] as const)('%s: the button says what comes before the next stop, and Run sends no M3 of its own', async (_, next, follows) => {
+  const { h, from } = await off(before(...next), 4);
+  expect(owes(h)).toBeUndefined();
+  expect(h.session.snapshot.job?.stop?.spindleFollows).toBe(follows);
+  expect(h.session.request(PLAIN)).toEqual({ allowed: true });
+  expect(await runUntil(h, () => ['done', 'programStop'].includes(phase(h) ?? ''), 20_000)).toBe(true);
+  expect(starts(h, from)).toEqual(follows ? ['M3 S2000'] : []);
+});
+
+it('without a Spindle off the breakpoint says nothing of a later M3', async () => {
+  const h = await waiting(before('M5', 'G0 X1', 'M3 S2000', 'G1 X20'), 4);
+  expect(h.session.snapshot.job?.stop).toEqual({ kind: 'breakpoint', line: 4 });
+});
+
 it('an M0 follows before the next move: the spindle is on again there, as the file has it', async () => {
   const { h } = await off(before('M0', 'G1 X20'), 4);
   expect(h.session.request(RESUME)).toEqual({ allowed: true });

@@ -31,7 +31,10 @@ describe('the button says what one press does', () => {
     ['the file turns it on', { restartsSpindle: true }, 'Resume, spindle on', false, null],
     ['the file turns it on again', { ...RUN_STARTS, restartsSpindle: true }, 'Resume, spindle on', false, null],
     ['the file turns it on, and the speed before is not known', { spindle: 'cw', restartsSpindle: true }, 'Resume, spindle on', false, null],
+    ['the file turns it on after a move', { spindleFollows: true }, 'Resume, spindle on', false, null],
+    ['Run turns it on, and the file again after a move', { ...RUN_STARTS, spindleFollows: true }, 'Resume, spindle on', true, null],
     ['the speed is not known', { spindle: 'cw' }, 'Resume', false, SPEED_UNKNOWN],
+    ['the speed is not known, and the file gives one after a move', { spindle: 'cw', spindleFollows: true }, 'Resume', false, SPEED_UNKNOWN],
   ] as const)('%s', async (...[, extra, label, spindleRestart, off]) => {
     const tc = change(extra);
     expect(resumeFace(tc)).toEqual({ label, spindleRestart, off });

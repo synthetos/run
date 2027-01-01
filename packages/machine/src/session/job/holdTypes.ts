@@ -14,7 +14,13 @@ export interface ToolReport {
   readonly firstTool?: FirstTool;
 }
 
-export interface SpindleAtStop {
+/** Kept with the tool change the job stopped at, and with the breakpoint where Spindle off was pressed. */
+export interface SpindleAhead {
+  /** The line with which the file turns the spindle on before its next stop (spindleFollows.ts); absent when none does. */
+  readonly spindleAt?: number | undefined;
+}
+
+export interface SpindleAtStop extends SpindleAhead {
   /** Spindle off was pressed at this breakpoint, and the file has it on (breakpointSpindle.ts). */
   readonly spindleOff?: BreakpointSpindle;
 }

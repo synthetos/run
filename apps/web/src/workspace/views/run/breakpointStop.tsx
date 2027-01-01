@@ -12,12 +12,13 @@ import { TOOL_RESUME_GUARD_MS, ToolResumeButton, toolResumeAnswer } from './tool
 import { resumeFace, type SpindleBefore } from './toolResumeFace.ts';
 
 const AS_IT_IS: SpindleBefore = { spindle: 'off', speed: null, restartsSpindle: false };
-const before = (job: JobSnapshot): SpindleBefore => job.stop?.spindleOff ?? AS_IT_IS;
+const before = (job: JobSnapshot): SpindleBefore =>
+  ({ ...(job.stop?.spindleOff ?? AS_IT_IS), ...(job.stop?.spindleFollows === true ? { spindleFollows: true } : {}) });
 
 const text = (job: JobSnapshot): string | null => job.stop === null ? null : w43({ line: job.stop.line });
 
 export function BreakpointResume({ job, send }: { readonly job: JobSnapshot; readonly send: NonNullable<LiveActions['job']> }) {
-  const off = job.stop?.spindleOff !== undefined;
+  const off = job.stop?.spindleOff !== undefined || job.stop?.spindleFollows === true;
   // Its own key: when it starts to say "spindle on" it is a new button, and its first second counts from then.
   return <ToolResumeButton key={off ? 'spindle-on' : 'as-it-is'} tc={before(job)} send={send} action="job-resume"
     guardMs={off ? TOOL_RESUME_GUARD_MS : PRESS_GUARD_MS} />;

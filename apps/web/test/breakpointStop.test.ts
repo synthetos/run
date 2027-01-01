@@ -61,6 +61,15 @@ describe('the button', () => {
     expect(await press(off)).toEqual({ label, sent: [{ op: 'resume', skip: false, spindleRestart }] });
   });
 
+  it('the file moves first and starts the spindle then: the button says so, and Run starts nothing', async () => {
+    const send = vi.fn(async () => null);
+    const button = root(h(BreakpointResume, { job: at(undefined, { stop: { kind: 'breakpoint', line: 9, spindleFollows: true } }), send }));
+    expect(text(button)).toBe('Resume, spindle on');
+    (button.props['onClick'] as () => void)();
+    await Promise.resolve();
+    expect(send.mock.calls).toEqual([[{ op: 'resume', skip: false, spindleRestart: false }]]);
+  });
+
   it('the speed is not known: nothing is sent, and both cards say why', async () => {
     expect(await press({ speed: null })).toEqual({ label: 'Resume', sent: [] });
     expect(breakpointNote(at({ speed: null }))).toBe('The spindle was on, but its speed is not known.');

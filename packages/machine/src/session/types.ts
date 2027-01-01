@@ -1,5 +1,5 @@
 import type { SessionTimings } from './sessionOptions.ts';
-import type { JobHold, SpindleAtStop, ToolInConfirm, ToolReport } from './job/holdTypes.ts';
+import type { JobHold, SpindleAhead, SpindleAtStop, ToolInConfirm, ToolReport } from './job/holdTypes.ts';
 import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
@@ -361,7 +361,7 @@ export interface JobState extends LoadSource, JobLocationState, JobHold, JobZero
   /** Polled reads in a row that met the drain or pause condition. */
   readonly confirmed: number;
   readonly refused: { readonly index: number; readonly status: number; readonly text: string } | null;
-  readonly toolChange: ToolZeroState & {
+  readonly toolChange: ToolZeroState & SpindleAhead & {
     readonly index: number;
     /** When the job stopped at it: offsets read after this were changed at the change (the Z re-zero, OD-24). */
     readonly stoppedAt?: number;
