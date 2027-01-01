@@ -7,7 +7,7 @@ import { plannedDrafts } from '../../../settings/editGate.ts';
 import { numberInput } from '../../numberField.ts';
 import type { Editor } from './editor.ts';
 import { Picks } from './NumberEntry.tsx';
-import { externalSteps, outsideDraft, rememberOutside, pulses, axisLimit } from './scaling.ts';
+import { uncertainAngle, externalSteps, outsideDraft, rememberOutside, pulses, axisLimit } from './scaling.ts';
 import type { Motor } from './types.ts';
 
 interface Props {editor:Editor; motor:Motor}
@@ -17,12 +17,17 @@ function Rates({editor,motor,turn}:Props & {turn:number|null}) {
   const axis=board.axes.find(a=>a.value===values[motor.keys.axis]);
   const current=pulses(values,motor);
   if(!axis || !current)return null;
+  const angle = motor.keys.angle!;
+  const uncertain = uncertainAngle(board.driver!, Number(read[angle]));
+  const approximate = uncertain && editor.draft[angle] === undefined;
+  const rate = (n: number, estimate: boolean) =>
+    estimate ? 'about ' + numberWords(Number(n.toPrecision(4))) : numberWords(n);
   const old=read[motor.keys.axis]===axis.value?pulses(read,motor):null;
   const speed=values[axis.keys.speed];
   const cap=editor.view.readout.settingsUnit===0 ? null : axisLimit(editor,axis,boardBuild(editor.view));
   return <>
-    <small>{turn!==null && <>{numberWords(turn)} steps per turn<br/></>}<strong>{numberWords(current)}</strong> steps per {axis.turns?'°':inches?'in':'mm'}
-      {old && old!==current && ', now '+numberWords(old)}</small>
+    <small>{turn!==null && <>{rate(turn,approximate)} steps per turn<br/></>}<strong>{rate(current,approximate)}</strong> steps per {axis.turns?'°':inches?'in':'mm'}
+      {old && rate(old,uncertain)!==rate(current,approximate) && ', now '+rate(old,uncertain)}</small>
     {cap!==null && <p>{axis.name} can reach <b>{numberWords(cap)} mm/min.</b> It is set to {numberWords(Number(speed))}.</p>}
   </>;
 }
@@ -51,7 +56,7 @@ function useDriver(editor:Editor,motor:Motor) {
   const [waiting,setWaiting]=useState<number>();
   function save(n:number,divisor:number) {
     const pair=externalSteps(driver,n,divisor);
-    if(!pair || !editor.change({[angle]:pair.angle,[micro]:pair.micro}))return false;
+    if(!pair || !editor.change({[angle]:pair.angle,[micro]:pair.micro},angle))return false;
     rememberOutside(plannedDrafts(editor.view),angle,{previousMicro:saved?.previousMicro ?? Number(values[micro]),physical:n,divisor,epoch});
     setWaiting(undefined);
     return true;

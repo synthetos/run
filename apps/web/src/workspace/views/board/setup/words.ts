@@ -58,7 +58,7 @@ export function describeChange({board,defs,inches}: {board:SetupBoard; defs:Sett
   const def = defs.tokens.get(key);
   const was = read[key];
   const now = draft[key];
-  if (!entry || !def || typeof was !== 'number' || now === undefined || now === was) return null;
+  if (!entry || !def || typeof was !== 'number' || now === undefined || (now === was && entry.role !== 'angle')) return null;
   const words = (v: number, values: Values) => shortValue({board,inches},entry,values,v) ?? valueWordsOf(def,v,inches);
   return {
     key, part:entry.part, what:board.shortNames[entry.role] ?? def.short,

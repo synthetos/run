@@ -72,7 +72,7 @@ test('custom travel and outside driver retain the physical motor and review the 
   const divisor=panel.getByLabel('Outside microsteps');
   await divisor.fill('16');
   await divisor.blur();
-  await expect(panel).toContainText('2 560 steps per mm, now 1 280');
+  await expect(panel).toContainText('2 560 steps per mm, now about 1 280');
   await expect(panel).not.toContainText('can reach');
   await pictures(page,'micro-16');
   await divisor.fill('32');
@@ -132,8 +132,8 @@ test('a fresh motor reading shows the steps without guessing the physical pair',
   await expect(panel.getByLabel('Outside microsteps')).toHaveValue('');
   await expect(button('1.8°')).toHaveAttribute('aria-pressed','false');
   await expect(button('0.9°')).toHaveAttribute('aria-pressed','false');
-  await expect(panel).toContainText('6 400 steps per turn');
-  await expect(panel).toContainText('5 120 steps per mm');
+  await expect(panel).toContainText('about 6 400 steps per turn');
+  await expect(panel).toContainText('about 5 120 steps per mm');
   await expect(panel.locator('.bs-write')).toHaveCount(0);
   await pictures(page,'outside-read');
   const divisor=panel.getByLabel('Outside microsteps');
@@ -143,4 +143,37 @@ test('a fresh motor reading shows the steps without guessing the physical pair',
   await button('1.8°').click();
   await expect(divisor).toHaveValue('16');
   await expect(panel).toContainText('2 560 steps per mm');
+});
+
+test('a rounded step angle is only an estimate and cannot suppress a typed 1/256', async ({page}) => {
+  await useMesh(page);
+  await connect(page,{eeprom:{__layout:10003,'1ma':0,'1sa':0.028,'1mi':8,'1tr':1.25,'1pm':2,xam:1,xvm:800}});
+  await page.locator('.bs-room [data-place=motor1]').click();
+  const panel=page.locator('.bs-panel');
+  const button=(name:string)=>panel.getByRole('button',{name,exact:true});
+  await button('Fine settings').click();
+  await expect(panel).toContainText('about 102 900 steps per turn');
+  const divisor=panel.getByLabel('Outside microsteps');
+  await expect(divisor).toHaveValue('');
+  await pictures(page,'rounded-angle');
+  await button('0.9°').click();
+  await divisor.fill('256');
+  await divisor.blur();
+  await expect(panel).toContainText('81 920 steps per mm');
+  await button('Write 1 change').click();
+  await expect(page.locator('.bs-review [data-pending-key="1sa"]')).toContainText('0.028° → 0.028125°');
+});
+
+test('Advanced also keeps an explicitly typed angle within one printed step', async ({page}) => {
+  await connect(page, {eeprom:{__layout:10003,'1ma':0,'1sa':0.028,'1mi':8,'1tr':1.25,'1pm':2,xam:1,xvm:800}});
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await page.locator('[data-board-tab=motors]').click();
+  const field = page.locator('#board-pane-motors [data-setting-control="1sa"] input');
+  await expect(field).toHaveValue('0.028');
+  await field.focus();
+  await field.blur();
+  await expect(page.locator('[data-region=pending-bar]')).toHaveCount(0);
+  await field.fill('0.028125');
+  await field.blur();
+  await expect(page.locator('[data-region=pending-bar] [data-pending-count]')).toHaveText('1 change pending');
 });

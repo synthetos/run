@@ -38,7 +38,7 @@ function barState(view: LiveView | null): BarState {
   const drafts = Object.entries(draftStore.value.value).filter(([key, value]) =>
     dialect === null || !sameSetting(dialect, key, view?.readout.settings[key], value));
   return {
-    drafts: drafts.length,
+    drafts: plan?.ok ? plan.changes.length : drafts.length,
     apply: view?.apply ?? { kind: 'idle' },
     changes: plan !== null && plan.ok ? plan.changes : [],
     refused: plan === null || plan.ok ? 0 : new Set(plan.refused.map((r) => r.key)).size,

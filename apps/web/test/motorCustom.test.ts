@@ -1,4 +1,5 @@
 import { beforeEach,expect,it } from 'vitest';
+import {pendingPlan} from '../src/workspace/settings/pending.ts';
 import {boardView} from './boardViews.ts';
 import {clearDraft,stepsPerUnit} from '../src/workspace/boardFacts.ts';
 import {setupFor} from '../src/workspace/views/board/setup/editor.ts';
@@ -10,15 +11,14 @@ const settings={'1ma':0,'1sa':1.8,'1mi':8,'1tr':1.25,'1pm':2,xam:1,xvm:800};
 beforeEach(()=>clearDraft());
 const editor=()=>setupFor(boardView({settings}))!;
 
-it('matches pulses for a full revolution and for one unit, including the encoded board readings',()=>{
+it('matches pulses for a full revolution and for one unit, using the actual stored float32',()=>{
  const driver=editor().board.driver!;
  for(const angle of [1.8,0.9,0.45]) {
-  for(const divisor of [1,2,4,8,16,32,64,128,256,3,5,7,10,25,37]) {
+  for(let divisor=1; divisor<=256; divisor++) {
    const pulses=360/angle*divisor;
    const encoded=externalSteps(driver,angle,divisor);
    const ideal=angle*8/divisor;
-   const reported=Number(Math.fround(ideal).toFixed(3));
-   if(angle===0.45 || Math.abs(ideal/reported-1)>0.0001){
+   if(angle===0.45){
     expect(encoded).toBeNull();
     continue;
    }
@@ -27,15 +27,12 @@ it('matches pulses for a full revolution and for one unit, including the encoded
    for(const pitch of [1.25,2,4,5,6.35,8,10,32,40,72,123.456]){
     const stored=Math.fround(encoded!.angle);
     const actual=Math.fround(360*encoded!.micro/Math.fround(stored*Math.fround(pitch)));
-    const readBack=stepsPerUnit(Number(stored.toFixed(3)),encoded!.micro,pitch)!;
-    for(const rate of [actual,readBack]) {
-      expect(Math.abs(rate/(pulses/pitch)-1)).toBeLessThanOrEqual(0.0001);
-      expect(Math.abs(pulses/rate/pitch-1)).toBeLessThanOrEqual(0.0001);
-    }
+    expect(Math.abs(actual/(pulses/pitch)-1)).toBeLessThanOrEqual(0.0001);
+    expect(Math.abs(pulses/actual/pitch-1)).toBeLessThanOrEqual(0.0001);
    }
   }
  }
- for(const n of [0,1.5,-4,Infinity,NaN,256])expect(externalSteps(driver,1.8,n)).toBeNull();
+ for(const n of [0,1.5,-4,Infinity,NaN,10000000000])expect(externalSteps(driver,1.8,n)).toBeNull();
  expect(screwTravel(5,true)).toBe(0.2);
  expect(screwTravel(5,false)).toBe(5);
  expect(travelPerTurn({kind:'belt',teeth:36,pitch:2})).toBe(72);
@@ -109,11 +106,20 @@ it('stages the same decimal from belt teeth and direct travel entry',()=>{
 
 it('separates precision on the wire from the three-place board report',()=>{
  const driver=editor().board.driver!;
- const common=[2,4,8,16,32,64,128,256];
+ const common=Array.from({length:255},(_,i)=>i+2);
  const accepted=(angle:number)=>common.filter(n=>externalSteps(driver,angle,n)!==null);
- expect(accepted(1.8)).toEqual([2,4,8,16,32,64]);
- expect(accepted(0.9)).toEqual([2,4,8,16,32]);
+ expect(accepted(1.8)).toEqual(common);
+ expect(accepted(0.9)).toEqual(common);
  const stored=Math.fround(0.9*8/256);
  expect(Math.abs(360*8/stored/102400-1)).toBeLessThan(0.0001);
  expect(Math.abs(360*8/Number(stored.toFixed(3))/102400-1)).toBeGreaterThan(0.0001);
+});
+
+it('keeps a typed angle even when the board reports the same three digits',()=>{
+  for (const [read, angle] of [[0.028,0.028125],[0.9,0.9]] as const) {
+    clearDraft();
+    const e=setupFor(boardView({settings:{...settings,'1sa':read}}))!;
+    expect(e.change({'1sa':angle,'1mi':8},'1sa')).toBe(true);
+    expect(pendingPlan(e.view)).toMatchObject({ok:true,changes:[{key:'1sa',from:read,to:angle}]});
+  }
 });

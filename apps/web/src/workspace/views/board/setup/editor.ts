@@ -28,11 +28,11 @@ export function setupFor(view: LiveView | null) {
     const def = defs?.tokens.get(key);
     return !blocked && typeof read[key] === 'number' && !!def?.write && !(inches && def.convert) && writableKey(key,defs!.dialect);
   }
-  function change(patch: Patch | null) {
+  function change(patch: Patch | null, typedAngle?: string) {
     if (!patch || editBlocked(view)) return false;
     const {edits,remember} = axisDraft(board!,plannedDrafts(view),patch,read);
     if (!Object.entries(edits).every(([k,v]) => v === null || (editable(k) && Number.isFinite(v)))) return false;
-    applyPatch(read,edits,setDraft);
+    applyPatch(read,edits,setDraft,typedAngle);
     keepChoices(draft,plannedDrafts(view),Object.keys(edits));
     remember(plannedDrafts(view));
     return true;
