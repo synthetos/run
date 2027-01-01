@@ -30,7 +30,7 @@ import type { JobLocationState } from './jobLocationState.ts'; import type { Lif
 import type { StartMode } from './fileModes.ts';
 import type { TravelCheck, TravelFinding } from './travelTypes.ts';
 import type { ClassifyReason, Dialect, DialectId, FooterRev, Inbound } from '@synthetos/protocol';
-import type { BaseState, Decision, Intent, Overlay, SentLine } from '@synthetos/safety';
+import type { BaseState, Decision, Intent, Overlay, SanitizeRule, SentLine } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
 import type { ReportStep } from './reports.ts';
 import type { ProbeZState } from './probe/state.ts';
@@ -322,8 +322,8 @@ export interface JobEvent {
 export interface JobReportSummary extends ToolReport, ZeroReport {
   readonly blocked: boolean;
   readonly counts: Readonly<Record<'block' | 'warn' | 'change' | 'info', number>>;
-  /** The first blocking findings, in plain words with their file line. */
-  readonly blocks: readonly { readonly line: number; readonly message: string }[];
+  /** Up to eight blocking findings in file order, preferring a new rule over a repeat. */
+  readonly blocks: readonly { readonly line: number; readonly message: string; readonly rule: SanitizeRule | TravelFinding['kind'] }[];
   readonly splits: number;
   readonly longestMoveSeconds: number;
   readonly endState: { readonly spindle: 'off' | 'cw' | 'ccw'; readonly mist: boolean; readonly flood: boolean };
@@ -652,8 +652,8 @@ export interface TypedMoveCtx {
 
 /** `watchdog`: the receive-silence watchdog (SAFETY §4.2). `motion`: the motion layer's poll and keep-alive tick. */
 /** `job`: the job layer's poll tick (drain, pause, the planner gauge) and its deadlines. */
-/** `probe`: Probe Z's input poll (every 150 ms in its steps) and its time limits. */
-export type TimerId = 'answer' | 'settle' | 'verify' | 'watchdog' | 'motion' | 'job' | 'probe';
+/** `probe`: Probe Z's input poll (every 150 ms in its steps) and its time limits. `save`: the board saves a zero (offsetSave.ts). */
+export type TimerId = 'answer' | 'settle' | 'verify' | 'watchdog' | 'motion' | 'job' | 'probe' | 'save';
 
 /** Intents the session handles. Everything else is denied (not in Phase 1). */
 export type SessionIntent =

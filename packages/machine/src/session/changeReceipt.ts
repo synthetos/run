@@ -79,7 +79,7 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
   }
   if (batch.expected !== undefined && !changeShown(batch.expected, answers)) return failReadback(t, e, read.at, notShown(batch.expected));
   // Capture the verified offset before any later report or external change.
-  const change: Change = { kind: 'done', text: receiptText(batch, answers), at: read.at,
+  const change: Change = { kind: 'done', text: receiptText(batch, answers), at: read.at, ...(batch.zeroed ? { zeroed: batch.zeroed } : {}),
     ...(batch.settingWorkZero ? { workZero: verifiedPoint(answers['ofs'] as ReadValue) } : {}) };
   t.set({ changeAnswers: {}, values: { ...t.s.values, ...answers }, notices: { ...t.s.notices, change } });
   if (batch.positioned) stepsCounted(t, batch.positioned);

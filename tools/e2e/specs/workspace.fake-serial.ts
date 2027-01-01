@@ -188,11 +188,15 @@ test('the notice raised after Stop job sits above the panels and the 3D canvas: 
   // The owner's tab was LIVE, so it had no observer row above the view. This harness can only press Stop job
   // from an observer tab; take that row out of the layout so the job card sits right under the strip, as it did.
   await tabB.locator('[data-region="overlay-banners"]').evaluate((el) => (el as HTMLElement).style.setProperty('display', 'none', 'important'));
+  const controls = tabB.locator('.statebar .stop-group, .job-step-bar, .job-work-panel');
+  const positions = () => controls.evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().top));
+  const before = await positions();
   await tabB.getByRole('button', { name: STOP_TEXT.stopJob, exact: true }).click();
   const notice = tabB.locator('[data-stop-outcome]');
   await expect(notice).toBeVisible();
   // Loopback has the Phase 2 motion flag: Stop job runs the flush sequence, and the line says it went out.
   await expect(notice).toHaveText(`${STOP_TEXT.stopJob} delivered to ${BOARD}.`);
+  expect.soft(await positions()).toEqual(before);
   const covered = (selector: string): Promise<{ readonly points: number; readonly overCard: number; readonly hidden: readonly string[] }> =>
     tabB.locator(selector).first().evaluate((el) => {
       const r = el.getBoundingClientRect();
@@ -215,10 +219,27 @@ test('the notice raised after Stop job sits above the panels and the 3D canvas: 
       return { points, overCard, hidden };
     });
   const n = await covered('[data-stop-outcome]');
-  // Its own row must be completely clear of the job and machine controls.
+  // The receipt must be completely clear of the job and machine controls.
   expect(n.points).toBe(60);
   expect(n.overCard).toBe(0);
   expect(n.hidden).toEqual([]);
+  for (const width of [1280, 1100, 820, 651, 390]) {
+    await tabB.setViewportSize({ width, height: 720 });
+    const coveredControls = await notice.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return Array.from(document.querySelectorAll('.topbar button, .statebar button, .rail button, .job-work-panel button'))
+        .filter(b => {
+          const rect = b.getBoundingClientRect();
+          // The phone's Job pane scrolls behind its own clipping edge.
+          const clip = b.closest('.job-view')?.getBoundingClientRect();
+          const bottom = Math.min(rect.bottom, clip?.bottom ?? innerHeight);
+          return rect.width && rect.left < r.right && rect.right > r.left && rect.top < r.bottom && bottom > r.top;
+        }).map(b => b.textContent);
+    });
+    expect.soft(coveredControls, String(width)).toEqual([]);
+    expect.soft(await notice.evaluate(el => el.scrollHeight - el.clientHeight), String(width)).toBe(0);
+    if (process.env['M_PROOF']) await tabB.screenshot({ path: process.env['M_PROOF'] + '/receipt-' + width + '.png' });
+  }
   await expect(page.locator('[data-region="safety-bar"]')).toHaveCount(0);
 });
 

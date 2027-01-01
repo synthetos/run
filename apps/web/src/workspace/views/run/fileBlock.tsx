@@ -27,18 +27,19 @@ function fileState(state: PreviewViewState, model: WorkspaceModel | null, step: 
   const result = state.status === 'ready' ? state.result : null;
   const here = step === 'file';
   const open = state.fileName !== null;
-  return { loading, locked, disabled, result, here, open, empty: here && !open && !loading && !opening() };
+  const busy = here && (loading || opening());
+  return { loading, locked, disabled, result, here, open, busy, empty: here && !open && !busy };
 }
 
 export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly step: JobStep }): ComponentChild {
   const { state, actions } = parts;
-  const { loading, locked, disabled, result, here, open, empty } = fileState(state, model, step);
+  const { loading, locked, disabled, result, here, open, busy, empty } = fileState(state, model, step);
   const [note, setNote] = useState<string | null>(null);
   const advanced = uiLevel.value.value === 'advanced';
   const choose = picker({ actions, disabled, result, setNote, hidden: !here });
   return h(
     'section',
-    { class: 'job-file-block', hidden: !here, 'data-job-panel': 'file', 'data-region': 'job' },
+    { class: 'job-file-block', 'aria-busy': busy ? 'true' : undefined, hidden: !here, 'data-job-panel': 'file', 'data-region': 'job' },
     here && state.fileName && result ? h(FileCard, { name: state.fileName, result }) : fileLine({ state, loading, result }),
     h('div', { class: empty ? 'job-file-drop' : 'job-file-actions' },
       empty ? Icon('upload', 34) : null,

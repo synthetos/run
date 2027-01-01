@@ -5,6 +5,7 @@
  * Pure functions; the job layer (job.ts) calls them.
  */
 import { findingReason, type SanitizeResult, type ZeroLost } from '@synthetos/safety';
+import { keepBlock, type Block } from './job/summaryBlocks.ts';
 import { WORD } from './fileModes.ts';
 import { setByFile, systemNumber } from './toolZero.ts';
 import type { ZeroedChange } from './toolZeroTypes.ts';
@@ -15,8 +16,10 @@ import type { JobReportSummary, JobState, SessionState } from './types.ts';
 export function withTravel(report: JobReportSummary, travel: TravelCheck): JobReportSummary {
   if (travel.block === null) return { ...report, travel };
   // A block is always a move past travel, which names its line.
-  const block = { line: travel.block.line as number, message: travel.block.text.replace(/^line \d+: /, '') };
-  return { ...report, travel, blocked: true, counts: { ...report.counts, block: report.counts.block + 1 }, blocks: [block, ...report.blocks].slice(0, 8) };
+  const block = { rule: travel.block.kind, line: travel.block.line as number, message: travel.block.text.replace(/^line \d+: /, '') };
+  const blocks: Block[] = [block];
+  for (const entry of report.blocks) keepBlock(blocks, entry);
+  return { ...report, travel, blocked: true, counts: { ...report.counts, block: report.counts.block + 1 }, blocks };
 }
 
 /** The travel check of a sanitised file against the board as read now. */

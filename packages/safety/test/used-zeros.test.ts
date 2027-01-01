@@ -13,7 +13,9 @@ it.each<[string, string, unknown]>([
   ['relative moves, arcs among them', 'G91\nG0 X1\nG2 X1 I0.5 J0 F100', []],
   ['machine coordinates', 'G53 G0 Z1', []],
   ['an offset moves nothing', 'G10 L2 P2 Z1\nG92 X0', []],
-  ['a rotary axis is not one of them', 'G0 A10', []],
+  ['A, after X, Y and Z', 'G0 A10\nG1 X1 A20 F100', [{ system: 'G54', axes: ['X', 'A'] }]],
+  ['A turned on from where it stands', 'G91\nG0 A10', []],
+  ['B and C are not followed', 'G0 B10 C10', []],
 ])('%s', (_label, body, zeros) => {
   const result = run(`G21 G90 G17\n${body}\nM30\n`, TINYG_EN);
   expect(result.report.blocked, JSON.stringify(result.report.entries)).toBe(false);

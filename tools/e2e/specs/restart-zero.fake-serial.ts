@@ -19,7 +19,7 @@ const again = (page: Page) => page.locator('[data-job-panel="zero"] [data-place=
 const zeroButton = (page: Page, name: string) => page.getByRole('button', { name: `Set ${name} work zero here`, exact: true });
 
 async function shot(page: Page, name: string): Promise<void> {
-  if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  if (SHOTS !== undefined) await page.screenshot({ animations: 'disabled', path: `${SHOTS}/${name}.png` });
 }
 
 async function rest(worker: Worker): Promise<void> {
@@ -29,10 +29,10 @@ async function rest(worker: Worker): Promise<void> {
   }, { timeout: 15_000 }).toEqual(['IDLE_UNHOMED', null]);
 }
 
-async function openFile(page: Page, worker: Worker, text = SQUARE): Promise<void> {
+async function openFile(page: Page, worker: Worker, text = SQUARE, phase = 'ready'): Promise<void> {
   await step(page, 'file').click();
   await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'square.nc', mimeType: 'text/plain', buffer: Buffer.from(text) });
-  await expect.poll(async () => (await session(worker) as unknown as { job: { phase: string } | null }).job?.phase, { timeout: 15_000 }).toBe('ready');
+  await expect.poll(async () => (await session(worker) as unknown as { job: { phase: string } | null }).job?.phase, { timeout: 15_000 }).toBe(phase);
 }
 
 /** The board restarts away from its zero; the person acknowledges that and sets the position by hand. */
@@ -96,6 +96,69 @@ for (const level of ['simple', 'advanced'] as const) {
   });
 }
 
+for (const level of ['simple', 'advanced'] as const) {
+  test(`${level}: a file that moves A asks for its zero too, and Position has its row until then`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const worker = await restarted(page, level);
+    const row = page.locator('[data-position-axis=a]');
+    await expect(row).toHaveCount(0);
+    await openFile(page, worker, SQUARE.replace('G0 X0 Y0', 'G0 X0 Y0 A90'));
+    await step(page, 'zero').click();
+    await expect(again(page)).toHaveText('The board restarted. Set X, Y, Z and A zero again.');
+    await expect(row.locator('[data-position="work"]')).toHaveText(/\d\.\d{3}/);
+    await expect(zeroButton(page, 'A')).not.toHaveClass(/primary/);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+    await shot(page, `zero-xyza-${level}`);
+    await zeroButton(page, 'X, Y and Z').click();
+    await expect(again(page)).toHaveText('The board restarted. Set A zero again.');
+    await expect(zeroButton(page, 'A')).toHaveClass(/primary/);
+    const card = await page.locator('[data-job-panel="zero"]').evaluate((e) => e.scrollHeight - e.clientHeight);
+    expect(card).toBeLessThanOrEqual(0);
+    await shot(page, `zero-a-${level}`);
+    await zeroButton(page, 'A').click();
+    await expect(again(page)).toHaveCount(0);
+    // It stays while the person is at the step that asked for it.
+    await expect(row).toHaveCount(1);
+    await step(page, 'run').click();
+    await expect(row).toHaveCount(0);
+    await step(page, 'zero').click();
+    await expect(row).toHaveCount(0);
+  });
+}
+
+for (const [name, width, height] of [['usual', 1280, 800], ['small', 1280, 700], ['phone', 390, 844]] as const) {
+  test(`${name} window: the row of A takes its own height in Position and nothing else`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const worker = await restarted(page, 'simple');
+    /** What does not fit: of the page, sideways, in the Zero card, and in the panel Position is in. */
+    const hidden = async (file: string, rows: number) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openFile(page, worker, file);
+      await step(page, 'zero').click();
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('[data-position-axis]')).toHaveCount(rows);
+      await expect(again(page)).toBeVisible();
+      return page.evaluate(() => {
+        const over = (selector: string) => { const e = document.querySelector(selector); return e === null ? NaN : e.scrollHeight - e.clientHeight; };
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return { wide: scrollWidth - innerWidth, page: scrollHeight - innerHeight, card: over('[data-job-panel="zero"]'), panel: over('.run-inspector'), view: over('.job-view') };
+      });
+    };
+    const three = await hidden(SQUARE, 3);
+    const four = await hidden(SQUARE.replace('G0 X0 Y0', 'G0 X0 Y0 A90'), 4);
+    const { height: row } = (await page.locator('[data-position-axis="a"]').boundingBox())!;
+    expect(four).toMatchObject({ wide: 0, page: 0, card: 0 });
+    // One box is inside the other, so the row can show in both.
+    expect(four.panel).toBeLessThanOrEqual(three.panel + row + 1);
+    expect(four.view).toBeLessThanOrEqual(three.view + row + 1);
+    await shot(page, `zero-xyza-${name}`);
+    await again(page).scrollIntoViewIfNeeded();
+    await shot(page, `zero-xyza-${name}-card`);
+    await page.locator('[data-position-axis="a"]').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await shot(page, `zero-xyza-${name}-position`);
+  });
+}
+
 test('a file with two systems: the one still to be zeroed is selected first, one blue button at a time', async ({ page }) => {
   test.setTimeout(90_000);
   const worker = await restarted(page, 'simple');
@@ -156,5 +219,128 @@ test('a reload of the page forgets no zero that is still to be set', async ({ pa
   await openFile(page, worker);
   await step(page, 'run').click();
   await expect(zeroRow(page)).toContainText(ALL);
+  await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
+});
+
+async function inhibitedBoard(page: Page): Promise<Worker> {
+  const worker = await machineWorker(page);
+  await openPoweredBoard(worker, ['{"gc":"G28.3 X5 Y3"}', '{"xam":2}', '{"yam":2}']);
+  await expect.poll(async () => (await session(worker)).reports.phase, { timeout: 15_000 }).toBe('done');
+  return worker;
+}
+
+test.describe('inhibited axes at Start', () => {
+  test.use({ hasTouch: true });
+  test('each motor appears once and leaves the Board modes row when its position is set', async ({ page }) => {
+    test.setTimeout(90_000);
+    const worker = await inhibitedBoard(page);
+    // The controller now reads Standard again. Only the worker remembers the risk.
+    await worker.evaluate(() => {
+      type Device = { settings: { setRam(key: string, value: number): void } };
+      const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__: { devices: Device[] } };
+      const board = scope.__RUN_FAKE_SERIAL__.devices.at(-1)!;
+      board.settings.setRam('xam', 1);
+      board.settings.setRam('yam', 1);
+    });
+    expect(await request(worker, { v: 3, kind: 'read', tokens: ['x', 'y'] })).toMatchObject({ ok: true });
+    await expect.poll(() => session(worker)).toMatchObject({
+      positionCount: { inhibitedReasons: [{ cause: expect.stringContaining('motor of X') }, { cause: expect.stringContaining('motor of Y') }] },
+    });
+    await openFile(page, worker, SQUARE.replace('G17', 'G17 M3 S12000'));
+    await step(page, 'run').tap();
+    const modes = page.locator('[data-ready-item="modes"]');
+    const start = page.locator('[data-action="start-job"]');
+    await expect(modes).toHaveAttribute('data-mark', 'blocked');
+    for (const [width, height] of [[1280, 700], [1280, 720], [1280, 800], [768, 1024], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const colorScheme of ['dark', 'light'] as const) {
+        await page.emulateMedia({ colorScheme });
+        await expect(start).toBeDisabled();
+        await expect(modes.locator('summary')).toContainText(/(Home X and Y, or set their position|Set the position of X and Y)\./);
+        if (width === 1280 && height >= 720) {
+          expect(await modes.evaluate(el => {
+            const list = el.closest('.ready-scroll')!;
+            return list.scrollHeight - list.clientHeight;
+          })).toBe(0);
+        }
+        await shot(page, `inhibited-${width}-${height}-${colorScheme}`);
+        await expect(modes).toBeInViewport({ ratio: 1 });
+        await expect(start).toBeInViewport({ ratio: 1 });
+        if (width === 390 && colorScheme === 'light') {
+          const summary = modes.locator('summary');
+          await summary.tap();
+          await expect(modes.locator('details')).toHaveJSProperty('open', true);
+          await expect(modes).toContainText(/until X is re-homed.*until Y is re-homed/);
+          await expect(start).toBeInViewport({ ratio: 1 });
+          await shot(page, 'inhibited-open');
+          await summary.tap();
+        }
+      }
+    }
+    for (const axis of ['x', 'y'] as const) {
+      expect(await motion(worker, { op: 'setPosition', axes: [axis] })).toMatchObject({ ok: true });
+      await rest(worker);
+      await expect(modes).not.toContainText('motor of ' + axis.toUpperCase());
+      await expect(modes).toHaveAttribute('data-mark', axis === 'x' ? 'blocked' : 'done');
+    }
+  });
+});
+
+test('inhibited axes at file check appear in one refusal and clear after setting position', async ({ page }) => {
+  const worker = await inhibitedBoard(page);
+  await openFile(page, worker, SQUARE, 'blocked');
+  await step(page, 'run').click();
+  const ready = page.locator('[data-job=ready]');
+  await expect(ready.locator('.mark-blocked')).toHaveCount(1);
+  await expect(ready.locator('[data-ready-summary=file]')).toContainText('X and Y must read 0.');
+  await expect(ready.locator('[data-ready-summary=file]')).not.toContainText('other problem');
+  await shot(page, 'inhibited-file');
+  await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
+  expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y'] })).toMatchObject({ ok: true });
+  await rest(worker);
+  await expect(ready.locator('[data-ready-item="modes"]')).toHaveAttribute('data-mark', 'done');
+  await expect.poll(() => session(worker)).toMatchObject({ job: { phase: 'ready', report: { blocks: [], blocked: false } } });
+  await expect(ready).not.toContainText('inhibited');
+  await expect(ready).not.toContainText('must read 0');
+});
+
+test('inhibited motors and a different file error stay distinct through a new check', async ({ page }) => {
+  const worker = await inhibitedBoard(page);
+  await openFile(page, worker, SQUARE.replace('G17', 'G17 M3 S12000').replace('M30', 'G38.2\nM30'), 'blocked');
+  await step(page, 'run').click();
+  const ready = page.locator('[data-job=ready]');
+  const row = ready.locator('.ready-modes summary');
+  const start = page.locator('[data-action="start-job"]');
+  for (const [width, height] of [[1280, 720], [1280, 800], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await shot(page, `inhibited-mixed-${width}-${height}`);
+    if (height === 720) await shot(page, 'inhibited-mixed');
+    const sizes = await ready.evaluate(el => {
+      const list = el.parentElement!;
+      const summary = el.querySelector('.ready-modes summary')!;
+      const label = summary.querySelector('.ready-label')!.getBoundingClientRect();
+      const mark = summary.closest('li')!.querySelector('.ready-mark')!.getBoundingClientRect();
+      const end = summary.querySelector('.ready-summary')!.getBoundingClientRect().bottom;
+      return { height: list.clientHeight, overflow: list.scrollHeight - list.clientHeight,
+        lines: Math.round((end - label.top) / parseFloat(getComputedStyle(summary).lineHeight)),
+        offset: Math.abs(mark.top + mark.height / 2 - label.top - label.height / 2) };
+    });
+    expect(sizes.offset).toBeLessThanOrEqual(2);
+    expect.soft(sizes.lines).toBeLessThanOrEqual(width === 390 ? 3 : 2);
+    expect(sizes.overflow).toBe(0);
+    await expect(ready.locator('[data-ready-item=spindle]')).toBeInViewport({ ratio: 1 });
+    await expect(start).toBeInViewport({ ratio: 1 });
+  }
+  await expect(row).toContainText('Line 2: X and Y must read 0. +1 other problem');
+  await row.click();
+  await expect(ready.locator('.ready-modes')).toContainText(/Line 2: X is inhibited[\s\S]*Y is inhibited[\s\S]*Line 10:/);
+  await expect(ready.locator('.ready-modes')).not.toContainText('Line 6:');
+  await shot(page, 'inhibited-mixed-open');
+  await row.click();
+  expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y'] })).toMatchObject({ ok: true });
+  await rest(worker);
+  await expect(ready).not.toContainText('inhibited');
+  await expect(ready).not.toContainText('must read 0');
+  await expect(ready).toContainText('Line 10:');
   await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
 });

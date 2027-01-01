@@ -97,8 +97,8 @@ describe.each(BUILDS)('on %d', (fb) => {
   });
 });
 
-it.each([0, 1, Infinity])('the last dwell is over and the board rests, its wait still runs; %d lost: stopped, no fault, nothing left held', async (lost) => {
-  const h = await dwelling(450.09, ['M3 S500', 'G4 P2']);
+it.each([450.04, 450.09].flatMap((fb) => [0, 1, Infinity].map((lost) => [fb, lost] as const)))('on %d the last dwell is over and the board rests, the job has not ended yet; %d lost: stopped, no fault, nothing left held', async (fb, lost) => {
+  const h = await dwelling(fb, ['M3 S500', 'G4 P2']);
   // The M30 behind the dwell has turned the spindle off.
   const over = (): boolean => h.device.snapshot().spindle === 'off' && h.device.snapshot().cycleState === 'off';
   expect(await runUntil(h, over, 5000)).toBe(true);

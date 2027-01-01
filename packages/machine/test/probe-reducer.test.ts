@@ -154,7 +154,7 @@ describe('Probe Z through the reducer', () => {
     r.line(`{"r":{},"f":[${r.s.footerRev ?? 2},0,8]}`);
     expect(r.s.probeZ.run?.zero).toBe('settle');
     r.at += 300;
-    r.timer('probe');
+    r.timer('probe').timer('save').timer('save'); // the stop came before the answer, so the zero is saved late (offsetSave.ts)
     r.answer({ x: 0, y: 0, z: -15.7 }).answer({ x: 0, y: 0, z: 12.678 }).answer({ x: 0, y: 0, z: -15.7 }).answer(1);
     // The read-back agrees, but Stop job was pressed while the zero was in flight: no zero is claimed, and nothing
     // more is sent after the stop (no restore line).

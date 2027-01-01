@@ -237,8 +237,10 @@ it.each(['unit', 'coor', 'ofs'])('no answer to %s: a stop while it is asked for 
   for (const stop of ['spindleOffNow', 'stopJob'] as const) {
     const h = await ended();
     const from = writes(h).length;
-    deafTo(h, token);
-    expect(await runUntil(h, () => asked(h, from, token) === 3, 30_000, 1)).toBe(true);
+    const { missed } = deafTo(h, token);
+    // Count dropped requests as they arrive. Decode the transcript once at the press, not every millisecond.
+    expect(await runUntil(h, () => missed() === 3, 30_000, 1)).toBe(true);
+    expect(asked(h, from, token)).toBe(3);
     const press = writes(h).length;
     expect(h.session[stop]()).toEqual({ allowed: true });
     // The read on the wire is waited for, as any line is: 2 s at most. The `!` of Stop job does not wait.

@@ -116,6 +116,7 @@ test('an approved board: X min to "Homing and limit", review, C5, backup first, 
   }
   await expect.poll(() => boardValue(worker, 'xsn', true), { timeout: 10_000 }).toBe(3);
 
+  await expect(page.locator('[data-pending-count]')).toHaveText('Changes written');
   await panel.locator('[data-action="revert-settings"]').click();
   await expect(panel.locator('[data-pending-key="xsn"]')).toBeVisible();
   await panel.locator('[data-action="apply-settings"]').click();
@@ -127,6 +128,7 @@ test('an approved board: X min to "Homing and limit", review, C5, backup first, 
   await dialog.locator("#apply-typed").fill("WRITE");
   await dialog.locator("[data-action=confirm-apply]").click();
   await expect(panel.locator('[data-apply="done"][data-apply-mode="revert"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-pending-count]')).toHaveText('Reverted');
   await expect(panel.locator('[data-apply="done"] .note')).toHaveCount(0);
   await expect.poll(() => boardValue(worker, 'xsn', true), { timeout: 10_000 }).toBe(old);
 });

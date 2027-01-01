@@ -3,43 +3,20 @@
  * damaged on the way, it is asked once more; refused again, the position is in doubt (positionCount.ts).
  */
 import { expect, it } from 'vitest';
-import { runUntil } from './jobHarness.ts';
 import type { SessionIntent } from '../src/session/types.ts';
-import { FILE, REFUSED, RESET, SWITCHES, VERIFY, connected, count, cutting, done, fromElsewhere, open } from './restartHarness.ts';
-import type { Harness } from './sessionHarness.ts';
+import { confirmFor, load, runUntil } from './jobHarness.ts';
+import {
+  FILE, REFUSED, SWITCHES, VERIFY, connected, count, cutting, damaged, done, open, openButG54, restarted, setPosition, setZero, settled, silence,
+} from './restartHarness.ts';
 
 const jog = { intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 300 } as const;
 
-/** The board gets the next `times` reads of the running time damaged. `asked` counts all of them. */
-function damaged(h: Harness, times: number): { asked: number } {
-  const send = h.endpoint.hostWrite.bind(h.endpoint);
-  const state = { asked: 0 };
-  h.endpoint.hostWrite = (bytes) => {
-    const line = new TextDecoder().decode(bytes);
-    if (!line.startsWith('{"rt"')) return send(bytes);
-    state.asked += 1;
-    return send(state.asked > times ? bytes : new TextEncoder().encode(line.replace('"rt"', '"r~"')));
-  };
-  return state;
-}
-
-/** A silence on an idle board, ended by an answer: a heartbeat would bring the running time itself. */
+/** A silence on an idle board that was moved before. */
 async function silent(times: number, restart: boolean) {
-  const { h, mute } = await connected();
-  await done(h, { ...jog, distanceMm: 5, feed: 600 });
-  mute(true);
-  if (restart) h.device.receive(RESET, false);
-  expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'), 30_000)).toBe(true);
-  // Away from 0, so that the position alone proves nothing.
-  if (restart) fromElsewhere(h, 'G91 G0 X1');
-  await h.run(2000);
-  const reads = damaged(h, times);
-  mute(false);
-  expect(h.session.read(['stat'])).toEqual({ allowed: true });
-  return { h, reads };
+  const board = await connected();
+  await done(board.h, { ...jog, distanceMm: 5, feed: 600 });
+  return { h: board.h, reads: await silence(board, times, restart) };
 }
-
-const settled = (h: Harness, reads: { asked: number }) => runUntil(h, () => reads.asked === 2 && h.session.state.expected.length === 0 && h.session.state.positionCount.look === undefined, 900, 1);
 
 it('refused once, no restart: asked once more, and nothing is held up', async () => {
   const { h, reads } = await silent(1, false);
@@ -74,6 +51,35 @@ it.each([false, true])('refused twice, restarted %s: the position is in doubt, a
   if (restart) await done(h, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }, 500);
   expect(h.session.snapshot).toMatchObject({ base: 'IDLE_UNHOMED', overlays: [] });
   expect(count(h)).toMatchObject({ trusted: true, zeros: open('doubt') });
+});
+
+it.each([false, true])('refused twice with only the zero of A still open, restarted %s: the others open again, and A goes on naming the restart', async (restart) => {
+  const board = await connected();
+  const { h } = board;
+  await cutting(h);
+  await restarted(h);
+  await setPosition(h);
+  await setZero(h);
+  expect(count(h).zeros).toEqual(openButG54('restart'));
+  const reads = await silence(board, 2, restart);
+  expect(await settled(h, reads)).toBe(true);
+  expect(count(h)).toMatchObject({ trusted: false, zeros: { ...open('restart'), 1: { x: 'doubt', y: 'doubt', z: 'doubt', a: 'restart' } } });
+  await done(h, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }, 500);
+  if (restart) {
+    // Its heartbeat is off: the next silence asks again and finds the restart, for A too.
+    await setZero(h, ['a']);
+    expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'), 30_000)).toBe(true);
+    expect(h.session.read(['stat'])).toEqual({ allowed: true });
+    await h.run(1000);
+    expect(count(h).zeros).toEqual(open('restart'));
+    return;
+  }
+  await load(h, 'G21 G90\nG0 A90\nG0 X1\nM30');
+  expect(count(h).start?.text).toBe('The board restarted. Set X and A zero again.');
+  await setZero(h);
+  expect(h.session.startJob([], confirmFor(h))).toMatchObject({ allowed: false, reason: 'The board restarted. Set A zero again.' });
+  await setZero(h, ['a']);
+  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
 });
 
 const MOVES: Record<string, { readonly from?: SessionIntent; readonly move: SessionIntent; readonly held?: true }> = {

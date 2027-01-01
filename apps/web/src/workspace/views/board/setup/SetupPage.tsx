@@ -49,9 +49,11 @@ function TableFallback({view}:{view:LiveView|null}) {
 function Problems({editor}: {editor:Editor}) {
   const plan = pendingPlan(editor.view);
   if (!plan || plan.ok) return null;
-  return <div class="bs-issue">{plan.refused.map(issue=>{
+  return <div class="bs-issue">{plan.refused.map((issue,index)=>{
     const fix = homingFix(editor.board,editor.read,editor.draft,issue);
-    return <div key={issue.key+issue.code}>{issue.message}
+    return <div key={issue.key+issue.code}>
+      {plan.refused.length>1 && <strong class="bs-issue-count">{index+1} of {plan.refused.length}</strong>}
+      {issue.message}
       {fix && <button type="button" class="primary" disabled={!!editor.blocked} onClick={()=>editor.change(fix.patch)}>{fix.label}</button>}</div>;
   })}</div>;
 }

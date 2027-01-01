@@ -76,7 +76,7 @@ function useDockBounds(dock: RefObject<HTMLDivElement | null>, panel: RefObject<
 
 // During a job reserve the overrides, a resumable line and the footer.
 function cardMinimum(running: boolean, receipt: boolean): number {
-  if (running) return 310;
+  if (running) return 325;
   return receipt ? 350 : CARD_MIN_PX;
 }
 
@@ -118,7 +118,8 @@ export function Dock({ parts, model, stops = {}, running = false, receipt = fals
   return h(
     'div',
     { class: 'dock', 'data-dock-tab': tab, ref: dock, ...(height === null ? {} : { 'data-dock-sized': '' }) },
-    h(DockResizer, { height: height ?? cssPx, min, max, onResize: resize }),
+    // End pointer capture when switching between the temporary and saved heights.
+    h(DockResizer, { key: running ? 'live' : 'saved', height: height ?? cssPx, min, max, onResize: resize }),
     h(
       'div',
       { class: 'dock-tabs', role: 'tablist', 'aria-label': 'File and machine' },

@@ -120,6 +120,9 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
     // Coolant pause is independent of spph and must never be inferred from spindle pause.
     coolantPauseOnHold: 'probe',
     lineInSr: true, // default sr list starts with `line` (@cite EN settings/settings_default.h:84)
+    // N99 (450.07-450.09 cycle_feedhold.c `cm_get_combined_state`; test board 450.08, 2027-01-01). 450.05 and 450.06 have
+    // it as well, but are below the supported builds and were not tried.
+    dwellReportedFrom: 450.07,
     footerRevs: [2, 3], // rev 2 at rxm=0, rev 3 at rxm=1, the default (@cite EN json_parser.c:961-965; settings/settings_default.h:74)
     footerChecksum: 'absent',
   },
@@ -131,6 +134,9 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
     plannerBlocks: 32, // pool size (@cite EN planner.h:83); provisional until B-QR-1, see `unverified`
     plannerHeadroom: 12, // E088 (@cite EN planner.h:84)
     lineHeaders: 12, // in a 1000-byte pool (@cite EN xio.h:215-217)
+    // The board waits for 250 ms of silence up to 450.09 and for 500 ms from 450.10 on: 500 and 150 to spare. Measured
+    // on 450.08 (2027-01-01): about 33 ms for a changed value.
+    offsetSave: { silenceMs: 650, perValueMs: 35 },
   },
 
   polls: POLLS,
