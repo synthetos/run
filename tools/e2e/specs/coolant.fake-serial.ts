@@ -94,12 +94,15 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('152: no machine chosen: the Board pin says to choose one first and offers no choice', async ({ page }) => {
+test('152: no machine chosen: Setup keeps the coolant choice off and leads to the machines', async ({ page }) => {
   await connect(page);
   await page.locator('[data-action="coolant-set-wiring"]').click();
   const card = page.locator('[data-pin-card="J6.6"]');
-  await expect(card).toContainText('Choose a machine on the Job page first.');
-  await expect(card.locator('input[type="radio"]')).toHaveCount(0);
+  await expect(card).toContainText('Coolant is kept with your machine.');
+  await expect(card.locator('input[type="radio"]:enabled')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Choose a machine', exact: true }).click();
+  await expect(card).toBeHidden();
+  await expect(page.locator('#library-tab-machines')).toHaveAttribute('aria-selected', 'true');
 });
 
 test('152: a machine that says nothing is wired shows no coolant row, and the strip drops the readout', async ({ page }) => {
