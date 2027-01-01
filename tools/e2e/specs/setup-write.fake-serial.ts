@@ -9,7 +9,7 @@ async function values(worker:Worker) {
     type Device = { settings:{eeprom:Record<string,number>} };
     const sim = (globalThis as unknown as {__RUN_FAKE_SERIAL__:{ports:{endpoint:{device:Device}}[]}}).__RUN_FAKE_SERIAL__;
     const settings = sim.ports.at(-1)!.endpoint.device.settings.eeprom;
-    return [settings['1tr'],settings['2tr'],settings['3tr']];
+    return [settings['1tr'],settings['2tr'],settings['xsx']];
   });
 }
 
@@ -31,6 +31,7 @@ async function confirm(page:Page) {
   const dialog = page.locator('[data-dialog=apply-confirm]');
   await expect(dialog).toBeVisible();
   const submit = dialog.locator('[data-action=confirm-apply]');
+  await expect(dialog.locator('[data-risk-key=xsx]')).toBeVisible();
   await expect(submit).toBeDisabled();
   for (const box of await dialog.getByRole('checkbox').all()) await box.check();
   await expect(submit).toBeDisabled();
@@ -39,15 +40,19 @@ async function confirm(page:Page) {
 }
 
 async function review(page:Page) {
-  const worker = await connect(page);
+  const worker = await connect(page,{eeprom:{__layout:10003,xsx:0}});
   const before = await values(worker);
   const grid = page.locator('.bs-grid');
   const press = (name:string)=>grid.getByRole('button',{name,exact:true}).click();
-  for (const i of [1,2,3]) {
+  for (const i of [1,2]) {
     await press('Motor '+i);
     await press('8');
     await press('Close');
   }
+  const panel = grid.locator('.bs-panel');
+  await panel.getByRole('button',{name:/Limit switch/}).click();
+  await panel.getByRole('button',{name:'X max',exact:true}).click();
+  await panel.getByRole('button',{name:'Limit',exact:true}).click();
   await press('Write 3 changes');
   await expect(grid.locator('[data-source=hand]')).toHaveCount(3);
   expect(await values(worker)).toEqual(before);
@@ -64,7 +69,7 @@ test('three drafts, confirmed backup and write, verified read-back, confirmed re
   await expect(page.locator('[data-apply=done]')).toBeVisible({timeout:20_000});
   await expect(page.locator('[data-step-status=verified]')).toHaveCount(3);
   await proof(page,'done');
-  expect(await values(worker)).toEqual([8,8,8]);
+  expect(await values(worker)).toEqual([8,8,2]);
   await page.locator('[data-action=revert-settings]').click();
   await expect(page.locator('[data-source=stored]')).toHaveCount(3);
   await confirm(page);
