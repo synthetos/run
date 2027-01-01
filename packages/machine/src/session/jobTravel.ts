@@ -6,7 +6,7 @@
  */
 import { findingReason, type SanitizeResult, type ZeroLost } from '@synthetos/safety';
 import { WORD } from './fileModes.ts';
-import { systemNumber } from './toolZero.ts';
+import { setByFile, systemNumber } from './toolZero.ts';
 import type { ZeroedChange } from './toolZeroTypes.ts';
 import { checkTravel, travelSteps, type TravelCheck } from './travelCheck.ts';
 import type { JobReportSummary, JobState, SessionState } from './types.ts';
@@ -132,6 +132,7 @@ function zeroUnproven(tc: NonNullable<JobState['toolChange']>): { readonly refus
   // Refused at the press already (toolZero.ts); a cut in a system the new tool was not zeroed in never goes out.
   const other = tc.zSystems?.find((code) => systemNumber(code) !== tc.zeroed);
   if (other !== undefined) return cannot(`the file uses ${other} after it`);
+  if (tc.zSetBy !== undefined) return { refusal: setByFile(tc.zSetBy) };
   return tc.zeroRead === true ? null : { refusal: 'Position not verified. Set Z zero again or stop the job.' };
 }
 

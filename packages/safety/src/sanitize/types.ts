@@ -251,6 +251,14 @@ export interface ToolChange {
    * of the file: where a Z zero for the new tool belongs. Absent when no line there does.
    */
   readonly zSystems?: readonly Wcs[];
+  /** The file sets Z itself from this line on, before a cut by a zero made here (fileZero.ts). Absent when it does not. */
+  readonly zSetBy?: ZeroSetByFile;
+}
+
+/** A line of the file that changes the tool length in Z or writes a saved Z offset, and its code ("G43.1"). */
+export interface ZeroSetByFile {
+  readonly line: number;
+  readonly code: string;
 }
 
 /** The terminator the streamer appends to every `SentLine.text`. LF only (SAFETY §4.7 step 1). */

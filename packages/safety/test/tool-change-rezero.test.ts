@@ -101,6 +101,18 @@ describe('the line that changes the shift before a cut by the zero', () => {
     expect(check(before, after, at(-7)).zeroLost).toEqual(lost);
   });
 
+  it.each([
+    { label: 'the length, then the offset', after: 'G43.1 Z3\nG10 L2 P1 Z-10.5\nG1 Z1 F500', lost: { line: 5, by: 'offset' } },
+    { label: 'the offset, then the length', after: 'G10 L2 P1 Z-10.5\nG43.1 Z3\nG1 Z1 F500', lost: { line: 5, by: 'tool' } },
+  ])('two lines that move the zero: the last one is named: $label', ({ after, lost }) => {
+    expect(check('G0 X1', after, at(-7)).zeroLost).toEqual(lost);
+  });
+
+  it('a tool length that is not known, taken away', () => {
+    const start = { ...START, toolOffset: { X: 0, Y: 0 } };
+    expect(run('G21 G90 G17\nG0 X1\nT1 M6\nG49\nG1 Z1 F500\nM30\n', TINYG_EN, { start, rezero: at(-7) }).zeroLost).toEqual({ line: 4, by: 'tool' });
+  });
+
   it('a kept G92 whose value is not known, switched on', () => {
     const start = { ...START, g92: { offsets: { X: 0, Y: 0 }, active: false } };
     const r = run('G21 G90 G17\nG0 X1\nT1 M6\nG92.3\nG53 G0 Z0\nG2 X2 I0.5 J0 Z1 F500\nM30\n', TINYG_EN, { start, rezero: at(-7) });
