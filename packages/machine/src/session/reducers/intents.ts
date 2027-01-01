@@ -3,6 +3,7 @@ import { allowed } from '@synthetos/safety';
 import { goBeforeReads } from '../afterJobReads.ts';
 import { waitsForReads, type ReadsRunning } from '../connectionReads.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
+import { offActsAtOnce } from '../offAtStop.ts';
 import {
   type SessionIntent
 } from '../types.ts';
@@ -99,13 +100,12 @@ function onIntentFeedhold(t: Tx, message: Omit<IntentMessage, 'request'> & { req
   const { features, writeFeedhold } = deps;
 
   // Phase 3 (SAFETY §4.4a): during a job, Pause holds the job (`!`, streaming stops) and Stop job runs the
-  // flush sequence for it. Spindle off at a stop point where nothing is queued sends M5/M9 alone.
+  // flush sequence for it. Spindle off does the same, except where M5 and M9 alone act at once (offAtStop.ts).
   if (jobPauseRequest(request) && features.onJobPause?.(t, at)) {
     t.decide(intent, matrix);
     return;
   }
-  const atStopPoint = atJobStopPoint(t);
-  if (request.intent !== 'feedhold' && !(request.intent === 'spindleOffNow' && atStopPoint) && features.onJobStop?.(t, at)) {
+  if (request.intent !== 'feedhold' && !(request.intent === 'spindleOffNow' && offActsAtOnce(t.s)) && features.onJobStop?.(t, at)) {
     t.decide(intent, matrix);
     return;
   }
@@ -333,10 +333,6 @@ function onIntentFamily3(t: Tx, message: IntentMessage, deps: ReducerDeps): bool
 function allowedInJob(t: Tx, request: SessionIntent): boolean {
   if (t.s.base === 'PROGRAM_PAUSED' || request.intent === 'resume') return true;
   return request.intent === 'jog' && 'renew' in request && t.s.job?.phase === 'toolChange' && t.s.motion?.op === 'jog';
-}
-
-function atJobStopPoint(t: Tx): boolean {
-  return t.s.job !== null && (t.s.job.phase === 'toolChange' || t.s.job.phase === 'breakpoint' || t.s.job.phase === 'programStop') && t.s.motion === null;
 }
 
 function startRequestedMotion(t: Tx, message: Parameters<typeof onIntentJog>[1], deps: ReducerDeps): void {

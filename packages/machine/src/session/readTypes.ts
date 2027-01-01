@@ -155,6 +155,11 @@ export interface FaultNotices {
   readonly probeNoContact?: number | null;
 }
 
+/** A full stop that runs under the FAULT of a changed footer: that footer, which the answers of the stop carry (faultStop.ts). */
+export interface StopUnderFault {
+  readonly footer?: Response['footer']['rev'];
+}
+
 /** An answer the board still owes, oldest first (the board answers lines in order). */
 export interface Expected extends PendingRead {
   /**
