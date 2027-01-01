@@ -60,7 +60,7 @@ function List({state,owner}:{owner:string|null|undefined;state:Extract<PageState
       const held=!!owner && owner===phone;
       const date=createdAt?w.date(createdAt):'';
       const used=lastUsed(lastUsedAt);
-      return <li key={index}><Phone/><div>{device(name)}
+      return <li key={index}><Phone/><div><span class="pair-name" title={device(name)}>{device(name)}</span>
         {date && <small>{date}</small>}
         <small class={held?'phone-owner':undefined}>{held?w.inControl:used}</small></div>
         {owner!==undefined && !held && <Watch/>}
