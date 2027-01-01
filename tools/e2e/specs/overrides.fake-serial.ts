@@ -24,25 +24,25 @@ test('feed +20% and spindle -20% are confirmed while running, and spindle cap is
   const controls = page.locator('[data-region="overrides"]');
   const feed = controls.locator('[data-override="feed"]');
   const spindle = controls.locator('[data-override="spindle"]');
-  for (const value of [110, 120]) {
+  const value = (row: typeof feed) => row.locator('.ov-value');
+  for (const percent of [110, 120]) {
     await feed.getByRole('button', { name: 'Feed plus 10%' }).click();
-    await expect(feed).toContainText(`${value}% requested`);
+    await expect(value(feed)).toHaveText(`${percent}%`);
   }
-  for (const value of [90, 80]) {
+  for (const percent of [90, 80]) {
     await spindle.getByRole('button', { name: 'Spindle minus 10%' }).click();
-    await expect(spindle).toContainText(`${value}% requested`);
+    await expect(value(spindle)).toHaveText(`${percent}%`);
   }
-  await expect(feed).toContainText(/120% requested · Feed [0-9.]+ mm\/min/);
-  await expect(feed).not.toContainText('120% in effect');
-  await expect(spindle).toContainText('80% in effect');
+  await expect(spindle.locator('.ov-note')).toContainText('80% in effect');
+  await expect(spindle.locator('.ov-reason')).toHaveText('');
   await screens(page, 'overrides-running');
   await spindle.getByRole('button', { name: 'Spindle 100%' }).click();
-  await expect(spindle).toContainText('100% requested');
-  for (const value of [110, 120, 130, 140, 150]) {
+  await expect(value(spindle)).toHaveText('100%');
+  for (const percent of [110, 120, 130, 140, 150]) {
     await spindle.getByRole('button', { name: 'Spindle plus 10%' }).click();
-    await expect(spindle).toContainText(`${value}% requested`);
+    await expect(value(spindle)).toHaveText(`${percent}%`);
   }
-  await expect(spindle).toContainText('held at a speed limit');
+  await expect(spindle.locator('.ov-reason')).toHaveText('Held at its highest speed');
   await expect(spindle.getByRole('button', { name: 'Spindle plus 10%' })).toBeDisabled();
   await screens(page, 'overrides-capped');
 });

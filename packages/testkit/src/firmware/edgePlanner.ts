@@ -83,7 +83,7 @@ export function newMotion(board: EdgeState): Motion {
       return t;
     },
     onStart: (block, t) => {
-      board.feedGaps.line = block.line;
+      board.feedGaps.line = block.line ?? board.feedGaps.line;
       if (block.kind === 'move' && board.feedGaps.job === 1 && board.fi > 0) board.feedGaps.moved = true;
       board.runtimeOffset = board.queuedOffset.get(block) ?? board.runtimeOffset;
       if (block.kind === 'move' && board.startupPending && t >= board.startupStarted + PLANNER_STARTUP_MS) board.startupPending = false;

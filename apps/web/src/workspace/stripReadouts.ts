@@ -15,7 +15,8 @@ function whole(value:string, unit?:string) {
 }
 
 export function stripReadouts(status: StripStatus, stop: StopBarView | null): ComponentChild {
-  const held = stop?.band === 'held';
+  // A Pause's words take the values' place. The program's own stop has no words here (MachineStrip.ts holdBand).
+  const held = stop?.band === 'held' && stop.programStop !== true;
   const pauseBand = stop?.band === 'pausing' || stop?.band === 'pause-no-answer' || stop?.band === 'paused-idle';
   const showReadouts = status.connected && !held && !pauseBand && status.readouts.length > 0;
   return showReadouts

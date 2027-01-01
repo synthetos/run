@@ -48,10 +48,16 @@ function checkStep(ui: JobUi, result: PreviewResult | null, job: Job | null, cur
   return check(result, job, current === 'run', result !== null && reviewed(ui.job, result.hash));
 }
 
+/** What is new in "Job running · stopping at the next stop point": the strip already says the first part. */
+function phaseNews(phase: string): string {
+  const said = PHASE_TEXT[phase] ?? phase;
+  const news = said.split(' · ').at(-1) ?? said;
+  return news.charAt(0).toUpperCase() + news.slice(1);
+}
+
 function execution(ui: JobUi, current: JobStep, finished: boolean): Indicator {
   if (ui.active || finished) {
-    const phase = ui.job?.phase ?? 'running';
-    return { value: PHASE_TEXT[phase] ?? phase, state: finished ? 'done' : 'todo' };
+    return { value: phaseNews(ui.job?.phase ?? 'running'), state: finished ? 'done' : 'todo' };
   }
   if (ui.connected) return { value: 'Review & start', state: 'todo' };
   return { value: 'Connect machine', state: current === 'run' ? 'blocked' : 'todo' };

@@ -1,5 +1,6 @@
 import { RunningPanel, type StatusFacts } from './run/RunningPanel.tsx';
 import { FinishedPanel } from './run/FinishedPanel.tsx';
+import { DoneCard } from './run/DoneCard.tsx';
 /**
  * The Run job card while a job runs or after it ended (SAFETY §4.4a): progress, elapsed and remaining time
  * (estimates), the line executing, actual against programmed feed, and Pause, Resume and Stop job, which are
@@ -73,6 +74,8 @@ function jobMessage(job: JobSnapshot, note: string | null, repeated: string | nu
   const message = note ?? job.message;
   if (message === repeated) return null;
   if (job.phase === 'toolChange' && job.toolChange && message === w37()) return null;
+  // The program stop's card has the warning (W17), and the Line fact its line: said once (bench 201, O-1).
+  if (job.phase === 'programStop' && note === null) return null;
   return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' },
     ...signalText(message), ...(lift === null ? [] : [h('br', null), lift]));
 }
@@ -106,6 +109,12 @@ function lostStatus(job: JobSnapshot): ComponentChild {
       h('p', { class: 'job-message danger', 'data-job': 'message', role: 'alert' }, 'The machine may keep running what it had queued.')));
 }
 
+/** The endings with a card of their own: the link went away, or the whole file ran. */
+function endedCard(ui: JobUi, job: JobSnapshot): ComponentChild {
+  if (lostDuringJob(ui)) return lostStatus(job);
+  return job.phase === 'done' ? h(DoneCard, { job, ui }) : null;
+}
+
 // Keep the final line and progress on the receipt while the checklist shows the file check.
 function receiptJob(job: JobSnapshot | null): JobSnapshot | null {
   return job?.phase === 'loading' && job.previousEnd ? { ...job, phase: job.previousEnd } : job;
@@ -119,7 +128,8 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }:
   const actions = model?.actions.value ?? null;
   if (job === null || job.startedAt === null) return null;
   const s = ui.snapshot;
-  if (lostDuringJob(ui)) return lostStatus(job);
+  const ended = endedCard(ui, job);
+  if (ended !== null) return ended;
   const controls = !footer && jobActive(job) ? jobControls(onPause, onStopJob) : null;
   if (compact && job.phase === 'toolChange') return h('section', { class:'job-status tool-safety', 'data-job':'status' },
     jobMessage(job, null, null), controls);

@@ -43,8 +43,8 @@ export async function connect(page: Page, board?: Record<string, unknown>): Prom
   const worker = await machineWorker(page);
   if (board !== undefined) {
     await worker.evaluate((o) => {
-      const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
-      scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
+      const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; devices: unknown[]; next?: unknown } };
+      scope.__RUN_FAKE_SERIAL__ ??= { ports: [], devices: [] };
       scope.__RUN_FAKE_SERIAL__.next = o;
     }, board);
   }

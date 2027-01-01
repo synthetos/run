@@ -29,10 +29,12 @@ for (const kind of ['terminal', 'preview']) {
       await page.locator('[data-region=job] [data-preview=file]').setInputFiles({
         name: 'slot.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG1 X100 F1500\nG0 Z5\nM30\n'),
       });
-      const note = page.locator('[data-preview=light]');
-      await expect(note).toBeVisible();
-      // The informational overlay lets pointer events through to the canvas.
-      await expect.poll(() => note.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      // A note in the Notes tab, never text over the picture (Preview3D.tsx).
+      await page.locator('#dock-tab-notes').click();
+      const note = page.locator('[data-note=light]');
+      await expect(note).toContainText('Light preview:');
+      await clear(note.locator('.note-line'));
+      await clear(note.locator('[data-action=note-dismiss]'));
     }
   });
 }

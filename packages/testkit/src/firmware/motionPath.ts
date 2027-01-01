@@ -36,7 +36,7 @@ export type Path = LinePath | ArcPath;
 export type Block =
   | { readonly kind: 'move'; readonly path: Path; readonly feed: number; readonly line: number }
   | { readonly kind: 'dwell'; readonly ms: number; readonly line: number }
-  | { readonly kind: 'command'; readonly label: string; readonly line: number; readonly run: () => void };
+  | { readonly kind: 'command'; readonly label: string; readonly line: number | null; readonly run: () => void };
 
 export interface MotionHooks {
   /**
