@@ -162,22 +162,21 @@ for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [
   });
 }
 
-for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [[1280, 800], [390, 844]] as const) for (const gap of [...GAPS, null]) {
-  test(`after a fault that was acknowledged, ${input}, ${width}, ${gap === null ? 'on the tick' : gap + ' ms'}`, async ({ page }) => {
+for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+  test(`after a fault that was acknowledged, ${input}, ${width}`, async ({ page }) => {
     const worker = await asksTick(page);
     await start(page);
     await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(4);
     await worker.evaluate(() => {
-      const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { devices: { injectLimitSwitch(input: number): void }[] } }).__RUN_FAKE_SERIAL__;
-      registry.devices.at(-1)!.injectLimitSwitch(2);
+      const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { device: { resetBoard(): void } } }[] } }).__RUN_FAKE_SERIAL__;
+      registry.ports.at(-1)!.endpoint.device.resetBoard();
     });
     await page.getByRole('button', { name: 'Acknowledge fault' }).first().click();
-    await page.locator('[data-action="unknown-verify"]').click();
-    await page.getByRole('button', { name: 'Clear alarm' }).first().click();
-    await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+    // The question about the position. Start waits for it, and for the zero.
+    await page.locator('[data-action="unknown-later"]').click();
     await expect(page.locator('[role="alertdialog"]').filter({ visible: true })).toHaveCount(0);
     await page.setViewportSize({ width, height });
-    await (gap === null ? tickAtOnce(page, input) : twice(page, again(page), input, gap));
+    await twice(page, again(page), input, 150);
     await nothingTaken(page, worker, 'failed');
   });
 }

@@ -90,6 +90,8 @@ export function startQuestion(page: Page) {
  */
 export async function start(page: Page): Promise<void> {
   const tick = page.locator('[data-job="confirm-start-box"]');
+  // After a job, while the offsets are read, the tick is not there for a moment.
+  await expect.poll(async () => await tick.count() > 0 || await page.locator('[data-action="start-job"]').isEnabled(), { intervals: [50], timeout: 10_000 }).toBe(true);
   if ((await tick.count()) > 0) await (await settled(tick)).check();
   await expect(page.locator('[data-ready-item][data-mark="blocked"], [data-ready-item][data-mark="waiting"]')).toHaveCount(0);
   await press(page.locator('[data-action="start-job"]'));
