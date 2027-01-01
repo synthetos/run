@@ -108,7 +108,7 @@ it('opens the source line, and never invents a stored machine zero', () => {
   currentFile.value = { name: 'return.nc', bytes: source, preview: file };
   const show = (value: number | null, home = 1) => card({
     result: file, snapshot: {
-      live: { home, unit: 0, mpo: { z: 1 } }, notices: { homedAxes: ['z'] }, overlays: [],
+      classification: { dialectId: 'tinyg-en' }, live: { home, unit: 0, mpo: { z: 1 } }, notices: { homedAxes: ['z'] }, overlays: [],
       values: { g28: { status: value === null ? 1 : 0, value: { z: value ?? 0 } } },
     } as never
   });
@@ -122,4 +122,12 @@ it('opens the source line, and never invents a stored machine zero', () => {
   expect(text(show(0.5))).not.toContain('machine Z');
   expect(text(show(0, 0))).toContain('Goes to machine Z0 (G28, line 3)');
   expect(text(show(null))).toContain('Goes to a stored Z (G28, line 3)');
+});
+
+it.each([null, 'g2core-edge', 'tinyg-449-stock'])('does not give a fallback verdict for %s', dialectId => {
+  const source = new TextEncoder().encode('G21 G90\nG0 X1\n');
+  const file = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const snapshot = { classification: { dialectId }, overlays: [], values: {}, live: {}, notices: {} } as never;
+  expect(text(card({ result: file }))).toContain('No problems in the file');
+  expect(text(card({ result: file, snapshot }))).not.toContain('No problems in the file');
 });
