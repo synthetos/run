@@ -9,8 +9,10 @@ test('All settings keeps search results visible after a write and closes Applied
   const worker = await connect(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('[data-region="rail"] [data-view="board"]').click();
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab="settings"]').click();
   await expect(page.locator('[data-settings="recorded"], [data-settings="match"]').first()).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab="axes"]').click();
   await page.locator('#board-pane-axes [data-subtab="x"]').click();
   const field = page.locator('#board-pane-axes [data-setting-control="xfr"] input');
@@ -25,6 +27,7 @@ test('All settings keeps search results visible after a write and closes Applied
   await expect(dialog).toBeVisible();
   await dialog.locator('[data-action="confirm-apply"]').click();
   await expect(tray.locator('[data-apply="done"]')).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab="settings"]').click();
   await expect.soft(page.locator('[data-settings]')).toContainText('Settings written and read back', { timeout: 10_000 });
   const pane = page.locator('#board-pane-settings');

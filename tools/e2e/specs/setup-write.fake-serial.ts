@@ -2,7 +2,6 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect } from './boardSetup.ts';
 
-test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
 
 async function values(worker:Worker) {
   return worker.evaluate(()=>{
@@ -39,12 +38,12 @@ async function confirm(page:Page) {
   await submit.click();
 }
 
-async function review(page:Page) {
-  const worker = await connect(page,{eeprom:{__layout:10003,'1tr':1.25,'2tr':1.25,xsx:0}});
+async function review(page:Page, motors = 2, viewport?: { width: number; height: number }) {
+  const worker = await connect(page,{eeprom:{__layout:10003,'1tr':1.25,'2tr':1.25,'3tr':1.25,xsx:0}});
   const before = await values(worker);
   const grid = page.locator('.bs-grid');
   const press = (name:string)=>grid.getByRole('button',{name,exact:true}).click();
-  for (const i of [1,2]) {
+  for (let i=1; i<=motors; i++) {
     await press('Motor '+i);
     await press('8');
     await press('Close');
@@ -53,8 +52,9 @@ async function review(page:Page) {
   await panel.getByRole('button',{name:/Limit switch/}).click();
   await panel.getByRole('button',{name:'X max',exact:true}).click();
   await panel.getByRole('button',{name:'Limit',exact:true}).click();
-  await press('Write 3 changes');
-  await expect(grid.locator('[data-source=hand]')).toHaveCount(3);
+  if (viewport) await page.setViewportSize(viewport);
+  await press(`Write ${motors + 1} changes`);
+  await expect(grid.locator('[data-source=hand]')).toHaveCount(motors + 1);
   expect(await values(worker)).toEqual(before);
   return {worker,before};
 }
@@ -93,4 +93,21 @@ test('a link lost while writing cannot show success',async({page})=>{
   await confirm(page);
   await expect(page.locator('[data-apply=failed]')).toBeAttached({timeout:20_000});
   await expect(page.locator('[data-apply=done]')).toHaveCount(0);
+});
+
+test('four changes open with both review actions above the phone navigation', async ({ page }) => {
+  await review(page, 3, { width: 390, height: 664 });
+  const dir = process.env['SETUP_WRITE_PROOF'];
+  if (dir) await page.screenshot({ animations: 'disabled', path: dir + '/review-four-390x664.png' });
+  const rail = await page.locator('[data-region=rail]').boundingBox();
+  for (const name of ['Back', 'Back up and write']) {
+    const action = page.locator('.bs-review').getByRole('button', { name, exact: true });
+    await expect(action).toBeVisible();
+    expect((await action.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    expect(await action.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(rail!.y);
+    expect(await action.evaluate(el => {
+      const b = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+    })).toBe(true);
+  }
 });

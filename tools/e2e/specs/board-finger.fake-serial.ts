@@ -2,7 +2,6 @@ import type {Locator,Page} from '@playwright/test';
 import {expect,test} from './fixtures.ts';
 import {connect} from './boardSetup.ts';
 
-test.skip(!process.env['SETUP_PREVIEW'],'Separate Setup preview build');
 test.use({hasTouch:true});
 
 async function centre(el:Locator) {

@@ -6,7 +6,7 @@ import { goToSourceLine } from '../../analysisState.ts';
  */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { boardTab, viewRequest } from '../../boardNavigation.ts';
+import { openBoard, viewRequest } from '../../boardNavigation.ts';
 import { jobStep, type JobStep } from '../../jobWorkflow.ts';
 import { noteKey, notesByNeed, visibleNotes, type NoteLink, type ShownNote } from '../../notes/notes.ts';
 import { dismiss } from '../../notes/Dismissable.tsx';
@@ -29,7 +29,7 @@ function follow(link: NoteLink, ctx: DockContext): void {
       jobStep.value = link.step as JobStep;
       return;
     case 'board':
-      boardTab.value = link.tab;
+      openBoard(link.tab, link.part);
       viewRequest.value = 'board';
       return;
     case 'view':

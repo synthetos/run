@@ -47,6 +47,7 @@ test('phone Board tab strip fits', async ({ page }) => {
 
 test('phone Axes tabs fit', async ({ page }) => {
   await phone(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab=axes]').click();
   await clear(page.locator('[data-subtab=other]'));
   await clear(page.locator('#board-pane-axes [role=tablist]').first());
@@ -54,6 +55,7 @@ test('phone Axes tabs fit', async ({ page }) => {
 
 test('phone motor power management fits', async ({ page }) => {
   await phone(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab=motors]').click();
   for (const id of [1, 2, 3, 4]) {
     await page.locator('[data-subtab="' + id + '"]').click();
@@ -84,6 +86,7 @@ async function oneLine(group: Locator, count: number) {
 
 test('phone switches show Probe without horizontal scrolling', async ({ page }) => {
   await phone(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab=inputs]').click();
   await clear(page.locator('.inputs-table'));
   const groups = page.locator('.inputs-table .segmented');
@@ -96,6 +99,7 @@ test('phone switches show Probe without horizontal scrolling', async ({ page }) 
 
 test('phone output polarity fits', async ({ page }) => {
   await phone(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab=io]').click();
   await expect.poll(() => page.locator('[data-screen=board]').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await clear(page.getByText('Clockwise when high', { exact: true }));

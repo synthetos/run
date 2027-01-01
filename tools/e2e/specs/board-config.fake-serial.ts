@@ -28,6 +28,7 @@ async function connect(page: Page, board?: Record<string, unknown>): Promise<Wor
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect.poll(async () => { const s = await session(worker); return s.reports.phase === 'done' || s.overlays.includes('READ_ONLY'); }, { timeout: 10_000 }).toBe(true);
   await page.locator('[data-region="rail"] [data-view="board"]').click();
+  await page.locator('[data-action=ui-level-advanced]').click();
   await expect(page.locator('[data-screen="board"]')).toBeVisible();
   return worker;
 }

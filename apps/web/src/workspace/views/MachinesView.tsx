@@ -15,7 +15,7 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { draftStore } from '../boardFacts.ts';
-import { boardTab, type BoardTab } from '../boardNavigation.ts';
+import { openBoard, type BoardTab } from '../boardNavigation.ts';
 import { executionLock } from '../fileBridge.ts';
 import { Icon } from '../icons.ts';
 import { updateActiveJob, withMachine } from '../jobModel.ts';
@@ -55,15 +55,15 @@ function MachineSettings({ model, onView }: { readonly model: WorkspaceModel | n
   const view = model?.live.value ?? null;
   const advanced = uiLevel.value.value === 'advanced';
   const count = Object.keys(draftStore.value.value).length;
-  const openBoard = (tab: BoardTab): void => { boardTab.value = tab; onView('board'); };
+  const goBoard = (tab: BoardTab): void => { openBoard(tab); onView('board'); };
   return h('section', { class: 'machine-settings', 'aria-labelledby': 'machine-settings-title', 'data-machine-settings': advanced ? 'advanced' : 'simple' },
     h('header', { class: 'machine-settings-head' }, h('h2', { id: 'machine-settings-title' }, 'TinyG settings'),
       h('span', { class: 'fine' }, view !== null && connected(view) ? boardLabel(view) : 'Not connected'),
-      h('button', { type: 'button', class: 'small', 'data-action': 'machine-review-settings', onClick: () => { reviewOpen.value = count > 0; openBoard('settings'); } }, count === 0 ? 'Review board settings' : `Review ${count} pending ${count === 1 ? 'change' : 'changes'}`)),
+      h('button', { type: 'button', class: 'small', 'data-action': 'machine-review-settings', onClick: () => { reviewOpen.value = count > 0; goBoard(count > 0 && !advanced ? 'setup' : 'settings'); } }, count === 0 ? 'Review board settings' : `Review ${count} pending ${count === 1 ? 'change' : 'changes'}`)),
     advanced ? [
       h('details', { key: 'compare', class: 'machine-settings-details', open: true }, h('summary', null, 'Compare with your machine profile'), h(TinygMapping, { model })),
       h('details', { key: 'all', class: 'machine-settings-details' }, h('summary', null, 'All board settings'), h('div', { class: 'machine-settings-table' }, h(AllSettings, { view, id: 'machine-all-settings-title' }))),
-      h('button', { key: 'backups', type: 'button', class: 'small', 'data-action': 'machine-backups', onClick: () => openBoard('backups') }, 'Firmware & backups'),
+      h('button', { key: 'backups', type: 'button', class: 'small', 'data-action': 'machine-backups', onClick: () => goBoard('backups') }, 'Firmware & backups'),
     ] : h(GuidedSettings, { view, prefix: 'machine' }));
 }
 

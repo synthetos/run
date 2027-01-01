@@ -200,3 +200,4 @@ void startWorkspace()
     document.documentElement.dataset['ready'] = 'true';
   });
 import '../styles/check-card.css';
+import '../styles/board-setup.css';

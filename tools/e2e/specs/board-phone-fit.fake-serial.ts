@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect, useMesh } from './boardSetup.ts';
 
-test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
 test.use({ hasTouch: true });
 
 async function picture(page: Page, name: string) {

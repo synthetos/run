@@ -20,6 +20,7 @@ async function fits(child: Locator, parent: Locator) {
 
 test('the pending bar keeps the risk and both actions in reach on a phone', async ({ page }) => {
   await phone(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab=inputs]').click();
   await page.locator('#board-pane-inputs [data-setting-control=xsx] [data-value="0"]').click();
   const bar = page.locator('[data-region=pending-bar]');
@@ -48,6 +49,7 @@ async function reachableRows(rows: Locator) {
 
 test('pending switch changes leave every switch and Homing row reachable', async ({ page }) => {
   await phone(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab=inputs]').click();
   await page.locator('[data-setting-control=xsx] [data-value="0"]').click();
   await expect(page.locator('[data-region=pending-bar]')).toBeVisible();

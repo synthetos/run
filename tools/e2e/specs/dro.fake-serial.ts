@@ -64,6 +64,7 @@ test('the DRO machine position follows pushed reports, with no poll; settings an
   // The settings were read through the allowlist (group GETs only) and recorded as this computer's reference.
   // Stage 1 workspace: they are on the Board view's Settings tab.
   await page.locator('[data-region="rail"] [data-view="board"]').click();
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab="settings"]').click();
   await expect(page.locator('[data-settings="recorded"]')).toBeVisible({ timeout: 10_000 });
   // All settings shows one group at a time; its chip opens it (owner walk 2026-11-19: no scrolling).
@@ -71,6 +72,7 @@ test('the DRO machine position follows pushed reports, with no poll; settings an
   await expect(page.locator('#board-pane-settings .settings-group-head[data-group="axis-x"]')).toContainText('How the X axis moves');
   // Row 35 / BENCH-P100-5: the axis-mode facts are rendered from the same read (the simulated board's modes), not hidden.
   // Board settings spec §5.6: they sit in each axis's card on the Axes tab; the tab says whether there are any.
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab="axes"]').click();
   const axes = page.locator('[data-region="axes"]');
   await expect(axes).toBeVisible();
