@@ -115,7 +115,7 @@ function picker({ actions, disabled, result, setNote, hidden }: PickerProps): Co
         const input = e.currentTarget as HTMLInputElement;
         const file = input.files?.[0];
         if (file !== undefined) {
-          jobStep.value = 'file';
+          if (jobStep.value === 'check') jobStep.value = 'file';
           openFrom(file, { kind: 'picker' }, setNote);
         }
         input.value = '';
