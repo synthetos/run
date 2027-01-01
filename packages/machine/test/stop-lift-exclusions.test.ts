@@ -37,6 +37,20 @@ describe('the same stop with nothing against it', () => {
   });
 });
 
+it.each(['checking', 'preparing'] as const)('Stop job between Start and the first line (%s): the full stop, and no lift', async (phase) => {
+  const h = await liftBoard();
+  await start(h, DOWN);
+  expect(await runUntil(h, () => h.session.state.job?.phase === phase, 5000, 0.2)).toBe(true);
+  const sent = await after(h, () => {
+    h.session.stopJob('page');
+    // A stop during the check arms nothing: this run never starts.
+    if (phase === 'checking') expect(liftOf(h)).toBeUndefined();
+  });
+  expect(sent).toEqual(expect.arrayContaining(['!', 'M5', 'M9']));
+  expect(lifts(sent)).toEqual([]);
+  expect(h.session.state.job).toMatchObject({ phase: 'stopped' });
+});
+
 describe('never a lift, never one of its reads', () => {
   it.each<[string, SessionIntent]>([
     ['Spindle off', { intent: 'spindleOffNow' }],

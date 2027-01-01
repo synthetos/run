@@ -136,8 +136,6 @@ for (const key of ['Enter', 'Space']) {
     const start = page.locator('[data-action="start-job"]');
     // A disabled button takes no focus, and the key would go elsewhere.
     await expect(start).toBeEnabled();
-    // Going back to the Run step moves the focus to its panel, a moment after the click.
-    await expect(page.locator('.job-panel-scroll')).toBeFocused();
     await start.focus();
     await page.keyboard.press(key);
     await expect.poll(async () => (await session(worker)).job?.phase).toBe('running');

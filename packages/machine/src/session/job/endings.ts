@@ -1,6 +1,6 @@
 import { w40 } from '@synthetos/safety';
 import { ACTIVE_PHASES, failJob, jobActive, patchJob } from '../jobState.ts';
-import { beginHold, idleBase } from '../motion.ts';
+import { beginHold } from '../motion.ts';
 import { type JobLayerTx } from './contract.ts';
 import { owedMove } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -10,15 +10,11 @@ import { jobsCapable } from './shared.ts';
 export function onJobStop(t: JobLayerTx, at: number): boolean {
   const j = t.s.job;
   if (j === null || !ACTIVE_PHASES.has(j.phase) || !jobsCapable(t.s, t.config)) return false;
-  if (j.phase === 'checking' || (j.phase === 'preparing' && t.s.rxm.step?.kind === 'write')) {
-    // Nothing was sent: the re-check's reads are dropped (R3), or the line-mode write is being answered (the EEPROM
-    // stall) and is let finish; the job will not start.
-    // OD-19: and the start-modes line, if it has not gone out yet.
-    if (j.phase === 'checking') t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'jobPrep' && q.intent !== 'jobModes') });
-    patchJob(t, { phase: 'stopped', message: 'Stopped before the first line: nothing was sent.', endedAt: at });
-    t.set({ base: idleBase(t.s) });
-    t.cancel('job');
-    return true;
+  if (j.phase === 'checking') {
+    // The check is over: its reads are dropped (R3), and the start-modes line if it has not gone out yet (OD-19). A
+    // line-mode write is let finish (the EEPROM stall). The spindle may be on from before Start, so the full stop runs.
+    t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'jobPrep' && q.intent !== 'jobModes') });
+    patchJob(t, { phase: 'preparing', check: undefined });
   }
   patchJob(t, { stopping: true, repeatOn: owedMove(t.s, j), faultStopAt: null, resumeSteps: [] });
   t.cancel('job');

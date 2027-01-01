@@ -40,7 +40,7 @@ afterEach(()=>{
   Socket.refuse=false;
 });
 
-async function start() {
+async function start(local=false) {
   const controller = new AbortController();
   let stolen!:()=>void;
   let host!:Host;
@@ -55,7 +55,7 @@ async function start() {
     return Promise.race([run(),loss]);
   }} as unknown as LockManager;
   const held = hostRooms({subject:'a',pendantV2:true},controller.signal,locks,value=>{host=value;});
-  const events = {frame:vi.fn(),notice:vi.fn(),ended:vi.fn(),signedOut:vi.fn(),disarm:vi.fn(),grants:vi.fn()};
+  const events = {...(local?{candidate:vi.fn()}:{}),frame:vi.fn(),notice:vi.fn(),ended:vi.fn(),signedOut:vi.fn(),disarm:vi.fn(),grants:vi.fn()};
   const rooms=[1,2,3,4].map(i=>host.add(String(i),events)!);
   await Promise.all(rooms.map((room,i)=>room.start(new Uint8Array(32).fill(i+1))));
   return {controller,held,locks,host,events,rooms};
@@ -396,4 +396,21 @@ it('four continuously refused dialers spend 120 openings in a ten-minute window'
   await held;
   expect(Socket.live.size).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('lets the paired phone return after three bad provisional hellos without lifting the start budget',async()=>{
+  const {rooms,controller,held}=await start(true);
+  const room=rooms[0]!;
+  try{
+    for(let i=0;i<3;i++){
+      await expect(room.handshake(async()=>{throw new InvalidOffer();})).rejects.toBeInstanceOf(InvalidOffer);
+      await vi.advanceTimersByTimeAsync(10000);
+    }
+    await expect(room.handshake(async()=>1)).resolves.toBe(1);
+    await expect(room.handshake(async()=>2)).rejects.toThrow('Handshake unavailable');
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(room.handshake(async()=>3)).resolves.toBe(3);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(room.handshake(async()=>4)).rejects.toThrow('Handshake unavailable');
+  }finally{controller.abort();await held;}
 });
