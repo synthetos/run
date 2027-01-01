@@ -22,6 +22,8 @@ export function ruleBlocks(ctx: InterpreterContext, codes: readonly string[], le
         break;
       }
       case 'arcInPlane':
+      case 'arcTurnsWithEnd':
+      case 'radiusArcToStart':
         // Applied at the arc itself, with the plane in force on that line.
         break;
       case 'textAfterComment':

@@ -69,6 +69,22 @@ describe('TB-02 acceptance: dialect data drives the interpreter', () => {
     // The position still follows the end point, which is direction-independent.
     expect(a.end.machine.X).toBe(2);
   });
+
+  it('EN: P beside an end point is blocked by the interpreter itself and never drawn; without one its turns are', () => {
+    const draw = (line: string, dialect = TINYG_EN) => interpretJob(unchecked([line], dialect), dialect, { start: start() });
+    const blocks = (a: ReturnType<typeof draw>) => a.findings.filter((f) => f.source === 'analyser' && f.severity === 'block').map((f) => f.rule);
+    for (const end of ['X1 Y1', 'X1', 'Y0']) {
+      const a = draw(`G91 G2 ${end} I1 P1 F120`);
+      expect(blocks(a), end).toEqual(['arc-turns']);
+      expect(a.stats.arcs, end).toBe(0);
+      expect((a.lineFlags[0] as number) & LINE_FLAG.NOT_DRAWN, end).toBeTruthy();
+    }
+    for (const line of ['G91 G2 I1 P2 F120', 'G91 G2 X1 Y1 I1 P0 F120']) {
+      expect(blocks(draw(line)), line).toEqual([]);
+      expect(draw(line).stats.arcs, line).toBe(1);
+    }
+    expect(blocks(draw('G91 G2 X1 Y1 I1 P1 F120', TINYG_440))).toEqual([]);
+  });
 });
 
 describe('TB-02 acceptance: dialect data drives the interpreter', () => {

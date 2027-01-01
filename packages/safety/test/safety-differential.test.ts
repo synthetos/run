@@ -105,7 +105,19 @@ const dialect = fc.oneof(
   fc.integer({ min: 8, max: 32 }).map(maxLineBytes => ({ ...TINYG_EN, limits: { ...TINYG_EN.limits, maxLineBytes } })),
 );
 
-/** The one change since a16f520d (H74, C42, 2026-12-31): the note at the first change that Start can confirm. */
+/** An R arc that ends where it starts: refused then too, but as one the firmware would refuse. It does not (#331). */
+const CLOSED_RADIUS = {
+  rule: 'malformed',
+  message: 'The firmware would refuse this arc: an R-format arc needs an end point different from its start. Fix: Correct the syntax or arc geometry, then export the file again.',
+} as const;
+
+/** The same job with a16f520d's words at those arcs. */
+function withPreviousArc(job: current.SanitizeResult): current.SanitizeResult {
+  const entries = job.report.entries.map(e => (e.rule === 'arc-radius-closed' ? { ...e, ...CLOSED_RADIUS } : e));
+  return { ...job, report: { ...job.report, entries } };
+}
+
+/** A change since a16f520d (H74, C42, 2026-12-31): the note at the first change that Start can confirm. */
 const CONFIRMABLE = /^(Tool change \(T\d+\): Run stops here), unless you confirm this bit at Start\.$/;
 
 /** The job with a16f520d's words at that one entry. A second such entry, or any other difference, stays. */
@@ -120,7 +132,7 @@ it('matches a16f520d job lines, split metadata, extents, report order and end st
   expect(DEFAULT_K).toBe(previousK);
   fc.assert(fc.property(jobInput, dialect, jobOptions, (input, board, options) => {
     const expected = outcome(() => previousSanitize(input, board, options));
-    expect(outcome(() => withoutZeros(withPreviousNote(sanitizeJob(input, board, options))))).toStrictEqual(expected);
+    expect(outcome(() => withoutZeros(withPreviousArc(withPreviousNote(sanitizeJob(input, board, options)))))).toStrictEqual(expected);
   }), { seed: 0x47c1422, numRuns: runs(600) });
 });
 

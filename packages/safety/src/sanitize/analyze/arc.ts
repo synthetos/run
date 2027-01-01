@@ -10,6 +10,7 @@ import type { Axis } from '../types.ts';
 import { arcMotion } from './arcMotion.ts';
 import { type ModelContext } from './context.ts';
 import { block, type Finding, type LineAnalysis } from './contract.ts';
+import { checkArcEnd } from './dialectRules.ts';
 import { forgetLinear, modelDelta, planeMagnitude } from './motionPosition.ts';
 import { INCH_MM } from './tables.ts';
 
@@ -57,6 +58,8 @@ export function* arcGeometry(ctx: ModelContext, { plane, units, params, distance
     findings.push(block('unknown-state', `this arc cannot be modelled: the start position of ${missing.join(', ')} is not known`));
     return forget();
   }
+  const closedRadius = !centreFormat && d0 === 0 && d1 === 0;
+  if (checkArcEnd(ctx, { turns: params.get('P')?.value ?? 0, hasEnd: !noPlaneEndpoint, closedRadius, findings })) return forget();
   return yield* arcModel(ctx, { p, findings, forget, params, s, absolute, absoluteCentre, clockwise, d0, d1, dLin, centreFormat, w0, w1, noPlaneEndpoint, plane, units, codes });
 }
 

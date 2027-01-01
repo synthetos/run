@@ -1,3 +1,4 @@
+import type { GcodeRule } from '@synthetos/protocol';
 import {
   PLANES,
   modelArc,
@@ -12,12 +13,19 @@ import { jump, kindBits } from './linear.ts';
 import { type InterpreterContext } from './state.ts';
 import { estimateTime } from './timing.ts';
 
+/** The dialect's rule against this arc: its plane, or P beside an end point. */
+function arcRule(ctx: InterpreterContext, axisWords: ReadonlyMap<Axis, number>, params: ReadonlyMap<string, number>): GcodeRule | undefined {
+  const { a0, a1 } = PLANES[ctx.plane];
+  const turnsWithEnd = (params.get('P') ?? 0) >= 1 && (axisWords.has(a0) || axisWords.has(a1));
+  return ctx.dialect.gcode.blocked.find((r) => (r.kind === 'arcInPlane' && r.plane === ctx.plane) || (r.kind === 'arcTurnsWithEnd' && turnsWithEnd));
+}
+
 export function interpretArc(ctx: InterpreterContext, ...[to, axisWords, params, src, n, i]: [to: Pos, axisWords: ReadonlyMap<Axis, number>, params: ReadonlyMap<string, number>, src: number, n: number, i: number]): void {
   const plane = ctx.plane;
   const ax = PLANES[plane];
-  const blocked = ctx.dialect.gcode.blocked.find((r) => r.kind === 'arcInPlane' && r.plane === plane);
+  const blocked = arcRule(ctx, axisWords, params);
   if (blocked !== undefined) {
-    // Never drawn with another firmware's direction: the jump is shown, the arc is not.
+    // Never drawn with another firmware's direction or turns: the jump is shown, the arc is not.
     addFinding(ctx, src, n, 'block', blocked.id, blocked.reason);
     ctx.flags[i] = (ctx.flags[i] as number) | LINE_FLAG.NOT_DRAWN;
     jump(ctx, to, i);

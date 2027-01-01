@@ -22,6 +22,7 @@ import { TINYG_440, TINYG_EN } from '@synthetos/protocol';
 import { describe, expect, it } from 'vitest';
 import type { StartState } from '../src/index.ts';
 import { overrunBound } from '../src/overrun.ts';
+import { arcTravel } from '../src/sanitize/arc-model.ts';
 import { lexLine } from '../src/sanitize/lex.ts';
 import { blocks, bodies, run, START } from './sanitizeHelpers.ts';
 
@@ -86,10 +87,11 @@ describe('P0-10 #1: centre-format coincidence follows the dialect fp_EQ rule', (
 describe('P0-10 #1: centre-format coincidence follows the dialect fp_EQ rule', () => {
 
 
-  it('EN: P turns are added to the coincident full circle', () => {
+  it('EN: P turns are added to the coincident full circle, one more than written: refused (#330)', () => {
     const r = run(`${POSITIONED}G2 X0 Y-0.000001 I-10 J0 P1 F100\n`, EN);
-    expect(r.report.blocked).toBe(false);
-    expect(overrunBound(r.lines).mmUpperBound).toBeGreaterThan(2 * CIRCLE_R10 - 0.01);
+    expect(blocks(r)).toEqual(['arc-turns']);
+    const arc = arcTravel({ coincidence: 'position', clockwise: true, centreFormat: true, d0: 0, d1: -0.000001, c0: -10, c1: 0, radius: 10, rotations: 1, positionErrorMm: 1e-9 });
+    expect(arc).toEqual({ kind: 'ok', travel: 4 * Math.PI });
   });
 });
 

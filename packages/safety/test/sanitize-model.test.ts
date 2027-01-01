@@ -282,7 +282,7 @@ describe('arcs', () => {
     expect(blocks(run('G2 X10 Y0 I4 F100\n', EN))).toEqual(['malformed']);
     expect(blocks(run('G2 X10 Y0 R2 F100\n', EN))).toEqual(['malformed']);
     expect(blocks(run('G2 X10 Y0 R0.05 F100\n', EN))).toEqual(['malformed']);
-    expect(blocks(run('G2 R5 F100\n', EN))).toEqual(['malformed']);
+    expect(blocks(run('G2 R5 F100\n', EN))).toEqual(['arc-radius-closed']); // the firmware skips it (arc-turns.test.ts)
     expect(blocks(run('G2 X10 I0 J0 F100\n', EN))).toEqual(['malformed']);
   });
 

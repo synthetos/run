@@ -4,7 +4,11 @@ exports[`plain blocking findings > arc-ambiguous: preserves the specific problem
 
 exports[`plain blocking findings > arc-out-of-bounds: preserves the specific problem and supplies a repair 1`] = `"Specific offending command. Fix: Correct the arc or job placement so its entire path stays inside travel."`;
 
+exports[`plain blocking findings > arc-radius-closed: preserves the specific problem and supplies a repair 1`] = `"This arc with R ends where it starts, so this firmware skips it and then counts Z wrong. Fix: Use I and J for a full circle, or G1 for a move in Z alone."`;
+
 exports[`plain blocking findings > arc-rejected: preserves the specific problem and supplies a repair 1`] = `"Specific offending command. Fix: Correct the arc geometry in CAM, or export it as short straight moves."`;
+
+exports[`plain blocking findings > arc-turns: preserves the specific problem and supplies a repair 1`] = `"With an end point on the line, P makes this firmware cut one turn too many. Fix: Remove P, and put the full turns on a line of their own without an end point."`;
 
 exports[`plain blocking findings > axis-mode: preserves the specific problem and supplies a repair 1`] = `"Specific offending command. Fix: Read and correct the named axis mode before checking the file again."`;
 

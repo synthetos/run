@@ -303,6 +303,10 @@ export type GcodeRule = { readonly fix: string; readonly explanation?: string } 
   | { readonly id: string; readonly kind: 'code'; readonly code: string; readonly reason: string }
   /** G2/G3 while this plane is active. */
   | { readonly id: string; readonly kind: 'arcInPlane'; readonly plane: 'G17' | 'G18' | 'G19'; readonly reason: string }
+  /** G2/G3 with P of 1 or more and an end point in the plane: one turn too many. */
+  | { readonly id: string; readonly kind: 'arcTurnsWithEnd'; readonly reason: string }
+  /** G2/G3 with R that ends where it starts in the plane: accepted, skipped, and counted as moved. */
+  | { readonly id: string; readonly kind: 'radiusArcToStart'; readonly reason: string }
   /** Any of `codes` while any of `modes` is active. */
   | {
       readonly id: string;
