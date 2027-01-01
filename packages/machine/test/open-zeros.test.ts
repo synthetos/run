@@ -8,7 +8,7 @@ import { onJobResume } from '../src/session/job.ts';
 import { confirmFor, load, runUntil } from './jobHarness.ts';
 import { ready, tx, withJob } from './jobLayerHarness.ts';
 import {
-  FILE, ID, REFUSED, RESET, SWITCHES, VERIFY, acknowledged, again, at, connected, count, cutting, done, fromElsewhere, open, pulled, restarted, setPosition, setZero,
+  FILE, ID, REFUSED, RESET, SWITCHES, VERIFY, acknowledged, again, at, connected, count, cutting, done, fromElsewhere, open, openButG54, pulled, restarted, setPosition, setZero,
 } from './restartHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
@@ -46,10 +46,22 @@ describe('Start', () => {
     expect(press(h)).toEqual({ allowed: true });
   });
 
+  it('asks for A when the file moves it, also on a machine without one in its profile', async () => {
+    const h = await setAfterRestart();
+    await load(h, 'G21 G90\nG0 A90\nG0 X1\nM30');
+    expect(press(h)).toMatchObject(refusal('The board restarted. Set X and A zero again.'));
+    await setZero(h);
+    expect(count(h).start).toEqual({ text: 'The board restarted. Set A zero again.', systems: [1], axes: ['a'] });
+    expect(h.session.request({ intent: 'goToZero', axes: ['a'], safeZ: 0 })).toMatchObject(refusal('The board restarted. Set A zero again.'));
+    await setZero(h, ['a']);
+    expect(count(h).zeros).toEqual(open('restart', undefined, [2, 3, 4, 5, 6]));
+    expect(press(h)).toEqual({ allowed: true });
+  });
+
   it('a zero in one system closes that system only', async () => {
     const h = await setAfterRestart();
     await setZero(h);
-    expect(count(h).zeros).toEqual(open('restart', undefined, [2, 3, 4, 5, 6]));
+    expect(count(h).zeros).toEqual(openButG54('restart'));
     await done(h, { intent: 'selectCoordSystem', system: 2 });
     await load(h, FILE);
     expect(press(h)).toMatchObject(refusal(RESTARTED));
@@ -115,6 +127,17 @@ it('Go to zero is refused for an open axis of the active system, and the other w
   expect(await h.session.request({ intent: 'typedMove', line: 'G1 X1 F600' })).toMatchObject({ allowed: true });
 });
 
+const A_AGAIN = 'The board restarted. Set A zero again.';
+it.each([[0, null], [1, A_AGAIN], [2, null], [3, A_AGAIN]])('Start asks for A only while the board moves it: in mode %i, %s', async (mode, words) => {
+  const h = await setAfterRestart();
+  await done(h, { intent: 'settingsWrite', key: 'aam', value: mode });
+  await setZero(h);
+  await load(h, 'G21 G90\nG0 A90\nG0 X1\nM30');
+  expect(count(h).start?.text ?? null).toBe(words);
+  // The zero stays open for the day the board moves it.
+  expect(count(h).zeros[1]).toEqual({ a: 'restart' });
+});
+
 describe('the refusal to trust the position', () => {
   it('outlives a lost connection without another restart', async () => {
     const { h } = await connected();
@@ -163,7 +186,7 @@ describe('what this browser kept per board', () => {
     const own = zeroRecord(h.session.state.positionCount);
     await h.session.disconnect();
     await again(h, { zeroRecords: new Map([[ID, own]]) });
-    expect(count(h).zeros).toEqual(open('restart', undefined, [2, 3, 4, 5, 6]));
+    expect(count(h).zeros).toEqual(openButG54('restart'));
     await h.session.disconnect();
     await again(h, { zeroRecords: new Map([[ID, { ...own, zeros: open('restart') }]]) });
     expect(count(h).zeros).toEqual(open('restart'));
@@ -212,7 +235,7 @@ describe('homing by switches', () => {
     await setZero(h);
     await restarted(h);
     await home(h);
-    expect(count(h)).toEqual({ trusted: true, zeros: open('restart', undefined, [2, 3, 4, 5, 6]), start: null });
+    expect(count(h)).toEqual({ trusted: true, zeros: openButG54('restart'), start: null });
   });
 
   it('brings back none that was set before the axis was homed', async () => {

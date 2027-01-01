@@ -137,7 +137,7 @@ describe('the fake board, which gets ESC S LF in the job it still runs', () => {
     h.endpoint.reconnect();
     h.endpoint.hostWrite(new Uint8Array([0x1b, 0x53, 0x0a]));
     await h.run(250);
-    void h.session.connect(PORT, { interruptedJobs: new Set([id]) });
+    void h.session.connect(PORT, { interruptedJobs: new Map([[id, null]]) });
     const answered = () => h.transports.at(-1)?.events.some(e => e.dir === 'r' && new TextDecoder().decode(e.bytes).includes(',102,')) === true;
     const came = await runUntil(h, answered, 30_000, 50);
     await h.run(200);

@@ -1,7 +1,7 @@
 /** The work zeros a restart left open outlive the page: kept per board, until each is set again (SAFETY §3, H19, H72). */
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { initialState, type SessionState, type ZeroRecord } from '@synthetos/machine';
-import { cutting, ID, open, restarted, setPosition, setZero } from '../../../packages/machine/test/restartHarness.ts';
+import { cutting, ID, open, openButG54, restarted, setPosition, setZero } from '../../../packages/machine/test/restartHarness.ts';
 import { boardOn, tab } from '../../../packages/machine/test/tabs.ts';
 import { ZeroRecords } from '../src/machine-worker/zeroRecords.ts';
 import { rig } from './firmwareRig.ts';
@@ -19,7 +19,7 @@ it('a reload of the page keeps Start refused, and each zero that is set goes fro
   await setPosition(first);
   await setZero(first, ['x']);
   await first.close();
-  expect(store.get(ID)?.zeros).toEqual({ ...open('restart'), 1: { y: 'restart', z: 'restart' } });
+  expect(store.get(ID)?.zeros).toEqual({ ...open('restart'), 1: { y: 'restart', z: 'restart', a: 'restart' } });
 
   const next = page();
   await next.open();
@@ -27,7 +27,7 @@ it('a reload of the page keeps Start refused, and each zero that is set goes fro
   await setZero(next);
   expect(await next.start()).toEqual({ allowed: true });
   await next.records.load();
-  expect(store.get(ID)?.zeros).toEqual(open('restart', undefined, [2, 3, 4, 5, 6]));
+  expect(store.get(ID)?.zeros).toEqual(openButG54('restart'));
 });
 
 const state = (positionCount: Partial<SessionState['positionCount']>): SessionState => {

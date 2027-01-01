@@ -18,6 +18,7 @@ import { openReview, reviewOpen } from './reviewState.ts';
 const RUN_WORDS: Readonly<Record<Exclude<ApplyState['kind'], 'idle'>, string>> = { backingUp: 'Backing up…', writing: 'Writing changes…', done: 'Changes written', failed: 'Writing stopped' };
 
 function countWords(n: number, apply: ApplyState): string {
+  if (n === 0 && apply.kind === 'done' && apply.mode === 'revert') return 'Reverted';
   if (n === 0 && apply.kind !== 'idle') return RUN_WORDS[apply.kind];
   return `${n} ${n === 1 ? 'change' : 'changes'} pending`;
 }
