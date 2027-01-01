@@ -142,8 +142,12 @@ it('Resume after a new Z zero on a board in inches: the new zero is no tool leng
   await h.run(2000);
   expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] }).allowed).toBe(true);
   await h.run(4000);
-  expect(h.session.state.values['g54']?.value).toMatchObject({ z: 0.9 });
-  expect(complete(resumeSteps(h.session.state))).toEqual({ refusal: null, note: null });
+  const s = h.session.state;
+  expect(s.values['g54']?.value).toMatchObject({ z: 0.9 });
+  expect(complete(resumeSteps(s))).toEqual({ refusal: null, note: null });
+  // Without the work position at Start the total offset alone is enough, while it adds up.
+  const { pos: _pos, ...startValues } = s.job!.startValues!;
+  expect(complete(resumeSteps({ ...s, job: { ...s.job!, startValues } }))).toEqual({ refusal: null, note: null });
 });
 
 describe('the reads at Start', () => {
