@@ -15,7 +15,7 @@ function stored(s: Snapshot, key: string, scale: number | null) {
 }
 
 function unitScale(s: Snapshot) {
-  const unit = s.live.unit ?? (s.values['unit']?.status === 0 ? s.values['unit'].value : null);
+  const unit = (s.values['unit']?.status === 0 ? s.values['unit'].value : null) ?? s.live.unit;
   return unit === 0 ? 25.4 : unit === 1 ? 1 : null;
 }
 

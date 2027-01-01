@@ -50,6 +50,9 @@ function setTemporaryZero(ctx: InterpreterContext, axes: ReadonlyMap<Axis, numbe
   }
   ctx.g92.active = true;
   if (changed) ctx.cuts.shifted('G92', src);
+  else if (ctx.options.assumedPosition && (axes.has('X') || axes.has('Y') || axes.has('Z'))) {
+    ctx.notes.assumedShift(src);
+  }
   if (axes.size > 0) ctx.frameTable.g92(src);
   if (axes.size > 0 && [...axes.keys()].every((a) => ROTARY.has(a))) ctx.cuts.rotaryG92();
   else ctx.cuts.set('g92');

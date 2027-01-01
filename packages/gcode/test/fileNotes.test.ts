@@ -58,3 +58,28 @@ it('keeps G91 after G28 and measures later Z moves from the stored return', () =
     { kind: 'machine', code: 'G30', line: 5, target: 2, down: true },
   ]);
 });
+
+it.each(['M0', 'M60', 'M6'])('counts %s after the old cut, before T2', stop => {
+  const program = 'T1\nG1 X1 F60\n' + stop + '\nT2\nG1 X2';
+  expect(fileNotes(facts(program))).toEqual([]);
+  expect(fileNotes(facts(program + '\nT3\nG1 X3'))).toEqual([{ kind: 'tool', tool: 3, line: 6 }]);
+});
+
+it('preselection is resolved by the matching change, even after another cut', () => {
+  const prefix = 'T1 M6\nG1 X1 F60\nT2\nG1 X2\n';
+  expect(fileNotes(facts(prefix + 'T2 M6'))).toEqual([]);
+  expect(fileNotes(facts(prefix + 'T3 M6'))).toEqual([{ kind:'tool', tool:2, line:3 }]);
+});
+
+it('uses the current optional stop setting for each interval between cuts', () => {
+  const program = 'T1\nG1 X1 F60\nM1\nT2\nG1 X2\nT3\nG1 X3';
+  const on = analyse(program, TINYG_EN, { start:{...start(),firmwareBuild:450.07},
+    sanitize:{c14:false,optionalStop:true},interpret:{optionalStop:true} }).analysis;
+  expect(fileNotes(on.fileNotes)).toEqual([{kind:'tool',tool:3,line:6}]);
+  expect(fileNotes(facts(program))).toEqual([{kind:'tool',tool:2,line:4}]);
+});
+
+it.each(['G49','G92.1'])('a no-op %s leaves a known upward retract alone', code => {
+  const f = facts(code+'\nG0 Z-3\nG53 G0 Z0');
+  expect(fileNotes(f, { ...board, zero:0, extra:0 })).toEqual([]);
+});
