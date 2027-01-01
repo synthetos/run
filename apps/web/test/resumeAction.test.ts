@@ -32,3 +32,10 @@ for (const held of [false, true]) {
     }
   }
 }
+
+it('offers no Resume while a lost travel answer has latched FAULT', () => {
+  const model = createWorkspaceModel();
+  model.live.value = view(snap({ base: 'HELD', overlays: ['FAULT'], motion: { held: true } }));
+  model.actions.value = { motion: vi.fn() } as unknown as LiveActions;
+  expect(resumeAction(model)).toBeNull();
+});

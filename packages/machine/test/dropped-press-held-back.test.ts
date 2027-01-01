@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import type { SessionIntent } from '../src/index.ts';
 import { runUntil } from './jobHarness.ts';
 import { answers, connected, motionLines, req } from './motionHarness.ts';
-import { boardIn, expectIdle, gcode, loseOne } from './droppedPressHarness.ts';
+import { boardIn, expectLostMove, gcode, loseOne } from './droppedPressHarness.ts';
 import type { Driver } from './sessionDriver.ts';
 
 const HELD_BACK = 'Not sent: stopped before the move started.';
@@ -169,8 +169,11 @@ it.each<[string, SessionIntent, string, 'motion' | 'typed']>([
   await h.run(20_000);
   expect(state.lost, gcode(h).join(' | ')).toBe(true);
   expect(gcode(h).filter((line) => line === last)).toHaveLength(1);
-  expect(h.session.state.notices[notice]).toMatchObject({ kind: 'refused', text: NOT_VERIFIED });
-  expectIdle(h);
+  if (notice === 'typed') expect(h.session.state.notices.typed).toMatchObject({ kind: 'refused', text: NOT_VERIFIED });
+  expect(h.session.snapshot.live.positionWarning).toBe(NOT_VERIFIED);
+  expect(h.session.state.live.xyzAt).toBeUndefined();
+  expect(gcode(h).slice(gcode(h).indexOf(last) + 1)).toEqual(notice === 'typed' ? [] : ['G90']);
+  expectLostMove(h);
 });
 
 it('a held jog whose third piece gets no answer: it stops there with the button still down', async () => {
@@ -187,11 +190,11 @@ it('a held jog whose third piece gets no answer: it stops there with the button 
   }
   expect(state.lost).toBe(true);
   expect(pieces()).toHaveLength(3);
-  expect(h.session.state.notices.motion).toMatchObject({ kind: 'refused', text: STOPPED });
+  expect(h.session.snapshot.live.positionWarning).toBe(STOPPED);
   h.session.request({ intent: 'feedhold', release: true });
   await h.run(5000);
   expect(pieces()).toHaveLength(3);
-  expectIdle(h);
+  expectLostMove(h);
 });
 
 it('a typed move with one of its pieces unanswered: no later piece follows', async () => {
@@ -204,5 +207,5 @@ it('a typed move with one of its pieces unanswered: no later piece follows', asy
   await h.run(20_000);
   expect(pieces()).toHaveLength(sent);
   expect(h.session.state.notices.typed).toMatchObject({ kind: 'refused', text: STOPPED });
-  expectIdle(h);
+  expectLostMove(h);
 });

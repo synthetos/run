@@ -1,3 +1,4 @@
+import {PHONE_CONTROL} from '../machine-worker/pendant/controlSwitch.ts';
 import {pauseChannel,relayStops,type Route} from './relayStops.ts';
 let route:Route|undefined;
 import {browserPairs} from '../cloud/pendantV2/browserPairs.ts';
@@ -90,7 +91,7 @@ async function manage(d:Dialog,book:PairBook,signal:AbortSignal){
     const peers=data.peers.filter(p=>p?.state==='confirmed');
     if(!revision && !peers.length) break;
     const full=data.peers.length>=4;
-    const rows=peers.map(({name,lastUsedAt})=>({name,lastUsedAt}));
+    const rows=route?.control?route.show(peers):peers.map(({name,lastUsedAt})=>({name,lastUsedAt}));
     revision++;
     const index=await new Promise<number>((resolve,reject)=>{
       const cancel=()=>reject(signal.reason);
@@ -205,7 +206,7 @@ async function summary(){
 
 function bootstrap(data:{kind?:unknown}|null,ports:readonly MessagePort[]){
   if(!subject && !route && data?.kind==='pendant-port' && ports[0]){
-    route=relayStops(ports[0],pauseChannel());
+    route=relayStops(ports[0],pauseChannel(),()=>{if(route?.control) globalThis.postMessage(route.report());});
     return true;
   }
   if(!subject && route && data?.kind==='direct-page' && ports[0] && location.protocol==='https:' && location.host==='staging.run.synthetos.com'){
@@ -216,7 +217,7 @@ function bootstrap(data:{kind?:unknown}|null,ports:readonly MessagePort[]){
       const {port1,port2}=new MessageChannel();
       broker.postMessage('connect',[port2]);
       return port1;
-    });
+    },PHONE_CONTROL);
     return true;
   }
   return false;

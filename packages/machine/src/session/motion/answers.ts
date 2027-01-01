@@ -1,6 +1,8 @@
+import { phoneAnswer } from './phoneQueue.ts';
 import { CLEAR_LINE } from '../motionLines.ts';
 import { onClearAnswered } from '../alarmRestore.ts';
 import { motionRefusal } from '../limitHit.ts';
+import { onLiftAnswer } from '../stopLift/sequence.ts';
 import type { MotionCtx, PendingRead } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, message, readBack, requestPoll, setMotion, writeRealtime } from './effects.ts';
@@ -11,11 +13,16 @@ import { motionLinesSettled, returnBase } from './model.ts';
 import { stopLineFailed } from './stopOutputs.ts';
 import { beginHold } from './stops.ts';
 
+function refusedBeforeStart(ctx: MotionCtx): boolean {
+  return (ctx.op === 'change' && ctx.reason !== 'stopJob') || (ctx.op === 'home' && ctx.phase === 'homing');
+}
+
 // TinyG can consume ! in the RX interrupt while still idle, before parsing the
-// first piece. The reducer consumes the matching answer once, before polling.
+// first piece, or the lift after Stop job. The reducer consumes the matching answer once, before polling.
 function repeatEarlyHold(t: MotionTx, entry: PendingRead, status: number): void {
   const ctx = t.s.motion;
-  if (status === 0 && entry.firstJogPiece && ctx?.phase === 'hold' && entry.firstJogPiece === ctx.firstJogPiece) {
+  const first = (entry.firstJogPiece && entry.firstJogPiece === ctx?.firstJogPiece) || entry.intent === 'postStopLift';
+  if (status === 0 && first && ctx?.phase === 'hold') {
     writeRealtime(t, 'feedhold', ctx.reason === 'stopJob' ? 'stopJob' : 'feedhold');
   }
 }
@@ -25,6 +32,10 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
   const { line } = entry;
   repeatEarlyHold(t, entry, status);
   const ctx = t.s.motion;
+  if (ctx?.phase === 'lift') {
+    if (onLiftAnswer(t, line, status, at)) complete(t, at);
+    return;
+  }
   // OD-19: a Clear alarm answered with status 0 sends the G90 a noted alarm asks for (its answer is routed on its own
   // intent in the reducer, alarmRestore.ts).
   recordClear(t, line, status);
@@ -35,7 +46,7 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
   if (status !== 0) {
     const text = motionRefusal(t.s, line, status);
     // Once Stop job is pressed its sequence goes on to M5 and M9, whatever is refused.
-    if (ctx !== null && ((ctx.op === 'change' && ctx.reason !== 'stopJob') || (ctx.op === 'home' && ctx.phase === 'homing'))) {
+    if (ctx !== null && refusedBeforeStart(ctx)) {
       // Nothing was started: end without a hold, and say why.
       t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
       t.cancel('motion');
@@ -76,6 +87,7 @@ function retryableOffset(ctx: MotionCtx | null, line: string | undefined, status
 function continueAfterAnswer(t: MotionTx, status: number, at: number): void {
 
   const now = t.s.motion;
+  if (now?.jog?.phone) return phoneAnswer(t, at);
   // A piece was taken: top the planner up at once rather than waiting for the next poll (no stutter).
   if (status === 0 && now !== null && now.phase === 'feed' && (now.jog !== null || now.op === 'typed') && feeding(now)) feedMore(t, at);
   if (now !== null && now.phase === 'finish' && motionLinesSettled(t.s)) complete(t, at);

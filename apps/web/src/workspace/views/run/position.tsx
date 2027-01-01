@@ -62,7 +62,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const block = currentBlock(model);
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
-  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run, ui.reason), homed, tool, view, xyz, card, note: note ?? unverified(snap) });
+  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run, ui.reason), homed, tool, view, xyz, card, note: positionNote(snap, note) });
 }
 
 type PositionProps = { readonly model?: WorkspaceModel | null };
@@ -181,7 +181,9 @@ type SessionSnapshot = SnapshotMessage['snapshot'];
 type DroWcs = SnapshotMessage['dro']['wcs'];
 type PositionRow = Omit<SnapshotMessage['dro']['axes'][number], 'axis'>;
 
-function unverified(s: SnapshotMessage['snapshot'] | null): string | null {
+function positionNote(s: SnapshotMessage['snapshot'] | null, note: string | null): string | null {
+  if (!s?.motion && s?.live.positionWarning) return s.live.positionWarning;
+  if (note !== null) return note;
   const change = s?.notices.change;
   return change?.unverified ? change.text : null;
 }

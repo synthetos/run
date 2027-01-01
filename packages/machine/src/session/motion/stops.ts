@@ -1,9 +1,12 @@
+import { needsFlush } from '../stopNotice.ts';
 import { sameOwner } from '../jogFeed.ts';
+import { holdExpired, phoneFeed } from '../holdDeadline.ts';
 import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
 import { orphanStopAfter } from '../faultStop.ts';
 import { queueModeReads } from '../modes.ts';
 import { afterHold, piecesLeft } from '../typedPieces.ts';
-import type { HoldReason, MotionCtx, SessionConfig, SessionIntent, SessionState } from '../types.ts';
+import type { LiftRun } from '../stopLift/types.ts';
+import type { HoldReason, JobState, MotionCtx, SessionConfig, SessionIntent, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { message, newCtx, queueLine, requestPoll, tick, writeRealtime } from './effects.ts';
 import { ALLOWED, MOTION_LIMITS, STOPPABLE } from './limits.ts';
@@ -33,7 +36,7 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   const stop = reason === 'stopJob';
   writeRealtime(t, 'feedhold', stop ? 'stopJob' : 'feedhold');
   // Discard unsent moves and their startup read. Only full polls can confirm a hold.
-  const queue = t.s.queue.filter((q) => q.purpose !== 'motion' && !q.jogStart);
+  const queue = t.s.queue.filter((q) => q.purpose !== 'motion' && !q.jogStart && !q.phoneCapacity);
   // OD-31: a typed move's pieces still waiting are counted back, so Resume queues them again.
   const current = s.motion === null ? newCtx(s, 'stop') : afterHold(s.motion, t.s.queue);
   const ctx = current.op === 'home' ? interruptHome(t, current, at) : current;
@@ -42,7 +45,9 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   t.set({
     queue,
     notices,
-    motion: { ...ctx, phase: 'hold', reason, jog: null, steps: [], confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs, holdPolls: 0 },
+    motion: { ...ctx, ...(needsFlush(s) ? { lostAnswer: true } : {}),
+      repeatPhoneStop: ctx.jog?.phone ? s.epoch : ctx.repeatPhoneStop,
+      phase: 'hold', reason, jog: null, steps: [], confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs, holdPolls: 0 },
     ...(stop ? { base: 'STOPPING_JOB' as const } : {}),
   });
   // A stop with no motion of ours (a job's Stop job, a Stop job from idle) reads the units it puts back with its
@@ -59,6 +64,7 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
 export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): boolean {
   if (!motionStopApplies(t.s, t.config, request.intent)) return false;
   const ctx = t.s.motion;
+  if (ctx?.lift !== undefined && pressAfterLift(t, request, at, ctx)) return true;
   if (request.intent === 'feedhold') {
     return feedholdRequest(t, request, at, ctx);
   }
@@ -76,6 +82,28 @@ export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): b
   if (outputs !== 'coolant') queueLine(t, 'M5', 'spindleOffNow');
   if (outputs !== 'spindle') queueLine(t, 'M9', 'spindleOffNow');
   return true;
+}
+
+/** Any press during the lift after Stop job: the whole stop again, at once. Pause leaves spindle and coolant alone. */
+function stopLift(t: MotionTx, paused: boolean, at: number): void {
+  beginHold(t, 'stopJob', at);
+  t.set({ queue: t.s.queue.filter((q) => q.then !== 'lift') });
+  const { lift, ...ctx } = t.s.motion as MotionCtx;
+  t.set({ motion: paused ? { ...ctx, lift: { ...(lift as LiftRun), paused } } : ctx });
+  const job = t.s.job as JobState;
+  if (job.lift?.state === 'closed' && job.lift.why === 'lifting') t.set({ job: { ...job, lift: { state: 'closed', why: 'interrupted' } } });
+}
+
+/** Handled here during the lift only. Letting go of a jog button is no press. */
+function pressAfterLift(t: MotionTx, request: SessionIntent, at: number, { lift: _over, ...ctx }: MotionCtx): boolean {
+  const pause = request.intent === 'feedhold';
+  if (ctx.phase === 'lift' && !('release' in request)) {
+    stopLift(t, pause, at);
+    return true;
+  }
+  // Stop job or Spindle off after a Pause that ended the lift: the closing lines turn both off again.
+  if (!pause) t.set({ motion: ctx });
+  return false;
 }
 
 function releaseApplies(ctx: MotionCtx | null, owner: Parameters<typeof sameOwner>[1]): boolean {
@@ -134,7 +162,11 @@ export function interruptHome(t: MotionTx, ctx: MotionCtx, at: number): MotionCt
 export function expireHold(t: MotionTx, at: number): boolean {
   const ctx = t.s.motion as MotionCtx;
   const jog = ctx.jog;
-  if (jog === null || jog.remainingMm !== null || ctx.phase !== 'feed' || at < jog.until) return false;
+  if (jog === null || jog.remainingMm !== null || ctx.phase !== 'feed' || !holdExpired(t.s, jog, at)) return false;
   beginHold(t, 'keepalive', at);
+  // The feed can become unconfirmed during a partial poll, before phonePoll runs.
+  if (jog.phone && (at > jog.phone.due + 50 || (!jog.sent && phoneFeed(t.s) === null))) {
+    t.set({ motion: { ...t.s.motion!, phoneRefusal: jog.sent ? 'late' : 'slowBoard', refusal: jog.sent ? 'Link slow. Lift and press again.' : 'Finish this on the computer.' } });
+  }
   return true;
 }

@@ -186,6 +186,11 @@ const _layouts = <_Layout>[
     ("length", 15, "u16", 0, 64, 0, null),
     ("name", 17, "utf8", 0, 64, 0, null),
   ], "length"), // pc.JobInfo
+  (74, "pc", 11, [
+    ("statusSeq", 2, "u32", 1, 4294967295, 0, null),
+    ("kind", 6, "u8", 0, 255, 0, null),
+    ("tool", 7, "u32", 0, 4294967295, 0, null),
+  ], null), // pc.StopKind
   (80, "pc", 3, [
     ("answer", 2, "u8", 1, 2, 0, [1,2]),
   ], null), // pc.PcPairConfirm

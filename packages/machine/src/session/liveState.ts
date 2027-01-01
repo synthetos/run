@@ -1,4 +1,5 @@
 import type { MachineClass } from '@synthetos/protocol';
+import type { LiftSetting } from './stopLift/types.ts';
 
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
@@ -23,6 +24,8 @@ export interface LiveState {
   readonly lastRestAt?: number;
   readonly posAt?: number;
   readonly xyzAt?: number;
+  /** Lost travel reply. Keep the outcome separate from the stop warning until a fresh position is verified. */
+  readonly positionWarning?: string;
   readonly pairedAxes?: readonly ('x' | 'y' | 'z')[];
   /** Endpoints omitted from the final status, retained across a read attempt. */
   readonly missingAxes?: readonly string[];
@@ -92,16 +95,35 @@ export interface InterruptedRecords {
   readonly interruptedJobs?: ReadonlySet<string> | undefined;
   /** After a reload, when every unfinished session names its board (reloadCheck.ts). */
   readonly previousBoards?: readonly string[] | undefined;
+  /** Pairs of a board in `previousBoards` and a board settled since: for the second one, the first one's markers count as absent. */
+  readonly settledBoards?: SettledBoards | undefined;
 }
+
+export type SettledBoards = readonly (readonly [marked: string, settled: string])[];
 
 /** What the session keeps for one connection. */
 export interface ConnectionMemory extends InterruptedRecords {
+  /** The person's choice for the lift after Stop job (stopLift/chance.ts). Without one there is no lift. */
+  readonly liftSetting?: LiftSetting | undefined;
   /** The homing reads of the first READING pass, until the reload check is decided. */
   readonly reloadFlags?: { readonly home?: unknown; readonly hom?: unknown } | undefined;
   /** Stop job or Spindle off came while the board was identified or read: the rest of the stop follows, once (stopWish.ts). */
   readonly stopWanted?: boolean;
   /** This connection has sent a job line: from now on an answer that holds only `n` is one of its own (answers.ts). */
   readonly jobLineSent?: boolean;
+  /**
+   * The second identification after an unexpected response (secondTry.ts): `open` for a short time after the first one
+   * ended without a board type, `held` or `running` (after a `!` or not), or ruled out.
+   */
+  readonly secondTry?: 'open' | 'held' | 'running' | 'never';
+  /** The bootloader check on this port ended without the board's answer to its `S`: it may still come, once (checkAnswer.ts). */
+  readonly checkAnswerOwed?: boolean;
+  /** The end of the last job on this connection: work offsets read before it may be old (zeroReads.ts). */
+  readonly offsetsDue?: number;
+  /** How many of the reads after that job got no answer. */
+  readonly offsetsMissed?: number;
+  /** When the last of them was given up. */
+  readonly offsetsMissedAt?: number;
 }
 
 export interface ConnectionNotices {

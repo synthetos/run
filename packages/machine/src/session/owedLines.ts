@@ -61,6 +61,10 @@ export function onPollAnswered(t: LinesTx, p: PolledValues | null): void {
   if (lineGivenUp(t.s) === undefined) return;
   const rest = p !== null && readsOn(t.s, p);
   const counted = t.s.expected.map((e) => ({ ...e, restPolls: rest && e.late ? (e.restPolls ?? 0) + 1 : 0 }));
+  // An empty planner settles reply order, not the stop. Keep the fault barrier until a verified flush.
+  if (counted.some(e => e.stopBarrier && e.restPolls >= POLLS_AT_REST && isDataLine(e))) {
+    t.set({ unflushedLossEpoch: t.s.epoch });
+  }
   t.set({ expected: counted.filter((e) => e.restPolls < POLLS_AT_REST || !isDataLine(e)) });
 }
 

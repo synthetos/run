@@ -4,6 +4,7 @@ import { restartDwellWait } from '../dwell.ts';
 import {
   CLEAR_LINE
 } from '../motionLines.ts';
+import { added } from '../stopFirst.ts';
 import type { ChangeKind, FollowUp, JogAxis, MotionCtx, PendingRead, SessionBase, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { ALLOWED, MOTION_LIMITS, POLL_TOKENS } from './limits.ts';
@@ -13,7 +14,7 @@ export function queueLine(t: MotionTx, line: string, intent: Intent, own: Pick<P
   // Built here, from the grammar's own builders; the write gate checks the exact bytes again.
   const token = line === CLEAR_LINE ? 'clear' : 'gc';
   const entry: PendingRead = { token, purpose: 'motion', line, intent, ...own, ...(intent === 'spindleOffNow' ? { offWrite: {} } : {}) };
-  t.set({ queue: [...t.s.queue, entry] });
+  t.set({ queue: added(t.s, [entry], intent === 'spindleOffNow') });
 }
 
 /** A typed move's line (H91, typedMove.ts): queued like every motion line; the write gate admits only that exact line. */
@@ -47,7 +48,7 @@ export function requestPoll(t: MotionTx): void {
   const s = t.s;
   const pending = s.queue.some((q) => q.purpose === 'poll') || s.writing?.purpose === 'poll' || s.expected.some((e) => e.purpose === 'poll' && !e.late);
   if (pending) return;
-  t.set({ queue: [...s.queue, ...POLL_TOKENS.map((token) => ({ token, purpose: 'poll' as const }))] });
+  t.set({ queue: added(s, POLL_TOKENS.map((token) => ({ token, purpose: 'poll' as const }))) });
 }
 
 export function tick(t: MotionTx, at?: number): void {

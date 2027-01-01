@@ -40,7 +40,7 @@ function checkSelection(id: number, data: Bytes, kind: number, extra: number) {
   const selectedKind = id === 2 ? data[1] : kind;
   const features = new DataView(data.buffer,data.byteOffset).getUint32(4,true);
   if (data[2] !== 0 || (id === 18 && data[1] !== 0)) throw new HandshakeFault();
-  if (!selectedKind || selectedKind > 3 || extra || (features & ~5)) throw new HandshakeFault();
+  if (!selectedKind || selectedKind > 3 || extra || (features & ~37)) throw new HandshakeFault();
   if (selectedKind === 1 && features !== 0) throw new HandshakeFault();
 }
 

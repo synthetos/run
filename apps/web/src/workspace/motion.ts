@@ -13,7 +13,7 @@
  * Pure apart from the timers `JogController` is given. The page sees the session only through the worker
  * RPC (T-S39).
  */
-import { RESET_AFTER_INTERRUPTED_HOME, w6CutJobStrip } from '@synthetos/safety';
+import { RESET_AND_RECONNECT, w6CutJobStrip } from '@synthetos/safety';
 import { switchHomed } from './switchEvidence.ts';
 import { probeBusy } from './operationState.ts';
 import { reportedOffsets, type TravelAxis, homingAxes, type HomingAxisConfig, type SettingValue } from '@synthetos/schema';
@@ -332,7 +332,7 @@ function homeRefusal(s: Snapshot | null, flag: boolean): string | null {
   if (s === null) return 'Connect a machine to home it.';
   if (!flag) return 'Motion control is not enabled in this build.';
   if (s.base === 'HOMING') return waitOr(s, 'Homing. Pause or Stop job ends it.');
-  if (s.live.interruptedHome && s.interruptedRest !== true) return RESET_AFTER_INTERRUPTED_HOME;
+  if (s.live.interruptedHome && s.interruptedRest !== true) return RESET_AND_RECONNECT;
   if (s.classification?.mode !== 'full' || s.overlays.includes('READ_ONLY')) return readOnlyRefusal(s);
   if (s.overlays.some((o) => o !== 'UNKNOWN')) return why(s, flag) ?? 'Not available now.';
   if (!['IDLE_UNHOMED', 'IDLE_HOMED', 'CONNECTED_UNKNOWN'].includes(s.base)) return why(s, flag) ?? 'Only available while the machine is idle.';

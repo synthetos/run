@@ -28,7 +28,13 @@ function outgoing(room:Room,options:Options){
   async function tick(gen:number,row:Row){
     const bytes=await sender.send(ctx('rt','pc'),[row]);
     if(closed || typeof bytes==='string') return;
-    direct?.tick(gen,Number(row.probe),bytes);
+    return direct?.tick(gen,Number(row.probe),bytes);
+  }
+  async function repeat(row:Row){
+    if(!direct?.up()) return;
+    const gen=direct.generation();
+    const bytes=await sender.send(ctx('rt','pc'),[row]);
+    if(!closed && typeof bytes!=='string') direct.send('rt',gen,bytes);
   }
   function deliver(bytes:Bytes,directSent:boolean,duplicate:boolean){
     if(directSent && !duplicate) return;
@@ -46,7 +52,7 @@ function outgoing(room:Room,options:Options){
     const delivered=path?.send(label,gen!,bytes);
     deliver(bytes,!!delivered,id===66);
   }
-  return {ctx,send,tick,setAxes(n:number){axes=n;},attach(path:DirectPath){direct=path;},close(){closed=true;}};
+  return {ctx,send,tick,repeat,setAxes(n:number){axes=n;},attach(path:DirectPath){direct=path;},close(){closed=true;}};
 }
 
 export function traffic(room:Room,options:Options){
@@ -59,9 +65,12 @@ export function traffic(room:Room,options:Options){
     if(channel==='relay') return room.dispatchRelay(row,r=>{
       if(r.id===37) path?.answer(r as unknown as Signal);
       else options.session(r);
-    },options.control);
+    },r=>{endpoint?.record('relay',gen,r);options.control(r);});
     // A sealed Stop is independent of path freshness, including on a misplaced bulk frame.
-    if(row.id===4) return room.dispatchDirect(channel==='rt'?'rt':'cmd',row,options.control);
+    if(row.id===4 || row.id===17) return room.dispatchDirect(channel==='rt'?'rt':'cmd',row,r=>{
+      if(r.id===17) endpoint?.record('cmd',gen,r);
+      options.control(r);
+    });
     if(channel==='bulk' || !path?.current(gen)) return;
     if(row.id===36 && channel==='cmd') return options.session(row);
     room.dispatchDirect(channel,row,r=>{
@@ -69,10 +78,12 @@ export function traffic(room:Room,options:Options){
         path?.keep(gen,Number(r.probe),Number(r.tickSeq));
         endpoint?.keep(gen,r);
       }
+      if(path?.up()) endpoint?.record(channel,gen,r);
       options.control(r);
     });
   }
   const receiver=new Receiver(options.open,{
+    received:()=>{if((options.features & ~32)===5) endpoint?.received();},
     deliver:(rows,c,g)=>{
       rows.forEach(row=>dispatch(row,c,g));
       if(c==='relay' && !stopped) path?.relayActivity();
@@ -89,9 +100,11 @@ export function traffic(room:Room,options:Options){
     const active=path=directPath(route.page,{input,state:route.state,failed:options.fail,signal:out.send});
     out.attach(active);
     route.direct.network=()=>active.network();
-    route.direct.tick=(g,row)=>{void out.tick(g,row).catch(options.fail);};
+    route.direct.tick=(g,row)=>{
+      void out.tick(g,row).then(sent=>{if(sent && active.current(g)) route.ready(g);},options.fail);
+    };
   }
-  return {send:out.send,setAxes:out.setAxes,start,
+  return {send:out.send,repeat:out.repeat,setAxes:out.setAxes,start,
     relayLost:()=>path?.relayLost()??false,
     receive:(bytes:Bytes)=>input('relay',1,bytes),
     close(){stopped=true;path?.close();out.close();receiver.close();},

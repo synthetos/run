@@ -46,6 +46,7 @@ const expected = {
     coord, coord, coord, coord, coord, coord, 'u8=0..4@SpindleKind', 'u8=0..255#f8', 'u8=0..255#78',
     'u16=0..48', 'tail=0..48'],
   72: [seq, full, seq, 'u8=0..255#fe', 'u16=0..64', 'tail=0..64'],
+  74: [seq, 'u8=0..255', full],
   80: ['u8=1..2@Answer'],
   81: ['u16=1..48', 'tail=1..48'],
   82: ['u32=2..4294967295'],

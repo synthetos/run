@@ -125,7 +125,7 @@ it('recovers a missing X after the jog settles, without a mounted Position panel
   expect(h.session.request(go).allowed).toBe(true);
 });
 
-it('a hold jog cannot replace a lost job Z with X-only evidence', async () => {
+it('a hold jog waits until a lost job Z is read, and does not replace it with X-only evidence', async () => {
   const h = await probeHarness();
   await start(h, 'G21 G90\nG1 Z5 F600\nM30');
   expect(await runUntil(h, () => jobLines(h).length > 0)).toBe(true);
@@ -133,16 +133,17 @@ it('a hold jog cannot replace a lost job Z with X-only evidence', async () => {
   const first = delayPosition(h);
   expect(await runUntil(h, () => first.requests.length > 0)).toBe(true);
   expect(h.session.snapshot.live.mpo.z).not.toBe(5);
-  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: null, owner: 'workspace', holdId: 'one', feed: 100 }).allowed).toBe(true);
+  // The reads after the job come behind the position, so a hold waits for both.
+  const hold = { intent: 'jog', axes: { x: 1 }, distanceMm: null, owner: 'workspace', holdId: 'one', feed: 100 } as const;
+  expect(h.session.request(hold).allowed).toBe(false);
+  expect(h.session.request(go).allowed).toBe(false);
   first.answer();
-  const second = delayPosition(h);
+  expect(await runUntil(h, () => h.session.snapshot.connectionReads === null, 1000, 1)).toBe(true);
+  expect(h.session.snapshot.live.mpo.z).toBe(5);
+  expect(h.session.request(hold).allowed).toBe(true);
   h.device.setReportSuppression(false);
   await h.run(2200);
   expect(h.session.snapshot.motion).toBeNull();
-  expect(h.session.request(go).allowed).toBe(false);
-  expect(second.requests).toHaveLength(1);
-  second.answer();
-  await h.run(500);
   expect(h.session.snapshot.live.mpo.z).toBe(5);
   expect(h.session.request(go).allowed).toBe(true);
   await h.run(500);

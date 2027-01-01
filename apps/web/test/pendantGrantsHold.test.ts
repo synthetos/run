@@ -7,17 +7,17 @@ import {holdGrant,holdSpeed,controlPhone} from '../src/machine-worker/pendant/ho
 
 const limits={jm:20,vm:1200,fr:1500};
 const context={kind:2,features:5,axes:7,limits,percent:100,staging:true,
-  admitted:true,locked:true,safe:true,direct:true,quality:true};
+  firmware:true,admitted:true,locked:true,safe:true,direct:true,quality:true};
 const stops={caps:7,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0};
 
 it.each([[20,432],[50,496],[52,499],[53,500],[100,500]])('rounds down using the slowest jerk %i', (jm,speed)=>{
   expect(holdSpeed({...limits,jm},100)).toBe(speed);
   expect(holdSpeed({...limits,jm},80)).toBe(speed);
-  expect(holdSpeed({...limits,jm},150)).toBe(Math.floor(speed/1.5));
+  expect(holdSpeed({...limits,jm},150)).toBe(speed);
 });
 
 it('narrows to the machine and feed ceilings and never fills a missing axis',()=>{
-  expect(holdSpeed({...limits,fr:301.9},150)).toBe(201);
+  expect(holdSpeed({...limits,fr:301.9},150)).toBe(301);
   expect(holdSpeed({...limits,vm:230.9},100)).toBe(230);
   expect(holdGrant({...context,axes:5})).toEqual({caps:23,capX:432000,capY:0,capZ:432000,
     maxHold:30,stepMax:10000,wheelSteps:0,armIdle:300,holdMs:250});
@@ -111,17 +111,21 @@ it('a repeated successful Arm cannot invalidate the fresh challenge issued after
   expect(ticks.echo(1,after,1120)?.current).toBe(true);
 });
 
-it('rechecks the speed ceiling at the gate before a changed override is published',()=>{
+it('retains the owner across a feed override and invalidates the old tick on publication',()=>{
   const {phone,gate,release}=fixture();
   const {peer,ticks,input,rows}=phone(2);
   const tick=ticks.tick(1,40,1010)!;
   const grant=rows.at(-1)!;
   expect(peer.arm({...tick,cmdId:1,machine:7,grantGen:grant['gen']!},1,1050)?.result).toBe(1);
+  const before=ticks.tick(1,41,1060)!;
   input.percent=150;
-  gate.check(1060);
+  expect(gate.owner(1070)).toBe('phone2');
   expect(rows.at(-1)).toBe(grant);
-  expect(gate.owner(1060)).toBeNull();
-  expect(release).toHaveBeenCalledOnce();
+  peer.refresh(1080);
+  expect(rows.at(-1)!['gen']).toBe(grant['gen']!+1);
+  expect(ticks.echo(1,before,1090)?.current).toBe(false);
+  expect(gate.owner(1090)).toBe('phone2');
+  expect(release).not.toHaveBeenCalled();
 });
 
 it('requires the path to be up even if the source and echo quality still say direct',()=>{
@@ -173,11 +177,11 @@ it('retires the gesture on loss, preserves ownership through narrower grants and
   expect(ticks.echo(1,next,recovered+80)?.current).toBe(true);
 });
 
-it.each(['clock','override','silence','path','lock'] as const)('a quality breach never masks %s loss',event=>{
+it.each(['clock','invalid override','silence','path','lock'] as const)('a quality breach never masks %s loss',event=>{
   const {peer,ticks,input,gate}=armed();
   peer.refresh(1220);
   if(event==='clock') expect(new ClockGuard(()=>ticks.clear()).check(1230,1230,1179)).toBe(false);
-  if(event==='override') input.percent=150;
+  if(event==='invalid override') input.percent=0;
   if(event==='path') peer.path(2,false,1230);
   if(event==='lock') input.locked=false;
   expect(gate.owner(event==='silence'?3050:1230)).toBeNull();
