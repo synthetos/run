@@ -1,0 +1,77 @@
+import type {Locator} from '@playwright/test';
+import {expect,test} from './fixtures.ts';
+import {connect} from './boardSetup.ts';
+
+test.skip(!process.env['SETUP_PREVIEW'],'Separate Setup preview build');
+test.use({hasTouch:true});
+
+async function centre(el:Locator) {
+  const b=(await el.boundingBox())!;
+  return {x:b.x+b.width/2,y:b.y+b.height/2};
+}
+
+for(const mesh of [false,true]) for(const width of [1280,390]){
+  test('touch moves a free motor only on the visible board '+width+' mesh '+mesh,async({page})=>{
+    await page.addInitScript(active=>{
+      if(active){
+        const original=WebGL2RenderingContext.prototype.getParameter;
+        WebGL2RenderingContext.prototype.getParameter=function(key:number){
+          if(key===this.RENDERER||key===0x9246)return 'Test GPU';
+          return original.call(this,key);
+        };
+      }else{
+        const original=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,type:string,...args:unknown[]){
+          return type==='webgl2'?null:Reflect.apply(original,this,[type,...args]);
+        } as typeof original;
+      }
+    },mesh);
+    await connect(page,{eeprom:{__layout:10003,'4pm':0,'3pm':0}});
+    await page.setViewportSize({width,height:width===390?844:800});
+    const stage=page.locator('.bs-stage');
+    await expect(stage).toHaveAttribute('data-3d',String(mesh));
+    const icon=page.locator('[data-part=motor]').locator('img,span').first();
+    const target=page.locator(mesh?'[data-place=motor4]':'[data-flat-place=motor4]').first();
+    const c=await page.context().newCDPSession(page);
+    const touch=(type:'touchStart'|'touchMove'|'touchEnd',...points:{x:number;y:number}[])=>
+      c.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+    await icon.scrollIntoViewIfNeeded();
+    const from=await centre(icon);
+    const to=await centre(target);
+    const begin=async()=>{
+      await touch('touchStart',from);
+      await touch('touchMove',{x:from.x,y:from.y-15});
+      await touch('touchMove',to);
+      await expect(target).toHaveAttribute('data-over','true');
+    };
+    await begin();
+    await page.evaluate(()=>{
+      const veil=document.createElement('div');
+      veil.id='covered';
+      veil.style.cssText='position:fixed;inset:0;z-index:99999';
+      document.body.append(veil);
+    });
+    await touch('touchEnd');
+    await page.locator('#covered').evaluate(el=>el.remove());
+    await expect(page.locator('.bs-write')).toHaveCount(0);
+    await begin();
+    await touch('touchEnd');
+    await expect(page.locator('.bs-write')).toBeVisible();
+    await expect(page.locator('.bs-body h2')).toContainText('Motor 4');
+    if(width===390){
+      const body=page.locator('.bs-body');
+      const grid=page.locator('.bs-grid');
+      await grid.evaluate(el=>{el.scrollTop=0;});
+      const box=(await body.boundingBox())!;
+      const x=box.x+5,y=box.y+108;
+      await touch('touchStart',{x,y});
+      for(const dy of [18,40,66,84]) await touch('touchMove',{x,y:y-dy});
+      await touch('touchEnd');
+      await expect.poll(()=>grid.evaluate(el=>el.scrollTop+el.querySelector('.bs-body')!.scrollTop)).toBeGreaterThan(0);
+    }
+    if(mesh){
+      await page.locator('[data-region=rail] [data-view=job]').click();
+      await expect(page.locator('.bs-room canvas')).toHaveCount(0);
+    }
+  });
+}
