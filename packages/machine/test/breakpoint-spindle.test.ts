@@ -6,9 +6,10 @@ import { describe, expect, it } from 'vitest';
 import type { SessionIntent } from '../src/index.ts';
 import { breakpointSpindle } from '../src/session/breakpointSpindle.ts';
 import { onJobResume } from '../src/session/job/resume.ts';
-import { jobHarness, runUntil, start, writes } from './jobHarness.ts';
+import { EN_APPROVED, JOBS_RELEASE, jobHarness, runUntil, start, writes } from './jobHarness.ts';
 import { ready, tx, withJob } from './jobLayerHarness.ts';
-import type { Harness } from './sessionHarness.ts';
+import { harness, type Harness } from './sessionHarness.ts';
+import { PORT } from './simTransport.ts';
 
 const RESUME: SessionIntent = { intent: 'resume', spindleRestart: true };
 const PLAIN: SessionIntent = { intent: 'resume' };
@@ -110,6 +111,30 @@ describe('plain Resume, as before', () => {
     expect(sent(h, from)[0]).toBe('G1 X20');
   });
 
+  it('the board reports it off and nobody pressed Spindle off: only the person\'s own Off counts', async () => {
+    const h = harness('en', { device: { start: 'ready', rxm: 1 }, session: { manifest: EN_APPROVED, release: JOBS_RELEASE } });
+    const listen = h.endpoint.onHostData.bind(h.endpoint);
+    let report = (_: string): void => undefined;
+    h.endpoint.onHostData = (receive) => {
+      report = (line) => receive(new TextEncoder().encode(`${line}\n`));
+      return listen(receive);
+    };
+    void h.session.connect(PORT);
+    await h.run(3000);
+    await start(h, CUT.join('\n'), [4]);
+    expect(await runUntil(h, () => phase(h) === 'breakpoint', 20_000)).toBe(true);
+    await h.run(300);
+    expect(h.session.state.live.spe).toBe(1);
+    const from = writes(h).length;
+    report('{"sr":{"spe":0,"spc":0,"sps":0}}');
+    await h.run(1000);
+    expect(h.session.state.live.spe).toBe(0);
+    expect(h.session.snapshot.job?.stop).toEqual({ kind: 'breakpoint', line: 4 });
+    expect(h.session.request(PLAIN)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => phase(h) === 'done', 20_000)).toBe(true);
+    expect(starts(h, from)).toEqual([]);
+  });
+
   it('only the coolant was switched off: the spindle still turns', async () => {
     const { h } = await off(CUT, 4, 'coolant');
     expect(turns(h)).toBe('cw');
@@ -170,6 +195,15 @@ it('coolant switched off too: the spindle comes back, the coolant is left as the
   expect(await runUntil(h, () => (h.session.state.live.vel ?? 0) > 0, 3000)).toBe(true);
   expect(sent(h, from).slice(0, 2)).toEqual(['M3 S1000', 'G1 X20']);
   expect(h.device.snapshot().coolant.flood).toBe(false);
+});
+
+it('the spindle\'s own Off leaves the coolant on, there and after Resume', async () => {
+  const { h, from } = await off(['G21 G90', 'M3 S1000', 'M8', 'G1 X2 F600', 'G1 X20', 'G1 X0', 'M5', 'M9', 'M30'], 5, 'spindle');
+  expect([turns(h), h.device.snapshot().coolant.flood]).toEqual(['off', true]);
+  expect(h.session.request(RESUME)).toEqual({ allowed: true });
+  expect(await runUntil(h, () => (h.session.state.live.vel ?? 0) > 0, 3000)).toBe(true);
+  expect([turns(h), h.device.snapshot().coolant.flood]).toEqual(['cw', true]);
+  expect(sent(h, from).slice(0, 2)).toEqual(['M3 S1000', 'G1 X20']);
 });
 
 it('Spindle on by hand at the breakpoint is refused, so the job stays the one that starts it', async () => {
