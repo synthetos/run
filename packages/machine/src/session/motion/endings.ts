@@ -6,10 +6,11 @@ import {
   restoreLine
 } from '../motionLines.ts';
 import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
+import { noteZeroed, zeroedSystem } from '../toolZero.ts';
 import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeExpectation } from '../readTypes.ts';
-import type { ChangeKind, JogAxis, MotionCtx, SessionState } from '../types.ts';
+import type { ChangeKind, JogAxis, MotionCtx } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, message, queueLine, readBack, setMotion } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
@@ -36,8 +37,8 @@ export function finish(t: MotionTx, at: number): void {
 }
 
 /** The read-back of each change (amendment 2026-11-02): what it changed, read once. */
-const CHANGE_READBACK: Readonly<Record<ChangeKind, (s: SessionState) => readonly string[]>> = {
-  setZero: (s) => [`g${53 + (activeSystem(s) as number)}`, 'ofs', 'pos'],
+const CHANGE_READBACK: Readonly<Record<ChangeKind, (ctx: MotionCtx) => readonly string[]>> = {
+  setZero: (ctx) => [`g${53 + zeroedSystem(ctx.line as string)}`, 'ofs', 'pos'],
   setPosition: () => ['mpo', 'pos', 'hom', 'ofs', 'home'],
   tempOffset: () => ['g92', 'ofs', 'pos'],
   clearTempOffset: () => ['g92', 'ofs', 'pos'],
@@ -65,16 +66,7 @@ export function complete(t: MotionTx, at: number): void {
   const ctx = t.s.motion as MotionCtx;
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  if (ctx.op === 'change' && ctx.reason === null && ctx.refusal === null) {
-    const change = ctx.change as ChangeKind;
-    if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
-    const tokens = CHANGE_READBACK[change](t.s);
-    const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
-    readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
-      ...receipt, settingWorkZero: change === 'setZero', settingTemporary: change === 'tempOffset',
-      ...(ctx.changeUnanswered ? { expected: CHANGE_SHOWS[change](ctx) } : {}),
-    });
-  }
+  if (ctx.op === 'change' && ctx.reason === null && ctx.refusal === null) changeEnded(t, ctx, at);
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
     readBack(t, ['hom', 'pos', 'home']);
@@ -89,6 +81,21 @@ export function complete(t: MotionTx, at: number): void {
   if (ctx.reason === 'stopJob') stopEnded(t, ctx, at);
   else if (ctx.reason === 'keepalive') message(t, 'failed', 'Jog stopped: the button was let go, or the page lost touch with it.', at);
   else if (ctx.refusal !== null) message(t, 'refused', ctx.refusal, at);
+}
+
+/** The change was sent and not refused: read back what it changed. */
+function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
+  const change = ctx.change as ChangeKind;
+  if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
+  const tokens = CHANGE_READBACK[change](ctx);
+  // The reported position shows a zero in the active system only (another one: at a tool change, toolZero.ts).
+  const elsewhere = change === 'setZero' && zeroedSystem(ctx.line as string) !== activeSystem(t.s);
+  if (change === 'setZero') noteZeroed(t, zeroedSystem(ctx.line as string));
+  const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
+  readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
+    ...receipt, settingWorkZero: change === 'setZero' && !elsewhere, settingTemporary: change === 'tempOffset',
+    ...(ctx.changeUnanswered ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
+  });
 }
 
 function stopEnded(t: MotionTx, ctx: MotionCtx, at: number): void {

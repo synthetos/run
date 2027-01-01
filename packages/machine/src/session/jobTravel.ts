@@ -6,6 +6,7 @@
  */
 import { findingReason, type SanitizeResult } from '@synthetos/safety';
 import { WORD } from './fileModes.ts';
+import { systemNumber } from './toolZero.ts';
 import { checkTravel, travelSteps, type TravelCheck } from './travelCheck.ts';
 import type { JobReportSummary, JobState, SessionState } from './types.ts';
 
@@ -33,9 +34,6 @@ export function travelStartRefusal(report: JobReportSummary | null, confirmed: s
   return `The job could not be checked against the machine's travel: ${c.text}.`;
 }
 
-/** The work offsets a re-zero changes; read again after a set zero (motion.ts read-back). */
-const OFFSET_TOKENS: readonly string[] = Object.freeze(['g54', 'g55', 'g56', 'g57', 'g58', 'g59', 'g92', 'ofs']);
-
 type Values = SessionState['values'];
 
 function zOf(values: Values, token: string): number | null {
@@ -52,7 +50,7 @@ function withZ(values: Values, token: string, z: number): Values {
 
 /**
  * The values to check the rest of the job with after a Z re-zero at a tool change (independent review 2026-11-08,
- * M1): every value as read at Start, but the Z offset of the system re-zeroed at the change (the one active then)
+ * M1): every value as read at Start, but the Z offset of the system re-zeroed at the change (toolZero.ts)
  * taken from its read-back, and the total offset moved by the same amount when that system was the one active at
  * Start, so the tool offset and G92 stay as at Start. Null with the reason when that cannot be done exactly.
  */
@@ -84,11 +82,12 @@ function* fileWritesOffset(j: JobState, system: number, startCoor: unknown): Gen
   return null;
 }
 
-function* replayValues(s: SessionState, j: JobState, system: number | null): Generator<void, { readonly values: Values } | { readonly refusal: string }> {
+const cannot = (why: string): { readonly refusal: string } => ({ refusal: `The work offsets changed at the tool change and the rest of the job cannot be checked again: ${why}.` });
+
+function* replayValues(s: SessionState, j: JobState, system: number): Generator<void, { readonly values: Values } | { readonly refusal: string }> {
   const start = j.startValues;
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
-  const cannot = (why: string): { readonly refusal: string } => ({ refusal: `The work offsets changed at the tool change and the rest of the job cannot be checked again: ${why}.` });
-  if (start === undefined || system === null) return cannot('the active coordinate system is not known');
+  if (start === undefined) return cannot('the active coordinate system is not known');
   const token = `g${53 + system}`;
   const now = s.values[token];
   if (now === undefined || now.at <= (tc.stoppedAt as number)) return cannot(`the ${token.toUpperCase()} offset was not read again after the change`);
@@ -109,16 +108,19 @@ function* replayValues(s: SessionState, j: JobState, system: number | null): Gen
 }
 
 /**
- * Resume at a tool change after the work offsets were read again since the stop (the Z re-zero, H74): the lines from
+ * Resume at a tool change after a Z re-zero there (H74), also one whose read-back never came: the lines from
  * the tool change on are checked again (replayValues). Refused when the check cannot run exactly, when it blocks a
  * line (M2), when a limit or position is not read, when a move leaves the travel with the position known, and when
  * it leaves the travel with the position not known but C40 was not confirmed at Start (S1). Otherwise allowed, a
  * move past travel with C40 confirmed said in the job's events. Returns the refusal reason, the note to log, or neither.
  */
-export function* resumeTravel(s: SessionState, j: JobState, system: number | null, recheck: (state: SessionState) => Generator<void, SanitizeResult>): Generator<void, { readonly refusal: string | null; readonly note: string | null }> {
+export function* resumeTravel(s: SessionState, j: JobState, recheck: (state: SessionState) => Generator<void, SanitizeResult>): Generator<void, { readonly refusal: string | null; readonly note: string | null }> {
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
-  if (!OFFSET_TOKENS.some((k) => (s.values[k]?.at ?? -Infinity) > (tc.stoppedAt as number))) return { refusal: null, note: null };
-  const replay = yield* replayValues(s, j, system);
+  if (tc.zeroed === undefined) return { refusal: null, note: null };
+  // Refused at the press already (toolZero.ts); a cut in a system the new tool was not zeroed in never goes out.
+  const other = tc.zSystems?.find((code) => systemNumber(code) !== tc.zeroed);
+  if (other !== undefined) return { ...cannot(`the file cuts in ${other} after it`), note: null };
+  const replay = yield* replayValues(s, j, tc.zeroed);
   if ('refusal' in replay) return { refusal: replay.refusal, note: null };
   const state = { ...s, values: replay.values };
   const result = yield* recheck(state);

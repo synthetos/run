@@ -64,6 +64,23 @@ export function candidateMoves({ words, params, action, toolSet, motionMode }: C
   return { isArcMove, axisWords, arcWords, isLinearMove };
 }
 
+/** The coordinate system whose Z zero decides where this line takes Z (a G28 or G30 with Z goes by way of a work Z). */
+export function zeroOfZ({ axisWords, isLinearMove, isArcMove, action, g53, distance, wcs }: ZeroOfZInput): Wcs | null {
+  const moves = isLinearMove || isArcMove || action === 'G28' || action === 'G30';
+  if (!moves || g53 || distance === 'G91') return null;
+  return axisWords.some((w) => w.letter === 'Z') ? wcs : null;
+}
+
+interface ZeroOfZInput {
+  axisWords: readonly Word[];
+  isLinearMove: boolean;
+  isArcMove: boolean;
+  action: string | undefined;
+  g53: boolean;
+  distance: 'G90' | 'G91' | null;
+  wcs: Wcs | null;
+}
+
 interface CheckToolWordsInput {
   params: Map<string, Word>;
   findings: Finding[];

@@ -13,6 +13,7 @@ import { type JobLayerTx } from './contract.ts';
 import { feedLimitLine } from './runtime.ts';
 import { dataSettled, job, queue, startFailed } from './shared.ts';
 import { stopUnread } from '../stopPosition.ts';
+import { toolZeroReads } from '../toolZero.ts';
 import { readStopPosition } from './readStop.ts';
 
 /**
@@ -112,6 +113,7 @@ function changeReady(t: JobLayerTx, at: number): void {
   const j = job(t.s);
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
   patchJob(t, { phase: 'toolChange', message: w37() });
+  for (const token of toolZeroReads(t.s)) queue(t, { token, purpose: 'seed' });
   jobEvent(t, at, 'toolchange', `Spindle and coolant off (M5 and M9 answered). Tool change at line ${j.lines[tc.index]?.sourceLine ?? 0}${tc.tool === null ? '' : `: T${tc.tool}`}.`, j.lines[tc.index]?.sourceLine);
 }
 
