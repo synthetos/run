@@ -51,3 +51,10 @@ it('names the first unswitched tool on a file with an optional stop', () => {
   const program = 'T1\nG1 X1 F60\nM1\nT2\nG0 Z2\nG1 Z-2';
   expect(fileNotes(facts(program))).toEqual([{ kind: 'tool', tool: 2, line: 4 }]);
 });
+
+it('keeps G91 after G28 and measures later Z moves from the stored return', () => {
+  const f = facts('G28 G91 Z0\nG0 Z2\nG30.1\nG0 Z1\nG30 Z0');
+  expect(fileNotes(f, { ...board, z: 0 })).toEqual([
+    { kind: 'machine', code: 'G30', line: 5, target: 2, down: true },
+  ]);
+});
