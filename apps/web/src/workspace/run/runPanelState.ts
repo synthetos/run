@@ -1,6 +1,7 @@
 import { stockWarning } from '../views/placementCut.ts';
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
+import { blockedZero } from '../blockedZero.ts';
 import { boardZeroCheck } from '../boardZeroCheck.ts';
 import { systemToSelect, zeroedHere } from '../cutZero.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
@@ -204,12 +205,12 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
 
 type Facts = ReturnType<typeof useFacts>;
 
-function blockedCheck(report: NonNullable<Facts['report']>, result: Session['result']): ReadyInput['check'] {
+function blockedCheck(report: NonNullable<Facts['report']>, { result, job }: Session): ReadyInput['check'] {
   const first = report.blocks[0];
   const past = report.travel?.block?.line;
   const several = result !== null && (result.cutSystems?.systems.length ?? 0) > 1;
   const system = several && past != null && first?.line === past ? systemAtLine(result, past) : null;
-  return { system, state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1), lowerZero: zeroTooHigh(report) };
+  return { system, atZero: blockedZero(job, result) !== null, state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1), lowerZero: zeroTooHigh(report) };
 }
 
 function canRecheck(session: Session) {
@@ -225,7 +226,7 @@ function fileCheck(session: Session, { report, mine }: Facts): ReadyInput['check
   return job === null || job.phase === 'loading' || report === null
       ? { state: state.fileName === null ? 'none' : 'checking' }
       : report.blocked
-        ? blockedCheck(report, result)
+        ? blockedCheck(report, session)
         : { state: 'done', lines: result?.fileLines ?? job.total, toolChanges: report.toolChanges.length, seconds: report.seconds };
 }
 
