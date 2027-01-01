@@ -20,6 +20,8 @@
 .dro-row.pos-status-row .dro-actions { justify-self: end; }
 .pos-status-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 0; row-gap: 2px; }
 .pos-status-line > span { white-space: nowrap; }
+.dro-row .pos-status-line > .pos-trust { flex-basis: 100%; white-space: normal; text-align: left; }
+.pos-trust:empty { display: none; }
 .pos-status-line .pos-sep { white-space: pre; color: var(--muted); }
 .pos-status-line [data-position="wcs"] { color: var(--ink); font-weight: 600; }
 .pos-word.warn { color: var(--warn); font-weight: 600; }

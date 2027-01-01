@@ -22,7 +22,7 @@ async function demo(page: Page, skipFirmware = false) {
   await next(page).click();
   await expect(page.locator('[data-job-step=check]')).toContainText('File checked');
   await expect(page.getByRole('button', { name: 'X+', exact: true, includeHidden: true }).first()).toBeEnabled();
-  await expect(page.locator('[data-region=position]')).toContainText('X, Y and Z not homed');
+  await expect(page.locator('[data-region=position]')).toContainText('Not homed');
   return worker;
 }
 

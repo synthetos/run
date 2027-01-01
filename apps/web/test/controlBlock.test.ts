@@ -206,20 +206,28 @@ describe('the Position panel', () => {
     expect(renderToString(h(PositionPanel, { model: model(s) }))).toContain('X and Y not homed');
   });
 
-  it('a normal board: one plain status line, "G54 · Not homed · Tool T0", with the X, Y and Z actions on its row', () => {
+  it('a normal board: plain status, "G54 · Tool T0" and "Not homed" under it, with the X, Y and Z actions on its row', () => {
     const html = renderToString(h(PositionPanel, { model: model(snap()) }));
     expect(html).not.toContain('data-region="control-block"');
     // The words of the line, without the help copy that opens from "Not homed" (W34).
     const start = html.indexOf('<span class="pos-status-line"');
     const line = html.slice(start, html.indexOf('<span class="dro-actions', start)).replace(/<span class="help-copy"[\s\S]*?<\/span>/, '');
-    // Simple adds the work units at the end.
-    expect(line.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()).toMatch(/^G54 · Not homed · Tool T0 · Work in mm/);
+    expect(line.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()).toMatch(/^G54 · Tool T0 Not homed/);
     expect(html).not.toContain('class="tag');
     expect(html).toContain('help-trigger help-words');
     // The all-axes actions sit in the status row, in the actions column.
     expect(html).toMatch(/class="dro-row pos-status-row"[\s\S]*class="dro-actions pos-all"/);
     expect((html.match(/data-machine-control="zero"/g) ?? []).length).toBe(8);
   });
+});
+
+it('Position names no axis when none is homed, and the units stand over the numbers', () => {
+  const model = createWorkspaceModel();
+  model.live.value = view(snap({ missingSwitchAxes: ['x', 'y', 'z'] }));
+  const html = renderToString(h(PositionPanel, { model }));
+  expect(html).toContain('>Not homed</button>');
+  expect(html).not.toContain('X, Y and Z not homed');
+  expect(html).toMatch(/role="columnheader"><span class="sr-only">Work, <\/span>mm</);
 });
 
 describe('competing reasons for the control card', () => {
