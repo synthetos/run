@@ -10,6 +10,7 @@ import { activeJobStore, fixtureTop, SEED_JOB, type Job } from '../src/workspace
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { toolStore } from '../src/workspace/libraryStores.ts';
 import { SAMPLES } from '../src/workspace/samples.ts';
+import { LaterBlocks } from '../src/workspace/views/check/LaterBlocks.tsx';
 import { CheckCard } from '../src/workspace/views/check/CheckCard.tsx';
 import { SideView } from '../src/workspace/views/check/SideView.tsx';
 import { JobDetails } from '../src/workspace/views/run/fileDetails.tsx';
@@ -156,4 +157,44 @@ it('shows both warnings as sentences even when notes are folded',()=>{
   const output = text(card({result}));
   expect(output).toContain('a cutting move with the spindle off');
   expect(output).toContain('a rapid move ends below work Z0');
+});
+
+it('leads with the rejected source line, retaining the reason and folding later findings', () => {
+  const source = new TextEncoder().encode('G21 G90\nG999 X5\nG999 X6\nM30\n');
+  const file = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  expect(file.summary.blocked).toBe(true);
+  const screen = () => renderToString(h(CheckCard, { result: file, travel: null, onView: () => {} }));
+  expect(screen()).toContain('Line 2 stops this file');
+  expect(screen()).toContain('G999 X5');
+  expect(screen()).toContain('More ·');
+});
+
+it('renders only twenty further findings for 2,081 blocks', () => {
+  const source = new TextEncoder().encode('G999 X5\n');
+  const first = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result.summary.blocks![0]!;
+  const blocks = Array.from({length:2081}, (_,i)=>({...first,line:i+1}));
+  const html = renderToString(h(LaterBlocks,{blocks}));
+  expect(html.match(/<button/g)).toHaveLength(20);
+  expect(html).toContain('Line 2 ·');
+  expect(html).toContain('Line 21 ·');
+  expect(html).not.toContain('Line 22 ·');
+  expect(html).toContain('<p>and 2 060 more</p>');
+});
+
+it('uses the matching blocked report, including its zero remedy, and ignores another file', () => {
+  const file = analyseBytes(new TextEncoder().encode('G21 G90\nG0 Z10\nG999\n'), {dialect:'tinyg-en',mode:'full'}).result;
+  const screen = (hash:string) => renderToString(h(CheckCard, {result:file, travel:null, onView:()=>{},
+    job:{hash,phase:'blocked',report:{blocked:true,travel:{block:{lowerZero:true}},counts:{block:1},
+      blocks:[{line:2,message:'Z zero is too high.'}]}} as never}));
+  expect(screen(file.hash)).toContain('Line 2 stops this file');
+  expect(screen(file.hash)).toContain('Go to Zero');
+  expect(screen('different')).toContain('Line 3 stops this file');
+  expect(screen('different')).not.toContain('Go to Zero');
+});
+
+it('keeps the warning sign with each warning beneath a refusal', () => {
+  const file = analyseBytes(new TextEncoder().encode('G21 G90\nG1 X1 F200\nG0 Z-2\nG999\n'), {dialect:'tinyg-en',mode:'full'}).result;
+  const html = renderToString(h(CheckCard,{result:file,travel:null,onView:()=>{}}));
+  expect(file.summary.warnings!.length).toBeGreaterThan(0);
+  expect(html.match(/class="check-icon"/g)).toHaveLength(file.summary.warnings!.length);
 });

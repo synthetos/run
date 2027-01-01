@@ -34,7 +34,7 @@ function verdictRows(s: PreviewResult['summary'], stock: string | null, canPass:
   return rows;
 }
 
-function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
+export function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
   if (!job || job.hash !== hash) return null;
   if (job.phase === 'loading') return h(CheckRow, { tone: 'todo', label: 'Checking with this board…', attr: 'verdict' });
   if (job.phase !== 'blocked' && !job.report?.blocked) return null;

@@ -113,10 +113,10 @@ export function estimateFor(preview: PreviewResult | undefined, profile: Planner
 
 
 /** A blocked source line may have no sent-line index. Reveal it directly. */
-export function goToSourceLine(line: number, finding?: Finding): void {
+export function goToSourceLine(line: number, finding?: Finding, stayOnCheck = false): void {
   const preview = currentFile.value?.preview;
   if (preview === undefined) return;
   scrubRequest.value = { preview, ...sourcePosition(preview.sourceLines, Math.max(1, line)), finding, range: null, seq: ++seq };
   openDockTab('gcode', 240);
-  viewRequest.value = 'run';
+  if (!stayOnCheck) viewRequest.value = 'run';
 }

@@ -92,7 +92,13 @@ export function Dock({ parts, model, stops = {}, running = false, receipt = fals
     if (request === null) return;
     if (offered.some((t) => t.id === request)) setTab(request);
     const revealHeight = dockRevealHeight.value;
-    if (revealHeight !== null) setUserHeight(old => Math.max(old ?? 0, revealHeight));
+    if (revealHeight !== null) {
+      setUserHeight(old => Math.max(old ?? 0, revealHeight));
+      // On phones the dock is below the card. Reveal it after switching tabs and resizing.
+      if (request === 'gcode' && window.matchMedia('(max-width: 650px)').matches) {
+        requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'center', inline: 'nearest' }));
+      }
+    }
     dockRevealHeight.value = null;
     dockTabRequest.value = null;
   }, [request]);

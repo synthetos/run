@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import { useEffect, useState } from 'preact/hooks';
 import { currentBlock } from '../../ControlBlockCard.tsx';
+import { blockedFile } from '../check/BlockedFile.tsx';
 import { CheckCard } from '../check/CheckCard.tsx';
 import { systemToSelect } from '../../cutZero.ts';
 import { switchHomed } from '../../switchEvidence.ts';
@@ -43,7 +44,7 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const current = currentFacts(result, ui);
   const ask = zeroAsk(ui.snapshot, block);
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
-  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: tooHigh || ask.press === 'check' || zeroComesNext(ui.snapshot, again) },
+  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, checkAction: checkAction(step, result, ui.active), runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: tooHigh || ask.press === 'check' || zeroComesNext(ui.snapshot, again) },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui, result), tooHigh, again, ask }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
@@ -100,13 +101,21 @@ function useReceipt(ui: JobUi, result: PreviewResult | null) {
 /** The main button, at the right: after a whole run the next file, after a stop the same file again. */
 function receiptButtons(done: boolean, onAgain: () => void): ComponentChild {
   const again = h('button', { type: 'button', class: done ? 'small' : 'primary', 'data-action':'run-again', onClick: onAgain }, 'Run again');
-  const other = h('button', { type: 'button', class: done ? 'primary' : 'small', 'data-action':'open-another', onClick: () => {
-    jobStep.value = 'file';
-    document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
-  } }, 'Open another file');
+  const other = openAnother(done);
   return done ? panelFooter('run', other, again) : panelFooter('run', again, other);
 }
 
+
+function checkAction(step: string, result: PreviewResult | null, active: boolean) {
+  return step === 'check' && blockedFile(result) && !active ? openAnother(true) : null;
+}
+
+function openAnother(primary: boolean) {
+  return h('button', { type: 'button', class: primary ? 'primary' : 'small', 'data-action':'open-another', onClick: () => {
+    if (jobStep.value !== 'check') jobStep.value = 'file';
+    document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
+  } }, 'Open another file');
+}
 
 function fileCheckPanel({ tools, step, ui, result, facts, onView, ranges }: { readonly ranges: SpindleRanges | null; tools: PreviewParts['tools']; readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
