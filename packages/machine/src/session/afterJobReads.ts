@@ -18,6 +18,11 @@ const stays = (q: PendingRead): boolean => q.afterJob !== true && (q.purpose !==
 /** A motion, or the line that switches the spindle or coolant on. */
 const taken = (s: SessionState): boolean => s.motion !== null || s.queue.some((q) => q.intent === 'spindleOn');
 
+/** Start goes before them too: something else is still queued, or not answered yet. */
+export function otherLinesWait(s: SessionState): boolean {
+  return s.queue.some(stays) || s.expected.some((e) => !e.late && stays(e)) || (s.writing !== null && stays(s.writing));
+}
+
 /** Called once the request was handled. */
 export function goBeforeReads(t: JobTx, request: SessionIntent, wasMoving: boolean): void {
   if (wasMoving || !isStart(request) || !taken(t.s)) return;

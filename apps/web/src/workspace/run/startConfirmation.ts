@@ -1,3 +1,4 @@
+import { useRef } from 'preact/hooks';
 import type { CutZero } from '../cutZero.ts';
 import type { Job } from '../jobModel.ts';
 import type { JobSnapshot, ZeroPoint } from '../jobUi.ts';
@@ -15,6 +16,18 @@ interface StartInputs {
   readonly report: JobSnapshot['report'];
   readonly zero?: RunZeroCheck;
   readonly tick?: readonly string[];
+}
+
+type ZeroFacts = Pick<StartInputs, 'board' | 'each' | 'zero'>;
+
+/**
+ * The zero a confirmation is for. After a job it is read again: until then the last one known stands, so the same zero
+ * changes nothing and another one does. What the tick itself names (`tick`) is compared as it is shown.
+ */
+export function useKnownZero(now: ZeroFacts, reading: boolean): ZeroFacts {
+  const known = useRef(now);
+  if (!reading || now.board !== null) known.current = now;
+  return known.current;
 }
 
 /** Use the file and the facts being confirmed, independent of UI navigation and job labels. */

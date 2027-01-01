@@ -1,7 +1,7 @@
 /** The start tick answers for one plan: when the board's zero changes that plan, the tick is off again. */
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
@@ -11,7 +11,7 @@ import { selectedMachineStore } from '../src/workspace/library.ts';
 import type { LiveActions, LiveView } from '../src/workspace/model.ts';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
 import { boardAxes, plannedJob, sendWithPlan } from '../src/workspace/zeroAdoption.ts';
-import { job, liveModel, snap, view } from './jobFixtures.ts';
+import { job, liveModel, snap, view, zeroReads } from './jobFixtures.ts';
 import { byAttr, one, root, text, type El } from './tree.ts';
 
 const bytes = new TextEncoder().encode('G21 G90\nM3 S12000\nG0 X0 Y0\nG1 X20 Y10 F600\nM30\n');
@@ -110,6 +110,55 @@ it.each([['ready-home', 'xmin'], ['ready-machine-zero', 'none']])('%s in the lis
   }
   await page.report(unhomed);
   expect(page.row(action)).toEqual({ disabled: undefined, title: undefined });
+});
+
+describe('a tick set after a job, before the board said where zero is', () => {
+  /** The job has ended; `read`: the zero was read again. `zero` is what the board says then. */
+  const ended = (read: boolean, zero = { x: 10, y: 20, z: -5 }, extra: Record<string, unknown> = {}) => ({
+    ...adopted,
+    job: job({ phase: 'done', hash: result.hash, report: { ...job().report!, startsSpindle: true, speeds: [12000] } }),
+    values: read ? zeroReads(zero) : {},
+    connectionReads: read ? null : 'read',
+    ...extra,
+  });
+  const pageAfterJob = async (planned: boolean) => {
+    const page = await panel();
+    if (planned) await page.setZero();
+    await page.report(adopted);
+    await page.report(ended(false));
+    expect(page.start()).toEqual({ disabled: true, title: 'Wait a moment.' });
+    await page.tick();
+    await page.report(ended(false));
+    expect(page.ticked()).toBe(true);
+    return page;
+  };
+
+  it('stays when the zero is the same', async () => {
+    const page = await pageAfterJob(true);
+    await page.report(ended(true));
+    expect(page.ticked()).toBe(true);
+    expect(page.start()).toEqual({ disabled: undefined, title: 'Start the job' });
+  });
+
+  it('goes when the job moved the zero', async () => {
+    const page = await pageAfterJob(true);
+    await page.report(ended(true, { x: 11, y: 20, z: -5 }));
+    expect(page.ticked()).toBe(false);
+  });
+
+  it("goes when it did not name the board's work zero yet (C31)", async () => {
+    const page = await pageAfterJob(false);
+    const before = page.words();
+    await page.report(ended(true));
+    expect(page.words()).not.toBe(before);
+    expect(page.ticked()).toBe(false);
+  });
+
+  it('goes when the connection is a new one', async () => {
+    const page = await pageAfterJob(true);
+    await page.report(ended(true, undefined, { epoch: 2 }));
+    expect(page.ticked()).toBe(false);
+  });
 });
 
 it('G55 takes the tick off', async () => {

@@ -1,3 +1,4 @@
+import { otherLinesWait } from '../afterJobReads.ts';
 import { allSwitchHomed } from '../homedAxes.ts';
 import {
   type Decision
@@ -7,6 +8,7 @@ import { travelStartRefusal } from '../jobTravel.ts';
 import { POLL_TOKENS } from '../motion.ts';
 import { settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
+import { zeroUnread } from '../zeroReads.ts';
 import { type JobLayerTx } from './contract.ts';
 import type { ToolInConfirm } from './holdTypes.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -32,7 +34,8 @@ export function onStartJob(t: JobLayerTx, request: Extract<SessionIntent, { inte
   t.set({
     live,
     base: 'PREAMBLE',
-    queue: [...s.queue, ...settlingPolls(s, POLL_TOKENS), ...prepReads(s)],
+    // Only reads after the last job can still wait here (startBusy): this check reads the same values itself.
+    queue: [...settlingPolls(s, POLL_TOKENS), ...prepReads(s)],
     job: {
       ...review,
       phase: 'checking',
@@ -112,13 +115,16 @@ function startRefusal(t: JobLayerTx): Decision | null {
   if (j === null || j.phase === 'loading') return deny('No job is loaded and checked.', 'Open a file and wait for the check.');
   if (j.phase === 'blocked' || j.report?.blocked === true) return deny('The check found something that stops this file.', 'Fix the file, or accept the offered changes.');
   if (j.phase !== 'ready' && j.phase !== 'done' && j.phase !== 'stopped' && j.phase !== 'failed') return deny('This job is already running.', 'Use Pause or Stop job.');
-  if (startBusy(s)) return deny('The machine is busy.', 'Wait until it is idle.');
+  const busy = startBusy(s);
+  if (busy !== null) return busy;
   if (s.reports.phase === 'seeding' || s.reports.phase === 'pending' || s.reports.phase === 'configuring') return deny('The connection is still being set up.', 'Wait a moment.');
   return null;
 }
 
-function startBusy(s: SessionState): boolean {
-  return s.motion !== null || s.rxm.step !== null || s.queue.length > 0 || s.expected.some((e) => !e.late) || s.writing !== null;
+/** After a job Start waits for the reads that say where zero is, and goes before the others (afterJobReads.ts). */
+function startBusy(s: SessionState): Decision | null {
+  if (zeroUnread(s) === 'read') return deny('Wait a moment.', '');
+  return s.motion !== null || s.rxm.step !== null || otherLinesWait(s) ? deny('The machine is busy.', 'Wait until it is idle.') : null;
 }
 
 function confirmStart(s: SessionState, j: JobState, confirm: Extract<SessionIntent, { intent: 'startJob' }>['confirm']): Decision | null {

@@ -7,7 +7,7 @@ import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { startFingerprint } from './startConfirmation.ts';
+import { startFingerprint, useKnownZero } from './startConfirmation.ts';
 import { fileKey } from '../../preview/gcodeList.ts';
 import { currentBlock } from '../ControlBlockCard.tsx';
 import type { Asking } from '../homing.ts';
@@ -289,8 +289,8 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const tools = runTools.value;
   const bound = activeJob.value?.machine;
   const profile = bound && machineStore.value.value.find(m => m.id === bound.id);
-  const fingerprint = startFingerprint({ profile, file: session.key, job: plannedJob(activeJob.value), board: facts.board, each: facts.cut.each,
-    tools, report: facts.report, zero: facts.zero, tick: ready.tick });
+  const confirmed = useKnownZero({ board: facts.board, each: facts.cut.each, zero: facts.zero }, session.s?.connectionReads === 'read');
+  const fingerprint = startFingerprint({ ...confirmed, profile, file: session.key, job: plannedJob(activeJob.value), tools, report: facts.report, tick: ready.tick });
   useSessionEffects(session, fingerprint);
   const { ticked, modal } = session;
   const { report, zero } = facts;

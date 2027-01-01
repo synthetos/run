@@ -29,7 +29,8 @@ vi.mock('preact/hooks', async original => ({
     const index = hooks.index++;
     return [hooks.values[index], (value: unknown) => { hooks.values[index] = value; hooks.events.push([index, value]); }];
   },
-  useRef: () => hooks.lock,
+  // The start lock begins empty; any other ref is its own.
+  useRef: (initial: unknown) => (initial === null ? hooks.lock : { current: initial }),
   useMemo: (read: () => unknown) => read(),
   useCallback: (callback: unknown) => callback,
   useEffect: (effect: () => void) => hooks.effects.push(effect),
