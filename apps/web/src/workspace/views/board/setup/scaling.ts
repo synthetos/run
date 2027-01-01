@@ -1,0 +1,83 @@
+import { stepsPerUnit } from '../../../boardFacts.ts';
+import type { Axis, Motor, Values, SetupBoard, Driver } from './types.ts';
+
+export function customMotors() {
+  return typeof location !== 'undefined' &&
+    ['staging.run.synthetos.com','localhost','127.0.0.1','[::1]'].includes(location.hostname);
+}
+
+export function screwTravel(pick:number, inches:boolean) {
+  return inches ? 1/pick : pick;
+}
+
+// Preserve pulses per revolution. Never round an unrepresentable step angle.
+export function externalSteps(driver:Driver, physical:number, divisor:number) {
+  if (!driver.outsideAngles.includes(physical) || !Number.isSafeInteger(divisor) || divisor < 1) return null;
+  const ticks = physical * driver.angleScale * driver.reference / divisor;
+  if (!Number.isSafeInteger(ticks) || ticks < 1) return null;
+  return {angle:ticks/driver.angleScale, micro:driver.reference};
+}
+
+export function speedLimit(driver:Driver, pulses:number, configured:number) {
+  const rate = driver.pulsesPerSecond * 60 / pulses;
+  return rate < configured && rate >= 1 ? Math.floor(rate) : null;
+}
+
+// A board reading cannot distinguish a 1.8° motor at 1/16 from 0.9° at 1/8.
+// Retain only explicit choices within this draft and connection.
+interface Choice {previousMicro:number; physical:number; divisor:number; epoch:number|undefined}
+const choices=new WeakMap<object,Map<string,Choice>>();
+
+export function outsideDraft(draft:object) {
+  return choices.get(draft);
+}
+
+export function keepChoices(before:object, after:object, changed:string[]) {
+  const current = choices.get(before);
+  if (!current) return;
+  const next = new Map(current);
+  for (const key of changed) next.delete(key);
+  choices.set(after,next);
+}
+
+export function rememberOutside(draft:object, token:string, choice:Choice) {
+  const next = new Map(choices.get(draft));
+  next.set(token,choice);
+  choices.set(draft,next);
+}
+
+export function pulses(values:Values,{keys}:Motor) {
+  const value=(key?:string)=>key && typeof values[key]==='number'?values[key]:undefined;
+  return stepsPerUnit(value(keys.angle),value(keys.micro),value(keys.travel));
+}
+
+// st_refresh_move_time takes the slowest mapped motor, including duplicates.
+export function axisLimit({board,values,inches}:{board:SetupBoard;values:Values;inches:boolean}, axis:Axis, build?:number) {
+  const {driver}=board;
+  if (!driver || !build || build<driver.limitSince || axis.turns || inches) return null;
+  const speed=values[axis.keys.speed];
+  if(typeof speed!=='number' || values[axis.keys.mode]!==board.axisModes.normal)return null;
+  let most=0;
+  for(const motor of board.motors) {
+    if(values[motor.keys.axis]!==axis.value)continue;
+    const steps=pulses(values,motor);
+    if(!steps)return null;
+    most=Math.max(most,steps);
+  }
+  return speedLimit(driver,most,speed);
+}
+
+// A program can switch units after settings were read. Pending lengths are
+// always staged in mm. Only convert the display copy, never the write patch.
+export function motorTravel(board:SetupBoard, source:Values, readUnit:number|null|undefined, inches:boolean) {
+  const display={...source};
+  if (readUnit==null || (readUnit===0)===inches) return source;
+  for(const {keys} of board.motors) {
+    const axis=board.axes.find(a=>a.value===source[keys.axis]);
+    const key=keys.travel;
+    if(!key || !axis || axis.turns)continue;
+    const n=source[key];
+    if(typeof n==='number')display[key]=Number((inches?n/25.4:n*25.4).toFixed(6));
+  }
+  return display;
+}

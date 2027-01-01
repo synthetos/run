@@ -334,3 +334,30 @@
   .bs-grid.bs-review .bs-panel { display:flex; flex:1; min-height:0; }
   .bs-review .bs-panel .bs-body { flex:1; min-height:0; overflow:auto; padding:12px; }
 }
+
+.bs-custom { gap:4px; }
+.bs-custom span { width:50px; line-height:1.1; }
+.bs-custom button { min-width:30px; padding:3px 4px; }
+.bs-custom input { width:42px; padding-inline:4px; }
+.bs-driver,.bs-divisor { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:4px 0 6px; color:var(--muted); }
+.bs-driver h3 { margin:0 auto 0 0; }
+.bs-driver .bs-picks { border:1px solid var(--rule); border-radius:5px; gap:0; }
+.bs-driver .bs-picks button { font-size:13px; white-space:nowrap; padding:4px 9px; min-height:32px; border:0; }
+.bs-divisor input { min-height:42px; width:66px; padding:4px 6px; font-size:22px; }
+.bs-divisor small { margin-left:auto; }
+.bs-divisor strong { font:600 16px var(--mono); color:var(--ink); }
+.bs-divisor p { width:100%; margin:4px 0; }
+.bs-custom input[aria-label="Belt pitch"] { width:38px; }
+.bs-divisor { margin-top:6px; }
+.bs-divisor b { color:var(--ink); font-family:var(--mono); }
+.bs-panel .bs-driver .bs-picks button[aria-pressed=true] { background:#195ca6; color:white; }
+@media(min-width:761px) and (max-height:740px) {
+  .bs-body:has(.bs-custom) h3 { margin-top:8px; }
+  .bs-body:has(.bs-custom) .bs-turn { height:60px; }
+  .bs-body:has(.bs-driver) h3 { margin-top:10px; }
+  .bs-body .bs-driver h3 { margin-block:0; }
+}
+.bs-body:has(.bs-custom) .bs-entry input:disabled { width:200px; }
+@media(max-width:760px) {
+  .bs-body:has(.bs-custom) .bs-turn { height:56px; margin-block:4px; }
+}

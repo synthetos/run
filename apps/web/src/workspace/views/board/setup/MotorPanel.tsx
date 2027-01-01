@@ -2,6 +2,9 @@
 import { useState } from 'preact/hooks';
 import { numberInput } from '../../numberField.ts';
 import { numberWords } from '../../../settings/units.ts';
+import { Microsteps } from './Microsteps.tsx';
+import { CustomDrive } from './CustomDrive.tsx';
+import { customMotors, motorTravel } from './scaling.ts';
 import { AxisPanel } from './AxisPanel.tsx';
 import { setAxis, takeAway } from './changes.ts';
 import { drives, travelPerTurn } from './drives.ts';
@@ -18,6 +21,10 @@ function Fine({editor,motor,close}: Props & {close:()=>void}) {
   const rows = ['direction','micro','angle','power'] as const;
   return <>
     {rows.map(role=>{
+      if(customMotors() && board.driver && motor.keys.angle && motor.keys.micro) {
+        if(role==='angle')return null;
+        if(role==='micro')return <Microsteps key={motor.id} {...{editor,motor}}/>;
+      }
       const token = motor.keys[role];
       if (!token) return null;
       const title = board.shortNames[role]!;
@@ -79,11 +86,27 @@ function Main({editor,motor,axis}: Props & {axis:Axis|undefined}) {
     {odd && typeof otherTravel==='number' && token && <p class="bs-match">{odd.name} · {numberWords(otherTravel)} {unit} per turn. <button type="button"
       disabled={!editor.editable(token)} onClick={()=>editor.change({[token]:otherTravel})}>Use the same</button></p>}
     {axis && token && <><h3>One turn of the motor</h3><NumberEntry {...{editor,token,unit,previousUnit}} label="Travel for one turn"/>
-      <Drive {...{editor,axis,token}}/></>}
+      {customMotors() && !axis.turns ? <CustomDrive key={token} {...{editor,axis,token}}/> : <Drive {...{editor,axis,token}}/>}</>}
   </>;
 }
 
+function displayEditor(editor:Editor) {
+  const {board,inches,read,values,view}=editor;
+  const unit=view.readout.settingsUnit;
+  if (!customMotors() || unit==null || (unit===1 && !inches)) return editor;
+  const original=motorTravel(board,read,unit,inches);
+  const current=motorTravel(board,values,unit,inches);
+  const pending=motorTravel(board,values,1,inches);
+  const shown={...current};
+  for (const {keys} of board.motors) {
+    const k=keys.travel;
+    if (k && k in editor.draft && typeof pending[k]==='number')shown[k]=pending[k];
+  }
+  return {...editor,read:original,values:shown};
+}
+
 export function MotorPanel(props: Props & {close:()=>void}) {
+  props={...props,editor:displayEditor(props.editor)};
   const {editor,motor} = props;
   const [tab,setTab] = useState(0);
   const axis = editor.board.axes.find(a=>a.value===editor.values[motor.keys.axis]);

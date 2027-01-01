@@ -1,3 +1,4 @@
+import { outsideDraft } from './scaling.ts';
 import { changeRisk, type SettingsFile } from '@synthetos/schema';
 import { valueWordsOf } from '../../../settings/meta.ts';
 import { numberWords } from '../../../settings/units.ts';
@@ -44,6 +45,13 @@ function shortValue({board,inches}: {board:SetupBoard; inches:boolean}, {role,ax
   return board.shortValues[role]?.[value];
 }
 
+function unchangedAngle(board:SetupBoard, read:Values, draft:Readonly<Record<string,number>>, key:string) {
+  const angle=board.motors.find(m=>m.keys.micro===key)?.keys.angle;
+  if (!angle || angle in draft || !outsideDraft(draft)?.has(angle)) return '';
+  const value=read[angle];
+  return typeof value==='number' ? ' · '+numberWords(value)+'°' : '';
+}
+
 /** Use the reviewed risk unchanged, including the full consequence and after-write warning. */
 export function describeChange({board,defs,inches}: {board:SetupBoard; defs:SettingsFile; inches:boolean}, read: Values, draft: Readonly<Record<string,number>>, key: string) {
   const entry = roleOf(board,key);
@@ -54,7 +62,7 @@ export function describeChange({board,defs,inches}: {board:SetupBoard; defs:Sett
   const words = (v: number, values: Values) => shortValue({board,inches},entry,values,v) ?? valueWordsOf(def,v,inches);
   return {
     key, part:entry.part, what:board.shortNames[entry.role] ?? def.short,
-    from:words(was,read), to:words(now,{...read,...draft}),
+    from:words(was,read), to:words(now,{...read,...draft})+unchangedAngle(board,read,draft,key),
     risk:changeRisk(defs.dialect,key,was,now),
   };
 }

@@ -35,7 +35,17 @@ interface Spindle extends Place {
   readonly keys: Partial<Record<'on' | 'direction' | 'cwLow' | 'cwHigh' | 'ccwLow' | 'ccwHigh', string>>;
 }
 
+export interface Driver {
+  readonly angles: readonly number[];
+  readonly outsideAngles: readonly number[];
+  readonly reference: number;
+  readonly angleScale: number;
+  readonly pulsesPerSecond: number;
+  readonly limitSince: number;
+}
+
 export interface SetupBoard {
+  readonly driver?: Driver;
   readonly shortNames: Readonly<Record<string, string>>;
   readonly shortValues: Readonly<Record<string, Readonly<Record<number, string>>>>;
   readonly id: string;
