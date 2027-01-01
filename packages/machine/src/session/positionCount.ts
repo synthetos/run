@@ -168,7 +168,8 @@ export function restartedInSilence(t: CountTx & { requireOwnPositionCheck(): voi
   const { look, zeros } = t.s.positionCount;
   if (byRunningTime(looked(t.s.positionCount), up, at) === 'restarted') return true;
   if (up !== undefined) patch(t, { look: undefined, up, at });
-  else if (look !== 'again') patch(t, { look: 'again' });
+  // While a move runs it is asked on: the question would take the base the move ends by (RT-2).
+  else if (look !== 'again' || t.s.motion !== null) patch(t, { look: 'again' });
   else {
     patch(t, { look: undefined, zeros: opened(zeros, ZERO_AXES, 'doubt') });
     if (t.s.base.startsWith('IDLE_')) t.set({ base: 'CONNECTED_UNKNOWN' });

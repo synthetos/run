@@ -4,7 +4,8 @@
  */
 import { expect, it } from 'vitest';
 import { runUntil } from './jobHarness.ts';
-import { FILE, REFUSED, RESET, VERIFY, connected, count, cutting, done, fromElsewhere, open } from './restartHarness.ts';
+import type { SessionIntent } from '../src/session/types.ts';
+import { FILE, REFUSED, RESET, SWITCHES, VERIFY, connected, count, cutting, done, fromElsewhere, open } from './restartHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
 const jog = { intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 300 } as const;
@@ -73,6 +74,36 @@ it.each([false, true])('refused twice, restarted %s: the position is in doubt, a
   if (restart) await done(h, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }, 500);
   expect(h.session.snapshot).toMatchObject({ base: 'IDLE_UNHOMED', overlays: [] });
   expect(count(h)).toMatchObject({ trusted: true, zeros: open('doubt') });
+});
+
+const MOVES: Record<string, { readonly from?: SessionIntent; readonly move: SessionIntent; readonly held?: true }> = {
+  'a jog': { move: { intent: 'jog', axes: { x: 1 }, distanceMm: 60, feed: 300 } },
+  'a held jog': { move: { intent: 'jog', axes: { x: 1 }, distanceMm: null, feed: 300, owner: 'workspace', holdId: 'one' }, held: true },
+  'Go to zero': { from: { intent: 'jog', axes: { x: 1 }, distanceMm: 100, feed: 1000 }, move: { intent: 'goToZero', axes: ['x'], safeZ: 0 } },
+  homing: { move: { intent: 'home', axes: ['x', 'y', 'z'] } },
+};
+
+it.each(Object.keys(MOVES).flatMap((name) => [[name, 2], [name, Infinity]] as const))('during %s, %d refusals: the move still ends, and only then is the position in doubt (RT-2)', async (name, refusals) => {
+  const { from, move, held } = MOVES[name]!;
+  const { h, mute } = await connected({}, { eeprom: SWITCHES });
+  expect(h.session.read(['x', 'y', 'z'])).toEqual({ allowed: true });
+  await h.run(500);
+  if (from) await done(h, from, 9000);
+  expect(h.session.request(move)).toEqual({ allowed: true });
+  await h.run(300);
+  const reads = damaged(h, refusals);
+  mute(true);
+  expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'), 30_000)).toBe(true);
+  mute(false);
+  expect(h.session.read(['stat'])).toEqual({ allowed: true });
+  expect(await runUntil(h, () => reads.asked >= 2 && h.session.state.positionCount.look !== true, 3000, 1)).toBe(true);
+  if (!held) expect(h.session.state.motion).not.toBeNull();
+  expect(await runUntil(h, () => h.session.state.motion === null && h.session.state.positionCount.look === undefined && h.session.state.expected.length === 0, 60_000)).toBe(true);
+  await h.run(500);
+  const doubted = refusals === Infinity;
+  expect(h.session.snapshot).toMatchObject({ overlays: doubted ? ['UNKNOWN'] : [], fault: null, motion: null });
+  expect(h.session.snapshot.base).not.toBe('JOGGING');
+  expect(count(h).zeros).toEqual(doubted ? open('doubt') : {});
 });
 
 it('refused twice after a restart: the heartbeat is off, so the next silence asks again and finds it', async () => {
