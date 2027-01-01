@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
 import { ownTools } from './ownTools.ts';
-import { PORT, session } from './jobFlow.ts';
+import { PORT, phase, session } from './jobFlow.ts';
 
 const square = (tool: string, size: number) => ['G21 G90 G17', ...(tool ? [tool] : []), 'S10000 M3', 'G0 Z5', 'G0 X4 Y4', 'G1 Z-1 F200', `G1 X${size} F900`, `G1 Y${size}`, 'G1 X4', 'G1 Y4', 'G0 Z5', 'M5', 'M30'].join('\n');
 const step = (page: Page, id: string) => page.locator(`[data-job-step="${id}"]`);
@@ -104,12 +104,16 @@ test('Zero set in G55 does not tick the step of a file that cuts in G54', async 
   const worker = await board(page);
   expect(await motion(worker, { op: 'selectCoord', system: 2 })).toMatchObject({ ok: true });
   await openFile(page, 'g54.nc', square('G54 T1 M6', 12));
-  await step(page, 'zero').click();
+  // The name is shown before the check, and the zero buttons go off for the check.
+  await expect.poll(() => phase(worker)).toBe('ready');
   const card = page.locator('[data-job-panel="zero"]');
   const press = page.getByRole('button', { name: 'Set X, Y and Z work zero here', exact: true });
   await expect(press).toBeEnabled();
   await press.click();
   await expect.poll(async () => (await session(worker) as unknown as { notices: { workZeros?: object } }).notices.workZeros).toMatchObject({ 2: { x: 0, y: 0, z: 0 } });
+  // In the Zero step itself the button waits until G54 is selected (select-system.fake-serial.ts).
+  await step(page, 'zero').click();
+  await expect(press).toBeDisabled();
   await expect(card.locator('.zero-act')).toContainText('Jog the tool to the blue point');
   await step(page, 'check').click();
   await expect(step(page, 'zero')).not.toHaveAttribute('data-state', 'done');

@@ -5,12 +5,14 @@ import {
 } from '@synthetos/safety';
 import { forgetBoardModes } from '../boardModes.ts';
 import { jobEvent, patchJob } from '../jobState.ts';
+import { zerosGoneOnWith } from '../jobTravel.ts';
 import { receipt, resumeSteps } from './resumeCheck.ts';
-import { POLL_TOKENS, requestPoll } from '../motion.ts';
+import { clearUnsent, POLL_TOKENS, requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
 import { OVERRIDE_TOKENS, type OverrideState } from '../overrides/model.ts';
 import { lineGivenUp, settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
+import { startBlock } from '../zeroBlock.ts';
 import { type JobLayerTx } from './contract.ts';
 import { owedMove, takeBackStep } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -73,14 +75,30 @@ function stillAnswering(t: JobLayerTx): boolean {
   return true;
 }
 
+/** What the board and its zeros say against going on now. */
+function boardRefusal(t: JobLayerTx, j: JobState, held: boolean): Decision | null {
+  if (owesAnswer(t.s, held) || stillAnswering(t) || t.s.positionCount.look !== undefined) return deny('The controller is still answering.', 'Wait a moment.');
+  const zero = startBlock(t.s, j.report);
+  return zero === null ? null : deny(zero.text, 'Use Stop job to end the job.');
+}
+
 /** Resume a paused or stopped job (the matrix has allowed `resume`: HELD or PROGRAM_PAUSED, no overlay). */
 export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
+  const decision = resume(t, request, at);
+  // "Not sent" spoke of the press before this one. A check that only starts here (`check`) may still refuse the Resume:
+  // its answer comes here again, with the receipt, and decides.
+  if (decision.allowed && (receipt(request) !== undefined || !t.s.job?.check)) clearUnsent(t);
+  return decision;
+}
+
+function resume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
   const s = t.s;
   const j = s.job;
   /* c8 ignore next -- the reducer calls this only for an active job */
   if (j === null) return deny('No job is paused.', 'Nothing to do.');
   const held = s.live.hold !== undefined && s.live.hold !== 0;
-  if (owesAnswer(s, held) || stillAnswering(t)) return deny('The controller is still answering.', 'Wait a moment.');
+  const refused = boardRefusal(t, j, held);
+  if (refused !== null) return refused;
   switch (j.phase) {
     case 'paused':
     case 'programStop':
@@ -176,7 +194,7 @@ function returnToJob(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'r
   if (tc.flood) steps.push({ line: 'M8', intent: 'resume' });
   if (steps.some((x) => motionLineKind(x.line) === undefined)) return deny('The way back is out of range.', 'Stop the job.');
   if (moved && (tc.dist === undefined || tc.units === undefined)) return deny("The job's distance mode or units are not known, so they cannot be put back after the return.", 'Stop the job.');
-  patchJob(t, { phase: 'resuming', resumeSteps: steps, passed: tc.index, confirmed: 0 });
+  patchJob(t, { phase: 'resuming', resumeSteps: steps, passed: tc.index, confirmed: 0, lastZeros: zerosGoneOnWith(s) });
   jobEvent(t, at, 'toolchange', `Resuming after the tool change${steps.length > 0 ? `: ${steps.map((x) => x.line).join(', ')}` : ''}.`, (s.job as JobState).lines[tc.index]?.sourceLine);
   nextResumeStep(t, at);
   return ALLOWED;

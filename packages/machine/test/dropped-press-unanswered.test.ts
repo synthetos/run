@@ -36,13 +36,19 @@ it.each<[string, SessionIntent, Record<string, string>]>([
   ['Set zero, only one of two axes at 0', zero, { pos: point('pos', 0, 3) }],
   ['a temporary offset, X still at 1.5', temp, { pos: point('pos', 1.5) }],
   ['clear the temporary offset, still there', clear, { g92: point('g92', 0, 2) }],
-  ['another coordinate system, still G54', g55, { coor: '{"r":{"coor":1},"f":[3,0,10]}' }],
   ['Set machine position: no read shows it', machine, { pos: point('pos', 0), mpo: point('mpo', 0) }],
 ])('not answered and not shown: %s', (_, press, board) => {
   const d = unansweredThen(press, board);
   expect(d.state.notices.change).toMatchObject(NOT_VERIFIED);
   expect(d.state.notices.change?.workZero).toBeUndefined();
   expect(d.state.notices.position?.by).not.toBe('hand');
+});
+
+it('a selection the board did not take names its system; one that is not read back does not', () => {
+  const still = unansweredThen(g55, { coor: '{"r":{"coor":1},"f":[3,0,10]}' });
+  expect(still.state.notices.change).toMatchObject({ ...NOT_VERIFIED, text: 'G55 was not selected. Press again.' });
+  const unread = unansweredThen(g55, { coor: '{"r":{"coor":null},"f":[3,100,10]}' });
+  expect(unread.state.notices.change).toMatchObject(NOT_VERIFIED);
 });
 
 it.each<[string, SessionIntent, Record<string, string>]>([

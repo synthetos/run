@@ -31,6 +31,8 @@ export interface StopSession {
   beforeActuation?: () => void;
   subscribe(listener: () => void): unknown;
   stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow', from?: StopSource): Promise<StopAck['accepted']>;
+  /** False when the last port did not close. Without it a Disconnect is never quiet for the other tabs. */
+  portReleased?(): Promise<boolean>;
 }
 
 export type { LockState } from './machineLock.ts';

@@ -7,12 +7,13 @@ import { startFingerprint } from '../src/workspace/run/startConfirmation.ts';
 import { confirmFor, EN_APPROVED, JOBS_RELEASE, load, runUntil } from '../../../packages/machine/test/jobHarness.ts';
 import { harness } from '../../../packages/machine/test/sessionHarness.ts';
 import { PORT } from '../../../packages/machine/test/simTransport.ts';
+import type { CutSystems } from '@synthetos/gcode';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { boardZeroCheck } from '../src/workspace/boardZeroCheck.ts';
 import { pathZero, toolInPath } from '../src/preview/livePlacement.ts';
 import { PLANNED_FRAME } from '../src/preview/pathFrame.ts';
 import { liveFrame, type LiveFrame } from '../src/preview/sceneModel.ts';
-import { cutShift, cutZero, cutZeroText, pathInSystem, zeroedHere } from '../src/workspace/cutZero.ts';
+import { cutShift, cutZero, cutZeroText, pathInSystem, systemToSelect, zeroedHere } from '../src/workspace/cutZero.ts';
 import { activeJobStore, reviseJob, SEED_JOB } from '../src/workspace/jobModel.ts';
 import type { ZeroPoint } from '../src/workspace/jobUi.ts';
 import type { Snapshot } from './jobFixtures.ts';
@@ -66,14 +67,14 @@ it('only X zeroed: the row stays until Y and Z are zeroed too (ZR-1a)', async ()
   expect(r.setHere()).toBe(true);
 });
 
-it('a reset, Acknowledge and "It hasn\'t moved" bring the row back for good (ZR-1b)', async () => {
+it('a reset, Acknowledge and Set position bring the row back for good (ZR-1b)', async () => {
   const r = await rig(PLAIN);
   await r.zero('x', 'y', 'z');
   expect(r.setHere()).toBe(true);
   r.h.device.receive(0x18, false);
   await r.h.run(4000);
   await r.ask({ intent: 'ackFault' });
-  await r.ask({ intent: 'positionVerify' });
+  await r.ask({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] });
   expect(r.h.session.snapshot.overlays).toEqual([]);
   expect(r.setHere()).toBe(false);
 });
@@ -86,6 +87,19 @@ it('zeroed in G55, the file cuts in G54: the zero, the plan and the row are G54\
   expect(r.setHere()).toBe(false);
   expect(r.against(HERE).state).toBe('differs');
   expect(r.against(OLD_G54).state).toBe('match');
+});
+
+it('names the system to select only while the board is in another one than the file\'s single one (SY-4)', async () => {
+  const r = await rig(G54);
+  const select = (systems: CutSystems['systems']) => systemToSelect(r.h.session.snapshot as unknown as Snapshot, { systems, known: true });
+  expect(select(['G54'])).toBeNull();
+  await r.ask(G55);
+  expect(select(['G54'])).toBe('G54');
+  expect(select(['G55'])).toBeNull();
+  expect(select(['board'])).toBeNull();
+  expect(select([])).toBeNull();
+  expect(select(['G54', 'G55'])).toBeNull();
+  expect(systemToSelect(null, { systems: ['G54'], known: true })).toBeNull();
 });
 
 it('a file that names none cuts in the board\'s own system; its M30 puts the board back in G54 for the second start', async () => {
@@ -178,6 +192,17 @@ it('no shift without one known system, and none in a job whose reports leave the
   expect(cutShift(s)).toEqual([0, 0, 0]);
 });
 
+it('no shift for a file that takes away the G92 the board has (WZ-5)', async () => {
+  const r = await rig(G54);
+  await r.ask(G55);
+  const now = () => r.h.session.snapshot as unknown as Snapshot;
+  const clears = { systems: ['G54'], known: true, clears: true } as const;
+  expect(cutShift(now(), clears)).toEqual([3, 3, 3]);
+  await r.ask({ intent: 'tempOffset', axes: ['z'] });
+  expect(cutShift(now(), clears)).toEqual([0, 0, 0]);
+  expect(cutShift(now(), { systems: ['G54'], known: true })).toEqual([3, 3, 3]);
+});
+
 it('a plan from the stock is not compared either', async () => {
   const r = await rig(G54.replace('M30', 'G55\nG1 X1\nM30'));
   activeJobStore.value.value = reviseJob(SEED_JOB, {});
@@ -219,7 +244,7 @@ type Three = readonly [number, number, number];
 function readings(coor: number, ofs: Three, g92: Three | null, inch = false) {
   const group = ([x, y, z]: Three, k = 1) => ({ status: 0, value: { x: Number((x / k).toFixed(3)), y: Number((y / k).toFixed(3)), z: Number((z / k).toFixed(3)) } });
   const k = inch ? 25.4 : 1;
-  const s = { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
+  const s = { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], positionCount: { trusted: true, zeros: {}, start: null }, values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
   return counting(s, ofs, inch);
 }
 
@@ -326,14 +351,17 @@ it('a G92 that was not read leaves nothing to compare, and the numbers stay', ()
   expect(cutZeroText(cut)).toBe('X 3.000 Y 11.000 Z 0.000 (machine)');
 });
 
-it('after the M30 of a job with a G92, on the simulated board: nothing is compared until a zero is set', async () => {
-  const text = G54.replace('G1 Z-1', 'G92 X5\nG1 Z-1');
+it.each([
+  ['in G55: nothing is compared until a zero is set', G54.replace('G54', 'G55'), false],
+  ['with a G92 done long ago: nothing either', G54.replace('G0 X0', 'G92 X5\nG0 X0'), false],
+  ['with a G92 still queued as the M30 was read: compared at once', G54.replace('G1 Z-1', 'G92 X5\nG1 Z-1'), true],
+])('after the M30 of a job %s', async (_name, text, compared) => {
   const r = await rig(text);
   await r.run();
   const next = { systems: ['G54'], known: true } as const;
   const now = () => r.h.session.snapshot as unknown as Snapshot;
-  expect(cutZero(now(), next).known).toBe(false);
-  expect(boardZeroCheck(now(), OLD_G54, next).zero).toMatchObject({ comparable: false });
+  expect(cutZero(now(), next).known).toBe(compared);
+  if (!compared) expect(boardZeroCheck(now(), OLD_G54, next).zero).toMatchObject({ comparable: false });
   await r.zero('x', 'y', 'z');
   expect(zeroedHere(now(), next)).toBe(true);
   expect(cutZero(now(), next).known).toBe(true);

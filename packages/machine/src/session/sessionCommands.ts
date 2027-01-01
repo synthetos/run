@@ -64,8 +64,8 @@ export abstract class SessionCommands {
    * (the probe has started) or the attempt failed.
    */
   connect(port: PortSelector, options: { readonly expectedDeviceId?: string | null; readonly unknown?: boolean | 'update' } & InterruptedRecords = {}): Promise<ConnectOutcome> {
-    const { interruptedHomes, interruptedJobs, previousBoards, settledBoards } = options;
-    const decision = this.decide({ intent: 'connect', port, expectedDeviceId: options.expectedDeviceId ?? null, unknown: options.unknown ?? false, interruptedHomes, interruptedJobs, previousBoards, settledBoards });
+    const { interruptedHomes, interruptedJobs, previousBoards, settledBoards, zeroRecords } = options;
+    const decision = this.decide({ intent: 'connect', port, expectedDeviceId: options.expectedDeviceId ?? null, unknown: options.unknown ?? false, interruptedHomes, interruptedJobs, previousBoards, settledBoards, zeroRecords });
     if (!decision.allowed) return Promise.resolve({ ok: false, code: 'denied', decision });
     const epoch = this.state.epoch;
     // Settles on the first snapshot that leaves PORT_REQUEST/OPENING for this epoch, or moves to another one.
@@ -110,6 +110,11 @@ export abstract class SessionCommands {
    */
   reportDrift(epoch: number): void {
     this.dispatch({ type: 'driftDetected', epoch });
+  }
+
+  /** The restore after an update is over: the question about the position, left open for it, is asked now (SAFETY §4.8). */
+  restoreEnded(): void {
+    this.dispatch({ type: 'restoreEnded', epoch: this.state.epoch });
   }
 
   /** The user kept the board's settings as the reference (C23): NEEDS_REVIEW for the link `epoch` is resolved (OD-13 §5). */

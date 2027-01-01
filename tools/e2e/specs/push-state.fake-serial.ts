@@ -13,6 +13,7 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { open, phase, press, settled, startQuestion } from './jobFlow.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
+import { openPoweredBoard } from './poweredBoard.ts';
 
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
 
@@ -55,7 +56,9 @@ async function connect(page: Page, options: { readonly board?: Record<string, un
   await page.setViewportSize({ width: 1440, height: 900 });
   const worker = await machineWorker(page);
   if (options.board !== undefined) await nextBoard(worker, options.board);
-  expect(await request(worker, { v: 3, kind: 'open', port: PORT, ...(options.unknown === true ? { previousSessionEnded: true } : {}) })).toMatchObject({ ok: true });
+  // X still homed: a board that did not restart, so "Position is right" is an answer.
+  if (options.unknown === true && options.board === undefined) await openPoweredBoard(worker, [], { homed: ['x'] }, true);
+  else expect(await request(worker, { v: 3, kind: 'open', port: PORT, ...(options.unknown === true ? { previousSessionEnded: true } : {}) })).toMatchObject({ ok: true });
   // These specs drive the Advanced pane (tabs); Simple is the default (OD-13).
   await page.locator('[data-action="ui-level-advanced"]').click();
   await expect.poll(async () => (await session(worker)).reports.phase, { timeout: 10_000 }).toBe('done');

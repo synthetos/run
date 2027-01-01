@@ -6,6 +6,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { c40, c41, c41ZeroFirst } from '@synthetos/safety';
+import { selectFirstLabel } from '../zeroSystem.ts';
 import type { TravelAsk } from './readyModel.ts';
 import { ChoiceModal, Details, type Choice } from './ChoiceModal.ts';
 import { travelPastText, travelUncheckedText } from './runCopy.ts';
@@ -31,6 +32,11 @@ function words(ask: TravelAsk, zeroFirst: boolean) {
     full: c41({ axis: ask.axis, line: ask.line, reach: ask.reach, limit: ask.limit, unit: ask.unit, more: ask.more }) };
 }
 
+/** While the board is in another system than the file cuts in, the system comes before the zero (SY-4). */
+function zeroChoice(system: string | null): Pick<Choice, 'id' | 'label'> {
+  return system === null ? { id: 'travel-zero', label: 'Set work zero first' } : { id: 'travel-select', label: selectFirstLabel(system) };
+}
+
 export function TravelModal({ ask, start, texts = [], wait = false, onHome, onZero, onStart, onCancel }: TravelModalProps): ComponentChild {
   const past = ask.kind === 'past';
   // The board's work zero is not the plan's: that is the likely cause, so setting it leads.
@@ -41,7 +47,7 @@ export function TravelModal({ ask, start, texts = [], wait = false, onHome, onZe
     { id: 'travel-cancel', label: 'Cancel', onClick: onCancel },
     ...(past && onHome !== undefined ? [{ id: 'travel-home', label: `Home ${ask.axis}`, onClick: onHome }] : []),
     { id: 'travel-start', label: 'Start anyway', primary: !zeroFirst, disabled: wait, guarded: true, onClick: onStart },
-    ...(zeroFirst ? [{ id: 'travel-zero', label: 'Set work zero first', primary: true, onClick: onZero }] : []),
+    ...(zeroFirst ? [{ ...zeroChoice(ask.select ?? null), primary: true, onClick: onZero }] : []),
   ];
   return h(ChoiceModal, { onDismiss: onCancel, focusCancel: true, title, body, safety, details: h(Details, { texts: [{ safety, text: full }, ...texts] }), more: start, choices });
 }

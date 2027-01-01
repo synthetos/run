@@ -32,7 +32,7 @@ export interface ReadyItem {
 
 /** A move past the travel of an axis that is not homed (C41), or a travel that could not be checked (C40). */
 export type TravelAsk =
-  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; /** Only another work zero can help (travelHelp.ts). */ readonly toZero?: boolean; readonly zeroFirst?: boolean }
+  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; /** Only another work zero can help (travelHelp.ts). */ readonly toZero?: boolean; readonly zeroFirst?: boolean; /** The file's system, when the board is in another: it comes before the zero. */ readonly select?: string | null }
   | { readonly kind: 'unchecked'; readonly why: string; readonly text: string };
 
 export interface ReadyInput {
@@ -51,6 +51,8 @@ export interface ReadyInput {
     | { readonly state: 'done'; readonly lines: number; readonly toolChanges: number; readonly seconds: number | null };
   /** Plan versus board work zero: `match`, `differs` (C31), `unknown` (not read), or null before connecting. */
   readonly zero: { readonly comparison?: readonly string[]; /** How far from the plan, null without one (zeroNote.ts). */ readonly distance?: string | null; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean; /** X, Y and Z were zeroed here, in the system the file cuts in (cutZero.ts zeroedHere). */ readonly setHere?: boolean; /** The file has no single zero to compare. */ readonly several?: boolean } | null;
+  /** Why the session refuses Start until a zero is set again (zeroAgain.ts), or null. */
+  readonly zeroAgain?: string | null;
   /** All of X, Y and Z homed (or set), false when not, null when not known. */
   readonly homed: boolean | null;
   readonly homedBy: 'homing' | 'hand' | undefined;
@@ -127,11 +129,11 @@ function fileItem(input: ReadyInput): ReadyItem {
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
 }
 
-function placementItems(input: ReadyInput): ReadyItem[] {
-  const rows = zeroItem(input);
-  if (!input.stockWarning) return rows;
-  const leadsToZero = rows.some(row => row.actions.includes(GO_TO_ZERO));
-  return [...rows, {
+/** `zeroRows`: what the list says of the zero. One Go to Zero is enough. */
+function cutItem(input: ReadyInput, zeroRows: readonly ReadyItem[]): ReadyItem[] {
+  if (!input.stockWarning) return [];
+  const leadsToZero = zeroRows.some(row => row.actions.includes(GO_TO_ZERO));
+  return [{
     id: 'cut', label: 'Cut', mark: 'needs', summary: input.stockWarning.replace(/^The cut goes /, 'Goes '),
     actions: leadsToZero ? [] : [GO_TO_ZERO],
   }];
@@ -220,20 +222,34 @@ function tickParts(input: ReadyInput): TickPart[] {
   return [...before, ...tool, ...spindle];
 }
 
+/**
+ * The file and its zero. With a zero to set again that comes first, in place of the plan's comparison, and what was
+ * worked out with the old zero (the travel, a Z zero that is too high, a cut past the edge) waits for the new one.
+ */
+function fileItems(input: ReadyInput): { readonly first: ReadyItem[]; readonly zero: ReadyItem[] } {
+  const { zeroAgain, check } = input;
+  if (!zeroAgain) {
+    const rows = zeroItem(input);
+    return { first: [fileItem(input), travelItem(input)], zero: [...rows, ...cutItem(input, rows)] };
+  }
+  const again: ReadyItem = { id: 'zero', label: 'Work zero', mark: 'blocked', summary: zeroAgain, actions: [GO_TO_ZERO] };
+  return { first: check.state === 'blocked' && check.lowerZero ? [again] : [again, fileItem(input)], zero: [] };
+}
+
 /** The list and what Start needs, from what the page knows now. */
 export function readyModel(input: ReadyInput): ReadyModel {
   const machine = machineItem(input);
-  const tick = input.check.state !== 'done' || machine !== null ? [] : tickParts(input);
+  const tick = input.check.state !== 'done' || machine !== null || input.zeroAgain ? [] : tickParts(input);
   const inSpindle = tick.includes('tool');
+  const { first, zero } = fileItems(input);
   const items: ReadyItem[] = [
     ...(machine === null ? [] : [machine]),
-    fileItem(input),
-    travelItem(input),
+    ...first,
     ...(input.modes === null ? [] : [{ id: 'modes' as const, label: 'Board modes', mark: 'done' as const, summary: `${input.modes}.`, actions: [], note: 'modes' }]),
     ...toolItems(input, inSpindle),
     feedsItem(input),
     positionItem(input),
-    ...placementItems(input),
+    ...zero,
     ...spindleItem(input),
   ];
   const blocked = items.some((i) => i.mark === 'blocked' || i.mark === 'waiting');

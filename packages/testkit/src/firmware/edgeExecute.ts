@@ -1,9 +1,10 @@
 /** Ordered block execution, coordinate changes and homing for the edge-next model. */
 import '../marker.ts';
+import { ModelGapError } from './common.ts';
 import { motionInputStatus, type GcodeInput } from './gcodeInput.ts';
 import { AXES, zeroVec, type Vec } from './motion.ts';
 import { outputsInhibited } from './edgeCycle.ts';
-import { unitFactor, coordOffset, resolveTarget, straight, arc, queueMove, queueBlock, queueCommand, programStop, programEnd } from './edgeMoves.ts';
+import { unitFactor, coordOffset, resolveTarget, straight, arc, queueMove, queueBlock, queueCommand, noteOffsetCommand, programStop, programEnd } from './edgeMoves.ts';
 import { boardTime, respond } from './edgeOutput.ts';
 import { ST, edge45007OrLater } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
@@ -29,6 +30,9 @@ export function executeBlock(board: EdgeState, g: GcodeInput): number {
     if (p < 0) return ST('P_WORD_IS_NEGATIVE');
     queueBlock(board, { kind: 'dwell', ms: p * 1000, line: gm.linenum });
   }
+  const tool = toolLength(board, g);
+  if (tool !== 0) return tool;
+  if (g.coord !== undefined || g.nextAction === 'setOrigin' || g.nextAction === 'resetOrigin') noteOffsetCommand(board);
   applyModes(board, g);
   const status = runAction(board, g, hasAxes);
   // cm_set_absolute_override(false) captures the offsets in force, also after a refused action (gcode_parser.c:723).
@@ -150,6 +154,23 @@ function queueOutputs(board: EdgeState, g: GcodeInput): void {
   }
 }
 
+/**
+ * Model limit LIM-EN-TOOL-LENGTH: `cm_tool_offset_set()` and `cm_tool_offset_cancel()` (@cite 450.08
+ * cm_coords.c:729-750). Units of the same block count already; nothing moves.
+ */
+function toolLength(board: EdgeState, g: GcodeInput): number {
+  const gm = board.gm;
+  if (g.toolLength === undefined) return 0;
+  if (g.toolLength === 'cancel') {
+    gm.toolOffset = zeroVec();
+    return 0;
+  }
+  if (g.target.every((t) => t === undefined)) return ST('GCODE_AXIS_IS_MISSING');
+  if (g.target.some((t, i) => i >= 3 && t !== undefined)) throw new ModelGapError('edge-next G43.1 with A, B or C');
+  gm.toolOffset = gm.toolOffset.map((v, i) => (g.target[i] === undefined ? v : g.target[i] * unitFactor(board, g.units, i))) as Vec;
+  return 0;
+}
+
 function applyModes(board: EdgeState, g: GcodeInput): void {
   const gm = board.gm;
   if (g.plane !== undefined) gm.plane = g.plane;
@@ -172,7 +193,7 @@ function setCoord(board: EdgeState, g: GcodeInput): number {
     const t = g.target[i];
     if (t === undefined) continue;
     const name = `g${coord}${AXES[i] as string}`;
-    const value = g.l === 2 ? t * unitFactor(board, undefined, i) : (pos[i] as number) - t * unitFactor(board, undefined, i) - (gm.g92Enabled ? (gm.g92[i] as number) : 0);
+    const value = g.l === 2 ? t * unitFactor(board, undefined, i) : (pos[i] as number) - t * unitFactor(board, undefined, i) - (gm.g92Enabled ? (gm.g92[i] as number) : 0) - (gm.toolOffset[i] as number);
     board.settings.setRam(name, value);
     board.settings.persist(name);
   }
@@ -228,7 +249,8 @@ function runAction(board: EdgeState, g: GcodeInput, hasAxes: boolean): number {
       break;
     }
     case undefined:
-      status = runMotion(board, g, hasAxes);
+      // The axis words of G43.1 set the tool length; they move nothing.
+      if (g.toolLength !== 'set') status = runMotion(board, g, hasAxes);
       break;
     default:
       break;
@@ -272,7 +294,7 @@ function setOrigin(board: EdgeState, g: GcodeInput): void {
   const pos = gm.position;
   for (let i = 0; i < 6; i++) {
     const t = g.target[i];
-    if (t !== undefined) gm.g92[i] = (pos[i] as number) - (coordOffset(board, gm.coord)[i] as number) - t * unitFactor(board, undefined, i);
+    if (t !== undefined) gm.g92[i] = (pos[i] as number) - (coordOffset(board, gm.coord)[i] as number) - (gm.toolOffset[i] as number) - t * unitFactor(board, undefined, i);
   }
   gm.g92Enabled = true;
 }

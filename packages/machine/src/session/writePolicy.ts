@@ -20,6 +20,7 @@ import { manualWriteRefusal } from './spindleGuard.ts';
  * upstream asks for. A refusal is reported as a FAULT (the code path that
  * built the bytes is the bug, SAFETY §3).
  */
+import { lookWritableIn } from './afterSilence.ts';
 import { rotaryAvailable } from './homedAxes.ts';
 import { BYTE, SPLICE_GUARD_LINE } from '@synthetos/protocol';
 import { allowed, type Intent, type Release } from '@synthetos/safety';
@@ -55,6 +56,8 @@ export interface WriteContext {
    * session is making now. Absent: no configuration line is ever accepted.
    */
   readonly reportWritable?: (line: string) => boolean;
+  /** True when this line is the read of the running time after a silence, being sent now (afterSilence.ts). */
+  readonly lookWritable?: (line: string) => boolean;
   /**
    * Phase 3 jobs (SAFETY §4.4a): true when this text is exactly the job line the session is writing now (the
    * sanitised `SentLine.text` at the index the reducer emitted). Absent: no job line is ever accepted.
@@ -146,6 +149,7 @@ function bootOrJobVerdict(text: string, context: WriteContext): WriteVerdict | u
 }
 
 function configurationVerdict(text: string, context: WriteContext): WriteVerdict | undefined {
+  if (context.lookWritable?.(text.slice(0, -1)) === true) return { ok: true, kind: 'get', token: 'rt' };
   // The report-configuration kind: one of its exact shapes, and exactly the step in progress.
   if (text.endsWith('\n') && reportLineShape(text.slice(0, -1))) {
     if (context.reportWritable === undefined) return { ok: false, reason: 'report configuration is not allowed in this release' };
@@ -327,6 +331,7 @@ export function checkWrite(
   const verdict = phase1WriteVerdict(bytes, {
     readable: (token) => readableNow(emitted, token),
     enqAllowed: enqAllowedNow(current),
+    lookWritable: (line) => lookWritableIn(emitted, line),
     motion: release.motion,
     ...(release.settings === true ? { settingWritable: (token: string, value: number) => settingWritableIn(current, token, value) } : {}),
     ...(release.reports === true ? { reportWritable: (line: string) => reportWritableIn(current, line) } : {}),

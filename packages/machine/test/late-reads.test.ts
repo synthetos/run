@@ -6,6 +6,7 @@
  * At a program stop nothing else is read, so nothing but the session itself brings that proof.
  */
 import { describe, expect, it } from 'vitest';
+import { RT_PROBE_LINE } from '../src/index.ts';
 import { jobHarness, runUntil, start, writes } from './jobHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
@@ -54,9 +55,10 @@ describe.each(TOKENS)('%s', (token) => {
     for (let i = 0; i < times; i++) expect(await read(h, token)).toBe(false);
     const from = writes(h).length;
     expect([await read(h, token), await read(h, token)]).toEqual([true, true]);
-    // One read of another name goes ahead, once.
-    const lines = writes(h).slice(from);
-    expect(lines).toEqual([expect.not.stringMatching(token), get(token), get(token)]);
+    // At most one read of another name goes ahead, besides the running time that is read after each silence.
+    const lines = writes(h).slice(from).filter((line) => line !== RT_PROBE_LINE);
+    expect(lines.slice(-2)).toEqual([get(token), get(token)]);
+    expect(lines.length).toBeLessThanOrEqual(3);
     expect(h.session.state.expected).toEqual([]);
     expect(h.session.state.fault).toBeNull();
   });
@@ -72,7 +74,7 @@ describe.each(TOKENS)('%s', (token) => {
     expect(await runUntil(h, () => writes(h).lastIndexOf(get(token)) > from + 1, 3000, 1)).toBe(true);
     expect(at(h, token)).toBe(before);
     expect(await runUntil(h, () => at(h, token) > before, 1000, 1)).toBe(true);
-    expect(h.session.state.expected).toEqual([]);
+    expect(h.session.state.expected.filter((e) => e.token !== 'rt')).toEqual([]);
     expect(h.session.state.fault).toBeNull();
   });
 });

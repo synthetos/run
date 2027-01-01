@@ -50,8 +50,8 @@ interface Link {
   inner: Transport | null;
   guarded: GuardedTransport | null;
   closing: boolean;
-  /** Settles when the link is fully closed. */
-  closed: Promise<void> | null;
+  /** Settles when the link is fully closed; false when closing its port failed. */
+  closed: Promise<boolean> | null;
   /** The wire transcript of this link, from the moment its port opened (P1-08). */
   wire: EventLog | null;
 }
@@ -113,11 +113,12 @@ export class SessionExecutor extends SessionCommands {
 
   /**
    * Settles once the last link's port is closed (at once when no link is closing). The flasher waits for it before
-   * it opens the same port in bootloader role: a port that is still closing cannot be opened again.
+   * it opens the same port in bootloader role: a port that is still closing cannot be opened again. False when the
+   * close failed: the port may still be held.
    */
-  portReleased(): Promise<void> {
+  portReleased(): Promise<boolean> {
     const link = this.#link;
-    return link !== null && link.closing && link.closed !== null ? link.closed : Promise.resolve();
+    return link !== null && link.closing && link.closed !== null ? link.closed : Promise.resolve(true);
   }
 
   /** Disconnect. Resolves once the port is closed (or at once when the matrix denies it). */
@@ -347,7 +348,7 @@ export class SessionExecutor extends SessionCommands {
     // Every queued line belongs to this link or an older one: none of them may be written now.
     this.#lines.length = 0;
     const guarded = link.guarded;
-    link.closed = guarded === null ? Promise.resolve() : guarded.close().catch(() => undefined);
+    link.closed = guarded === null ? Promise.resolve(true) : guarded.close().then(() => true, () => false);
   }
 
   // --- Writing --------------------------------------------------------------

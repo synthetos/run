@@ -339,14 +339,14 @@ describe('end to end on the flashable board: session → bootloader → flash �
       return value as T;
     };
     // No link yet: nothing holds the port.
-    await expect(session.portReleased()).resolves.toBeUndefined();
+    await expect(session.portReleased()).resolves.toBe(true);
     const connected = session.connect(PORT);
     await run(3000);
     expect((await connected).ok).toBe(true);
     await run(3000);
     expect(session.snapshot.identity?.fb).toBe(450.01);
     // Open and not closing: nothing to wait for.
-    await expect(session.portReleased()).resolves.toBeUndefined();
+    await expect(session.portReleased()).resolves.toBe(true);
     const before = session.snapshot;
     expect(session.flashDecision().allowed).toBe(true);
     expect(session.snapshot).toBe(before);
@@ -354,7 +354,7 @@ describe('end to end on the flashable board: session → bootloader → flash �
     await run(500);
     expect(session.snapshot.base).toBe('NOT_CONNECTED');
     // The link closed after {"boot":1}: the flasher waits for this before it opens the port in bootloader role.
-    await expect(until(session.portReleased())).resolves.toBeUndefined();
+    await expect(until(session.portReleased())).resolves.toBe(true);
     expect(session.snapshot.notices.bootloaderEntered?.port).toEqual(PORT);
     expect(board.state).toBe('bootloader');
 

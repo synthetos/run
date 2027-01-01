@@ -7,6 +7,7 @@ import { type Decision, type MatrixSnapshot } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { BOARD_MODES_UNKNOWN } from '../boardModes.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
+import { COUNT_TRUSTED } from '../positionCount.ts';
 import {
   READY_BASES,
   type SessionState
@@ -59,6 +60,7 @@ export function initialState(deps: ReducerDeps): SessionState {
     probeZ: PROBE_CLOSED,
     boardModes: BOARD_MODES_UNKNOWN,
     alarmRestore: null,
+    positionCount: COUNT_TRUSTED,
   });
 }
 

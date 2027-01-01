@@ -34,16 +34,19 @@ export function cutShort({ live }: Snapshot): boolean {
 export function positionQuestion(s: Snapshot, { lostHere = false, notReloaded = false }: Pick<LiveView, 'lostHere' | 'notReloaded'>): PositionQuestion {
   const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
   const body = questionDetail(s, alarm, lostHere);
+  // A board that restarted counts from 0 again: the session takes neither answer then (positionCount.ts).
+  const { trusted } = s.positionCount;
   if (s.notices.previousLiveSession && !lostHere && !notReloaded &&!cutShort(s) && !s.notices.limitHit) {
-    return { title: w6ReloadQuestion(), body, verify: w6ReloadVerify(), later: w6ReloadLater(), setPosition: false };
+    return { title: w6ReloadQuestion(), body, verify: trusted ? w6ReloadVerify() : null, later: w6ReloadLater(), setPosition: false };
   }
   const title = s.live.interruptedJob ? w6CutJobQuestion() : w6Question();
-  return { title, body, verify: cutShort(s) ? null : w6Verify(), later: 'Later', setPosition: !alarm && !stalledHomeReport(s) };
+  return { title, body, verify: cutShort(s) || !trusted ? null : w6Verify(), later: 'Later', setPosition: !alarm && !stalledHomeReport(s) };
 }
 
 function questionDetail(s: Snapshot, alarm: boolean, lostHere: boolean): string {
   if (stalledHomeReport(s)) return RESET_AND_RECONNECT;
-  if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AND_RECONNECT].filter(Boolean).join(' ');
+  // Clear alarm needs a trusted position first, so only a reset is left (also when it is the count that is broken).
+  if (alarm && (s.live.interruptedHome || !s.positionCount.trusted)) return [s.notices.limitHit, RESET_AND_RECONNECT].filter(Boolean).join(' ');
   return s.notices.limitHit ?? questionBody(s, lostHere);
 }
 

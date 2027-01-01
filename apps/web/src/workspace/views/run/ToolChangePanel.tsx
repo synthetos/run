@@ -18,11 +18,12 @@ function dialFor(rpm: number | undefined) {
   return matches?.length === 1 ? matches[0]?.setting : null;
 }
 
-export function ToolChangePanel({tool, facts, advanced}: {tool:number|null; facts:FileFacts|undefined; advanced:boolean}) {
+/** `zeroOff`: why Z cannot be zeroed at this stop, in place of the step that asks for it. */
+export function ToolChangePanel({tool, facts, advanced, zeroOff}: {tool:number|null; facts:FileFacts|undefined; advanced:boolean; zeroOff:string|null}) {
   const dial = dialSetting(tool, facts);
   return <ol class="tool-steps">
     <li>Change the bit.</li>
     {dial && <li>Set the router dial to {dial}.</li>}
-    <li>{advanced ? 'Zero Z on the new bit.' : 'Zero Z: press Zero on the Z row.'}</li>
+    <li>{zeroOff ?? (advanced ? 'Zero Z on the new bit.' : 'Zero Z: press Zero on the Z row.')}</li>
   </ol>;
 }

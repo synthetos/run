@@ -17,3 +17,8 @@ export interface Case<E> {
   /** Placeholder → value, applied in order. */
   readonly subs: (example: E) => readonly Sub[];
 }
+
+/** A bare placeholder word, such as `N` or `T`, not part of a longer word. */
+export function bareWord(token: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}_])${token}(?![\\p{L}\\p{N}_])`, 'gu');
+}

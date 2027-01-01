@@ -93,7 +93,7 @@ async function verifyRestore(r: Rig, tokens: Readonly<Record<string, number | st
   const plan = planSettingsWrite('tinyg-en', proposed, board);
   expect(plan.ok ? [] : plan.refused).toEqual([]);
   if (!plan.ok) return;
-  expect(await r.call({ v: 3, kind: 'motion', command: { op: 'positionVerify' } })).toMatchObject({ ok: true });
+  expect(await r.call({ v: 3, kind: 'flash', command: { op: 'restorePositionVerify' } })).toMatchObject({ ok: true });
   for (const { key, to } of plan.changes) {
     const s = session.snapshot;
     const guard = { boardId: 'OLD-1', epoch: s.epoch, fb: 450.07, fbs: null,

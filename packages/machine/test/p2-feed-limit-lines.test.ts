@@ -129,20 +129,6 @@ describe('T-S108: pushed fs and fl lines are not responses, acks or motion, in e
     pushFeedLimit(d, 'FAULT');
   });
 
-  it('STALE: proof of life triggers only the idle recovery read', () => {
-    const d = connected();
-    d.at += W;
-    d.fire('watchdog');
-    expect(d.state.overlays).toContain('STALE');
-    const before = invariants(d.state);
-    const from = d.effects.length;
-    d.line(FEED_LIMIT_LINES[0]!);
-    expect(writes(d.effects.slice(from))).toEqual([expect.objectContaining({ kind: 'writeLine', line: '{"mpo":null}' })]);
-    expect(invariants(d.state)).toEqual({ ...before, writing: { purpose: 'request', seq: expect.any(Number), token: 'mpo' } });
-    pushFeedLimit(d, 'recovery read outstanding');
-    expect(d.state.overlays).not.toContain('STALE');
-  });
-
   it('ORPHANED_MOTION and an unapproved (READ_ONLY) board', () => {
     const o = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
     o.open();
@@ -158,4 +144,22 @@ describe('T-S108: pushed fs and fl lines are not responses, acks or motion, in e
     expect(r.state.overlays).toContain('READ_ONLY');
     pushFeedLimit(r, 'READ_ONLY');
   });
+});
+
+it('T-S108: under STALE a pushed line is proof of life and triggers only the reads that follow a silence, the running time first', () => {
+  const d = connected();
+  d.at += W;
+  d.fire('watchdog');
+  expect(d.state.overlays).toContain('STALE');
+  const before = invariants(d.state);
+  const from = d.effects.length;
+  d.line(FEED_LIMIT_LINES[0]!);
+  expect(writes(d.effects.slice(from))).toEqual([expect.objectContaining({ kind: 'writeLine', line: '{"rt":null}' })]);
+  expect(invariants(d.state)).toEqual({ ...before, writing: { purpose: 'liveness', seq: expect.any(Number), token: 'rt', line: '{"rt":null}' } });
+  d.written();
+  pushFeedLimit(d, 'running time outstanding');
+  d.line('{"r":{"rt":{"up":100000}},"f":[3,0,12]}');
+  expect(d.state.writing).toMatchObject({ purpose: 'request', token: 'mpo' });
+  pushFeedLimit(d, 'recovery read outstanding');
+  expect(d.state.overlays).not.toContain('STALE');
 });

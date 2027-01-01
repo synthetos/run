@@ -44,7 +44,8 @@ beforeAll(async () => {
     speed: null, mist: false, flood: false, restartsSpindle: false, at: {}, zeroed: 1, zeroRead: true,
   };
   const g54 = { ...value({ x: 0, y: 0, z: 1 }), at: 5100 };
-  const moved = { ...s, values: { ...s.values, g54 } };
+  const g92 = { ...value({ x: 0, y: 0, z: 0 }), at: 5100 };
+  const moved = { ...s, values: { ...s.values, g54, g92 } };
   const paused = tx({ ...moved, base: 'PROGRAM_PAUSED', live: { ...s.live, coor: 1 },
     job: { ...job, phase: 'toolChange', startValues: s.values, toolChange: change } });
   const decision = onJobResume(paused.t, { intent: 'resume' }, 6000);
