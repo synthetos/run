@@ -187,6 +187,11 @@
       {"name":"length","type":"u16","offset":15,"unit":"bytes","min":0,"max":64,"enum":null,"reserved":0,"example":2},
       {"name":"name","type":"tail","offset":17,"unit":"utf8","min":0,"max":64,"enum":null,"reserved":0,"example":"é"}
     ]},
+    {"version":2,"id":74,"name":"StopKind","from":"pc","class":"state","stream":"status","length":11,"fields":[
+      {"name":"statusSeq","type":"u32","offset":2,"unit":"seq","min":1,"max":4294967295,"enum":null,"reserved":0,"example":1},
+      {"name":"kind","type":"u8","offset":6,"unit":"code","min":0,"max":255,"enum":null,"reserved":0,"example":2},
+      {"name":"tool","type":"u32","offset":7,"unit":"tool","min":0,"max":4294967295,"enum":null,"reserved":0,"example":12}
+    ]},
     {"version":2,"id":80,"name":"PcPairConfirm","from":"pc","class":"session","stream":"session","length":3,"fields":[
       {"name":"answer","type":"u8","offset":2,"unit":"code","min":1,"max":2,"enum":"Answer","reserved":0,"example":1}
     ]},

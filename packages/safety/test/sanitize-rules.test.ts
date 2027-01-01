@@ -502,7 +502,7 @@ describe('verdict wording from the bench 1 file (presentation only: levels and r
     const r = run('G21\nN10 T1 M06\n', EN);
     expect(blocks(r)).toEqual([]);
     expect(r.report.entries.find((e) => e.rule === 'tool-change-stop')?.severity).toBe('info');
-    expect(messages(r, 'tool-change-stop')).toEqual(['Tool change (T1): Run stops here for a manual tool change.']);
+    expect(messages(r, 'tool-change-stop')).toEqual(['Tool change (T1): Run stops here, unless you confirm this bit at Start.']);
     expect(messages(run('M6\n', EN), 'tool-change-stop')).toEqual(['Tool change: Run stops here for a manual tool change.']);
     const line = r.lines.find((l) => l.toolChange !== undefined);
     expect(line?.toolChange).toEqual({ tool: 1, spindle: 'off', speed: null, mist: false, flood: false, restartsSpindle: false });

@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { classifyLine } from '@synthetos/protocol';
 import { reduceOverrides } from '../src/session/overrides/reducer.ts';
-import { overrideLine, type OverrideState } from '../src/session/overrides/model.ts';
+import { overrideView, overrideLine, type OverrideState } from '../src/session/overrides/model.ts';
 import type { SessionEvent } from '../src/index.ts';
-import { CONFIG, overrideState } from './overridesFixture.ts';
+import { CONFIG, feedAtToolChange, overrideState } from './overridesFixture.ts';
 const quiet = (s = overrideState()): OverrideState => ({ ...s, base: 'HELD', job: { ...s.job!, phase: 'paused' }, live: { ...s.live, hold: 6, stat: 6 } });
 const noop: SessionEvent = { type: 'lineModeMemory', epoch: -1, remembered: null };
 it('rejects malformed requests and blockers, and reinitializes stale link memory', () => {
@@ -107,4 +107,22 @@ it('legacy runtime replies without an override line keep their existing handling
     const result = reduceOverrides(CONFIG, state, { type: 'inbound', epoch: 1, at: 100, event: classifyLine('{"r":{"rt":{}},"f":[3,0,8]}') });
     expect(result.state.expected).toEqual([]);
   }
+});
+it('waits for a post-write mfo even when an earlier read answers during a tool change', () => {
+  const { line, change, late, due, fresh } = feedAtToolChange();
+  expect(line).toBe(overrideLine({ channel: 'feed', percent: 150 }));
+  expect(overrideView(change)).toMatchObject({ busy: true, standing: { feed: null } });
+  const queue = Array.from({ length: 21 }, () => ({ token: 'sr', purpose: 'request' as const }));
+  const crowded = reduceOverrides(CONFIG, { ...change, expected: [], queue,
+    live: { ...change.live, lastRxAt: 115 } }, noop).state as OverrideState;
+  expect(overrideView(crowded)?.busy).toBe(true);
+  expect(crowded.queue.some(e => e.token === 'mfo')).toBe(false);
+  expect(late.values.mfo?.at).toBe(120);
+  expect(overrideView(late)).toMatchObject({ busy: true, standing: { feed: null } });
+  expect(due.writing?.token).toBe('mfo');
+  expect(overrideView(fresh)).toMatchObject({ busy: false, standing: { feed: 150 } });
+  const sameTime = { ...fresh, values: { ...fresh.values, mfo: { ...fresh.values.mfo!, at: 110 } } };
+  expect(overrideView(sameTime)?.busy).toBe(true);
+  const failed = { ...fresh, values: { ...fresh.values, mfo: { ...fresh.values.mfo!, status: 110 } } };
+  expect(overrideView(failed)?.busy).toBe(true);
 });

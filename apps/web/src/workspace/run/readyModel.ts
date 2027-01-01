@@ -10,6 +10,7 @@ import { findingReason } from '@synthetos/safety';
 import type { BlockActionId, ControlBlock } from '../controlBlock.ts';
 import type { MissingTool } from '../views/check/verdict.ts';
 import type { Mark, TickPart } from './runCopy.ts';
+import type { ToolIn } from './toolIn.ts';
 import { zeroTooHighText } from './zeroTooHigh.ts';
 
 export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
@@ -74,12 +75,16 @@ export interface ReadyInput {
    * words ("T1 doesn't match the file."), or null. Never blocking: the board runs what the file says.
    */
   readonly toolMismatch?: { readonly number: number; readonly summary: string } | null;
+  /** The bit of the first tool change, when the tick can name it as already in the spindle (C42, toolIn.ts). */
+  readonly toolIn?: ToolIn | null;
 }
 
 export interface ReadyModel {
   readonly items: readonly ReadyItem[];
   /** What the one tick confirms (only the checks that apply). Empty before a file is ready. */
   readonly tick: readonly TickPart[];
+  /** The bit the tick names (C42), or null: Run stops at the first tool change too. */
+  readonly toolIn: ToolIn | null;
   /** A blocked or still-checking item: Start stays off. */
   readonly blocked: boolean;
   /** What Start asks before the start confirmation, or null. */
@@ -177,45 +182,51 @@ function spindleItem({ spindle, overrides }: ReadyInput): ReadyItem[] {
   return [{ id: 'spindle', label: 'Spindle', mark: 'needs', summary: withOverride(`Run turns it on. ${spindle.speeds}.`, overrides?.spindle), actions: [] }];
 }
 
-function toolItems(input: ReadyInput): ReadyItem[] {
+/** `inSpindle`: the tick covers the first tool change, so the row counts only the ones Run stops for. */
+function toolItems(input: ReadyInput, inSpindle: boolean): ReadyItem[] {
   if (input.unknownTool) return [{ id: 'tool', label: 'Tools', mark: 'needs', summary: input.unknownTool.label, actions: input.unknownTool.way ? [input.unknownTool.way] : [] }];
   if (input.toolMismatch != null) return [toolMismatchItem(input.toolMismatch)];
-  if (input.check.state !== 'done' || !(input.check.toolChanges > 0)) return [];
-  const count = input.check.toolChanges;
+  if (input.check.state !== 'done') return [];
+  const count = input.check.toolChanges - (inSpindle ? 1 : 0);
+  if (!(count > 0)) return [];
   const pair = input.toolSequence;
   const which = pair?.length === 2 ? ', T'+pair[0]+' to T'+pair[1] : '';
   const summary = count === 1 ? '1 tool change'+which+'. Run stops for it.' : count+' tool changes. Run stops for each.';
   return [{ id: 'tool', label: 'Tools', mark: 'info', summary, actions: [] }];
 }
 
-/** The list and what Start needs, from what the page knows now. */
-export function readyModel(input: ReadyInput): ReadyModel {
-  const machine = machineItem(input);
-  const fileReady = input.check.state === 'done';
+/** What the one tick confirms: only what applies. C42 joins a tick that is shown anyway; alone it asks nothing. */
+function tickParts(input: ReadyInput): TickPart[] {
   const homedNo = input.homed === false;
   // C41: a move past the travel of an axis that is not homed is asked at Start, and that one answer covers C36.
   const pastUnhomed = input.travel !== null && input.travel.kind === 'past' && homedNo;
-  const spindle = input.spindle;
+  const before: TickPart[] = [
+    ...(input.zero?.state === 'differs' ? (['workZero'] as const) : []),
+    ...(homedNo && !pastUnhomed ? (['unhomed'] as const) : []),
+  ];
+  const spindle: TickPart[] = input.spindle?.starts === true ? ['spindle'] : [];
+  const tool: TickPart[] = input.toolIn != null && before.length + spindle.length > 0 ? ['tool'] : [];
+  return [...before, ...tool, ...spindle];
+}
+
+/** The list and what Start needs, from what the page knows now. */
+export function readyModel(input: ReadyInput): ReadyModel {
+  const machine = machineItem(input);
+  const tick = input.check.state !== 'done' || machine !== null ? [] : tickParts(input);
+  const inSpindle = tick.includes('tool');
   const items: ReadyItem[] = [
     ...(machine === null ? [] : [machine]),
     fileItem(input),
     travelItem(input),
     ...(input.modes === null ? [] : [{ id: 'modes' as const, label: 'Board modes', mark: 'done' as const, summary: `${input.modes}.`, actions: [], note: 'modes' }]),
-    ...toolItems(input),
+    ...toolItems(input, inSpindle),
     feedsItem(input),
     positionItem(input),
     ...zeroItem(input),
     ...spindleItem(input),
   ];
-  const tick: TickPart[] = !fileReady || machine !== null
-    ? []
-    : [
-        ...(input.zero?.state === 'differs' ? (['workZero'] as const) : []),
-        ...(homedNo && !pastUnhomed ? (['unhomed'] as const) : []),
-        ...(spindle?.starts === true ? (['spindle'] as const) : []),
-      ];
   const blocked = items.some((i) => i.mark === 'blocked' || i.mark === 'waiting');
-  return { items, tick, blocked, travelAsk: travelQuestion(input.travel) };
+  return { items, tick, toolIn: inSpindle ? input.toolIn ?? null : null, blocked, travelAsk: travelQuestion(input.travel) };
 }
 
 function travelQuestion(travel: ReadyInput['travel']): TravelAsk | null {

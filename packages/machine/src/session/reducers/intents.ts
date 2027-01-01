@@ -1,13 +1,20 @@
 import type { Decision } from '@synthetos/safety';
 import { allowed } from '@synthetos/safety';
-import { waitsForReads } from '../connectionReads.ts';
+import { goBeforeReads } from '../afterJobReads.ts';
+import { waitsForReads, type ReadsRunning } from '../connectionReads.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import {
   type SessionIntent
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
-import { noteStopWish } from './stopWish.ts';
+import { goOnAfterStop, noteStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
+
+const READS_REFUSAL: Readonly<Record<ReadsRunning, readonly [reason: string, remedy: string]>> = {
+  setup: ['The connection is still being set up.', 'Wait a moment.'],
+  read: ['Wait a moment.', ''],
+  silent: ['No status from the machine.', 'Wait for it to answer.'],
+};
 
 function startsMotionDuringLoad(request: SessionIntent): boolean {
   return request.intent === 'home' || request.intent === 'goToZero' || request.intent === 'jog' || request.intent === 'typedMove'
@@ -33,8 +40,7 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
   }
   const reads = waitsForReads(t.s, request);
   if (reads !== null) {
-    const [reason, remedy] = reads === 'setup' ? ['The connection is still being set up.', 'Wait a moment.'] : ['Wait a moment.', ''];
-    t.decide(intent, deps.deny(reason, remedy, 'SAFETY §4.5b'));
+    t.decide(intent, deps.deny(...READS_REFUSAL[reads], 'SAFETY §4.5b'));
     return;
   }
   // Probe Z (SAFETY §4.5c): nothing else moves the machine while it is open; no Start job or Spindle on with the plate out.
@@ -50,7 +56,11 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
 
 export function bindIntents(deps: ReducerDeps): Pick<ReducerDeps, 'onIntent'> {
   return {
-    onIntent: (t, request, at) => onIntent(t, { request: request, at: at }, deps),
+    onIntent: (t, request, at) => {
+      const wasMoving = t.s.motion !== null;
+      onIntent(t, { request: request, at: at }, deps);
+      goBeforeReads(t, request, wasMoving);
+    },
   };
 }
 
@@ -62,8 +72,8 @@ function onIntentConnect(t: Tx, message: Omit<IntentMessage, 'request'> & { requ
 
   const epoch = t.s.epoch + 1;
   // A loss this session saw itself keeps its own check: only a reload can be decided by the board (reloadCheck.ts).
-  const previousBoards = request.unknown === true && !t.s.unknownOnNextConnect ? request.previousBoards : undefined;
-  t.s = { ...initialState(), epoch, previousBoards, unknownOnNextConnect: t.s.unknownOnNextConnect === true || request.unknown || t.s.unknownOnNextConnect, timerSeq: t.s.timerSeq, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
+  const { previousBoards, settledBoards } = request.unknown === true && !t.s.unknownOnNextConnect ? request : {};
+  t.s = { ...initialState(), epoch, previousBoards, settledBoards, unknownOnNextConnect: t.s.unknownOnNextConnect === true || request.unknown || t.s.unknownOnNextConnect, timerSeq: t.s.timerSeq, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
   t.set({ ...(request.interruptedHomes ? { interruptedHomes: request.interruptedHomes } : {}), ...(request.interruptedJobs ? { interruptedJobs: request.interruptedJobs } : {}), base: 'PORT_REQUEST', port: request.port, expectedDeviceId: request.expectedDeviceId });
   t.emit({ kind: 'acquireTransport', epoch, port: request.port });
   t.decide(intent, matrix);
@@ -115,6 +125,7 @@ function onIntentFeedhold(t: Tx, message: Omit<IntentMessage, 'request'> & { req
   writeFeedhold(t);
   noteStopWish(t, request.intent);
   t.set({ notices: { ...t.s.notices, pauseRequestedAt: at, adviseEstop: t.s.notices.adviseEstop || request.intent !== 'feedhold' } });
+  goOnAfterStop(t, deps);
   t.decide(intent, matrix);
   return;
 

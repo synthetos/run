@@ -5,21 +5,21 @@
  *
  * Pure.
  */
-import { c31Tick, c32Tick, c36Tick, c40Body, c40Title, c41Body, c41Title, startTick } from '@synthetos/safety';
+import { c31Tick, c32Tick, c36Tick, c40Body, c40Title, c41Body, c41Title, c42Tick, startTick } from '@synthetos/safety';
 /** The marks of the list: done, needs you, blocked, still checking. */
 export type Mark = 'info' | 'done' | 'needs' | 'blocked' | 'waiting';
 
 export const MARK_TEXT: Readonly<Record<Mark, string>> = { info: 'ⓘ', done: '✓', needs: '!', blocked: '✕', waiting: '…' };
 export const MARK_WORDS: Readonly<Record<Mark, string>> = { info: 'Information', done: 'Done', needs: 'Needs you', blocked: 'Blocked', waiting: 'Checking' };
 
-/** The confirmations the one start tick can carry: C31, C36 and C32 (§4.4). */
-export type TickPart = 'workZero' | 'unhomed' | 'spindle';
+/** The confirmations the one start tick can carry: C31, C36, C42 and C32 (§4.4). */
+export type TickPart = 'workZero' | 'unhomed' | 'tool' | 'spindle';
 
-const PHRASE: Readonly<Record<TickPart, () => string>> = { workZero: c31Tick, unhomed: c36Tick, spindle: c32Tick };
+const PHRASE: Readonly<Record<TickPart, (tool: string) => string>> = { workZero: c31Tick, unhomed: c36Tick, tool: (tool) => c42Tick({ tool }), spindle: c32Tick };
 
-/** The one tick's words (OD-32): "I confirm: <phrase> · <phrase>." */
-export function tickText(parts: readonly TickPart[]): string {
-  return startTick({ phrases: parts.map((p) => PHRASE[p]()) });
+/** The one tick's words (OD-32): "I confirm: <phrase> · <phrase>." `tool`: the bit C42 names, when it is one of them. */
+export function tickText(parts: readonly TickPart[], tool = ''): string {
+  return startTick({ phrases: parts.map((p) => PHRASE[p](tool)) });
 }
 
 /** C41 as the travel modal asks it. */

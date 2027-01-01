@@ -1,6 +1,6 @@
 import { allSwitchHomed } from '../homedAxes.ts';
 import { mapStat, type Dialect, type MachineClass } from '@synthetos/protocol';
-import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME, type Decision } from '@synthetos/safety';
+import { BOARD_NOT_STOPPED, RESET_AND_RECONNECT, type Decision } from '@synthetos/safety';
 import { jobActive } from '../jobState.ts';
 import { restingStat } from '../resting.ts';
 import type { JogAxis, MotionCtx, PolledValues, SessionBase, SessionConfig, SessionState } from '../types.ts';
@@ -91,7 +91,7 @@ export function interruptedRest(s: SessionState): boolean {
 /** Common preconditions of every motion intent beyond the matrix (SAFETY §4.5b). */
 export function precondition(s: SessionState): Decision | undefined {
   if (s.live.interruptedHome && !interruptedRest(s)) {
-    return deny(BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME);
+    return deny(BOARD_NOT_STOPPED, RESET_AND_RECONNECT);
   }
   if (s.base === 'CONNECTED_UNKNOWN' && ALARMED.has(machineClass(s)!)) {
     return deny('The controller is in alarm, so it stopped.', 'Clear the alarm before moving.');

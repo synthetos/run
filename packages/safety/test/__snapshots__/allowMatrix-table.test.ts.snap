@@ -2386,7 +2386,7 @@ exports[`the allow-matrix table > pins which intents each release allows in ever
   "all gates open | SHUTDOWN | STALE | unclassified": "feedhold stopJob spindleOffNow read resetController probeZClose jobBreakpoints unloadJob disconnect cloudSync",
   "all gates open | SHUTDOWN | UNKNOWN | classified": "feedhold stopJob spindleOffNow read enq resetController probeZClose jobBreakpoints unloadJob disconnect cloudSync",
   "all gates open | SHUTDOWN | UNKNOWN | unclassified": "feedhold stopJob spindleOffNow read resetController probeZClose jobBreakpoints unloadJob disconnect cloudSync",
-  "all gates open | STOPPING_JOB | - | classified": "feedhold stopJob spindleOffNow read enq resetController probeZClose jobBreakpoints",
+  "all gates open | STOPPING_JOB | - | classified": "feedhold stopJob postStopLift spindleOffNow read enq resetController probeZClose jobBreakpoints",
   "all gates open | STOPPING_JOB | - | unclassified": "feedhold stopJob spindleOffNow read resetController probeZClose jobBreakpoints",
   "all gates open | STOPPING_JOB | FAULT | classified": "feedhold stopJob spindleOffNow read enq resetController ackFault probeZClose jobBreakpoints",
   "all gates open | STOPPING_JOB | FAULT | unclassified": "feedhold stopJob spindleOffNow read resetController ackFault probeZClose jobBreakpoints",

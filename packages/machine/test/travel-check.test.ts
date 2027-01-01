@@ -168,6 +168,7 @@ describe('the edges of the check', () => {
     expect(h.session.snapshot.job?.report?.travel?.confirm?.past).toMatchObject({ axis: 'X', reach: 160 });
     expect(h.session.snapshot.job?.message).toContain('X would reach machine 160 mm');
     const receipt = h.session.snapshot.job?.message;
+    await runUntil(h, () => h.session.snapshot.connectionReads === null);
     expect(h.session.request({ intent: 'jog', axes: { x: -1 }, distanceMm: 60, feed: 3000 }).allowed).toBe(true);
     expect(await runUntil(h, () => h.session.state.motion === null && h.session.state.live.xyzAt !== undefined, 20_000)).toBe(true);
     expect(h.session.request({ intent: 'setWorkZero', axes: ['x'] }).allowed).toBe(true);
