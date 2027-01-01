@@ -97,6 +97,7 @@ test('the last motor can be removed and put back without writing', async({page})
 
 test('a job keeps the settings write blocked with the existing explanation',async({page})=>{
   await jobBoard(page);
+  await page.locator('[data-action=ui-level-simple]').click();
   await open(page,zigzag(8));
   await page.locator('[data-job-step=run]').click();
   await page.locator('[data-region="rail"] [data-view="board"]').click();
