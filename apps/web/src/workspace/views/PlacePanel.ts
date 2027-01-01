@@ -3,7 +3,7 @@ import { ZeroMap } from './zero/ZeroMap.tsx';
 import { MoreRow, moreOpen } from './run/MoreRow.tsx';
 import { centreCut, zeroProblem, actLine } from './zero/zeroProblem.ts';
 import { placeMargins } from '../placeMargins.ts';
-import { placementCut } from './placementCut.ts';
+import { placementCut, severalZeros } from './placementCut.ts';
 import { placementOffset, withDatum, type Job } from '../jobModel.ts';
 import { Icon } from '../icons.ts';
 import { boardAxes, zeroPress } from '../zeroAdoption.ts';
@@ -133,12 +133,18 @@ export function PlacePanel({ job, edit, advanced, travel, tooHigh, again, ask }:
     h('div', { class: onMachine ? 'zero-machine' : 'zero-pick' },
       h(ZeroMap, { job, margins, compact: advanced || moreOpen('zero'), machine: onMachine,
         pick: corner => edit(j => withDatum(j, { ...j.placement.datum, corner })) })),
-    !margins && h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).'),
+    !margins && noMargins(preview),
     !onMachine && heightToggle(job, edit),
     zeroLine(job, onMachine, { travel, tooHigh, again, ask }),
     !onMachine && setAxes(job),
     problem(issue, plannedIssue(job, placement, issue), edit),
     advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));
+}
+
+function noMargins(preview: ReturnType<typeof placementCut>['preview']) {
+  // The line with the file's systems says that each has its own zero.
+  if (severalZeros(preview)) return null;
+  return h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).');
 }
 
 function problem(issue: ReturnType<typeof zeroProblem>, planned: ReturnType<typeof zeroProblem>, edit: Edit) {

@@ -1,3 +1,4 @@
+import type { PreviewResult } from '../../gcode-worker/pipeline.ts';
 import { effectiveZero, type Job } from '../jobModel.ts';
 import { boardAxes } from '../zeroAdoption.ts';
 import { currentFile } from '../fileBridge.ts';
@@ -22,8 +23,13 @@ export function placementCut(job: Job) {
   const raw = preview?.segments == null ? null : cutBounds(preview.segments, job.setup.stock.shape === 'round');
   const box = preview === null ? null : toolEnvelope(preview, runTools.value, spindleToolChoice.value);
   const cut = raw && box ? { ...raw, ...box } : raw;
-  const margins = cut === null ? null : placeMargins(job, cut, box ? 0 : null, pathZero);
+  const margins = cut === null || severalZeros(preview) ? null : placeMargins(job, cut, box ? 0 : null, pathZero);
   return { file, live, onMachine, zero, pathZero, preview, margins, cut };
+}
+
+/** Each part of the file lies at its own zero: one distance for the whole cut would be wrong for the others (RW-3). */
+export function severalZeros(preview: Pick<PreviewResult, 'cutSystems'> | null): boolean {
+  return (preview?.cutSystems?.systems.length ?? 0) > 1;
 }
 
 /** This is a placement warning, independent of the board's travel limits and file analysis. */
