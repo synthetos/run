@@ -167,17 +167,24 @@ it('Pause, Resume and Pause again on the way back: each is kept', async () => {
   expect(await runUntil(h, () => phase(h) === 'done', 20_000)).toBe(true);
 });
 
+/** Fine steps where lines go out close together, then coarser over the drive back. */
+const moment = (n: number) => (n < 60 ? n * 5 : 300 + (n - 60) * 25);
+
+/** The moments are shared out over three tests: in one, a slow machine reached the time limit. */
+const SHARES = 3;
+
 describe.each(Object.keys(PLACES))('Resume from %s', (place) => {
-  it.each([['Pause', 'feedhold', pauseFault], ['Stop job', 'stopJob', stopFault]] as const)('%s holds at every moment of it', async (_, intent, fault) => {
-    const faults: string[] = [];
-    let ms = 0;
-    for (let run = await pressedAfter(place, ms, intent); run !== null; run = await pressedAfter(place, ms, intent)) {
-      const found = await fault(run.h, run.from);
-      if (found !== null) faults.push(`${ms} ms: ${found}`);
-      // Fine steps where lines go out close together, then coarser over the drive back.
-      ms += ms < 300 ? 5 : 25;
-    }
-    expect(ms).toBeGreaterThan(200);
-    expect(faults).toEqual([]);
-  }, 60_000);
+  describe.each([['Pause', 'feedhold', pauseFault], ['Stop job', 'stopJob', stopFault]] as const)('%s', (_, intent, fault) => {
+    it.each(Array.from({ length: SHARES }, (__, share) => share))('holds at every moment of it, share %i', async (share) => {
+      const faults: string[] = [];
+      let n = share;
+      for (let run = await pressedAfter(place, moment(n), intent); run !== null; run = await pressedAfter(place, moment(n), intent)) {
+        const found = await fault(run.h, run.from);
+        if (found !== null) faults.push(`${moment(n)} ms: ${found}`);
+        n += SHARES;
+      }
+      expect(moment(n)).toBeGreaterThan(200);
+      expect(faults).toEqual([]);
+    }, 60_000);
+  });
 });
