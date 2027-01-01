@@ -506,7 +506,7 @@ it('keeps a different file finding beside the axis refusal in either order', () 
     expect(text(node)).toContain('Line 9: unsupported command');
     expect(text(node).split(reason.cause)).toHaveLength(2);
     expect(text(node)).not.toContain(motor.message);
-    expect(text(one(node, byAttr('data-ready-summary', 'file')))).toBe('X must read 0. +1 other problem');
+    expect(text(one(node, byAttr('data-ready-summary', 'file')))).toBe('Line 2: X must read 0. +1 other problem');
     expect(text(node).indexOf('Line 2: X is inhibited')).toBeGreaterThan(-1);
     expect(text(node).indexOf(reason.until)).toBeLessThan(text(node).indexOf('Line 9:'));
     expect(text(one(node, byAttr('data-ready-item', 'file')))).toContain(reason.cause);

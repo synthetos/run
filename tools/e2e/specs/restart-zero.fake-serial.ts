@@ -267,7 +267,7 @@ test('inhibited motors and a different file error stay distinct through a new ch
     await expect(ready.locator('[data-ready-item=spindle]')).toBeInViewport({ ratio: 1 });
     await expect(start).toBeInViewport({ ratio: 1 });
   }
-  await expect(row).toContainText('X and Y must read 0. +2 other problems');
+  await expect(row).toContainText('Line 2: X and Y must read 0. +2 other problems');
   await row.click();
   await expect(ready.locator('.ready-modes')).toContainText(/Line 2: X is inhibited[\s\S]*Y is inhibited[\s\S]*Line 6:[\s\S]*Line 10:/);
   await shot(page, 'inhibited-mixed-open');

@@ -252,7 +252,7 @@ function boardHolds({ s, ui }: Session, { report, canHome, hv }: Facts) {
   const line = distinct.find(b => b.rule === 'inhibited-axis')?.line;
   const prefix = line === undefined ? '' : `Line ${line.toLocaleString('en-US')}: `;
   const modeBlock = reasons?.length ? {
-    summary: motorHelp(reasons, canHome ? hv.configured : []),
+    summary: prefix + motorHelp(reasons, canHome ? hv.configured : []),
     moreAboutModes: reasons.flatMap(r => [prefix + r.cause, r.until]),
     findings: distinct.filter(b => b.rule !== 'inhibited-axis'),
   } : null;
