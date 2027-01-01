@@ -31,7 +31,7 @@ function speedsText({ job, view }: PanelState): string {
 
 /** The one tick that confirms what applies (OD-32). */
 export function confirmTick({ ready, ticked, setTicked }: Pick<PanelState, 'ready' | 'ticked' | 'setTicked'>): ComponentChild {
-  return h('label', { class: 'job-tick ready-tick', 'data-job': 'confirm-start' }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick));
+  return h('label', { class: 'job-tick ready-tick', 'data-job': 'confirm-start' }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick, ready.toolIn?.name));
 }
 
 function startWords(panel: PanelState, file: string): string {

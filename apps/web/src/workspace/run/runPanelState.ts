@@ -20,6 +20,7 @@ import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
 import { pressWait } from '../pressWait.ts';
 import { setUpWithoutSwitches } from '../setupHoming.ts';
+import { toolIn } from './toolIn.ts';
 import { travelHelp, type TravelHelp } from './travelHelp.ts';
 import { zeroTooHigh } from './zeroTooHigh.ts';
 import { missingCutter } from '../views/check/verdict.ts';
@@ -156,7 +157,8 @@ function useSessionEffects(session: Session, fingerprint: string) {
   const { job, setTicked, starting, setStarting, setModal } = session;
   // A new file, or a new travel finding, starts with nothing confirmed (review S3: a new finding needs a new answer).
   const travelText = job?.report?.travel?.confirm?.text ?? null;
-  useLayoutEffect(() => setTicked(false), [fingerprint, jobEnded(session)]);
+  // So does a new connection: the bit in the spindle (C42) is confirmed for one connection.
+  useLayoutEffect(() => setTicked(false), [fingerprint, jobEnded(session), session.s?.epoch]);
   useLayoutEffect(() => {
     if (session.modal === 'start' || session.modal === 'again') setModal(null);
     // Also when a job begins: one from another tab would end under a question nobody asked again.
@@ -256,6 +258,7 @@ function checklist(session: Session, facts: Facts) {
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],
     spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(session) },
     toolMismatch: firstMismatch === undefined ? null : { number: firstMismatch.number, summary: mismatchSummary(mismatches) ?? '' },
+    toolIn: toolIn({ report, s: session.s, tools: runTools.value, mismatches }),
   };
   return readyModel(input);
 }

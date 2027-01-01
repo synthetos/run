@@ -11,7 +11,7 @@ import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } fr
  * a block, and its controls stay in place, disabled, with the reason in their titles.
  */
 import type { LiveView } from './model.ts';
-import { BOARD_NOT_STOPPED, BOARD_PAUSED_WITH_MOVES, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
+import { BOARD_NOT_STOPPED, BOARD_PAUSED_WITH_MOVES, RESET_AND_RECONNECT } from '@synthetos/safety';
 import { type EventNotice, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { coolantText, displayReadouts, spindleText } from './status.ts';
@@ -150,9 +150,9 @@ function faultLines(s: Snapshot): string[] {
 
 /** What to do after a refused Acknowledge. Where Stop job would send only `!`, it is not the way out. */
 function faultWayOut(s: Snapshot, failedRestCheck: boolean): string | null {
-  if (failedRestCheck && s.fault?.cause === 'stopNotConfirmed' && s.live.interruptedHome) return RESET_AFTER_INTERRUPTED_HOME;
+  if (failedRestCheck && s.fault?.cause === 'stopNotConfirmed' && s.live.interruptedHome) return RESET_AND_RECONNECT;
   if (s.fullStop !== false) return 'Use Stop job at the top first.';
-  return s.overlays.includes('ORPHANED_MOTION') ? RESET_AFTER_INTERRUPTED_HOME : null;
+  return s.overlays.includes('ORPHANED_MOTION') ? RESET_AND_RECONNECT : null;
 }
 
 function faultBlock(s: Snapshot, disconnect: BlockAction): ControlBlock {
@@ -209,7 +209,7 @@ function unverifiedBlock(s: Snapshot): ControlBlock {
   // No confirmed clearable Home alarm. Keep the reset exit visible after Later.
   if (s.base === 'ALARM' && s.live.interruptedHome) return {
     kind: 'alarm', title: 'The controller is in alarm, so it stopped.',
-    lines: [RESET_AFTER_INTERRUPTED_HOME], actions: [],
+    lines: [RESET_AND_RECONNECT], actions: [],
   };
   // UNKNOWN uses the machine check. After Later, Home is in the Position card.
   return { kind: 'unknown', title: 'Position not verified.', lines: [], actions: [] };

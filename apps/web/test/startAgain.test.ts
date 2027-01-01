@@ -13,7 +13,7 @@ import { jobStep, jobViewShown } from '../src/workspace/jobWorkflow.ts';
 import type { LiveActions } from '../src/workspace/model.ts';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
 import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
-import { job, liveModel, snap, view } from './jobFixtures.ts';
+import { job, liveModel, snap, view, withJobTools } from './jobFixtures.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 const bytes = new TextEncoder().encode('G21 G90\nM3 S12000\nG1 Y10 F600\nM30\n');
@@ -107,6 +107,23 @@ it('asks with the travel the check found, and starts only after the tick and a p
   await run.press('travel-start');
   expect(run.starts()[1]).toEqual({ unhomed: true, workZero: true, spindle: true, travel: past(-2).text });
   expect(run.button('travel-start')).toBeUndefined();
+});
+
+it('the question asked again names the bit in the spindle, and sends it only with the new tick (C42)', async () => {
+  withJobTools();
+  const live = { ...snap().live, outputsOff: true, spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
+  const withTool = <T extends ReturnType<typeof job>>(j: T): T => ({ ...j, report: { ...j.report!, toolChanges: [2], firstTool: { index: 1, tool: 1 } } });
+  const run = await runStep(null);
+  await run.board(withTool(loaded(null)), { live });
+  await startOnce(run, 'motion-confirm');
+  await run.board({ ...withTool(loaded(null)), phase: 'checking', startedAt: 5 }, { live });
+  await run.board(withTool(failed(-2)), { live });
+  expect(run.words()).toContain('T1, 3.175 mm 2-flute up-cut in the spindle');
+  expect(run.button('travel-start')!.props['disabled']).toBe(true);
+  await run.tick();
+  await run.press('travel-start');
+  const tool = { job: 1, number: 1, epoch: 1 };
+  expect(run.starts().map(confirm => confirm['tool'])).toEqual([tool, tool]);
 });
 
 it('asks again when the number that was answered is an old one, and Cancel leaves it at that', async () => {

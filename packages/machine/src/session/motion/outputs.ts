@@ -1,6 +1,6 @@
 import { startBlocks } from '../spindleGuard.ts';
 import { canClearHomeAlarm } from '../homeAlarm.ts';
-import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME, type Decision } from '@synthetos/safety';
+import { BOARD_NOT_STOPPED, RESET_AND_RECONNECT, type Decision } from '@synthetos/safety';
 import {
   CLEAR_LINE,
   spindleLine
@@ -32,7 +32,7 @@ export function onSpindleOn(t: MotionTx, request: Extract<SessionIntent, { reado
 export function onClearAlarm(t: MotionTx): Decision {
   // ALARM (the only state the matrix allows this in) is reached only in a motion-capable session.
   if (t.s.overlays.includes('UNKNOWN')) {
-    if (!canClearHomeAlarm(t.s, 'clearable')) return deny(BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME);
+    if (!canClearHomeAlarm(t.s, 'clearable')) return deny(BOARD_NOT_STOPPED, RESET_AND_RECONNECT);
     t.set({ live: { ...t.s.live, homeAlarm: 'clearing' } });
   }
   queueLine(t, CLEAR_LINE, 'clearAlarm');

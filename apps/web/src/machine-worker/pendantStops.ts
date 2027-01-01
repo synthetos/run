@@ -7,13 +7,14 @@ type Send=(row:Receipt)=>Promise<void>;
 type Gate={
   nonce:string; machine:number; lockName:string; jobRun:()=>number;
   write:(intent:'feedhold'|'stopJob')=>Promise<StopAck['accepted']>;
+  release?:(target:number)=>Promise<StopAck['accepted']>|undefined;
   close:()=>void;
 };
 type Entry={row:Request;ack:Receipt;asPause:boolean};
 
-function operation(row:Request){
+function operation(row:Request,scoped:boolean){
   const {action,opId}=row;
-  if(row.id!==4 || (action!==1 && action!==4) || typeof opId!=='number' ||
+  if(row.id!==4 || (action!==1 && action!==4 && !scoped) || typeof opId!=='number' ||
     !Number.isInteger(opId) || opId<1 || opId>0xffffffff) throw new Error('Invalid stop');
   return opId;
 }
@@ -55,7 +56,8 @@ export class PendantStops {
 
   async stop(row:Request,send:Send){
     const {action}=row;
-    const opId=operation(row);
+    const scoped=!!this.#gate.release && [2,3].includes(Number(action));
+    const opId=operation(row,scoped);
     const prior=this.#seen.get(opId);
     const fault=opId>this.#highest+1024 || changedEntry(prior,row);
     if(prior && !fault) return send({...prior.ack});
@@ -65,9 +67,20 @@ export class PendantStops {
     const entry:Entry={row:{...row},ack:{id:66,opId,phase:1,applied:0},asPause};
     if(!fault && opId>this.#highest-1024) this.#remember(opId,entry);
     if(refuse) return this.#publish(entry,4,send);
+    if(scoped && !fault) return this.#release(entry,send);
     const pending=this.#dispatch(entry,action===4 && !asPause,send);
     if(fault || opId===0xffffffff) this.#gate.close();
     return pending;
+  }
+
+  async #release(entry:Entry,send:Send){
+    const writing=this.#gate.release?.(Number(entry.row.target));
+    if(!writing) return this.#publish(entry,5,send);
+    void this.#publish(entry,1,send).catch(()=>{});
+    const timer=setTimeout(()=>{void this.#publish(entry,4,send).catch(()=>{});},200);
+    const ok=await writing.catch(()=>false);
+    clearTimeout(timer);
+    return this.#publish(entry,ok==='not-needed'?5:ok?2:4,send);
   }
 
   #mapping({action,target,machine}:Request,fault:boolean){

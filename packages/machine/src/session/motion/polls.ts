@@ -1,6 +1,9 @@
+import { phonePoll } from './phoneQueue.ts';
 import { checkAlarm } from './alarms.ts';
 import { type MotionTx } from './contract.ts';
+import { onLiftPoll } from '../stopLift/sequence.ts';
 import { requestPoll, setMotion } from './effects.ts';
+import { complete } from './endings.ts';
 import { pollHoming } from './homing.ts';
 import { feedMore } from './jog.ts';
 import { completedPoll, planner } from './model.ts';
@@ -12,13 +15,13 @@ export function onPollDone(t: MotionTx, at: number, startQr?: number): void {
   const ctx = t.s.motion;
   if (ctx === null || !checkAlarm(t, at)) return;
   const s = t.s;
-  if (startQr !== undefined) {
-    // Even on refusal, or a release in flight, the next check must be a full cycle.
-    if (ctx.phase === 'feed' && ctx.jog?.sent === 1 && startQr === planner(s) - 1) feedMore(t, at);
-    requestPoll(t);
+  if (ctx.jog?.phone) return phonePoll(t, at, startQr);
+  if (startQr !== undefined) return startup(t, at, startQr);
+  const p = completedPoll(s);
+  if (ctx.phase === 'lift') {
+    if (onLiftPoll(t, p, at)) complete(t, at);
     return;
   }
-  const p = completedPoll(s);
   if (p === null) {
     // A read of this cycle was rejected, damaged or missing: it confirms nothing, whatever the live view says (R5;
     // H56, H69). Count from zero again; the hold and flush deadlines still run (W12 and FAULT on a silent board).
@@ -47,4 +50,10 @@ export function onPollDone(t: MotionTx, at: number, startQr?: number): void {
     default:
       return;
   }
+}
+function startup(t: MotionTx, at: number, qr: number) {
+  const ctx = t.s.motion!;
+  // Even on refusal, or a release in flight, the next check must be a full cycle.
+  if (ctx.phase === 'feed' && ctx.jog?.sent === 1 && qr === planner(t.s) - 1) feedMore(t, at);
+  requestPoll(t);
 }

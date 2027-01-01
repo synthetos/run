@@ -2,7 +2,9 @@ import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { expect, it, vi } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+import { boardReading } from '../src/preview/boardReading.ts';
 import { usePreviewFile } from '../src/preview/usePreviewFile.ts';
+import type { JobUi } from '../src/workspace/jobUi.ts';
 import { useToolColors } from '../src/preview/useToolColors.ts';
 import { noteAction, useNoteAction, useNoteActions } from '../src/workspace/notes/noteActions.ts';
 
@@ -78,4 +80,26 @@ it('reanalyses the open file on a build change once the job unlocks', async ({ o
   analysisLocked = false;
   await file.refresh();
   expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'load', blob, request: expect.objectContaining({ firmwareBuild }) }));
+});
+
+it('reanalyses the open file when the board turns its optional stop on or off', async ({ onTestFinished }) => {
+  const postMessage = vi.fn();
+  const spawn = () => ({ onmessage: null, onerror: null, postMessage, terminate() {} });
+  let os = 0;
+  const board = () => boardReading({ connected: true, snapshot: { identity: { fb: 450.08 }, values: { os: { value: os, status: 0, at: 1 } } } } as unknown as JobUi);
+  const file = await mount(() => usePreviewFile({ spawn, analysisDialect: 'tinyg-en', ...board() }));
+  onTestFinished(file.close);
+  await act(() => file.value.load(new File(['M1'], 'check.nc'), 'tinyg-en', 'full'));
+  for (os of [1, 0]) {
+    await file.refresh();
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ request: expect.objectContaining({ optionalStop: os === 1, firmwareBuild: 450.08 }) }));
+  }
+  expect(postMessage).toHaveBeenCalledTimes(3);
+});
+
+it('reads nothing from a board that is not connected or did not answer', () => {
+  const snapshot = (status: number) => ({ identity: null, values: { os: { value: 1, status, at: 1 } } }) as unknown as JobUi['snapshot'];
+  expect(boardReading({ connected: false, snapshot: snapshot(0) })).toEqual({});
+  expect(boardReading({ connected: true, snapshot: null })).toEqual({});
+  expect(boardReading({ connected: true, snapshot: snapshot(-1) })).toEqual({});
 });

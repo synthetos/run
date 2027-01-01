@@ -23,6 +23,7 @@
 import type { Dialect } from '@synthetos/protocol';
 import type { Finding } from './analyze.ts';
 import { blockFindingText } from './blockText.ts';
+import { noteFirstTool } from './firstTool.ts';
 import { parseJobLine } from './jobInput.ts';
 import { JobPlan } from './jobPlan.ts';
 import { complete, physicalLines } from './stages.ts';
@@ -106,6 +107,7 @@ export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialec
   const finalEnd = yield* plan.checkProgramEnd();
   plan.checkEndState(finalEnd);
   const sent = yield* plan.numberLines(finalEnd, dialect.limits.maxLineBytes);
+  yield* noteFirstTool(entries, sent);
   const { extents, splits, model } = plan;
   let longestMoveSeconds = 0;
   let scanned = 0;

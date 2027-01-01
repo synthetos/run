@@ -26,6 +26,7 @@ import type { PlannedChange } from '@synthetos/schema';
 import type { ReadoutPhase } from '../live/readout.ts';
 import type { AxisModeView } from '../machine-ui/AxisModes.ts';
 import type { TranscriptStatus } from '../machine-ui/TranscriptSave.tsx';
+import type { LiftSetting } from '../machine-worker/liftMessage.ts';
 import type { JobCommand, MotionCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 
 /** One live sample for the Live job tab, taken from a status report the window received. */
@@ -153,6 +154,8 @@ export interface LiveActions {
   readonly cancel: () => void;
   readonly ackFault?: () => Promise<string | null>;
   readonly bindRotary?: (epoch: number, board: string | null) => void;
+  /** The choice for the lift after Stop job (safeZChoice.ts). */
+  readonly bindLift?: (setting: Omit<LiftSetting, 'sequence'>) => void;
   readonly disconnect: () => void;
   readonly reconnectLost?: () => void;
   readonly saveTranscript: () => void;

@@ -21,6 +21,7 @@ import { signalText } from '../../shell/signal.tsx';
 import type { WorkspaceModel } from '../model.ts';
 import { jobUi, PHASE_TEXT, type JobSnapshot, type JobUi } from '../jobUi.ts';
 import { jobLocation, jobProgress, showHoldHelp, type JobProgress } from './jobStatusProgress.ts';
+import { liftResultInFull } from '../safeZText.ts';
 import { feedUnits } from '../spindleReadout.ts';
 import { pressHandlers } from '../pressAction.ts';
 
@@ -68,11 +69,17 @@ function progressBar({ stopped, pct }: JobProgress): ComponentChild {
   return h('div', { class: `job-progress${stopped ? ' stopped' : ''}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, ...(stopped ? { 'aria-valuetext': `Stopped at ${pct}%`, 'data-stopped': 'true' } : {}) }, h('i', { style: { width: `${pct}%` } }));
 }
 
-function jobMessage(job: JobSnapshot, note: string | null, repeated: string | null): ComponentChild {
+function jobMessage(job: JobSnapshot, note: string | null, repeated: string | null, lift: string | null = null): ComponentChild {
   const message = note ?? job.message;
   if (message === repeated) return null;
   if (job.phase === 'toolChange' && job.toolChange && message === w37()) return null;
-  return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(message));
+  return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' },
+    ...signalText(message), ...(lift === null ? [] : [h('br', null), lift]));
+}
+
+/** Where Z is after Stop job, whole: the strip has no room for it. */
+function liftNote(job: JobSnapshot, s: JobUi['snapshot']): string | null {
+  return job.phase === 'stopped' && s !== null ? liftResultInFull(s) : null;
 }
 
 export function jobControls(onPause: StopHooks['onPause'], onStopJob: StopHooks['onStopJob']): ComponentChild {
@@ -129,7 +136,7 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }:
       resume === null ? null : resumeRow(s?.live.spe === 1, resume, help),
       progressBar(progress),
       h(jobActive(job) ? RunningPanel : FinishedPanel, { job, ui, line: progress.line, units: feedUnits(view), facts }),
-      job.phase === 'failed' && model?.startAsking.value === true ? null : jobMessage(job, note, resume === null ? null : s?.live.spe === 1 ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused),
+      job.phase === 'failed' && model?.startAsking.value === true ? null : jobMessage(job, note, resume === null ? null : s?.live.spe === 1 ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, liftNote(job, s)),
       controls,
     ),
   );

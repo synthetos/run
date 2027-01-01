@@ -10,6 +10,7 @@ import { jobStep, jobViewShown } from '../jobWorkflow.ts';
 import { switchHomed } from '../switchEvidence.ts';
 import { captureRun } from './reviewedRun.ts';
 import type { PanelState } from './runPanelState.ts';
+import { toolInConfirm } from './toolIn.ts';
 
 /** How long Start waits for the screen lock. */
 export const LOCK_WAIT_MS = 2000;
@@ -47,7 +48,7 @@ function send(panel: PanelState, travel: string | null, stops?: number): void {
   setStarting(true);
   // A refusal now (the session's decision) or later (the start failed before the first line) is a modal, not text
   // in a card: a plain title, the reason in a sentence, and OK.
-  void post({ op: 'start', breakpoints, confirm: { unhomed: switchHomed(s) || pastUnhomed || (ticked && ready.tick.includes('unhomed')), workZero: zeroDone, spindle: !startsSpindle || ticked, travel },
+  void post({ op: 'start', breakpoints, confirm: { unhomed: switchHomed(s) || pastUnhomed || (ticked && ready.tick.includes('unhomed')), workZero: zeroDone, spindle: !startsSpindle || ticked, travel, ...toolInConfirm(ready.toolIn, ticked, s, panel.job) },
     ...(stops === undefined ? {} : { stops }) }).then((refusal) => {
     if (refusal !== null) {
       screenLock.refused();

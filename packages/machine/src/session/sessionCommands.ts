@@ -64,8 +64,8 @@ export abstract class SessionCommands {
    * (the probe has started) or the attempt failed.
    */
   connect(port: PortSelector, options: { readonly expectedDeviceId?: string | null; readonly unknown?: boolean | 'update' } & InterruptedRecords = {}): Promise<ConnectOutcome> {
-    const { interruptedHomes, interruptedJobs, previousBoards } = options;
-    const decision = this.decide({ intent: 'connect', port, expectedDeviceId: options.expectedDeviceId ?? null, unknown: options.unknown ?? false, interruptedHomes, interruptedJobs, previousBoards });
+    const { interruptedHomes, interruptedJobs, previousBoards, settledBoards } = options;
+    const decision = this.decide({ intent: 'connect', port, expectedDeviceId: options.expectedDeviceId ?? null, unknown: options.unknown ?? false, interruptedHomes, interruptedJobs, previousBoards, settledBoards });
     if (!decision.allowed) return Promise.resolve({ ok: false, code: 'denied', decision });
     const epoch = this.state.epoch;
     // Settles on the first snapshot that leaves PORT_REQUEST/OPENING for this epoch, or moves to another one.
