@@ -108,10 +108,11 @@
 .job-view .job-panel-scroll:focus-visible { outline-offset: -2px; }
 .job-view .file-button:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
 
-@media (min-width: 651px) and (max-height: 759px) {
+@media (min-width: 651px) and (max-height: 759px), (min-width: 651px) and (max-width: 1050px) {
   .job-view .job-panel-heading { box-sizing: border-box; height: 36px; padding-block: 5px; }
   .job-view .job-work-panel .job-panel-scroll { padding-block: 3px 5px; }
   .job-view .job-work-panel .ov-row { padding-block: 3px; }
+  .job-work-panel .job-stop.programStop { padding-block: 1px; }
   .job-view .job-work-panel .job-status .job-status-grid { row-gap: 4px; }
 }
 /* In the narrow pane keep the breakpoint instruction and W41 whole. */
@@ -124,7 +125,7 @@
   /* Leave two G-code lines below the Run card, including before Start. */
   .job-view:not([data-preview-expanded="true"]) .job-grid:has(.run-mode):has(.dock[data-dock-tab="gcode"]):not(:has(.dock[data-dock-sized])) { grid-template-rows:minmax(0,auto) minmax(136px,1fr); }
   .job-view:not([data-preview-expanded="true"]) .job-grid:has([data-job-panel="check"]:not([hidden])):has(.preview-list):not(:has(.dock[data-dock-sized])) {
-    grid-template-rows: minmax(0,auto) minmax(116px,1fr);
+    grid-template-rows: minmax(0,auto) minmax(94px,1fr);
   }
   .job-view .job-panel-scroll:has(:is([data-job-panel="zero"], [data-job-panel="stock"], [data-job-panel="file"]):not([hidden])) { padding-bottom: 38px; }
   .job-view:not([data-preview-expanded="true"]) .job-grid .job-work-panel:has(:is([data-job-panel="zero"], [data-job-panel="stock"], [data-job-panel="file"]):not([hidden])) { max-height: calc(100vh - 220px); }
@@ -134,12 +135,24 @@
 
 /* While running the card owns the split. Restore the saved dock height afterwards. */
 @media (min-width:651px) {
-  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.job-step-actions > .job-controls):has(.dock[data-dock-tab="gcode"]) {
-    grid-template-rows:minmax(0,auto) minmax(124px,1fr);
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.job-step-actions > .job-controls) {
+    grid-template-rows: minmax(0, auto) minmax(42px, 1fr);
+  }
+  /* The comparison adds a second row of actions. Keep a gap before the confirmation. */
+  .job-view .run-mode:has(.ready-zero) {
+    padding-top: 2px;
+    .ready-scroll { padding-bottom: 24px; }
+    .ready-passed > summary { padding-block: 2px; }
+    .ready-item:has(.ready-zero) .ready-actions { margin-top: 2px; }
+    .ready-buttons { min-height: 52px; padding-bottom: 10px; }
+  }
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.check-card .check-pick):has(.check-notes) .job-work-panel {
+    max-height: 100%;
   }
 }
 .job-view .dock .gcode-tools { padding-inline:4px; gap:4px; }
 .job-view .dock .gcode-jump input { width:71px; padding-inline:3px; }
+.job-view .dock .gcode-jump input::placeholder { font-family:var(--sans); }
 .job-view .dock .gcode-follow { padding-inline:5px; font-size:12px; }
 .job-view .dock .gcode-bp-note:not(.warn) { font-size:11px; font-family:var(--cond); }
 @media (max-width:650px) {

@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { currentBlock } from '../../ControlBlockCard.tsx';
 import { CheckCard } from '../check/CheckCard.tsx';
 import { switchHomed } from '../../switchEvidence.ts';
@@ -52,22 +52,24 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
  */
 function runningFooter(ui: JobUi, stops: StopHooks, onRunStep: WorkspaceModel | null): ComponentChild | null {
   if (!ui.active || ui.job?.startedAt == null) return null;
-  const send = onRunStep?.actions.value?.job;
-  const resume = send && ui.job.phase === 'toolChange' && ui.job.toolChange !== null;
-  const paused = ui.job.phase === 'programStop' || ui.job.phase === 'breakpoint';
-  if (paused && send) {
-    return h(StopResume, { key: ui.job.phase, stops, send: () => send({ op:'resume', skip:false, spindleRestart:false }) });
-  }
-  return h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob), resume ? h(ToolResumeButton, null) : null);
+  return h(RunningFooter, { job: ui.job, stops, model: onRunStep });
 }
 
-function StopResume({ send, stops }: { send: () => Promise<string | null>; stops: StopHooks }) {
-  const [note,setNote] = useState<string | null>(null);
+function RunningFooter({ job, stops, model }: {
+  job: NonNullable<JobUi['job']>; stops: StopHooks; model: WorkspaceModel | null;
+}) {
+  const [note, setNote] = useState<string | null>(null);
+  const send = model?.actions.value?.job;
+  const paused = job.phase === 'programStop' || job.phase === 'breakpoint';
+  useEffect(() => setNote(null), [job.phase, model]);
+  const tool = job.phase === 'toolChange' && job.toolChange !== null;
   return <>
-    <p role="status" class="unavailable resume-reason">{note}</p>
+    {paused && send && <p role="status" class="unavailable resume-reason">{note}</p>}
     <div class="job-step-actions">
-      {jobControls(stops.onPause,stops.onStopJob)}
-      <button type="button" class="small primary" data-machine-control="resume" data-action="job-resume" onClick={() => void send().then(setNote)}>Resume</button>
+      {jobControls(stops.onPause, stops.onStopJob)}
+      {tool && send && <ToolResumeButton />}
+      {paused && send && <button type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
+        onClick={() => void send({ op:'resume', skip:false, spindleRestart:false }).then(setNote)}>Resume</button>}
     </div>
   </>;
 }
