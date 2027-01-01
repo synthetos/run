@@ -174,7 +174,16 @@ for (const width of [390,768,820,1000]) {
   });
 }
 
-test('turning the picture and returning to it keeps the chosen terminal',async ({page})=>{
+for (const exerciseMesh of [false,true]) test('turning the picture keeps the terminal, exercise mesh: '+String(exerciseMesh),async ({page})=>{
+  // Chromium CI normally uses SwiftShader. Cover the real shader separately
+  // from the unmodified browser's fallback, without a switch in the app.
+  if (exerciseMesh) await page.addInitScript(()=>{
+    const original = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function(key:number) {
+      if (key===this.RENDERER || key===0x9246) return 'Test GPU';
+      return original.call(this,key);
+    };
+  });
   await page.setViewportSize(desktop);
   await connect(page);
   await page.locator('[data-pin="M2.1"]').click();
@@ -182,6 +191,7 @@ test('turning the picture and returning to it keeps the chosen terminal',async (
   const unavailable = page.getByText("The 3D board can't be shown in this browser.");
   const canvas = page.locator('.bp-space canvas');
   await expect(unavailable.or(page.locator('.bp-space svg'))).toBeVisible();
+  if (exerciseMesh) await expect(canvas).toBeVisible();
   if (await unavailable.isVisible()) {
     await expect(canvas).toHaveCount(0);
     await capture(page,'fallback-3d');
