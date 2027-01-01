@@ -30,6 +30,7 @@
 import { isReadAllowed } from '@synthetos/schema';
 import { parseTypedLine, type Decision } from '@synthetos/safety';
 import type { Dialect } from '@synthetos/protocol';
+import { inhibitedBlock } from './inhibitedAxes.ts';
 import { JOB_PREP_TOKENS } from './job.ts';
 import { MOTION_LIMITS, clearMotionNotice, newCtx, queueMotionLine, requestPoll, returnBase, sendTypedPiece, type MotionTx } from './motion.ts';
 import { queueModeReads } from './modes.ts';
@@ -64,6 +65,8 @@ export function startTypedMove(t: MotionTx, request: Extract<SessionIntent, { in
   if (s.motion !== null) return deny('Another move is still running.', 'Wait for it to finish, or use Pause or Stop job.');
   const parsed = parseTypedLine(request.line);
   if (!parsed.ok) return deny(parsed.reason, parsed.remedy);
+  const inhibited = parsed.value.motion === 4 ? null : inhibitedBlock(s);
+  if (inhibited !== null) return deny(inhibited.reason, inhibited.remedy);
   const travel = typeof request.travel === 'string' ? request.travel : null;
   const lowZ = request.lowZ === 'raise' || request.lowZ === 'asTyped' ? request.lowZ : null;
   const typed: TypedMoveCtx = { line: parsed.value.line, travel, askedAt: at, sent: false, pieces: [], next: 0, lowZ, raise: [], raised: true };

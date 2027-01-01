@@ -8,7 +8,7 @@ import type { TranscriptStatus } from '../machine-ui/TranscriptSave.tsx';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { BackupStatus, WorkspaceModel } from '../workspace/model.ts';
 import type { AdvisoryCheck, AdvisoryPoller } from './advisoryGate.ts';
-import type { AxisModeTracker } from './axisModeTracker.ts';
+import { axisModesOf } from './axisModeTracker.ts';
 import type { SettingsBackup } from './backup.ts';
 import type { ConsoleReader } from './consoleRead.ts';
 import type { DeviceSafetyStore } from './deviceSafety.ts';
@@ -71,7 +71,6 @@ export interface LiveContext {
   readonly consoleReader: ConsoleReader;
   readonly samples: SampleWindow;
   readonly lineMode: LineModeSync;
-  readonly axes: AxisModeTracker;
   readonly publish: () => void;
 }
 
@@ -96,7 +95,7 @@ export function publishLive(ctx: Omit<LiveContext, 'publish'>, model: WorkspaceM
     now: performance.now(),
     staleSince: state.staleSince,
     readout: { dialectId: readout.dialectId, phase: readout.phase, settingsEpoch: readout.settingsEpoch, settingsUnit: readout.settingsUnit, settings: readout.settings },
-    axisModes: connected ? ctx.axes.view(message, { reading: readout.phase.kind === 'reading', settings: readout.settings }) : null,
+    axisModes: connected ? axisModesOf(message, { reading: readout.phase.kind === 'reading', settings: readout.settings }) : null,
     transcript: state.transcript,
     backup: state.backup,
     samples: ctx.samples.samples,
