@@ -73,6 +73,16 @@ describe('a file with two zeros, one of them too high (RW-1)', () => {
     expect(systemOffered(board(2, { 1: HERE }, checked(2)))).toBeNull();
   });
 
+  it('a first part without a system: a cut of the named part leads to the file, one of the first part to its zero', () => {
+    open(TWO.replace(' G54', ''));
+    const named = card(board(1, { 1: HERE }, checked(5)), `Travel: line 5: ${LIMIT}`);
+    expect(named).toContain('Write G54 into the first part');
+    expect(named).not.toContain('Jog the tool');
+    const first = card(board(1, { 1: HERE }, checked(2)));
+    expect(first).toContain('Jog the tool');
+    expect(first).not.toContain('Write G54');
+  });
+
   it('once every move fits nothing is asked any more', () => {
     const s = board(2, BOTH, checked(null));
     expect(systemOffered(s)).toBeNull();
@@ -83,7 +93,7 @@ describe('a file with two zeros, one of them too high (RW-1)', () => {
 it('a file that moves its own zero (G92): the card asks for a new one, not "set here" (RW-4)', () => {
   open('G21 G90\nG92 X0 Y0 Z0\nG0 Z5\nG1 X5 F600\nG92.1\nM30\n');
   const s = board(1, { 1: HERE }, checked(3));
-  expect(zeroAsk(s, null)).toEqual({ select: null, systems: [], press: 'here', stops: true });
+  expect(zeroAsk(s, null)).toEqual({ select: null, systems: [], press: 'here', stops: true, unnamed: null });
   expect(card(s)).toContain('Jog the tool');
   expect(zeroComesNext(s, null)).toBe(true);
   expect(zeroComesNext(board(1, { 1: HERE }, checked(null)), null)).toBe(false);

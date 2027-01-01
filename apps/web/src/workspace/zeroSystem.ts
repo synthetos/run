@@ -66,12 +66,30 @@ function stopsElsewhere(s: JobUi['snapshot'], active: string): string | null {
   return system === active ? null : system;
 }
 
+/**
+ * The system to write into the first part of the file, which names none, or null. No button can set the other zeros:
+ * with their system selected, the first part would be cut there too. Said once the zero of the board's own is set (RW-2).
+ */
+export function systemToWrite(s: JobUi['snapshot']): string | null {
+  const cuts = currentFile.value?.preview?.cutSystems;
+  const active = s === null ? null : activeCode(s);
+  if (active === null || cuts?.systems.includes('board') !== true || atToolChange(s)) return null;
+  const open = notZeroedHere(s, cuts);
+  return open.length === 0 || open.includes(active) || stopsInFirst(s) ? null : active;
+}
+
+/** The cut past travel is in the part that names no system: its own zero comes first. */
+function stopsInFirst(s: JobUi['snapshot']): boolean {
+  const stop = zeroStops(s);
+  return stop !== null && stop.system === null;
+}
+
 /** A cut of the open file is past travel from the zero it has now (blockedZero.ts). */
 export const zeroStops = (s: JobUi['snapshot']): BlockedZero | null => blockedZero(s?.job, currentFile.value?.preview);
 
 /** In the Zero step a zero, or the system for it, is the next press. */
 export const zeroComesNext = (s: JobUi['snapshot'], block: ZeroBlock | null): boolean =>
-  block !== null || systemBeforeZero(s) !== null || systemOffered(s) !== null || zeroStops(s) !== null;
+  block !== null || systemBeforeZero(s) !== null || systemOffered(s) !== null || zeroStops(s) !== null || systemToWrite(s) !== null;
 
 /** Why Set zero on `axes` is not offered now, or null. */
 export function zeroWaits(s: JobUi['snapshot'], axes: readonly MotionAxis[]): string | null {

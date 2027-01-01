@@ -31,7 +31,7 @@ function board(coor: number, workZeros: object = {}): Snapshot {
   const s = snap();
   return snap({
     live: { ...s.live, coor, pos: { x: 0, y: 0, z: 0 }, mpo: HERE },
-    values: { ofs: read(HERE), g54: read(HERE), g55: read(HERE), g92: read({ x: 0, y: 0, z: 0 }) },
+    values: { ofs: read(HERE), g54: read(HERE), g55: read(HERE), g56: read(HERE), g92: read({ x: 0, y: 0, z: 0 }) },
     notices: { ...s.notices, workZeros },
   });
 }
@@ -79,6 +79,39 @@ describe('a file with two zeros (WK-1)', () => {
     open(TWO.replace(' G54', ''));
     expect(currentFile.value?.preview?.cutSystems?.systems).toEqual(['board', 'G55']);
     expect(systemOffered(board(1, { 1: HERE }))).toBeNull();
+  });
+});
+
+describe('a file with two zeros whose first part names no system (RW-2)', () => {
+  const HELP = 'Write G54 into the first part of the file, then open it again to set each zero.';
+  beforeEach(() => { open(TWO.replace(' G54', '')); });
+
+  it('asks for the zero of the board’s system first', () => {
+    const html = card(zeroAsk(board(1), null));
+    expect(html).toContain('Jog the tool');
+    expect(html).not.toContain(HELP);
+  });
+
+  it('once that is set, says what helps instead of "set", and Next is not blue', () => {
+    const s = board(1, { 1: HERE });
+    const html = card(zeroAsk(s, null));
+    expect(html).toContain(HELP);
+    expect(html).not.toContain('Jog the tool');
+    expect(html).not.toContain('Zero set on the board');
+    expect(html).toContain('title="The first part names no system, so it cuts in the one the board is in."');
+    expect(zeroComesNext(s, null)).toBe(true);
+  });
+
+  it('names the system the board is in', () => {
+    expect(zeroAsk(board(3, { 3: HERE }), null).unnamed).toBe('G56');
+  });
+
+  it('is silent once every zero is set, and for a file that names them all', () => {
+    const both = board(1, { 1: HERE, 2: HERE });
+    expect(zeroAsk(both, null).unnamed).toBeNull();
+    expect(zeroComesNext(both, null)).toBe(false);
+    open(TWO);
+    expect(zeroAsk(board(1, { 1: HERE }), null).unnamed).toBeNull();
   });
 });
 

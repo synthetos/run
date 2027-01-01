@@ -12,7 +12,7 @@ import { POINT_NAMES } from '../placeFit.ts';
 import { axesText } from '../motion.ts';
 import { zeroTooHighText } from '../run/zeroTooHigh.ts';
 import type { ZeroBlock } from '../zeroAgain.ts';
-import { PRESS_HERE, systemsText, type ZeroAsk } from '../zeroCard.ts';
+import { PRESS_HERE, systemsText, WRITE_SYSTEM_WHY, writeSystemText, type ZeroAsk } from '../zeroCard.ts';
 import { selectFirstLabel } from '../zeroSystem.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
 
@@ -57,10 +57,11 @@ function rowsText({ axes }: ZeroBlock) {
 }
 
 /** What to do with the tool, naming the button in Position by its picture; or what comes before it. */
-function jogLine(job: Job, { press, select }: ZeroAsk, rows = 'XYZ row') {
+function jogLine(job: Job, { press, select, unnamed }: ZeroAsk, rows = 'XYZ row') {
   // The Position panel says why: another tab has the machine.
   if (press === 'elsewhere') return null;
   if (press === 'check') return h('p', { class: 'zero-act', 'data-place': 'zero-check' }, 'Press Check… in Position first.');
+  if (unnamed) return h('p', { class: 'zero-act', 'data-place': 'zero-write', title: WRITE_SYSTEM_WHY }, writeSystemText(unnamed));
   return h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
     h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })),
     h('span', null, select && h('strong', { 'data-place': 'zero-select' }, `${selectFirstLabel(select)}. `), actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ` on the ${rows} in Position.`));
@@ -77,10 +78,10 @@ function setLine(onMachine: boolean) {
 /** The line that says what to do about zero, or that it is done. */
 function zeroLine(job: Job, onMachine: boolean, { travel, tooHigh, again, ask = PRESS_HERE }: Pick<PlaceProps, 'travel' | 'tooHigh' | 'again' | 'ask'>) {
   // Every other line about the zero is about the one the board had before.
-  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), jogLine(job, { ...ask, select: null }, rowsText(again))];
+  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), jogLine(job, { ...ask, select: null, unnamed: null }, rowsText(again))];
   if (tooHigh) return h('p', { class: 'zero-act', ...(onMachine ? { 'data-place': 'machine-zero' } : {}) }, zeroTooHighText());
   // With a second system to zero, the first one's zero is not the end of it. Nor is one that a cut goes past travel from.
-  const set = ask.select === null && !ask.stops && (onMachine || zeroPress.value !== null);
+  const set = ask.select === null && !ask.stops && ask.unnamed === null && (onMachine || zeroPress.value !== null);
   return [systemsLine(ask.systems), ask.stops && travelLine(travel), set ? setLine(onMachine) : jogLine(job, ask)];
 }
 
