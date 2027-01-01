@@ -115,7 +115,7 @@ test('G-code yields to running, paused and refused cards on laptops and tablets'
   for (const state of ['running', 'paused', 'refused']) {
     await expect.poll(() => phase(worker), { timeout: 30000 }).toBe(state);
     await page.locator('[data-tab=gcode]').evaluate(el => (el as HTMLElement).click());
-    for (const [width, height] of screens.slice(0, 3)) {
+    for (const [width, height] of state === 'refused' ? screens : screens.slice(0, 3)) {
       await page.setViewportSize({ width, height });
       await room(page, state);
     }
