@@ -864,7 +864,7 @@ In every row the reply to the connect line is a G-code reply `{"r":{},"f":[...]}
 |---|---|
 | **Cause** | Lines in the board's buffers cannot be recalled. A breakpoint set on one of them would not stop the job, and a user who trusts it reaches in. |
 | **Rating** | S3, L2 |
-| **Mitigations** | 1. A breakpoint takes effect only on a line not yet sent: feeding stops before it and the queue drains (no feedhold), then "Stopped at breakpoint · before line N" (W43, with "· spindle still on" when reported). 2. A breakpoint set on a line already queued is reported at once with W41 in the job's events and next to the G-code list. 3. Breakpoints never gate Pause or Stop job. |
+| **Mitigations** | 1. A breakpoint takes effect only on a line not yet sent: feeding stops before it and the queue drains (no feedhold), then "Stopped at breakpoint · before line N" (W43). The title and the spindle tile show whether the board reports the spindle on or off now. 2. A breakpoint set on a line already queued is reported at once with W41 in the job's events and next to the G-code list. 3. Breakpoints never gate Pause or Stop job. 4. If the person switched the spindle off at a breakpoint or a program stop and the file has it on, the button reads "Resume, spindle on". One press sends the file's own M3 or M4 with its speed, and only then the next line. The button ignores a press in its first second. If the speed is not known, Resume is refused. A paired phone cannot give this Resume. |
 | **Residual** | Low. |
 | **Verification** | U/M: T-S113. E: T-S118. |
 
