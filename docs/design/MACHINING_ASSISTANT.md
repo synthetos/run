@@ -236,7 +236,7 @@ The simulation handles all of them.
   - The firmware's planned feed-limit reasons (§6.2, firmware step 1) can later colour queued blocks by cause, for example corner-limited or too short to reach feed.
 - **Breakpoints (P3; the gutter and per-file storage ship now):** click a line's margin in the G-code panel to set one.
   - Run stops sending lines before the breakpoint line. The moves already queued finish and the machine comes to a clean stop there: the queue drains, so no feedhold is needed.
-  - The strip then shows "Stopped at breakpoint · line N", with "· spindle still on" when `spe` 1 is reported. Resume streams on from that line.
+  - The strip then shows "Stopped at breakpoint · before line N", with "· spindle still on" when `spe` 1 is reported. Resume streams on from that line.
   - A breakpoint takes effect only on a line not yet sent: lines in the planner cannot be recalled, so the panel says so when one sits inside the queued band.
   - Breakpoints never gate Pause or Stop job.
 - **Round stock and rotary:** round stock lying flat or standing up is a 3-axis heightfield. A rotary A axis needs a cylindrical heightfield; that is a later phase.

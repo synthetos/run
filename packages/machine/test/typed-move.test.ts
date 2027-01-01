@@ -541,3 +541,18 @@ describe('Travel confirmation from a position already beyond the limit', () => {
     expect(written(d, from)).toEqual([]);
   });
 });
+
+it('a lost typed move reply does not consume the closing stop replies', () => {
+  const d = driver();
+  d.intent({intent:'typedMove',line:'G1 X1 F600'});
+  d.answer(BASE, token => token === 'gc');
+  d.written();
+  d.intent({intent:'stopJob'});
+  d.at += 2000;
+  d.fire('answer');
+  expect(d.state.overlays).toContain('FAULT');
+  d.answer({...BASE,stat:num('stat',6),hold:num('hold',6)},()=>d.realtime().includes(37));
+  d.answer(BASE);
+  expect(written(d,0).slice(-3)).toEqual(['M5','M9','G90']);
+  expect(d.state.notices.motion?.kind).toBe('failed');
+});

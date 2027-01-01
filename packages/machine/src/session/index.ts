@@ -9,6 +9,7 @@ export { SETTING_LINE, gateTokens, judgeGate, sessionSettings, settingLine, sett
 export type { WriteContext, WriteIntent, WriteVerdict } from './writePolicy.ts';
 export { DEFAULT_TIMINGS, MAX_PROBE_RESTARTS, MAX_QUEUED_READS, READY_BASES, SESSION_BASES } from './types.ts';
 export { MOTION_LIMITS, POLL_TOKENS, TOOL_CHANGE_JOG_A, TOOL_CHANGE_ZERO, activeSystem, motionCapable } from './motion.ts';
+export { PHONE_MOTION_MIN_FB, phoneMotionBuild } from './job/runtime.ts';
 export { FEED_ACCOUNTING_MIN_FB, JOB_DIALECTS, JOB_LIMITS, JOB_PREP_TOKENS, feedAccountingSafe, feedLimitLine, feedLimitSupported, feedLimitWindow, foldFeedLimit, jobFlagLine, jobFlagSupported, jobInFlight, jobsCapable, liveMotion, liveStart, queuedLine, rxmLine, rxmTarget, sanitizeLive, slotRoom, statusMeaning, textHash } from './job.ts';
 export { ACTIVE_PHASES, jobActive } from './jobState.ts';
 export { HEARTBEAT_INTERVAL_MS, HEARTBEAT_S, REPORT_DIALECTS, RT_PROBE_LINE, RUN_SR_FIELDS, SEED_TOKENS, SI_DEFAULT, SI_MAX_SENSIBLE, heartbeatCoversHold, heartbeatLine, reportLineShape, reportSteps, srListLine, srListMatches } from './reports.ts';
@@ -32,6 +33,8 @@ export { probeKillWritable, probeLineWritable } from './probe/sync.ts';
 export { probeLineAllowed } from './probe/common.ts';
 export type { ProbeRun, ProbeSettings, ProbeZState } from './probe/state.ts';
 export type { ProbeBlock, ProbeInputReading, ProbeOutcome, ProbePlan, ProbeSnapshot, ProbeStep, ProbeTouch } from './probe/types.ts';
+export type { LiftBuild, LiftChance, LiftChoice, LiftSetting, StopOrigin, StopSource } from './stopLift/types.ts';
+export type { LiftOutcome, LiftView } from './stopLift/view.ts';
 
 export { FirmwareSession } from './firmwareSession.ts';
 export type { SessionExecutor } from './sessionExecutor.ts';

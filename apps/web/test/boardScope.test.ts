@@ -10,7 +10,7 @@ const B = 'SIM-EN-0002';
 
 async function identify(id: string, previous: boolean | readonly string[], homed = false) {
   const board = rig({ board: { id } });
-  expect(await board.call(openRequest(PORT, previous))).toMatchObject({ ok: true });
+  expect(await board.call(openRequest(PORT, typeof previous === 'boolean' ? previous : { previousBoards: previous }))).toMatchObject({ ok: true });
   if (homed) {
     await board.until(() => board.host.session.snapshot.base === 'IDENTIFYING');
     board.board.app?.setHomed(['z']);

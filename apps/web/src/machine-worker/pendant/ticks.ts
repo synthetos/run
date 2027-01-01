@@ -7,6 +7,11 @@ type Stamp={sentAt:number;g:number;challenge:readonly number[];seen:boolean};
 // retire all of its stamps. A generation change retires authority only.
 export class TickBook {
   readonly #hooks:Hooks;
+  readonly #releaseListeners=new Set<()=>void>();
+  onRelease(fn:()=>void){
+    this.#releaseListeners.add(fn);
+    return ()=>this.#releaseListeners.delete(fn);
+  }
   readonly #stamps=new Map<number,Stamp>();
   readonly #quality:{at:number;age:number}[]=[];
   readonly #meter=new LinkQuality();
@@ -36,6 +41,7 @@ export class TickBook {
   raise(){
     this.advance();
     this.#hooks.release();
+    for(const fn of this.#releaseListeners) fn();
   }
   clear(){
     this.#reset++;

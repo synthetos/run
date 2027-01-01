@@ -17,7 +17,7 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { stalledHomeReport } from './interruptedSearch.ts';
 import { answered, remember } from '../live/motionAnswers.ts';
-import { c4, c26, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
+import { c4, c26, RESET_AND_RECONNECT } from '@synthetos/safety';
 import type { MotionAxis, MotionCommand } from '../machine-worker/rpc.ts';
 import { settingsOf } from './boardFacts.ts';
 import { connected, type LiveView, type WorkspaceModel } from './model.ts';
@@ -92,7 +92,7 @@ function showSetup(hv: HomingView): boolean {
 function homeBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { view, hv, asking, setAsking, note, enabled, run } = controls;
-  const change = hv.reason === RESET_AFTER_INTERRUPTED_HOME ? hv.reason : view?.message?.snapshot.notices.change?.text || null;
+  const change = hv.reason === RESET_AND_RECONNECT ? hv.reason : view?.message?.snapshot.notices.change?.text || null;
   return h(
     'section',
     { class: 'insp sec-home', 'aria-labelledby': 'home-title' },
@@ -155,7 +155,7 @@ function searchFailure(view: LiveView | null | undefined): string | null {
   const s = view?.message?.snapshot;
   const notices = s?.notices;
   if (s?.live.interruptedHome && notices?.change?.kind === 'failed') {
-    return stalledHomeReport(s) ? RESET_AFTER_INTERRUPTED_HOME : notices.change.text;
+    return stalledHomeReport(s) ? RESET_AND_RECONNECT : notices.change.text;
   }
   return notices?.motion?.kind === 'failed' && notices.change?.at === notices.motion.at ? notices.motion.text : null;
 }

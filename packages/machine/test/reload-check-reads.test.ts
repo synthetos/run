@@ -95,6 +95,20 @@ it('holds every guard on its own', () => {
   expect(kept(resolved({ live: { ...live, interruptedHome: ['x'] } }))).toBe(true);
 });
 
+it('a settled marker of another board ends the check under the same guards, homed or not', () => {
+  const homed = { previousBoards: ['EN-2'], settledBoards: [['EN-2', A]] as const, reloadFlags: { home: 1, hom: { x: 1, y: 1, z: 1 } } };
+  const kept = (patch: Partial<SessionState>, resting = true, capable = true): boolean =>
+    resolved({ ...homed, ...patch }, resting, capable).overlays.includes('UNKNOWN');
+  expect(kept({})).toBe(false);
+  expect(kept({}, false)).toBe(true);
+  expect(kept({}, true, false)).toBe(true);
+  expect(kept({ overlays: ['STALE', 'UNKNOWN'] })).toBe(true);
+  expect(kept({ overlays: ['UNKNOWN', 'ORPHANED_MOTION'] })).toBe(true);
+  expect(kept({ identity: null })).toBe(true);
+  expect(kept({ reloadFlags: { home: 1, hom: { x: 1, y: 1 } } })).toBe(true);
+  expect(resolved(homed).settledBoards).toBeUndefined();
+});
+
 it('a rotary profile needs an A flag as well', () => {
   const rotary = { epoch: 1, board: A, sequence: 1 };
   const flags = (a?: number) => ({ home: 0, hom: { x: 0, y: 0, z: 0, ...(a === undefined ? {} : { a }) } });

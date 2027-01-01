@@ -1,6 +1,7 @@
 import type { SettingGuard } from './settingGuard.ts';
 import { MAX_READ_TOKENS, parseSettingGuard } from './settingGuardRpc.ts';
 import { plainKeys } from './plainKeys.ts';
+import { validRequestId } from './stopChannel.ts';
 import { parseJobCommand, type JobCommand } from './jobRpc.ts';
 /**
  * The messages between the main thread and `machine.worker` (ROADMAP P0-14,
@@ -68,6 +69,7 @@ export type { JobCommand } from './jobRpc.ts';
 
 import { parseFlashCommand, MAX_BOARD_ID_LENGTH, type FlashCommand } from './flashRpc.ts';
 export { MAX_BOARD_ID_LENGTH, type FlashCommand } from './flashRpc.ts';
+import { parsePreviousSessions, type PreviousSessions } from './previousSessionsRpc.ts';
 
 /** Most tokens one `read` may name, and the longest token. */
 export { MAX_READ_TOKENS };
@@ -75,20 +77,20 @@ export const MAX_TOKEN_LENGTH = 16;
 export type MachineRequest =
   | { readonly v: typeof RPC_VERSION; readonly kind: 'prepare'; readonly port: PortSelector }
   /** `previousSessionEnded`: a reload or discard ended a LIVE session (W6), so the connect starts UNKNOWN (SAFETY §3). */
-  | {
+  | PreviousSessions & {
       readonly v: typeof RPC_VERSION;
       readonly kind: 'open';
       readonly port: PortSelector;
       readonly preparation?: number;
       readonly boardId: string | null;
       readonly previousSessionEnded: boolean;
-      readonly previousBoards?: readonly string[];
       /** Custom builds the user trusted, each for one board (SAFETY H87; the page's device-safety records). */
       readonly trusted?: readonly TrustedBuild[];
     }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'close' | 'status' | 'subscribe' }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'transcript'; readonly report?: 'count' | number }
-  | { readonly v: typeof RPC_VERSION; readonly kind: 'intent'; readonly intent: WindowIntent }
+  /** `press`: Stop job only, the press it came from (stopPress.ts). */
+  | { readonly v: typeof RPC_VERSION; readonly kind: 'intent'; readonly intent: WindowIntent; readonly press?: string }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'read'; readonly tokens: readonly string[] }
   /** P1-07: the window's settings drift check found a difference on link `epoch` (NEEDS_REVIEW; it can only add the overlay). */
   | { readonly v: typeof RPC_VERSION; readonly kind: 'drift'; readonly epoch: number; readonly resolved?: true }
@@ -203,9 +205,7 @@ function isWindowIntent(value: unknown): value is WindowIntent {
 }
 
 const OPEN_KEYS: ReadonlySet<string> = new Set(['kind,port,v', 'boardId,kind,port,v', 'kind,port,previousSessionEnded,v', 'boardId,kind,port,previousSessionEnded,v']);
-const OPEN_EXTRAS: ReadonlySet<string> = new Set(['preparation', 'trusted', 'previousBoards']);
-/** More unfinished sessions than this are treated as unknown boards. */
-export const MAX_PREVIOUS_BOARDS = 256;
+const OPEN_EXTRAS: ReadonlySet<string> = new Set(['preparation', 'trusted', 'previousBoards', 'settledBoards']);
 
 function parseTrusted(value: unknown): readonly TrustedBuild[] | null {
   if (value === undefined) return Object.freeze([]);
@@ -223,14 +223,14 @@ function parseTrusted(value: unknown): readonly TrustedBuild[] | null {
 export function parseBaseRequest(data: unknown): MachineRequest | null {
   const keys = plainKeys(data);
   if (keys === null) return null;
-  const { v, kind, intent, tokens, epoch, command, key, value } = data as Record<string, unknown>;
+  const { v, kind, tokens, epoch, command, key, value } = data as Record<string, unknown>;
   if (v !== RPC_VERSION || !isRequestKind(kind) || kind === 'motion' || kind === 'job') return null;
   switch (kind) {
     case 'prepare':
       return preparePort(keys, (data as Fields)['port']);
     case 'open': return parseOpen(data as Fields);
     case 'intent':
-      return parseIntent(keys, intent);
+      return parseIntent(keys, data as Fields);
     case 'read': return parseRead(keys, tokens);
     case 'settingWrite': return parseSettingWrite(keys, key, value, (data as Fields)['guard']);
     case 'flash': return parseFlash(keys, command);
@@ -247,23 +247,13 @@ function validPreparation(ticket: unknown): ticket is number {
   return typeof ticket === 'number' && Number.isSafeInteger(ticket) && ticket >= 1;
 }
 
-function validPrevious(ids: unknown): ids is string[] {
-  return Array.isArray(ids) && Object.getPrototypeOf(ids) === Array.prototype && ids.length > 0 &&
-    ids.length <= MAX_PREVIOUS_BOARDS && Array.from(ids).every(id => typeof id === 'string' && !!id.trim() && id.length <= MAX_BOARD_ID_LENGTH);
-}
-
-/** The boards of unfinished sessions come only with a session that did not end. */
-function validSessions({ previousSessionEnded: ended, previousBoards: boards }: Fields): boolean {
-  if (ended !== undefined && typeof ended !== 'boolean') return false;
-  return boards === undefined || (ended === true && validPrevious(boards));
-}
-
 function parseOpen(data: Fields): MachineRequest | null {
   const kind = 'open';
-  const { port, trusted, boardId, previousSessionEnded, preparation, previousBoards } = data;
+  const { port, trusted, boardId, previousSessionEnded, preparation } = data;
   if (!OPEN_KEYS.has(Object.keys(data).filter((key) => !OPEN_EXTRAS.has(key)).sort().join(',')) || !isPortSelector(port)) return null;
   const trustedBuilds = parseTrusted(trusted);
-  if (trustedBuilds === null || !validSessions(data)) return null;
+  const sessions = parsePreviousSessions(data);
+  if (trustedBuilds === null || sessions === null) return null;
   const id = boardId ?? null;
   if (id !== null && (typeof id !== 'string' || id.length === 0 || id.length > MAX_BOARD_ID_LENGTH)) return null;
   if ('preparation' in data && !validPreparation(preparation)) return null;
@@ -275,7 +265,7 @@ function parseOpen(data: Fields): MachineRequest | null {
     ...(preparation === undefined ? {} : { preparation: preparation as number }),
     boardId: id,
     previousSessionEnded: previousSessionEnded === true,
-    ...(previousBoards === undefined ? {} : { previousBoards: Object.freeze([...previousBoards as string[]]) }),
+    ...sessions,
     ...(trustedBuilds.length === 0 ? {} : { trusted: trustedBuilds }),
   });
 }
@@ -317,9 +307,11 @@ function preparePort(keys: string, port: unknown): MachineRequest | null {
   return Object.freeze({ v: RPC_VERSION, kind: 'prepare', port: copySelector(port) });
 }
 
-function parseIntent(keys: string, intent: unknown): MachineRequest | null {
-  if (keys !== 'intent,kind,v' || !isWindowIntent(intent)) return null;
-  return Object.freeze({ v: RPC_VERSION, kind: 'intent', intent });
+function parseIntent(keys: string, { intent, press }: Fields): MachineRequest | null {
+  if (!isWindowIntent(intent)) return null;
+  if (keys === 'intent,kind,v') return Object.freeze({ v: RPC_VERSION, kind: 'intent', intent });
+  if (keys !== 'intent,kind,press,v' || intent !== 'stopJob' || !validRequestId(press)) return null;
+  return Object.freeze({ v: RPC_VERSION, kind: 'intent', intent, press });
 }
 
 /** A refusal reply. */

@@ -31,14 +31,16 @@ export async function watchRoom(local:Local,stored:Pair) {
   const id=(await digest(new Uint8Array([...label('room'),...hash]))).slice(0,16);
   const room=btoa(String.fromCharCode(...id)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
   let used=false;
-  async function accept(first:Bytes,direct=false) {
+  async function accept(first:Bytes,direct=false,control=false) {
     if (used) throw new Error('Already opened');
     used=true;
     const handshake=await start({pc:true,mode:'session',local,room,remote:peer.pub,kind:peer.kind});
     let features=0;
     try {
       const data=await handshake.read(first);
-      if(peer.kind!==1) features=data[4]! & (direct?36:32);
+      if(direct && peer.kind!==1) features=data[4]! & 4;
+      if(features && control) features|=data[4]! & 1;
+      if(peer.kind!==1) features|=data[4]! & 32;
     }
     catch {throw new InvalidOffer();}
     const sid=crypto.getRandomValues(new Uint8Array(16));

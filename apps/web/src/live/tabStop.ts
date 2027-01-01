@@ -77,8 +77,8 @@ export class TabStop {
   }
 
   /** Sends the request now, then resolves with each machine's outcome after the acknowledgement window. */
-  request(action: StopAction): Promise<StopOutcome> {
-    const id = this.#newId().slice(0, 64);
+  request(action: StopAction, press?: string): Promise<StopOutcome> {
+    const id = (press ?? this.#newId()).slice(0, 64);
     const pending: Pending = { action, acks: new Map() };
     this.#pending.set(id, pending);
     const message: StopRequest = { v: STOP_PROTOCOL_VERSION, kind: 'stop-request', id, action };
