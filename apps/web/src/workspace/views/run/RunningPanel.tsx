@@ -31,10 +31,21 @@ function nextStop(facts: FileFacts, at: number): string | null {
   return change ? 'Tool change'+(change.tool === null ? '' : ' to T'+change.tool)+', line '+change.line : null;
 }
 
+// The board can still report the previous cut just after Resume. A change that Run
+// has already passed is a lower bound for tool and stop lookup, never a position report.
+function toolLine(job: JobSnapshot) {
+  if (!['running', 'draining', 'ending', 'pausing', 'paused', 'resuming'].includes(job.phase)) return;
+  const first = job.report?.firstTool;
+  const initial = first && job.sent > first.index ? job.report?.toolChanges[0] : undefined;
+  const changed = job.toolChange?.line ?? initial;
+  const reported = job.executing?.line;
+  return changed === undefined ? reported : Math.max(changed, reported ?? 0);
+}
+
 function currentOperation(job: JobSnapshot, facts?: FileFacts) {
-  const at = job.phase === 'running' || job.phase === 'paused' ? job.executing?.line : undefined;
+  const at = toolLine(job);
   let op;
-  if (facts && at !== undefined) for (const heading of facts.operations) {
+  if (facts && at !== undefined && at === job.executing?.line) for (const heading of facts.operations) {
     if (heading.line > at) break;
     op = heading;
   }

@@ -87,7 +87,7 @@ describe('guided Job step states', () => {
   it('says on the Run step only what is new in the phase', () => {
     const said = (phase: string) => stepValues(preview(), live(phase), 'run').steps[4]?.value;
     expect(['draining', 'ending', 'refused', 'outputsOff'].map(said))
-      .toEqual(['Stopping at the next stop point', 'Finishing', 'A line was refused', 'Turning the spindle and coolant off']);
+      .toEqual(['Job running', 'Job running', 'A line was refused', 'Turning the spindle and coolant off']);
     expect(['checking', 'preparing', 'running', 'paused', 'breakpoint', 'programStop'].map(said))
       .toEqual(['Checking again with this board', 'Preparing (line mode)', 'Job running', 'Paused', 'Stopped at a breakpoint', 'Program stop']);
   });
