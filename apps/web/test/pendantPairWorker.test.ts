@@ -126,26 +126,25 @@ it('does not blame another tab for failed storage and asks for a restart',async(
   expect(post).toHaveBeenCalledWith({restart:true},undefined);
 });
 
-it.each(['yes','no','signout'])('rechecks the same account before confirming %s',async choice=>{
+it.each(['yes','signout'])('rechecks the same account before confirming %s',async choice=>{
   const {post,start,send,request}=await setup();
   start();start();
-  await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith({phase:'compare',kind:2,code:'000041'},1));
+  await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith({phase:'digits',left:3},1));
   expect(post.mock.calls.slice(0,2)).toEqual([[{phase:'qr',matrix:[[true]]},1],[{phase:'pairing'},1]]);
   expect(request).toHaveBeenCalledOnce();
   if(choice==='signout') grant.mockResolvedValue({signedIn:null});
-  send({ticket:1,answer:choice!=='no'});
+  send({ticket:1,digits:'000041'});
   await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(choice==='yes'
-    ?{phase:'saved',names:['Run app on iPhone']}:{phase:choice==='no'?'declined':'notSaved'},1));
+    ?{phase:'saved',names:['Run app on iPhone']}:{phase:'notSaved'},1));
   expect(pair).toHaveBeenCalledOnce();
-  expect(grant).toHaveBeenCalledTimes(choice==='no'?2:3);
+  expect(grant).toHaveBeenCalledTimes(3);
 });
 
-it('says nothing was paired when the phone answers No first',async()=>{
+it('reports the pairing was not saved on phone cancellation',async()=>{
   const {post,start}=await setup();
   pair.mockRejectedValue(new Error('Declined'));
   start();
-  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'declined'},1));
-  expect(post).not.toHaveBeenCalledWith({phase:'notSaved'},1);
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'notSaved'},1));
 });
 
 it('keeps the same host across cancelled and completed dialogs and ignores stale answers',async()=>{
@@ -155,9 +154,9 @@ it('keeps the same host across cancelled and completed dialogs and ignores stale
   expect(pair).not.toHaveBeenCalled();
   for(const ticket of [1,2,3]){
     send({ticket,start:true});
-    await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(expect.objectContaining({phase:'compare'}),ticket));
-    send({ticket:ticket-1,answer:true});
-    send(ticket===1?{ticket,cancel:true}:{ticket,answer:true});
+    await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(expect.objectContaining({phase:'digits'}),ticket));
+    send({ticket:ticket-1,digits:'000041'});
+    send(ticket===1?{ticket,cancel:true}:{ticket,digits:'000041'});
     if(ticket!==1) await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(expect.objectContaining({phase:'saved'}),ticket));
   }
   expect(request).toHaveBeenCalledOnce();
@@ -223,9 +222,9 @@ it.each(['startup','confirmation'])('opens the stored session at %s without anot
   }else{
     send({subject:'a',watch:true});
     send({ticket:1,start:true});
-    await vi.waitFor(()=>expect(post).toHaveBeenCalledWith(expect.objectContaining({phase:'compare'}),1));
+    await vi.waitFor(()=>expect(post).toHaveBeenCalledWith(expect.objectContaining({phase:'digits'}),1));
     load.mockResolvedValue(snapshot);
-    send({ticket:1,answer:true});
+    send({ticket:1,digits:'000041'});
   }
   await vi.waitFor(()=>expect(dial).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/pendant\/s\/.+\/pc$/)));
   expect(dial).toHaveBeenCalledOnce();
@@ -240,6 +239,40 @@ it.each(['confirmed','pending','expired'])('only reports a saved phone for the c
   expect(read).toHaveBeenCalledWith({partition:'pendant:a',side:'pc'});
   expect(load).not.toHaveBeenCalled();
 });
+
+it('never sends the expected digits and burns this offer on the third mismatch',async()=>{
+  const {start,send,post}=await setup();
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith({phase:'digits',left:3},1));
+  send({ticket:1,answer:true});
+  send({ticket:1,digits:'41'});
+  expect(post).toHaveBeenLastCalledWith({phase:'digits',left:3},1);
+  for(const left of [2,1]){
+    send({ticket:1,digits:'654321'});
+    expect(post).toHaveBeenLastCalledWith({phase:'digits',left},1);
+  }
+  send({ticket:1,digits:'000042'});
+  send({ticket:1,digits:'000041'});
+  await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith({phase:'wrong'},1));
+  expect(JSON.stringify(post.mock.calls)).not.toContain('000041');
+});
+
+it.each([['Mill','Mill'],[undefined,'Run']])('names the machine before the first watch report (%s)',async(machineName,expected)=>{
+  const {send}=await setup();
+  send({subject:'a',watch:true});
+  send({ticket:1,start:true,machineName});
+  await vi.waitFor(()=>expect(pair).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({pcName:expected})));
+  send({ticket:1,cancel:true});
+});
+
+it('tells the dialog that another phone scanned the same code',async()=>{
+  const {start,post}=await setup();
+  const {scannedTwice}=await import('../src/cloud/pendantV2/pairSocket.ts');
+  pair.mockRejectedValueOnce(scannedTwice);
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'twice'},1));
+});
+
 it.each([
   ['https://run.synthetos.com',false],['http://staging.run.synthetos.com',false],
   ['https://staging.run.synthetos.com:8443',false],['https://staging.run.synthetos.com',true],

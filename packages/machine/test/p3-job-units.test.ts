@@ -53,7 +53,7 @@ describe('the guards of the job decisions', () => {
     expect(stopping.t.s.job?.stopping).toBe(true);
     const preparingWrite = tx({ ...withJob(s, { phase: 'preparing' }), base: 'PREAMBLE', rxm: { ...s.rxm, step: { kind: 'write', purpose: 'job', value: 1 } } });
     expect(onJobStop(preparingWrite.t, 0)).toBe(true);
-    expect(preparingWrite.t.s.job?.phase).toBe('stopped');
+    expect(preparingWrite.t.s).toMatchObject({ base: 'STOPPING_JOB', job: { stopping: true }, motion: { reason: 'stopJob' } });
   });
 });
 

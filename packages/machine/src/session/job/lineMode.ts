@@ -11,7 +11,7 @@ import type { SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { holdBeforeFirstLine } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
-import { feedAccountingSafe, feedLimitLine, feedLimitSupported, sendJobFlag } from './runtime.ts';
+import { clearFlagAfterStop, feedAccountingSafe, feedLimitLine, feedLimitSupported, sendJobFlag } from './runtime.ts';
 import { ALLOWED, deny, jobsCapable, numberOf, queue } from './shared.ts';
 
 /** The exact line-mode lines (H77): the write gate admits only these, only for the step in progress. */
@@ -47,7 +47,7 @@ export function rxmTarget(s: SessionState): 0 | 1 | null {
  */
 export function maybeRestoreLineMode(t: JobLayerTx, allowedNow: boolean): void {
   const s = t.s;
-  if (restoreBlocked(s, t.config, allowedNow) || restoreBusy(s) || restoreLoading(s)) return;
+  if (restoreBlocked(s, t.config, allowedNow) || restoreBusy(s) || restoreLoading(s) || clearFlagAfterStop(t)) return;
   if (s.footerRev === 2) {
     settleLineModeRecord(t);
     return;
@@ -194,8 +194,11 @@ function readLineMode(t: JobLayerTx, answer: { value: number | undefined; status
     lineModeReady(t, at);
     return;
   }
-  // Stopped while the rxm read was answered: nothing more is written for the job.
-  if (!preparing(t.s)) return;
+  // Stopped while the rxm read was answered: nothing more is written for the job, and the next one may start.
+  if (!preparing(t.s)) {
+    t.set({ rxm: { ...t.s.rxm, step: null } });
+    return;
+  }
   // Pending from here: if this tab goes away mid-job, the next connect from this browser puts the value back.
   t.set({ rxm: { ...t.s.rxm, step: { kind: 'write', purpose: 'job', value: 1 }, footerExpect: 3, pending: true } });
   queue(t, { token: 'rxm', purpose: 'lineMode', value: 1 });

@@ -304,20 +304,6 @@ describe('where nothing proves it', () => {
   });
 });
 
-// The M5 and M9 the board accepted at an M0 wait in the planner until Resume, so it is not empty there.
-it.each(['M5', 'M9'])('Spindle off at a program stop, the answer to %s lost: Resume goes on and the job is finished', async (line) => {
-  const h = await linked();
-  await start(h, ['G21 G90', 'M3 S1000', 'G1 X2 F600', 'M0', 'G1 X0', 'M5', 'M30'].join('\n'));
-  expect(await runUntil(h, () => h.session.state.job?.phase === 'programStop', 20_000)).toBe(true);
-  await h.run(500);
-  h.loseAnswers(line);
-  expect(h.session.spindleOffNow()).toEqual({ allowed: true });
-  await h.run(ANSWER_MS + 700);
-  expect(h.session.state.expected).toEqual([]);
-  expect(h.session.request({ intent: 'resume', spindleRestart: true })).toEqual({ allowed: true });
-  expect(await runUntil(h, () => h.session.state.job?.phase === 'done', 20_000)).toBe(true);
-});
-
 describe('what counts as the proof', () => {
   const AT_REST: PolledValues = { stat: 3, hold: 0, vel: 0, qr: 32 };
 

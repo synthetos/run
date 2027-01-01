@@ -3,7 +3,8 @@ import { Revocation } from './pendantRevocation.ts';
 import { accountCall } from './pendantLedger.ts';
 import { JOIN_WINDOW_MS, PAIRED_LIFETIME_MS } from './pendantLimits.ts';
 import { CLOSE, sameHash } from './pendantProtocol.ts';
-import { PENDANT_PROTOCOL, SUBJECT_LABEL } from './pendantProtocolV2.ts';
+import { LocalAdmission } from './pendantLocalAdmission.ts';
+import { LOCAL_PROTOCOL, PENDANT_PROTOCOL, SUBJECT_LABEL } from './pendantProtocolV2.ts';
 import type { RoomDeps } from './pendantRoom.ts';
 import type { PendantNamespace } from './pendantRoute.ts';
 import { type PcAttachment, type RoomSockets, type RoomState, trySend } from './pendantSockets.ts';
@@ -32,10 +33,12 @@ function phoneMetadata(header:string|null):Phone|null|undefined {
 
 export class V2Room {
   readonly #r: Resources;
+  readonly local:LocalAdmission;
   #busy = false;
   readonly #checks:Revocation;
   constructor(resources: Resources) {
     this.#r = resources;
+    this.local=new LocalAdmission(resources);
     this.#checks = new Revocation(resources);
   }
 
@@ -92,9 +95,10 @@ export class V2Room {
       await state.storage.put(OWNER, owner);
       await state.storage.setAlarm(expiresAt);
       const repeat = await this.#checks.repeat();
-      const { server, response } = deps.upgrade(PENDANT_PROTOCOL);
+      const local=owner.room.startsWith('local:');
+      const { server, response } = deps.upgrade(local?LOCAL_PROTOCOL:PENDANT_PROTOCOL);
       state.acceptWebSocket(server, ['pc','v2']);
-      server.serializeAttachment({ role:'pc', openedAt, expiresAt, joins:0, joinHash } satisfies PcAttachment);
+      server.serializeAttachment({ role:'pc', openedAt, expiresAt, joins:0, joinHash, ...(local?{local:owner}:{}) } satisfies PcAttachment);
       if (repeat) trySend(server,'peer-signed-out');
       return response;
     } catch (error) {
@@ -158,7 +162,9 @@ export class V2Room {
     const owner = await this.#owner();
     if (!owner) return false;
     const pc = sockets.pc();
-    if (pc) {
+    if(pc?.attachment.local) {
+      if(await this.local.alarm(pc)) await this.ended();
+    } else if (pc) {
       const end = pc.attachment.joins ? pc.attachment.pairedUntil! : pc.attachment.expiresAt;
       if (deps.now() < end) await this.#checks.schedule(end,deps.now(),async()=> (await this.#owner())?.lease===owner.lease);
       else {

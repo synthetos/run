@@ -6,8 +6,9 @@ import { allowed, type Decision } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { forgetBoardModes } from '../boardModes.ts';
 import { ackStage, clearStopNotice, stopRemedy } from '../stopNotice.ts';
-import { fullStopAfter } from '../faultStop.ts';
+import { fullStopAfter, stopGoesOn, stopLeftOpen } from '../faultStop.ts';
 import { forgetHomed } from '../homedAxes.ts';
+import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import {
   type FaultCause,
   type FaultKind
@@ -114,7 +115,9 @@ export function enterFault(t: Tx, message: { cause: FaultCause; kind: FaultKind;
   const wasMoving = (t.s.motion !== null && t.s.motion.phase !== 'held') || t.s.base === 'RUNNING';
   const moving = faultMotion(t, wasMoving, deps);
   const offs = offsAfterFault(t.s, cause, moving || features.jobActive?.(t.s) === true);
+  const keepStopping = stopKept(t, cause, deps);
   endPresses(t, at);
+  sayStopLeftOpen(t, cause, at);
   abandonFaultedMotion(t, cause, deps);
   features.abandonProbe?.(t, 'fault', at);
   t.addOverlay('FAULT');
@@ -127,6 +130,7 @@ export function enterFault(t: Tx, message: { cause: FaultCause; kind: FaultKind;
   // Effects 3 and 4 for a job (Phase 3): end it with the flush sequence, at once or after the grace period.
   features.onJobFault?.(t, kind, detail, at, jobStopUsable);
   secondTryAfterFault(t, { cause, first, held }, deps);
+  keepStopping(at); // last: a second try may empty the queue
 }
 
 export function writeFeedhold(t: Tx, deps: ReducerDeps): void {
@@ -148,6 +152,21 @@ export function bindFaults(deps: ReducerDeps): Pick<ReducerDeps, 'onAckFault' | 
 
 function faultStopUsable(t: Tx, cause: FaultCause): boolean {
   return t.s.motion?.reason !== 'stopJob' && t.s.job?.stopping !== true && fullStopAfter(cause);
+}
+
+/** Read before the FAULT ends the stop that runs: what starts it again under the FAULT (faultStop.ts), if it may go on. */
+function stopKept(t: Tx, cause: FaultCause, { features }: ReducerDeps): (at: number) => void {
+  const stopping = t.s.job?.stopping === true;
+  if (!stopGoesOn(t.s, cause)) return () => {};
+  return (at) => {
+    // The job says at its end how the stop went.
+    if (features.onMotionStop?.(t, { intent: 'stopJob' }, at) && stopping) features.patchJob?.(t, { stopping: true });
+  };
+}
+
+function sayStopLeftOpen(t: Tx, cause: FaultCause, at: number): void {
+  if (!stopLeftOpen(t.s, cause)) return;
+  t.set({ notices: { ...t.s.notices, adviseEstop: true, motion: { kind: 'failed', text: OUTPUTS_MAY_BE_ON, at, outputsPending: true } } });
 }
 
 function faultMotion(t: Tx, wasMoving: boolean, deps: ReducerDeps): boolean {
