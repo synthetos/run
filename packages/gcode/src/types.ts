@@ -52,6 +52,8 @@ export interface TimingModel {
 }
 
 export interface InterpretOptions {
+  /** The offline drawing supplies a synthetic start. It cannot rule out a shift for Check. */
+  readonly assumedPosition?: boolean;
   /** The live start state (offline: user-entered values). Missing values are assumed and flagged. */
   readonly start?: StartState;
   /** Machine-coordinate work envelope from the board's `tn`/`tm` (`workEnvelope`). */

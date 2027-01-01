@@ -141,3 +141,18 @@ it('never clears or annotates a file for a read-only 449.01 board', () => {
     expect(output).not.toContain('Moves its zero');
   }
 });
+
+it('reads stored returns in the units of the read, even after switching to inches', () => {
+  const source = new TextEncoder().encode('G28 Z0');
+  const result = analyseBytes(source, { dialect:'tinyg-en', mode:'full', firmwareBuild:450.07 }).result;
+  const ui = card({result, snapshot:{
+    classification: { dialectId: 'tinyg-en', mode: 'full' }, live:{home:1,unit:0,mpo:{z:1}},notices:{homedAxes:['z']},overlays:[],
+    values:{unit:{status:0,value:1},g28:{status:0,value:{z:-5}}},
+  } as never});
+  expect(text(ui)).toContain('Goes down to machine Z-5 (G28, line 1)');
+});
+
+it('an assumed origin is no evidence that the file leaves zero unchanged', () => {
+  const result = analyseBytes(new TextEncoder().encode('G92 X0 Y0\nG1 X1 F60'), { dialect:'tinyg-en', mode:'full' }).result;
+  expect(text(card({result}))).toContain('Moves its zero (G92, line 1)');
+});

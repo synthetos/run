@@ -24,7 +24,7 @@ export interface NoteBoard {
 
 // A program loaded before Connect has no board coordinates. Keep only the
 // expressions at machine returns, so these can use the current connection.
-type Height = { base: 'machine' | 'z' | 'zero' | 'extra' | 'unknown' | Wcs | Return; mm: number };
+type Height = { cleared?: boolean; base: 'machine' | 'z' | 'zero' | 'extra' | 'unknown' | Wcs | Return; mm: number };
 type Traverse = { code: Return | 'G53'; line: number; from: Height; to: Height };
 type Write = { saved: Saved; used: boolean; board: boolean };
 export interface FileFacts {
@@ -38,28 +38,35 @@ export class NoteRecorder {
   system: Wcs | 'zero' = 'zero';
   #last?: number;
   #pending: Tool | null = null;
-  #tool = false;
+  #stopped = false;
+  // A later M6 can explain a T word as preselection, even across intervening cuts.
+  readonly #unmatched = new Map<number, Tool>();
 
   #height: Height = { base: 'z', mm: 0 };
   #stored: Partial<Record<Return, Height>> = {};
   readonly #writtenZ = new Set<Wcs>();
   #unresolved = false;
+  #cleared = false;
   #latest = new Map<Wcs, Write>();
 
   select(line: number, tool: number | undefined, manual: boolean) {
     if (tool !== undefined && tool !== this.#last) {
-      this.#pending = tool > 0 && this.#last !== undefined ? { kind: 'tool', line, tool } : null;
+      this.#pending = !this.#stopped && tool > 0 && this.#last !== undefined ? { kind: 'tool', line, tool } : null;
       this.#last = tool;
     }
-    if (manual) this.stop();
+    if (manual) {
+      if (this.#last !== undefined) this.#unmatched.delete(this.#last);
+      this.stop();
+    }
   }
-  stop() { this.#pending = null; }
+  stop() { this.#pending = null; this.#stopped = true; }
 
   cut(work: boolean) {
-    if (this.#pending && !this.#tool) {
-      this.facts.notes.push(this.#pending);
-      this.#tool = true;
+    this.#stopped = false;
+    if (this.#pending && !this.#unmatched.has(this.#pending.tool)) {
+      this.#unmatched.set(this.#pending.tool, this.#pending);
     }
+    this.#pending = null;
     if (!work || !this.#latest.size) return;
     if (this.system === 'zero') {
       for (const write of this.#latest.values()) write.board = true;
@@ -70,11 +77,19 @@ export class NoteRecorder {
   }
 
   finish({ shift }: CutSystems): FileFacts {
+    const first = this.#unmatched.values().next().value;
+    if (first) this.facts.notes.push(first);
     if (shift && shift.code !== 'G92.1') this.facts.notes.push({ kind: 'zero', code: shift.code, line: shift.line });
     return this.facts;
   }
 
+  assumedShift(line: number) {
+    this.facts.notes.push({ kind: 'zero', code: 'G92', line });
+  }
+
   // An absolute work move after a shift can only use a reference we still know.
+  // A header that removes no offset leaves the saved work zero usable.
+  clearZ() { this.#cleared = true; }
   shiftedZ() { this.#unresolved = true; }
 
   write(system: Wcs, line: number, z: boolean, absolute: boolean) {
@@ -104,14 +119,15 @@ export class NoteRecorder {
 
   move(line: number, z: number, delta: number, { g53, relative }: { g53: boolean; relative: boolean }) {
     const from = this.#height;
-    if (relative) this.#height = { base: from.base, mm: from.mm + delta };
-    else this.#height = { base: g53 ? 'machine' : this.#reference(), mm: z };
+    if (relative) this.#height = { ...from, mm: from.mm + delta };
+    else if (g53) this.#height = { base: 'machine', mm: z };
+    else this.#height = { base: this.#reference(), mm: z, cleared: this.#cleared };
     if (g53) this.facts.returns.push({ line, code: 'G53', from, to: this.#height });
   }
 }
 
 function height(h: Height, b: NoteBoard) {
-  if (h.base === 'unknown') return null;
+  if (h.base === 'unknown' || (h.cleared && b.extra !== 0)) return null;
   const base = h.base === 'machine' ? 0 : h.base === 'G28' || h.base === 'G30' || h.base === 'z' || h.base === 'zero' || h.base === 'extra'
     ? b[h.base] : h.base === b.system ? b.zero : b.zeros?.[h.base];
   return base == null ? null : base + h.mm;

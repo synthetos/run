@@ -247,7 +247,7 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
   const optionalStop = request.optionalStop === true;
   const sanitized = sanitizeJob(text, dialect, { motion: OFFLINE_MOTION, start, optionalStop });
   onProgress?.({ phase: 'interpret' });
-  const analysis = interpretJob(sanitized, dialect, { start, optionalStop });
+  const analysis = interpretJob(sanitized, dialect, { start, optionalStop, assumedPosition: true });
   onProgress?.({ phase: 'pack' });
   const sourceLines = sentSourceLines(sanitized);
   const segments = previewSegments(analysis);

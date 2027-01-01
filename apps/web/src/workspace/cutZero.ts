@@ -4,10 +4,7 @@
  * cutSystems.ts). That one's zero is `ofs` moved by the difference of the two saved offsets, so a temporary offset
  * (G92) stays in it, as on the board. A file that names no system cuts in the board's own.
  *
- * `ofs` alone is not proof: after the M30 of a job in G55, or with a G92, the board prints that job's offset until its
- * next G-code line, while `coor` and `g92` are right (bench 201, 450.08, 2026-12-31). So it counts only while it is the
- * saved offset of the board's system plus its G92. A tool length kept from the last job (G43.1) is in `ofs` too, and
- * cannot be told from an old value.
+ * `ofs` alone is not proof: after a job it can be that job's. It counts only while it adds up (schema offsetAddsUp).
  *
  * `known` is false when there is no single zero to compare: more than one system, a zero the file moves itself, an
  * offset on the board that the file takes away, or offsets not read or not in agreement. Nothing may then say
@@ -15,6 +12,7 @@
  */
 import type { CutSystems } from '@synthetos/gcode';
 import type { Vec3 } from '@synthetos/gcode-view';
+import { offsetAddsUp } from '@synthetos/schema';
 import type { LivePathFrame } from '../preview/pathFrame.ts';
 import { boardZero, zeroText, type JobUi, type ZeroPoint } from './jobUi.ts';
 
@@ -24,8 +22,6 @@ type Snapshot = NonNullable<JobUi['snapshot']>;
 const BOARDS_OWN: CutSystems = { systems: ['board'], known: true };
 /** Two reads of one offset agree within this, mm: the board prints 3 decimals. */
 const SAME_MM = 0.005;
-/** In inches a saved offset and the G92 are each rounded to half a thousandth of an inch; `ofs` is always in mm. */
-const SUM_INCH_MM = 0.03;
 const XYZ = ['x', 'y', 'z'] as const;
 const NONE: Vec3 = [0, 0, 0];
 
@@ -74,9 +70,7 @@ function adds(s: Snapshot, extra: ZeroPoint | null): boolean | null {
   const total = boardZero(s);
   const active = activeCode(s);
   const own = active === null ? null : saved(s, active);
-  if (total === null || own === null || extra === null) return null;
-  const tolerance = inInches(s) ? SUM_INCH_MM : SAME_MM;
-  return XYZ.every((a) => Math.abs(total[a] - own[a] - extra[a]) <= tolerance);
+  return total === null || own === null || extra === null ? null : offsetAddsUp(total, [own, extra], inInches(s));
 }
 
 const agrees = (s: Snapshot): boolean | null => adds(s, saved(s, 'g92'));
