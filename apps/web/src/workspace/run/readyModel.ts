@@ -13,7 +13,7 @@ import type { Mark, TickPart } from './runCopy.ts';
 import type { ToolIn } from './toolIn.ts';
 import { zeroTooHighText } from './zeroTooHigh.ts';
 
-export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
+export type ReadyItemId = 'cut' | 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
 
 /** What an item's button does. Block actions reuse the Position panel's (ControlBlockCard.ts). */
 export type ReadyActionId = BlockActionId | 'recheck' | 'connect' | 'verify' | 'home' | 'machine-zero' | 'analyze' | 'tools' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
@@ -36,6 +36,7 @@ export type TravelAsk =
   | { readonly kind: 'unchecked'; readonly why: string; readonly text: string };
 
 export interface ReadyInput {
+  readonly stockWarning?: string | null;
   readonly connected: boolean;
   /** The worker's jobs switch (bench and staging). */
   readonly jobsOn: boolean;
@@ -126,6 +127,16 @@ function fileItem(input: ReadyInput): ReadyItem {
   if (c.state === 'blocked') return { id: 'file', label: 'File', mark: 'blocked', summary: `${c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}: `}${findingReason(c.message)}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions: c.recheck ? [{ id: 'recheck', label: 'Check again' }] : [], note: 'file-check' };
   if (c.state !== 'done') return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
+}
+
+/** `zero`: the work zero's own rows. One way to the Zero step is enough. */
+function cutItem(input: ReadyInput, zero: readonly ReadyItem[]): ReadyItem[] {
+  if (!input.stockWarning) return [];
+  const leadsToZero = Boolean(input.zeroAgain) || zero.some(row => row.actions.includes(GO_TO_ZERO));
+  return [{
+    id: 'cut', label: 'Cut', mark: 'needs', summary: input.stockWarning.replace(/^The cut goes /, 'Goes '),
+    actions: leadsToZero ? [] : [GO_TO_ZERO],
+  }];
 }
 
 function zeroItem(input: ReadyInput): ReadyItem[] {
@@ -236,6 +247,7 @@ export function readyModel(input: ReadyInput): ReadyModel {
     feedsItem(input),
     positionItem(input),
     ...zero,
+    ...cutItem(input, zero),
     ...spindleItem(input),
   ];
   const blocked = items.some((i) => i.mark === 'blocked' || i.mark === 'waiting');

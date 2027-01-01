@@ -72,12 +72,13 @@ describe('a note is made only of a board that was read at rest, with its count p
 
 describe('the running time of a board that an earlier page saw at rest', () => {
   /** The next page, 100 s after the note, when `{"rt":null}` is answered. */
-  function read(up: number | undefined, { note = {}, live = {} }: { note?: Partial<RestNote>; live?: Partial<SessionState['live']> } = {}) {
+  function read(up: number | undefined, { note = {}, live = {}, known = {}, overlays = ['UNKNOWN'] }: {
+    note?: Partial<RestNote>; live?: Partial<SessionState['live']>; known?: Partial<SessionState['positionCount']>; overlays?: SessionState['overlays'];
+  } = {}) {
     let s: SessionState = state({
-      live: { ...initial.live, mpo: MPO, interruptedJob: true, ...live }, interruptedJobs: new Map([['v8', { up: 60, at: 1000, mpo: MPO, ...note }]]),
-      positionCount: { ...initial.positionCount, id: 'v8', up: undefined, check: 'pending' },
+      overlays, live: { ...initial.live, mpo: MPO, interruptedJob: true, ...live }, interruptedJobs: new Map([['v8', { up: 60, at: 1000, mpo: MPO, ...note }]]),
     });
-    s = { ...s, positionCount: { zeros: {}, frame: [], switchZeros: {}, id: 'v8', check: 'pending' } };
+    s = { ...s, positionCount: { zeros: {}, frame: [], switchZeros: {}, id: 'v8', check: 'pending', ...known } };
     runningTimeRead({ get s() { return s; }, set s(next) { s = next; }, set(patch) { s = { ...s, ...patch }; } }, up, 101_000);
     return { cut: s.live.interruptedJob === true, check: s.positionCount.check, zeros: Object.keys(s.positionCount.zeros).length };
   }
@@ -87,17 +88,20 @@ describe('the running time of a board that an earlier page saw at rest', () => {
 
   it.each<[string, number | undefined, object]>([
     ['as long as went by', 160, SAME],
-    ['2 % and 3 s more', 165, SAME],
-    ['more than that', 165.1, UNPROVEN],
-    ['2 % and 3 s less', 155, SAME],
-    ['less than that, and no proof of a restart', 154.9, UNPROVEN],
-    ['the same as then', 60, UNPROVEN],
+    ['1 % and 3 s more', 164, SAME],
+    ['more than that', 164.1, UNPROVEN],
+    ['1 % and 3 s less', 156, SAME],
+    ['less than that: it started later', 155.9, RESTARTED],
     ['less than then', 59, RESTARTED],
     ['not answered', undefined, UNPROVEN],
   ])('%s', (_what, up, expected) => expect(read(up)).toEqual(expected));
 
   it('a board that was on for only a moment then can have restarted right after', () => expect(read(104, { note: { up: 4 } })).toEqual(UNPROVEN));
-  it('a running time about to start again at 0 shows nothing', () => expect(read(50, { note: { up: 4_000_001 } })).toEqual(UNPROVEN));
+  it('a fault on top of the question keeps the job cut off', () => expect(read(160, { overlays: ['FAULT', 'UNKNOWN'] }).cut).toBe(true));
+  it('a count refused before stays refused', () => expect(read(160, { known: { check: 'refused' } })).toEqual(UNPROVEN));
+  it('a page that has looked itself goes by its own look', () =>
+    expect(read(160, { known: { epoch: 2, up: 4, at: 50_000 } })).toMatchObject({ cut: true, check: 'refused' }));
+  it('a running time about to start again at 0 shows nothing', () => expect(read(50, { note: { up: 4_194_250 } })).toEqual(UNPROVEN));
 
   it.each<[string, Partial<SessionState['live']>, boolean]>([
     ['the last digit of the print', { mpo: { ...MPO, x: 1.001 } }, false],

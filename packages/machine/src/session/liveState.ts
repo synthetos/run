@@ -105,11 +105,9 @@ export interface InterruptedRecords {
 /** With how the board rested, when the fault of that job was acknowledged and the question after it is still open. */
 export type InterruptedJobs = ReadonlyMap<string, RestNote | null>;
 
-/** A board at rest (restNote.ts): its machine position, and its running time in seconds as read at `at`. */
-export interface RestNote {
+/** A board at rest (restNote.ts): its machine position, and its running time then. */
+export interface RestNote extends RunningTime {
   readonly mpo: LiveState['mpo'];
-  readonly up: number;
-  readonly at: number;
 }
 
 export type SettledBoards =readonly (readonly [marked: string, settled: string])[];
@@ -122,10 +120,21 @@ export type ByZero<T> = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis
  */
 export type OpenZeros = ByZero<'restart' | 'doubt'>;
 
-/** Kept per board: the open zeros, and those that were set while their axis was homed by its switch. */
-export interface ZeroRecord {
+/** The board had been on for `up` seconds at `at`, ms of the session's clock. */
+export interface RunningTime { readonly up: number; readonly at: number }
+
+interface ZeroState {
   readonly zeros: OpenZeros;
+  /** Those that were set while their axis was homed by its switch. */
   readonly switchZeros: ByZero<true>;
+  /** The axes the board now counts from their switches. */
+  readonly frame: readonly ZeroAxis[];
+}
+
+/** Kept per board, for every page of this browser. */
+export interface ZeroRecord extends ZeroState {
+  /** The last look at its running time: whether it restarted since. */
+  readonly look?: RunningTime | undefined;
 }
 
 /** The work zeros a checked file takes its places from: these must be right before Start (zeroBlock.ts). */
@@ -137,20 +146,22 @@ export interface ZeroReport {
 export interface RestoreEnded { readonly type: 'restoreEnded'; readonly epoch: number }
 
 /** What is known of the board's position count (positionCount.ts). */
-export interface PositionCount extends ZeroRecord {
+export interface PositionCount extends ZeroState {
   /** The board, and its running time in seconds as read at `at` on connection `epoch`. */
   readonly id?: string | undefined;
   readonly up?: number | undefined;
   readonly at?: number;
   readonly epoch?: number;
+  /** The connection on which the browser's record of this board was taken over, once. */
+  readonly recalled?: number | undefined;
+  /** The last look at the running time in that record, until it is read on this connection. */
+  readonly seen?: RunningTime | undefined;
   /** The machine position as last verified at rest on this connection, until the next move. */
   readonly rest?: LiveState['mpo'] | undefined;
   /** `pending`: a position check began and the count is not proven yet; `refused`: it is not, or cannot be. */
   readonly check?: 'pending' | 'refused' | undefined;
   /** A silence has ended: the running time is read before anything starts (afterSilence.ts). */
   readonly look?: true | undefined;
-  /** The axes the board now counts from their switches. */
-  readonly frame: readonly ZeroAxis[];
 }
 
 /** What the session keeps for one connection. */

@@ -57,6 +57,14 @@ describe('guided Job step states', () => {
     expect(stepValues(preview(), null, 'run').steps[3]?.value).toBe('File read');
   });
 
+  it('keeps a checked file ticked away from Run and does not tick a finding after a job', () => {
+    const model = { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', positionCount: { start: null }, job: {
+      phase: 'ready', hash: 'sample', report: { blocked: false },
+    } } } } } } as never;
+    expect(stepValues(preview(), model, 'stock').steps[3]).toMatchObject({ value: 'File checked', state: 'done' });
+    expect(stepValues(preview(false, 1), live('done'), 'run').steps[3]).toMatchObject({ state: 'needs' });
+  });
+
   it('preserves a warning or a block when navigating away from Check', () => {
     const warning = stepValues(preview(false, 1), null, 'run');
     expect(warning.steps[3]).toMatchObject({ state: 'needs', value: 'Review findings' });

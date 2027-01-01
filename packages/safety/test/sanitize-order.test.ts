@@ -1,6 +1,6 @@
 import { TINYG_440, TINYG_EN } from '@synthetos/protocol';
 import { expect, it } from 'vitest';
-import { MOTION, blocks, run } from './sanitizeHelpers.ts';
+import { MOTION, blocks, run, withoutZeros } from './sanitizeHelpers.ts';
 
 it('rejects a controller prefix before a realtime byte on the same line', () => {
   expect(blocks(run('$H!', TINYG_EN))).toEqual(['first-character']);
@@ -33,7 +33,7 @@ it.each([
     options: {},
   },
 ])('$name', ({ dialect, input, options }) => {
-  expect(run(input, dialect, options)).toMatchSnapshot();
+  expect(withoutZeros(run(input, dialect, options))).toMatchSnapshot();
 });
 
 it.each([

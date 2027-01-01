@@ -33,6 +33,17 @@ it('keeps the record when the firmware page clears UNKNOWN: the cut-off job is s
   expect([...await new JobRecords(store).load()]).toEqual([['v8', null]]);
 });
 
+it('the record of a Start stays while the board is still idle and waits for it', async () => {
+  const store = new Map<string, true | RestNote>();
+  const worker = new JobRecords(store);
+  const stored = worker.expect('v8');
+  worker.observe(board());
+  await stored;
+  expect([...await worker.load()]).toEqual([['v8', null]]);
+  worker.decided(board(), false);
+  expect((await worker.load()).size).toBe(0);
+});
+
 it('drops the record when the job ends with the link up', async () => {
   const store = new Map<string, true | RestNote>();
   const worker = new JobRecords(store);

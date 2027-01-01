@@ -93,6 +93,26 @@ for (const level of ['simple', 'advanced'] as const) {
   });
 }
 
+test('a board that was switched off while no page was open: the next page asks for the zeros, and for nothing else', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const first = await machineWorker(page);
+  await openPoweredBoard(first, []);
+  await expect.poll(async () => (await session(first)).reports.phase, { timeout: 15_000 }).toBe('done');
+  // On for longer than the clocks may be apart.
+  await page.waitForTimeout(10_000);
+  expect(await request(first, { v: 3, kind: 'close' })).toMatchObject({ ok: true });
+  // A new page has a new simulated board, which has just been switched on.
+  const worker = await machineWorker(page);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await expect.poll(async () => (await session(worker)).reports.phase, { timeout: 15_000 }).toBe('done');
+  await expect(page.locator('[data-region="unknown-exits"]')).toHaveCount(0);
+  await openFile(page, worker);
+  await step(page, 'run').click();
+  await expect(zeroRow(page)).toContainText(ALL);
+  await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
+});
+
 test('a reload of the page forgets no zero that is still to be set', async ({ page }) => {
   test.setTimeout(90_000);
   const first = await restarted(page, 'simple');
