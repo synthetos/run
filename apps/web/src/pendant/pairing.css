@@ -136,3 +136,4 @@
 .pair-entry:has(.pair-field[data-error="true"]) label { color: var(--warn); }
 .pair-who, .pendant-list li > div { min-width: 0; overflow-wrap: anywhere; }
 .pair-field[data-error="true"]:focus-within { box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 18%,transparent); }
+.pair-stack .dial-busy { width:168px; height:168px; }

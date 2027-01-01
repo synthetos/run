@@ -42,7 +42,7 @@ function Scan({state,available=false}:Pick<Props,'state'|'available'>){
         <span>{w.ends(state.seconds)}</span></>}</div></div>
       <ScanPhone/></div>
     <div class="pair-instructions" role="status"><p>{qr?w.lead:w.busy}</p>{qr && <p>{w.camera}</p>}</div>
-    {available && state.phase!=='pairing' && <div class="pair-install">
+    {available && <div class="pair-install">
       <Dial mode="icon"/><span>{w.need} <a href="/p/" target="_blank" rel="noopener noreferrer">{w.install}</a></span>
     </div>}
   </>;
@@ -76,7 +76,9 @@ function Body(props:Props){
   switch(state.phase){
     case 'list':return <><List state={state} owner={props.owner}/>
       {props.needsFirmware && <p role="status">{w.firmware}</p>}</>;
-    case 'opening':case 'qr':case 'pairing':return <Scan {...props}/>;
+    case 'opening':case 'qr':return <Scan {...props}/>;
+    case 'pairing':return <div class="pair-stack" role="status">
+      <Dial mode="busy"/><p class="pair-title">{w.busy}</p></div>;
     case 'digits':return null;
     case 'saved':return <Result ok title={w.paired(state.names.at(-1)!)} line={connected?w.connected:w.connect}/>;
     case 'expired':return <Result title={w.expired} line={w.again}/>;

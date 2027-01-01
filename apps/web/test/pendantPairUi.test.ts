@@ -55,3 +55,11 @@ it('shows four places, dates for duplicate names, and no spare when a pairing is
   expect(view(2).match(/<\/small><small>Last used /g)).toHaveLength(2);
   expect(view(3,true)).not.toContain('pair-space');
 });
+
+it('centres the busy dial without the scan illustration while pairing',()=>{
+  const html=render(h(PairPopover,{state:{phase:'pairing'},act:vi.fn()}));
+  expect(html).toContain('class="pair-stack"');
+  expect(html).toContain('class="dial-busy"');
+  expect(html).toContain('Pairing…');
+  expect(html).not.toContain('pair-scan');
+});
