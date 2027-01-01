@@ -94,6 +94,11 @@ export function rotaryAvailable(s: SessionState): boolean {
   return rotaryConfigured(s) && (mode === 1 || mode === 3);
 }
 
+/** The board counts A as a length over its radius (`$aam` 3), not in degrees. */
+export function rotaryLength(s: SessionState): boolean {
+  return axisMode(s, 'a') === 3;
+}
+
 export function bindRotary(t: NoticeTx, { epoch, board, sequence }: NonNullable<SessionState['rotary']>): void {
   const prev = t.s.rotary;
   if (epoch !== t.s.epoch || (prev?.epoch === epoch && sequence <= prev.sequence)) return;

@@ -95,8 +95,8 @@ it('uses a newer individual axis mode read and excludes only disabled axes', asy
 });
 
 const rotary = { intent: 'jog', axes: { x: 1, a: 1 }, distanceMm: 1, feed: 100 } as const;
-it('cannot jog A on board defaults or with an old binding, including a piece awaiting write', async () => {
-  const h = await board(3);
+it('cannot jog A without a rotary profile or with an old binding, including a piece awaiting write', async () => {
+  const h = await board(1);
   const session = h.session;
   session.read(['x', 'y', 'z', 'a']);
   await h.run(400);

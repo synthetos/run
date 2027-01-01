@@ -1,6 +1,6 @@
 import { phoneStart } from './phoneQueue.ts';
 import { copyOwner, sameOwner } from '../jogFeed.ts';
-import { rotaryAvailable } from '../homedAxes.ts';
+import { rotaryRefusal } from './jogRotary.ts';
 import { holdPieceMm, unreadRates } from './jogSpeed.ts';
 import { couldNotCheck, jogBudget, pastTravel, sized } from './jogTravel.ts';
 import { beginHold, expireHold } from './stops.ts';
@@ -15,7 +15,7 @@ import { piecesLeft, takePiece } from '../typedPieces.ts';
 import type { JogAxis, JogFeed, MotionCtx, SessionIntent, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { clearMotionNotice, newCtx, queueLine, requestPoll, setMotion, tick } from './effects.ts';
-import { ALLOWED, JOG_AXES, LETTER, MOTION_LIMITS, TOOL_CHANGE_JOG_A } from './limits.ts';
+import { ALLOWED, JOG_AXES, LETTER, MOTION_LIMITS } from './limits.ts';
 import { deny, motionLinesSettled, precondition, validAxes } from './model.ts';
 
 export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly intent: 'jog' }>, at: number, s: SessionState): Decision {
@@ -28,9 +28,8 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   const until = deadline(request, at);
   if (distanceMm === null && until === null) return deny('No hold jog is running.', 'Nothing to do.');
   if (!validAxes(axes)) return deny('A jog names one or more of X, Y, Z and A, each + or −.', 'Choose an axis.');
-  // Review N2 (2026-11-08): Resume returns X, Y and Z to where the job stopped, never A.
-  if (s.job?.phase === 'toolChange' && axes.a !== undefined) return deny(TOOL_CHANGE_JOG_A, 'Jog X, Y or Z, or stop the job.');
-  if (axes.a !== undefined && !rotaryAvailable(s)) return deny('Choose a machine on the Job page first.', 'Choose an axis.');
+  const rotary = rotaryRefusal(s, axes, distanceMm);
+  if (rotary !== undefined) return rotary;
   if (invalidJogFeed(feed)) return deny(`Jog speed must be 1 to ${MOTION_LIMITS.maxFeed} mm/min.`, 'Choose another jog speed.');
   if (invalidJogDistance(distanceMm)) {
     return deny(`A jog step is 0.001 to ${MOTION_LIMITS.maxStepMm} mm.`, 'Choose another step.');
