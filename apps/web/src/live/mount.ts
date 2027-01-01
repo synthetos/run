@@ -170,7 +170,7 @@ function openFirmwareHub(ctx: LiveContext): Promise<LiveState['firmwareHub']> {
     runBackup: () => runFirmwareBackup(ctx),
     boardSettings: () => ctx.readout.settings,
     stageRestore: (changes) => {
-      for (const c of changes) setDraft(c.key, c.to);
+      for (const c of changes) setDraft(c.key, c.to, 'stored');
     },
     reread: () => ctx.reread.want(),
     onChange: () => ctx.publish(),

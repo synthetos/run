@@ -9,7 +9,7 @@ let selection: { key: string; board: string; epoch: number; draft: object } | un
 
 export function stageMissingSwitch(key: string, s: Snapshot): void {
   if (!s.identity?.id || Object.keys(draftStore.value.peek()).length) return;
-  setDraft(key, 0);
+  setDraft(key, 0, 'hand');
   selection = { key, board: s.identity.id, epoch: s.epoch, draft: draftStore.value.peek() };
   openReview();
 }

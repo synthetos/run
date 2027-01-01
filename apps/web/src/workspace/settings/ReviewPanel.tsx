@@ -9,7 +9,7 @@
 import { h, type ComponentChild } from 'preact';
 import type { PlannedChange } from '@synthetos/schema';
 import { CHECK_BOARD } from '../../machine-worker/settingGuard.ts';
-import { draftStore, plainValue, setDraft } from '../boardFacts.ts';
+import { draftSource, draftStore, plainValue, setDraft } from '../boardFacts.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import type { LiveView, WorkspaceModel } from '../model.ts';
 import { ApplyProgress, riskTag } from './ApplyProgress.tsx';
@@ -42,7 +42,7 @@ function DiffTable({ changes, view, running }: { readonly changes: readonly Plan
       changes.map((c) =>
         h(
           'tr',
-          { key: c.key, 'data-pending-key': c.key, class: c.risk.highRisk ? 'high-risk' : undefined },
+          { key: c.key, 'data-pending-key': c.key, 'data-source': reversing ? 'stored' : draftSource(c.key, c.to), class: c.risk.highRisk ? 'high-risk' : undefined },
           h('th', { scope: 'row' }, c.label, h('code', { class: 'raw-key' }, c.key)),
           h('td', null, plainValue(c.key, c.from ?? undefined, dialect, fb) ?? 'Not read'),
           h('td', { class: 'new-value' }, plainValue(c.key, c.to, dialect, fb) ?? String(c.to)),
