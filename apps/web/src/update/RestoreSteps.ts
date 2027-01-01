@@ -3,6 +3,7 @@ import { h, type ComponentChild } from 'preact';
 import type { UpdateView } from './updateView.ts';
 import { w45, w46 } from '@synthetos/safety';
 import type { PostFlashView } from '../machine-worker/flashTypes.ts';
+import { CHECK_BOARD } from '../machine-worker/settingGuard.ts';
 import { signalText } from '../shell/signal.tsx';
 import { ConfirmSettings } from '../firmware/ConfirmSettings.tsx';
 import { UpdateDone, type DoneFlash } from '../workspace/views/firmware/UpdateDone.tsx';
@@ -114,6 +115,12 @@ function switchCheck({ controller, state, hub, act }: UpdateView, post: PostFlas
     : null;
 }
 
+/** Why the restore stopped. A board that is silent or restarted is not read again here: the page asks to reconnect. */
+function stoppedWords(message: string, overlays: readonly string[]): string {
+  const unread = overlays.includes('STALE') || overlays.includes('FAULT');
+  return unread && !message.endsWith(CHECK_BOARD) ? `${message} ${CHECK_BOARD}` : message;
+}
+
 export function restoreStep(view: UpdateView): ComponentChild {
   const { post, state } = view;
   return post && post.phase !== 'clear'
@@ -129,7 +136,7 @@ export function restoreStep(view: UpdateView): ComponentChild {
         state.apply.kind === 'writing' || state.apply.kind === 'backingUp'
           ? h('p', { role: 'status' }, 'Restoring one setting at a time and reading each back…')
           : null,
-        state.apply.kind === 'failed' ? h('p', { role: 'alert' }, state.apply.message) : null,
+        state.apply.kind === 'failed' ? h('p', { role: 'alert' }, stoppedWords(state.apply.message, state.message?.snapshot.overlays ?? [])) : null,
         switchCheck(view, post),
       )
     : null;
