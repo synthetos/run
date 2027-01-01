@@ -215,15 +215,15 @@ describe('a Stop or an alarm while the start modes are written', () => {
   it('Stop job with the line queued drops it and the reads; with it in flight, its answer starts nothing', async () => {
     const queued = await queuedG90();
     expect(onJobStop(queued, 2)).toBe(true);
-    expect(queued.s.queue).toEqual([]);
-    expect(queued.s.job?.phase).toBe('stopped');
-    expect(queued.s.base).toBe('IDLE_UNHOMED');
+    const ofStart = (t: JobLayerTx) => t.s.queue.filter((q) => q.intent === 'jobModes' || q.purpose === 'jobPrep');
+    expect(ofStart(queued)).toEqual([]);
+    expect(queued.s).toMatchObject({ base: 'STOPPING_JOB', job: { stopping: true }, motion: { reason: 'stopJob' } });
     const inFlight = await queuedG90();
     inFlight.s = { ...inFlight.s, writing: { ...(inFlight.s.queue[0] as SessionState['queue'][number]), seq: 1 }, queue: inFlight.s.queue.slice(1) };
     onJobStop(inFlight, 2);
     expect(onJobMotionAnswer(inFlight, 'G90', 0, 3)).toBe(false); // no longer the job's: nothing follows from it
-    expect(inFlight.s.job?.phase).toBe('stopped');
-    expect(inFlight.s.queue).toEqual([]);
+    expect(inFlight.s.job?.stopping).toBe(true);
+    expect(ofStart(inFlight)).toEqual([]);
   });
 
   it('an alarm with the line queued drops it and fails the start (nothing of the job sent)', async () => {

@@ -35,7 +35,8 @@ const closed = (why: LiftClosed): LiftChance => ({ state: 'closed', why });
 function nextChance(config: SessionConfig, before: SessionState, event: SessionEvent, s: SessionState): LiftChance | undefined {
   const job = s.job as JobState;
   if (job.phase === 'checking') return undefined; // a new run
-  if (job.phase === 'preparing' && before.job?.phase === 'checking') return arm(config, s);
+  // A Stop job during the check goes the same way (job/endings.ts), but that run never starts.
+  if (job.phase === 'preparing' && before.job?.phase === 'checking') return job.stopping ? undefined : arm(config, s);
   const lift = job.lift;
   if (lift === undefined || lift.state === 'closed') return lift;
   if (s.overlays.length > 0) return closed('notClear');

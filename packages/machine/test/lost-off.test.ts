@@ -37,6 +37,48 @@ it.each(PRESSES)('%s pressed while a read gets no answer goes out when the read 
   expect(outputs(h)).toEqual(lines);
 });
 
+const MAY_BE_ON = { adviseEstop: true, motion: { kind: 'failed', text: "The spindle and coolant may still be on: use your E-stop or the controller's own stop.", outputsPending: true } };
+
+/** The board does not get these lines. */
+function losing(h: Harness, lines: readonly string[]): void {
+  const send = h.endpoint.hostWrite.bind(h.endpoint);
+  h.endpoint.hostWrite = (bytes) => { if (!lines.includes(new TextDecoder().decode(bytes).trim())) send(bytes); };
+}
+
+it.each([
+  ['M5', { intent: 'spindleOffNow' }],
+  ['M9', { intent: 'spindleOffNow' }],
+  ['M5', { intent: 'spindleOffNow', outputs: 'spindle' }],
+  ['M9', { intent: 'spindleOffNow', outputs: 'coolant' }],
+] as const)('no answer to the %s of an idle press %o: it says that they may still be on', async (line, press) => {
+  const h = await jobHarness();
+  losing(h, [line]);
+  expect(h.session.request(press)).toEqual({ allowed: true });
+  await h.run(1900);
+  expect(h.session.state.notices).toMatchObject({ adviseEstop: false });
+  await h.run(1000);
+  expect(h.session.state.notices).toMatchObject(MAY_BE_ON);
+  expect(h.session.state).toMatchObject({ base: 'IDLE_UNHOMED', motion: null, fault: null });
+});
+
+it('a jog pressed while the M5 of Spindle off is waited for: what may still be turning is said, not how the jog ended', async () => {
+  const h = await jobHarness();
+  losing(h, ['M5']);
+  expect(h.session.spindleOffNow()).toEqual({ allowed: true });
+  await h.run(100);
+  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
+  await h.run(LOST_MS);
+  expect(h.session.state.notices).toMatchObject(MAY_BE_ON);
+});
+
+it('both answered: nothing is said', async () => {
+  const h = await jobHarness();
+  expect(h.session.spindleOffNow()).toEqual({ allowed: true });
+  await h.run(5000);
+  expect(h.session.state.notices.motion).toBeUndefined();
+  expect(h.session.state.notices.adviseEstop).toBe(false);
+});
+
 it('two reads lost in a row: a press during the second goes out too', async () => {
   const h = await jobHarness();
   await lostRead(h, 'sys');

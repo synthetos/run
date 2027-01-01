@@ -39,6 +39,7 @@ class Host {
     const attempts=this.#limits.get(id) ?? new Handshakes();
     this.#limits.set(id,attempts);
     const room = new PcRoom(this.#subject,{
+      ...(events.candidate?{candidate:events.candidate}:{}),
       frame:data=>events.frame(data),
       notice:value=>events.notice(value),
       disarm:event=>events.disarm(event),
@@ -62,7 +63,7 @@ class Host {
         await room.start(hash);
       },
       handshake:<T>(accept:()=>Promise<T>,waitForSpacing=false)=>current()
-        ? attempts.run(accept,waitForSpacing):Promise.reject(new Error('Removed')),
+        ? attempts.run(accept,waitForSpacing,!!events.candidate):Promise.reject(new Error('Removed')),
       dispatchRelay<T extends {id:number}>(record:T,session:(r:T)=>void,control:(r:T)=>void){
         if(!current()) return false;
         if([35,36,37].includes(record.id)) session(record);

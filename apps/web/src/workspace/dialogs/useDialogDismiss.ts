@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { belowStrip } from './refs.ts';
 import { containFocus, dialogSelector } from './containFocus.ts';
 
 /** Bubble phase only: T-S18's capture-phase Escape pause must run unchanged. */
@@ -58,4 +59,15 @@ export function useDialogDismiss(onClose: () => void, dirty = false, returnFocus
     };
   }, []);
   return { ref, asking, keepEditing: () => setAsking(false), discard: () => current.current.onClose() };
+}
+
+/** Keep the pairing dialog below the live stop controls as the strip wraps. */
+export function useStripDialog(close: () => void, trigger: HTMLElement | null) {
+  const dialog = useDialogDismiss(close, false, trigger);
+  const { ref } = dialog;
+  useLayoutEffect(() => {
+    belowStrip(ref.current);
+    return () => belowStrip(null);
+  }, [ref]);
+  return dialog;
 }
