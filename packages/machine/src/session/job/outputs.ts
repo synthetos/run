@@ -6,6 +6,8 @@ import {
 import { jobEvent, patchJob } from '../jobState.ts';
 import { queueModeReads } from '../modes.ts';
 import { idleBase } from '../motion.ts';
+import { clearsAfterEnd } from '../motion/clearFirst.ts';
+import { clearLeftG92 } from '../motion/effects.ts';
 import { motionLineKind } from '../motionLines.ts';
 import { commanded, noteCarriedOut } from '../jobCommanded.ts';
 import { noteOffMissed, OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
@@ -138,6 +140,7 @@ function endReached(t: JobLayerTx, j: JobState, at: number): void {
   t.set({ base: idleBase(t.s) });
   patchJob(t, { phase: 'done', message: text, endedAt: at, stop: null });
   jobEvent(t, at, 'info', text);
+  if (clearsAfterEnd(t.s)) clearLeftG92(t);
 }
 
 /** How the file leaves the spindle and the coolant; nothing about one it never commanded. */

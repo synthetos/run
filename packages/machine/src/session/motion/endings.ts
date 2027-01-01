@@ -2,10 +2,7 @@ import { beginReceipt, failReceipt } from '../changeReceipt.ts';
 import { OVERLAYS, STOP_TEXT } from '@synthetos/safety';
 import { noteSetByHand } from '../homedAxes.ts';
 import { jobActive, jobStopped } from '../jobState.ts';
-import {
-  CLEAR_TEMP_OFFSET_LINE,
-  restoreLine
-} from '../motionLines.ts';
+import { restoreLine } from '../motionLines.ts';
 import { unanswered } from '../stopNotice.ts';
 import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import { beginLift } from '../stopLift/sequence.ts';
@@ -20,7 +17,7 @@ import { setByHand } from '../positionCount.ts';
 import { forgetWorkZeros } from '../workZeros.ts';
 import { clearsAfterStop, temporary } from './clearFirst.ts';
 import { type MotionTx } from './contract.ts';
-import { changeNotice, dropPolls, message, queueLine, readBack, setMotion, startChange } from './effects.ts';
+import { changeNotice, clearLeftG92, dropPolls, message, queueLine, readBack, setMotion } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
 
 function closingLines(ctx: MotionCtx, stop: boolean): readonly string[] {
@@ -96,7 +93,7 @@ export function complete(t: MotionTx, at: number): void {
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
   // Nobody pressed it, so nothing is reported. The reads after a job show whether the G92 is off (jobOffsets.ts).
-  if (ctx.afterStop) readBack(t, ['pos']);
+  if (ctx.afterJob) readBack(t, ['pos']);
   else if (changed) changeEnded(t, ctx, at);
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
@@ -178,11 +175,7 @@ function stopEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   if (!released) return;
   const ended = jobActive(t.s);
   jobStopped(t, at);
-  // A change of its own, once the stop is over: whatever becomes of it, the stop stays a good one.
-  if (ended && clearsAfterStop(t.s)) {
-    startChange(t, 'clearTempOffset', CLEAR_TEMP_OFFSET_LINE, 'tempOffset');
-    setMotion(t, { afterStop: true });
-  }
+  if (ended && clearsAfterStop(t.s)) clearLeftG92(t);
   message(t, 'stopped', STOP_TEXT.stopped, at);
 }
 

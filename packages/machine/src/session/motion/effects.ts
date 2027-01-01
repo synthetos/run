@@ -123,6 +123,12 @@ export function startChange(t: MotionTx, ...[change, line, intent, axes = []]: [
   return ALLOWED;
 }
 
+/** Takes off the G92 a job has left (clearFirst.ts). A change of its own: whatever becomes of it, the end stays as it was. */
+export function clearLeftG92(t: MotionTx): void {
+  startChange(t, 'clearTempOffset', CLEAR_TEMP_OFFSET_LINE, 'tempOffset');
+  setMotion(t, { afterJob: true });
+}
+
 /** The line of a change, behind the `G92.1` that is still due before it. A refused or lost one takes the line with it. */
 export function queueChange(t: MotionTx, line: string, intent: Intent): void {
   if (t.s.motion?.clearFirst === 'due') queueLine(t, CLEAR_TEMP_OFFSET_LINE, 'tempOffset');

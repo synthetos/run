@@ -51,8 +51,8 @@ export function isStart(request: SessionIntent): boolean {
 
 /**
  * The reads a press would have to wait behind, or null: it is refused, never kept for later. A hold in progress is
- * still renewed.
+ * still renewed. The `G92.1` that Run sends by itself once a job has ended is part of that wait: nothing moves in it.
  */
 export function waitsForReads(s: SessionState, request: SessionIntent): ReadsRunning | null {
-  return isStart(request) && s.motion === null ? connectionReads(s) : null;
+  return isStart(request) && (s.motion === null || s.motion.afterJob) ? connectionReads(s) : null;
 }

@@ -12,7 +12,8 @@ export const JOB = 'G21 G90\nG0 X5\nG1 X10 F800\nM30';
 /** What a job can do to zero, and the `ofs` and `coor` after it. No M30 where it would go back to G54. */
 export const CHANGES = [
   ['G10', 'G21 G90\nG10 L2 P1 X7 Y8 Z-1\nG0 X1\nM30', { x: 7, y: 8, z: -1 }, 1],
-  ['G92', 'G21 G90\nG0 X5\nG92 X0', { x: 5, y: 0, z: 0 }, 1],
+  // Run takes this one off itself once the job has ended (end-clears-g92.test.ts).
+  ['G92', 'G21 G90\nG10 L2 P1 X4\nG0 X5\nG92 X0', { x: 4, y: 0, z: 0 }, 1],
   ['G54 to G55', 'G21 G90\nG10 L2 P2 X3\nG55\nG0 X1', { x: 3, y: 0, z: 0 }, 2],
 ] as const;
 
@@ -65,16 +66,16 @@ export async function firstLine(h: Harness): Promise<number> {
   return ms;
 }
 
-/** Pressed again every ms until it is taken; how often it was refused. Nothing moves for a refusal. */
-export async function refusals(h: Harness, request: SessionIntent): Promise<number> {
+/** Pressed again every ms until it is taken, `most` ms at the longest; how often it was refused. Nothing moves for a refusal. */
+export async function refusals(h: Harness, request: SessionIntent, most = 150): Promise<number> {
   for (let refused = 0; ; refused += 1) {
     const wait = waiting(h);
     const decision = h.session.request(request);
     if (decision.allowed) return refused;
     if (wait) expect(decision).toMatchObject({ reason: 'Wait a moment.', remedy: '' });
     else expect(positioned(h)).toBe(false);
-    expect(h.session.state.motion).toBeNull();
-    expect(refused).toBeLessThan(150);
+    expect(h.session.state.motion ?? { afterJob: true }).toMatchObject({ afterJob: true });
+    expect(refused).toBeLessThan(most);
     await h.run(1);
   }
 }
