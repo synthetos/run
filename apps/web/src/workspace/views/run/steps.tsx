@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 import { useState } from 'preact/hooks';
 import { currentBlock } from '../../ControlBlockCard.tsx';
 import { CheckCard } from '../check/CheckCard.tsx';
@@ -51,8 +52,19 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
  */
 function runningFooter(ui: JobUi, stops: StopHooks, onRunStep: WorkspaceModel | null): ComponentChild | null {
   if (!ui.active || ui.job?.startedAt == null) return null;
-  const resume = ui.job.phase === 'toolChange' && ui.job.toolChange !== null && onRunStep?.actions.value?.job !== undefined;
-  return h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob), resume ? h(ToolResumeButton, null) : null);
+  const send = onRunStep?.actions.value?.job;
+  const resume = send && ui.job.phase === 'toolChange' && ui.job.toolChange !== null;
+  const paused = ui.job.phase === 'programStop' || ui.job.phase === 'breakpoint';
+  return h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob), resume ? h(ToolResumeButton, null) : null,
+    paused && send ? h(StopResume, { key: ui.job.phase, send: () => send({ op:'resume', skip:false, spindleRestart:false }) }) : null);
+}
+
+function StopResume({ send }: { send: () => Promise<string | null> }) {
+  const [note,setNote] = useState<string | null>(null);
+  return <>
+    <button type="button" class="small primary" data-machine-control="resume" data-action="job-resume" onClick={() => void send().then(setNote)}>Resume</button>
+    {note && <p role="status" class="unavailable">{note}</p>}
+  </>;
 }
 
 function useReceipt(ui: JobUi, result: PreviewResult | null) {

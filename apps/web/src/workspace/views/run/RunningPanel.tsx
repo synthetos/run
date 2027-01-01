@@ -5,7 +5,6 @@ import { runTools } from '../../run/reviewedRun.ts';
 import { toolLabel } from '../../tools/displayName.ts';
 import type { FileFacts } from '../../../gcode-worker/fileFacts.ts';
 import { duration, type JobSnapshot, type JobUi } from '../../jobUi.ts';
-import { feedLabel, feedText } from '../jobStatusProgress.ts';
 
 export function Wells({ first, second }: { first: [string,string,string]; second: [string,string,string] }) {
   return <dl class="run-wells">{[first,second].map(([label,id,value]) =>
@@ -45,17 +44,15 @@ function currentOperation(job: JobSnapshot, facts?: FileFacts) {
   return { op, next, tool: number ? toolLabel(number, runTools.value) : null };
 }
 
-export function RunningPanel({job, ui, line, units, facts}: StatusFacts) {
+export function RunningPanel({job, ui, facts}: StatusFacts) {
   const { op,next,tool } = currentOperation(job, facts);
   const remaining = job.executing === null || job.remainingSeconds === null ? 'Unknown' : duration(job.remainingSeconds);
   return <div class="run-data">
     {op && <strong class="run-operation">Cutting: {op.name}</strong>}
     <Wells first={['Elapsed','elapsed',elapsed(ui)]} second={['Remaining, estimate','remaining',remaining]} />
-    <dl class="job-facts">
-      {line && <div><dt>Line</dt><dd data-job="line">{line}</dd></div>}
-      <div><dt>{feedLabel(ui.snapshot)}</dt><dd data-job="feed">{feedText(ui.snapshot,units)}</dd></div>
+    {(tool || next) && <dl class="job-facts">
       {tool && <div><dt>Tool</dt><dd>{tool}</dd></div>}
       {next && <div><dt>Next</dt><dd>{next}</dd></div>}
-    </dl>
+    </dl>}
   </div>;
 }

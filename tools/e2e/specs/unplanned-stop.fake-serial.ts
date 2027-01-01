@@ -39,21 +39,21 @@ async function heldAtM1(page: Page): Promise<Worker> {
   expect((await session(worker)).base).toBe('PROGRAM_PAUSED');
   await expect(page.locator('[data-region="machine-strip"] [data-strip="state"]')).toHaveText(/^Paused/);
   await expect(page.locator('[data-job="status"]')).toContainText(`line ${M1_LINE}`);
-  await expect(card(page).locator('[data-machine-control="resume"]')).toBeEnabled();
-  await expect(card(page).locator('[data-machine-control="job-stop"]')).toBeEnabled();
+  await expect(page.locator('.job-step-actions').locator('[data-machine-control="resume"]')).toBeEnabled();
+  await expect(page.locator('.job-step-actions').locator('[data-machine-control="job-stop"]')).toBeEnabled();
   return worker;
 }
 
 test('the job shows as paused at the M1, and Resume finishes it', async ({ page }) => {
   const worker = await heldAtM1(page);
-  await pressResume(worker, card(page));
+  await pressResume(worker, page.locator('.job-step-actions'));
   await expect(card(page)).toHaveCount(0);
   await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('done');
 });
 
 test('Stop job at the M1 ends the job', async ({ page }) => {
   const worker = await heldAtM1(page);
-  await card(page).locator('[data-machine-control="job-stop"]').click();
+  await page.locator('.job-step-actions').locator('[data-machine-control="job-stop"]').click();
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe('stopped');
   await expect(card(page)).toHaveCount(0);
 });

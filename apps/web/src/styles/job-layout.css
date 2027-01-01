@@ -35,11 +35,12 @@
     row-gap: 10px;
     .canvas-column { grid-area: 1 / 2 / 3 / 3; }
     .job-work-panel { grid-area: 1 / 1; min-height: 0; max-height: calc(100vh - 250px); }
+    .job-work-panel:has(.job-step-actions > .job-controls) { height: 474px; max-height: 100%; }
     .viewer { height: auto; }
     .timeline { border-radius: 0 0 var(--r) var(--r); }
     .dock { grid-area: 2 / 1; min-width: 0; min-height: 0; border: 1px solid var(--rule); border-radius: var(--r); }
     .dock:not([data-dock-sized]) .dock-panel { flex: 1; height: auto; min-height: 0; }
-    &:has(.dock[data-dock-sized]) { grid-template-rows: minmax(0, 1fr) auto; }
+    &:has(.dock[data-dock-sized]):not(:has(.job-step-actions > .job-controls)) { grid-template-rows: minmax(0, 1fr) auto; }
     .dock-summary { display: none; }
     .job-file-drop { height: 150px; }
   }

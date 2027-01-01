@@ -153,3 +153,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expectAllSame(await everyLayout(page, FRAME), idle, 'ended by a limit switch');
   });
 }
+
+for (const [word, expected] of [['M0','programStop'], ['T2 M6','toolChange']] as const) {
+  test(`the running card and its stop buttons stay put at ${word}`, async ({ page }) => {
+    const worker = await connect(page, BOARD);
+    await open(page, zigzag(40, [word, 'G1 X1 F800']));
+    await start(page);
+    await expect.poll(() => phase(worker)).toBe('running');
+    const parts = { ...FRAME, ...FOOT, card: '.job-work-panel', stop: '.job-step-actions [data-machine-control="job-stop"]' };
+    const running = await boxes(page, parts);
+    expect(running['card']?.[3]).toBe(474);
+    await expect.poll(() => phase(worker), { timeout: 40_000 }).toBe(expected);
+    expectSame(await boxes(page, parts), running, expected);
+    await expect(page.locator('.job-step-actions [data-machine-control="resume"]')).toBeVisible();
+    await expect(page.locator('.job-work-panel [data-machine-control="job-stop"]')).toHaveCount(1);
+  });
+}

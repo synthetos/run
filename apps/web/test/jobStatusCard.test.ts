@@ -25,7 +25,7 @@ describe('JobStatus progress and board reports', () => {
     expect(html).not.toContain('aria-valuenow');
   });
   it.each([['in', 'in/min'], ['mm', 'mm/min'], [null, 'units/min']] as const)('uses the strip unit for %s', (units, label) => {
-    const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 0 }), live: { vel: 10, feed: 10 } }));
+    const { model } = liveModel(snap({ job: job({ phase: 'stopped', startedAt: 0, endedAt: 3 }), live: { vel: 10, feed: 10 } }));
     const view = model.live.value;
     const message = view.message!;
     model.live.value = { ...view, message: { ...message, dro: { ...message.dro, units } } };
@@ -41,7 +41,7 @@ describe('JobStatus progress and board reports', () => {
     const html = renderToString(h(JobStatus, { model }));
     expect(html).not.toContain('aria-valuenow');
     expect(html).not.toContain('(estimate)');
-    expect(html).toContain(`data-job="line">${label}</dd>`);
+    expect(html).toContain(`data-job="line">${label}</span>`);
     expect(html).not.toContain('aria-valuetext');
   });
 
@@ -60,7 +60,7 @@ describe('JobStatus progress and board reports', () => {
     }));
     const html = renderToString(h(JobStatus, { model }));
     expect(html.includes('spindle spin-up')).toBe(hold !== 0);
-    expect(html).toContain('data-job="feed">unknown<');
+    expect(html).not.toContain('data-job="feed"');
     expect(html).not.toContain('data-machine-control="resume"');
   });
 
@@ -96,10 +96,11 @@ it('shows only the actual speed until the board reports a programmed feed', () =
   const shown = (live: Record<string, number>) => {
     const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 1 }), live }));
     const html = renderToString(h(JobStatus, { model }));
-    return [readouts(model.live.value, null)[0]?.value, /<dt>(Feed[^<]*)<\/dt><dd data-job="feed">([^<]*)</.exec(html)?.slice(1)];
+    expect(html).not.toContain('data-job="feed"');
+    return readouts(model.live.value, null)[0]?.value;
   };
-  expect(shown({ vel: 0 })).toEqual(['0', ['Feed, actual', '0 units/min']]);
-  expect(shown({ vel: 0, feed: 900 })).toEqual(['0 / 900', ['Feed, actual / programmed', '0 / 900 units/min']]);
+  expect(shown({ vel: 0 })).toBe('0');
+  expect(shown({ vel: 0, feed: 900 })).toBe('0 / 900');
 });
 
 it('a finished job counts the file’s own lines; without its file open, the commands sent', () => {
@@ -136,7 +137,7 @@ it.each([null, { n: 2, line: 3 }])('shows the tool-change source line independen
   const toolChange = { line: 5, tool: 2, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: false, moved: false };
   const { model } = liveModel(snap({ job: job({ phase: 'toolChange', startedAt: 0, toolChange, executing, acked: 4, total: 10 }) }));
   const html = renderToString(h(JobStatus, { model }));
-  expect(html).toContain('data-job="line">Tool change at line 5</dd>');
+  expect(html).toContain('data-job="line">Tool change at line 5</span>');
   if (!executing) expect(html).not.toContain('aria-valuenow');
 });
 
@@ -192,7 +193,7 @@ it('omits the old F word only on a rapid reported for the executing line', () =>
       live: { line: 9, vel: 800, feed: 150 } }));
     const expected = n === 9 ? '800' : '800 / 150';
     expect(readouts(model.live.value, null)[0]?.value).toBe(expected);
-    expect(renderToString(h(JobStatus, { model }))).toContain('data-job="feed">' + expected + ' ');
+    expect(renderToString(h(JobStatus, { model }))).not.toContain('data-job="feed"');
   }
 });
 
