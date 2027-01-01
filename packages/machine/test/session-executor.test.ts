@@ -336,6 +336,19 @@ describe('MachineSession: connecting', () => {
   });
 });
 
+it.each([true, false])('portReleased says whether the port closed: %s', async (closes) => {
+  const t = new ScriptTransport();
+  t.close = async () => {
+    t.end();
+    if (!closes) throw new Error('close failed');
+  };
+  const { session } = setup([t]);
+  void session.connect(PORT);
+  await settle();
+  await session.disconnect();
+  expect(await session.portReleased()).toBe(closes);
+});
+
 describe('T-S5 (XOFF part): realtime bytes bypass the XOFF gate', () => {
   it('while the board has sent XOFF, a read waits and ! is written at once; the read goes after XON', async () => {
     const { session, t } = setup();
