@@ -83,7 +83,7 @@ export function traffic(room:Room,options:Options){
     });
   }
   const receiver=new Receiver(options.open,{
-    received:()=>{if(options.features===5) endpoint?.received();},
+    received:()=>{if((options.features & ~32)===5) endpoint?.received();},
     deliver:(rows,c,g)=>{
       rows.forEach(row=>dispatch(row,c,g));
       if(c==='relay' && !stopped) path?.relayActivity();

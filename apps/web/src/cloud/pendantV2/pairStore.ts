@@ -7,6 +7,7 @@ export type Peer = {
   h: Bytes;
   name: string;
   kind: 1 | 2 | 3;
+  computerApproved?: true;
 };
 export type Pair = Peer & {
   id: string;
@@ -48,7 +49,7 @@ function equal(a: Bytes, b: Bytes) {
 }
 
 function matches(a: Pair, b: Pair) {
-  return a.id === b.id && a.n === b.n && a.name === b.name && a.kind === b.kind &&
+  return a.id === b.id && a.n === b.n && a.name === b.name && a.kind === b.kind && a.computerApproved === b.computerApproved &&
     a.createdAt === b.createdAt && a.lastUsedAt === b.lastUsedAt && a.state === b.state &&
     equal(a.pub,b.pub) && equal(a.h,b.h);
 }

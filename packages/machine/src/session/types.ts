@@ -6,7 +6,7 @@ export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, OfCycle, PendingRead, ProbeProgress, ReadValue, StopUnderFault } from './readTypes.ts';
-import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
+import type { ToolZeroState } from './toolZeroTypes.ts'; import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts'; import type { LiftContext, LiftSettingEvent, StopSource } from './stopLift/types.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
@@ -361,7 +361,7 @@ export interface JobState extends LoadSource, JobLocationState, JobHold {
   /** Polled reads in a row that met the drain or pause condition. */
   readonly confirmed: number;
   readonly refused: { readonly index: number; readonly status: number; readonly text: string } | null;
-  readonly toolChange: {
+  readonly toolChange: ToolZeroState & {
     readonly index: number;
     /** When the job stopped at it: offsets read after this were changed at the change (the Z re-zero, OD-24). */
     readonly stoppedAt?: number;

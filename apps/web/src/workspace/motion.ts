@@ -22,6 +22,7 @@ import type { LiveView } from './model.ts';
 import { unconfirmedMotion } from '../report/notice.ts';
 import { selectedMachine } from './library.ts';
 import { readOnlyPhrase } from './readOnlyState.ts';
+import { toolZero } from './toolChangeControls.ts';
 
 /** A control's refusal on a read-only board, in a few words (owner 2026-11-18, 149: no run-on reasons). */
 const readOnlyRefusal = (s: SnapshotMessage['snapshot']): string => `Read only: ${readOnlyPhrase(s)}.`;
@@ -366,9 +367,10 @@ export interface OffsetsView {
   readonly total: Readonly<Partial<Record<MotionAxis, number>>> | null;
 }
 
-/** The active offsets as the board reported them (each change is read back once). */
+/** The active offsets as the board reported them (each change is read back once). At a tool change: where Z zero goes. */
 export function offsetsView(view: LiveView | null): OffsetsView {
   const sys = activeSystem(view);
+  const zero = toolZero(snapshotOf(view));
   const read = snapshotOf(view)?.values['g92'];
   const temporary = read?.status === 0 ? reportedOffsets(read.value) : null;
   return Object.freeze({
@@ -377,5 +379,6 @@ export function offsetsView(view: LiveView | null): OffsetsView {
     temporary: temporary?.axes ?? null,
     temporaryInForce: temporary?.active ?? false,
     total: group(view, 'ofs'),
+    ...(zero === null ? {} : { system: zero.system, saved: zero.offset, total: null }),
   });
 }
