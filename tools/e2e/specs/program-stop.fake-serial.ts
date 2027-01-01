@@ -131,6 +131,47 @@ for (const outputs of ['M3 S8000', 'M8']) {
   });
 }
 
+for (const outputs of ['M3 S8000', 'M8']) {
+  test(`at an M0 after ${outputs} a dialog over the card brings the strip's warning, and its closing takes it away (JR-6)`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const worker = await connect(page, BOARD);
+    await open(page, FILE.replace('M3 S8000 M8', outputs));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await start(page);
+    await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('programStop');
+    const where = async () => { const { strip, resume } = await warnings(page); return { strip, resume }; };
+    await expect.poll(where).toEqual({ strip: false, resume: true });
+    const { stops } = await warnings(page);
+    await page.locator('.preview-row-report').first().click();
+    await expect(page.locator('.report-dialog')).toBeVisible();
+    await expect.poll(where).toEqual({ strip: true, resume: true });
+    expect((await warnings(page)).stops).toEqual(stops);
+    await page.locator('[data-action="report-close"]').click();
+    await expect.poll(where).toEqual({ strip: false, resume: true });
+  });
+}
+
+test('on arrival at an M0 with the card in view the strip never shows its own warning (JR-7)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const worker = await connect(page, BOARD);
+  await open(page, FILE);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => {
+    const scope = globalThis as unknown as { __drawn: number };
+    scope.__drawn = 0;
+    const look = (): void => {
+      if (document.querySelector('[data-region="machine-strip"] [data-safety="W30"]') !== null) scope.__drawn++;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('programStop');
+  await expect.poll(async () => (await warnings(page)).card).toBe(true);
+  await expect.poll(async () => (await warnings(page)).strip).toBe(false);
+  expect(await page.evaluate(() => (globalThis as unknown as { __drawn: number }).__drawn), 'frames with the warning in the strip').toBe(0);
+});
+
 test('Stop job at an M0 names the M0 line',async ({ page }) => {
   test.setTimeout(120_000);
   const worker = await connect(page, BOARD);
