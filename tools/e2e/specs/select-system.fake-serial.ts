@@ -46,6 +46,7 @@ for (const level of ['simple', 'advanced'] as const) {
     const next = page.locator('[data-action="job-step-next"]');
     await expect(next).toBeEnabled();
     await expect(next).not.toHaveClass(/primary/);
+    const place = await next.boundingBox();
     for (const [width, height] of [[1280, 800], [390, 844]] as const) {
       await page.setViewportSize({ width, height });
       await select.scrollIntoViewIfNeeded();
@@ -69,6 +70,7 @@ for (const level of ['simple', 'advanced'] as const) {
     await expect.poll(async () => (await written(worker)).length).toBeGreaterThan(before.length);
     await expect(select).toHaveCount(0);
     await expect(next).toHaveClass(/primary/);
+    expect(await next.boundingBox()).toEqual(place); // only its colour changes
     await expect(zero).toBeEnabled();
     expect(new Set((await written(worker)).slice(before.length))).toEqual(new Set(['G54']));
     // Offsets stays closed: the next step is to jog.
