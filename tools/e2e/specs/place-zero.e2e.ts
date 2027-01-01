@@ -39,7 +39,8 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Centre 
   await openFile(page, 'housing_top.nc', CENTRE_FILE);
   await page.locator('[data-job-step="zero"]').click();
   const place = page.locator('[data-job-panel="zero"]');
-  await expect(place).toContainText('Jog the tool to the blue point on your real stock, then press Zero on the XYZ row in Position.');
+  await expect(place).toContainText('Jog the tool to the blue point on your real stock, then press on the XYZ row in Position.');
+  await expect(place.getByRole('img', { name: 'Zero', exact: true })).toBeVisible();
   await expect(place.locator('[data-place="file-zero"]')).toHaveText("Run's guess from the cuts: centre, top.");
   await expect(page.locator('[data-job-step="stock"]')).toHaveAttribute('data-state', 'todo');
   await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');

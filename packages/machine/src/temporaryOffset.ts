@@ -10,9 +10,14 @@
  * system the job selected since. A job's G10 or G43.1 cannot be told from a G92 this way (both are rare in
  * CAM files); the estimate then names a G92 that is really one of them.
  *
+ * After a job `ofs` can be that job's, with no G92 in force (schema offsetAddsUp). While it does not add up it is left
+ * out: at rest the G92 read is the G92, since every G92 Run sends is read back; in a job the whole offset is compared
+ * with the saved offset alone.
+ *
  * `g92` and `g54`..`g59` are printed in the current units, `ofs` always in mm (@cite EN config_app.c:430-435
  * `_fic`, config.h:275 F_CONVERT), so the reads are converted with the units read beside them.
  */
+import { offsetAddsUp } from '@synthetos/schema';
 import type { SessionSnapshot } from './session/snapshot.ts';
 import type { Axis } from './session/types.ts';
 
@@ -53,6 +58,38 @@ function savedOffset(s: SessionSnapshot, coor: number | undefined): Xyz | null {
   return coor !== undefined && coor >= 1 && coor <= 6 ? readXyz(s, `g${String(53 + coor)}`) : null;
 }
 
+const scaled = (v: Xyz, k: number): Xyz => ({ x: v.x * k, y: v.y * k, z: v.z * k });
+
+/** The reads beside `ofs`, mm: the G92 and the saved offset of the system read with it. Null without all of them. */
+function parts(s: SessionSnapshot): { readonly saved: Xyz; readonly g92: Xyz; readonly addsUp: boolean } | null {
+  const ofs = readXyz(s, 'ofs');
+  const g92 = readXyz(s, 'g92');
+  const saved = savedOffset(s, readNumber(s, 'coor'));
+  if (ofs === null || g92 === null || saved === null) return null;
+  const inInches = (readNumber(s, 'unit') ?? s.live.unit) === 0;
+  const mm = [saved, g92].map((v) => scaled(v, inInches ? MM_PER_INCH : 1)) as [Xyz, Xyz];
+  return { saved: mm[0], g92: mm[1], addsUp: offsetAddsUp(ofs, mm, inInches) };
+}
+
+/** `ofs` is an old one, or holds a tool length: it is no total of what is in force. */
+export function totalOffsetOld(s: SessionSnapshot): boolean {
+  return parts(s)?.addsUp === false;
+}
+
+/** At rest beside such an `ofs`: the G92 as read. Null while `ofs` adds up, and in a job, which can change the G92. */
+function readAtRest(s: SessionSnapshot): Xyz | null {
+  const inJob = s.job !== null && s.job.startedAt !== null && s.job.endedAt === null;
+  const read = inJob ? null : parts(s);
+  return read === null || read.addsUp ? null : read.g92;
+}
+
+/** What `ofs` was when it was read, mm: in a job after an old one, the sum of its parts instead. */
+function totalAtRead(s: SessionSnapshot): Xyz | null {
+  const read = parts(s);
+  if (read === null || read.addsUp) return readXyz(s, 'ofs');
+  return { x: read.saved.x + read.g92.x, y: read.saved.y + read.g92.y, z: read.saved.z + read.g92.z };
+}
+
 /** The G92 offset the board applies now, mm, X Y Z, with the units it reports in; null when the reports or reads needed are missing. */
 function estimate(s: SessionSnapshot): { readonly g92: Xyz; readonly unit: number } | null {
   // Separate reads can share a clock tick. Only a single complete report establishes a pair.
@@ -60,7 +97,7 @@ function estimate(s: SessionSnapshot): { readonly g92: Xyz; readonly unit: numbe
   if (!paired) return null;
   const mpo = liveXyz(s.live.mpo);
   const pos = liveXyz(s.live.pos);
-  const ofs = readXyz(s, 'ofs');
+  const ofs = totalAtRead(s);
   const g92 = readXyz(s, 'g92');
   const unitRead = readNumber(s, 'unit');
   // Display only (OD-19): the reported `pos` is in the reports' units; this estimate marks the readout, it writes nothing.
@@ -82,11 +119,13 @@ function estimate(s: SessionSnapshot): { readonly g92: Xyz; readonly unit: numbe
 
 /** The G92 offset the board applies now, mm, X Y Z; null when the reports or reads needed are missing. */
 export function temporaryOffsetNow(s: SessionSnapshot): Xyz | null {
-  return s.live.pairedAxes?.length === XYZ.length ? estimate(s)?.g92 ?? null : null;
+  return readAtRest(s) ?? (s.live.pairedAxes?.length === XYZ.length ? estimate(s)?.g92 ?? null : null);
 }
 
 /** True when the board's work position includes a G92 offset now; null when it cannot be told. */
 export function temporaryOffsetActive(s: SessionSnapshot): boolean | null {
+  const atRest = readAtRest(s);
+  if (atRest !== null) return XYZ.some((a) => atRest[a] !== 0);
   const e = estimate(s);
   // The job-end GET can establish G92 directly even when no paired report followed Stop.
   if (e === null || !s.live.pairedAxes?.length) {

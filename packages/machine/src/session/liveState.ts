@@ -124,7 +124,15 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly offsetsMissed?: number;
   /** When the last of them was given up. */
   readonly offsetsMissedAt?: number;
+  /** The M5 and M9 of a stop or a press that the board has not taken (outputsDropped.ts). For the words only. */
+  readonly offOwed?: readonly OffLine[];
 }
+
+/** Spindle off and coolant off. */
+export type OffLine = 'M5' | 'M9';
+
+export type ZeroAxis = 'x' | 'y' | 'z';
+export type WorkZeros = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, number>>>>>;
 
 export interface ConnectionNotices {
   readonly previousLiveSession?: true;
@@ -134,6 +142,8 @@ export interface ConnectionNotices {
   /** Independent of the interrupted search record, e.g. after a reset. */
   readonly positionCheckRequired?: true;
   readonly recoveredSearch?: { readonly at: number };
+  /** The work zeros this connection set and read back, by system and axis (workZeros.ts). For the words only. */
+  readonly workZeros?: WorkZeros;
   /** The last connect attempt failed before the port opened. */
   readonly connectFailed?: { readonly code: 'unavailable' | 'open-failed'; readonly reason: string };
 }

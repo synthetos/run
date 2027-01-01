@@ -8,7 +8,7 @@ import { forgetBoardModes } from '../boardModes.ts';
 import { ackStage, clearStopNotice, stopRemedy } from '../stopNotice.ts';
 import { fullStopAfter, stopGoesOn, stopLeftOpen } from '../faultStop.ts';
 import { forgetHomed } from '../homedAxes.ts';
-import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
+import { noteOffMissed, OUTPUTS_MAY_BE_ON, oweOff } from '../outputsDropped.ts';
 import {
   type FaultCause,
   type FaultKind
@@ -166,6 +166,10 @@ function stopKept(t: Tx, cause: FaultCause, { features }: ReducerDeps): (at: num
 
 function sayStopLeftOpen(t: Tx, cause: FaultCause, at: number): void {
   if (!stopLeftOpen(t.s, cause)) return;
+  const { motion, writing, queue, expected } = t.s;
+  // Before its closing lines neither was sent. Among them, the one already answered is not owed.
+  if (motion?.phase === 'finish') noteOffMissed(t, [...(writing ? [writing] : []), ...queue, ...expected]);
+  else oweOff(t);
   t.set({ notices: { ...t.s.notices, adviseEstop: true, motion: { kind: 'failed', text: OUTPUTS_MAY_BE_ON, at, outputsPending: true } } });
 }
 

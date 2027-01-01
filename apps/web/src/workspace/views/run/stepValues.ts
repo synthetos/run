@@ -1,5 +1,5 @@
 import { missingCutter, reviewed } from '../check/verdict.ts';
-import { plannedJob } from '../../zeroAdoption.ts';
+import { plannedJob, zeroPress } from '../../zeroAdoption.ts';
 import { stockWarning, zeroOnBoard } from '../placementCut.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import type { PreviewParts } from '../../../preview/PreviewPanel.tsx';
@@ -48,10 +48,16 @@ function checkStep(ui: JobUi, result: PreviewResult | null, job: Job | null, cur
   return check(result, job, current === 'run', result !== null && reviewed(ui.job, result.hash));
 }
 
+/** What is new in "Job running · stopping at the next stop point": the strip already says the first part. */
+function phaseNews(phase: string): string {
+  const said = PHASE_TEXT[phase] ?? phase;
+  const news = said.split(' · ').at(-1) ?? said;
+  return news.charAt(0).toUpperCase() + news.slice(1);
+}
+
 function execution(ui: JobUi, current: JobStep, finished: boolean): Indicator {
   if (ui.active || finished) {
-    const phase = ui.job?.phase ?? 'running';
-    return { value: PHASE_TEXT[phase] ?? phase, state: finished ? 'done' : 'todo' };
+    return { value: phaseNews(ui.job?.phase ?? 'running'), state: finished ? 'done' : 'todo' };
   }
   if (ui.connected) return { value: 'Review & start', state: 'todo' };
   return { value: 'Connect machine', state: current === 'run' ? 'blocked' : 'todo' };
@@ -64,13 +70,14 @@ function statedStock({ setup: { stock } }: Job, result: PreviewResult | null): b
     stated.width === stock.width && stated.depth === stock.depth && stated.thickness === stock.thickness;
 }
 
-/** Done only while Run's own list says the board's zero matches the plan. */
+/** Done while Run's own list says the board's zero matches the plan, or X, Y and Z were zeroed here in Run. */
 function zeroState(job: Job | null, result: PreviewResult | null, name: string | null, board: JobUi['snapshot']): Indicator['state'] {
   if (!result || !job) return 'todo';
   if (stockWarning(job) || zeroTooHighFor(board?.job, result)) return 'needs';
   if (board === null) return 'todo';
+  if (zeroPress.value !== null) return 'done';
   const saved = name === null ? null : loadPlan(fileKey(name, result.bytes, result.hash));
-  return boardZeroCheck(board, saved).zero.state === 'match' ? 'done' : 'todo';
+  return boardZeroCheck(board, saved, result.cutSystems).zero.state === 'match' ? 'done' : 'todo';
 }
 
 function preparation(job: Job | null, result: PreviewResult | null, name: string | null, board: JobUi['snapshot']): Record<'file' | 'stock' | 'zero', Indicator> {

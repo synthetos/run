@@ -24,6 +24,7 @@ export function emptyAnalysis(dialect: Dialect, findings: Finding[], lineCount: 
     findings,
     pausePoints: [],
     frameTable: emptyFrames(),
+    cutSystems: { systems: [], known: false },
     events: emptyTape(),
     stats: { lines: lineCount, rapidMm: 0, feedMm: 0, arcs: 0, estimatedSeconds: null, chordMm: options.chordMm ?? DEFAULT_CHORD_MM },
     end: {

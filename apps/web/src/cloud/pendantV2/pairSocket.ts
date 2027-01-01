@@ -57,6 +57,13 @@ export function open(ui:Ui,offer:Offer) {
       signal.throwIfAborted();
       return queue.shift()!;
     },
+    saving(){
+      signal.throwIfAborted();
+      clearTimeout(lifetime);
+      clearTimeout(typing);
+      timeout(10000);
+      ws.send('saving');
+    },
     send(bytes:Bytes){signal.throwIfAborted();ws.send(bytes);},
   };
 }

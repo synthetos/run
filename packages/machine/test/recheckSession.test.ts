@@ -104,6 +104,7 @@ for (const phase of ['start', 'resume'] as const) {
     await h.run(1500);
     expect(jobLines(h, from)).toEqual([]);
     if (intent === 'feedhold') expect(writes(h).slice(from)).toContain('!');
+    if (phase === 'start' && intent === 'feedhold') expect(s.snapshot.job?.message).toBe('The job did not start: Pause was pressed.');
     if (phase === 'resume') expect(await reply).toMatchObject({ allowed: false });
   });
 }
@@ -168,7 +169,8 @@ it('Pause during mode discovery cannot reach the Start replay', async () => {
   tasks.shift()!();
   expect(tasks).toEqual([]);
   await h.run(500);
-  expect(h.session.state.job?.phase).toBe('failed');
+  expect(h.session.state.job).toMatchObject({ phase: 'failed', message: 'The job did not start: Pause was pressed.' });
+  expect(h.session.state.job?.events.at(-1)?.text).toBe('The job did not start: Pause was pressed.');
   expect(jobLines(h, from)).toEqual([]);
   expect(writes(h).slice(from)).toContain('!');
 });

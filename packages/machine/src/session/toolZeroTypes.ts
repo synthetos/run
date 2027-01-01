@@ -26,8 +26,8 @@ export interface ZeroedChange {
 
 /** Kept with the job. */
 export interface JobZero {
-  /** The last Z zero at a tool change that the job went on with. It counts until another one takes its place. */
-  readonly lastZero?: ZeroedChange | undefined;
+  /** The last Z zero of each system at a tool change that the job went on with. It counts until that system has another. */
+  readonly lastZeros?: readonly ZeroedChange[] | undefined;
 }
 
 export type AxisGroup = Readonly<Partial<Record<Axis, number>>>;

@@ -13,7 +13,7 @@ import { zeroTooHighFor } from '../src/workspace/run/zeroTooHigh.ts';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { CheckCard } from '../src/workspace/views/check/CheckCard.tsx';
 import { stepValues } from '../src/workspace/views/run/stepValues.ts';
-import { job, liveModel, snap } from './jobFixtures.ts';
+import { job, liveModel, snap, zeroReads } from './jobFixtures.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 const WORDS = 'Z zero is too high. Lower the tool to the stock and set Z again.';
@@ -57,7 +57,7 @@ it('Check says what to do, with one button to Zero', () => {
 it('the step bar asks for a look at Zero, not a tick, until Z is set again', () => {
   const zero = (lowerZero: boolean) => {
     const plan = plannedZero(SEED_JOB);
-    const { model } = liveModel(snap({ missingSwitchAxes: [], job: blocked(lowerZero), values: { ofs: { value: plan, status: 0, at: 0 } } }));
+    const { model } = liveModel(snap({ missingSwitchAxes: [], job: blocked(lowerZero), values: zeroReads(plan) }));
     return stepValues({ state: { status: 'ready', fileName: 'part.nc', result } } as never, model, 'check').steps[2]?.state;
   };
   expect(zero(true)).toBe('needs');

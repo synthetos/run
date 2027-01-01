@@ -9,6 +9,7 @@
  * pipeline (live/settingsApply.ts) after Review and apply and C5.
  */
 import { BOARD_DEFINITIONS, type BoardConnector, type BoardDefinition, type SettingValue } from '@synthetos/schema';
+import { pictureFor } from './views/board/picture/pictures.ts';
 import { boardElectrical } from '@synthetos/wiring';
 import { connected, type LiveView } from './model.ts';
 import { isObject, stored } from './storage.ts';
@@ -170,7 +171,7 @@ function motorTerminals(board: BoardDefinition): PinInfo[] {
         role: 'motor',
         function: 'Stepper motor coil terminal',
         keys: ['ma', 'sa', 'tr', 'mi', 'po', 'pm'].map((s) => `${m}${s}`),
-        note: `${driver === undefined ? 'The motor driver' : `Driven by its ${driver.replace(/, one per motor.*$/, '')}`}. The board data does not name the coil order of the four terminals: follow the board's silkscreen and your motor's datasheet.`,
+        note: `${driver === undefined ? 'The motor driver' : `Driven by its ${driver.replace(/, one per motor.*$/, '')}`}. ${pictureFor(board.id)?.motorNote ?? ''}`,
         src: board.motors.driver?.src ?? board.source.note,
       });
     }
@@ -178,8 +179,8 @@ function motorTerminals(board: BoardDefinition): PinInfo[] {
   return out;
 }
 
-export function pinByRef(ref: string): PinInfo | null {
-  return v8Pins().find((p) => p.ref === ref) ?? null;
+export function pinByRef(ref: string, board: BoardDefinition | null = tinygV8()): PinInfo | null {
+  return v8Pins(board).find((p) => p.ref === ref) ?? null;
 }
 
 /** The pin that drives the coolant output (its keys name `cof`), or null when the board data has none. */
@@ -188,12 +189,12 @@ export function coolantPinRef(): string | null {
 }
 
 /** The connector pins of one connector id (J1, J6, J7, J8, M1..M4), in pin order. */
-export function connectorPins(id: string): readonly PinInfo[] {
-  return v8Pins().filter((p) => p.connector === id).sort((a, b) => a.n - b.n);
+export function connectorPins(id: string, board: BoardDefinition | null = tinygV8()): readonly PinInfo[] {
+  return v8Pins(board).filter((p) => p.connector === id).sort((a, b) => a.n - b.n);
 }
 
-export function connectorLabel(id: string): string {
-  const c = tinygV8()?.connectors?.find((x) => x.id === id);
+export function connectorLabel(id: string, board: BoardDefinition | null = tinygV8()): string {
+  const c = board?.connectors?.find((x) => x.id === id);
   if (c !== undefined) return `${c.id} ${c.label}`;
   return /^M\d$/.test(id) ? `Motor ${id.slice(1)}` : id;
 }

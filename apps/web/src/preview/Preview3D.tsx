@@ -12,7 +12,8 @@
  */
 import { Fragment, h, type ComponentChild } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { bitTurns } from './bitTurns.ts';
+import type { Note } from '../workspace/notes/notes.ts';
+import { usePublishNotes } from '../workspace/notes/usePublishNotes.ts';
 import { attachPicking, attachViewControls, createRenderer, unionRect, type Box3, type CarveFeed, type CellRect, type ToolColors, type PlannerOverlay, type PreviewRenderer, type SceneLayers, type SegmentList, type SpinDirection, type ToolShape, type Vec3, type ViewPreset } from '@synthetos/gcode-view';
 import { previewColors } from './colors.ts';
 import { drawingTarget } from './softwareFrame.ts';
@@ -72,10 +73,16 @@ export interface Preview3DProps {
 /** Light mode during a job: the carved stock is brought up to date at most this often (frameBudget.ts). */
 export const LIGHT_CARVE_MS = 2000;
 
-/** The chip shown in light mode. */
+/** Light mode in words. */
 export function lightText(state: BudgetState | null): string | null {
   if (state === null || state.light === null) return null;
   return state.light === 'software' ? 'Light preview: this computer has no 3D acceleration' : 'Light preview: 3D drawing is slow on this computer';
+}
+
+/** Light mode is a note in the Notes tab, never text over the picture (owner 2026-12-31). */
+export function lightNotes(state: BudgetState | null, coarse: boolean): readonly Note[] {
+  const title = lightText(state);
+  return title === null ? [] : [{ id: 'light', topic: 'Preview', title, body: coarse ? 'Coarse detail.' : '' }];
 }
 
 function useDrawingState(props: Preview3DProps) {
@@ -84,7 +91,7 @@ function useDrawingState(props: Preview3DProps) {
   // The frame budget (frameBudget.ts): on demand, capped during a job, light on a software or slow renderer.
   const budget = useRef<FrameBudget | null>(null);
   const [budgetState, setBudgetState] = useState<BudgetState | null>(null);
-  const [detailState, setDetailState] = useState<{ stage: DetailStage; fraction: number } | null>(null);
+  const [detailState, setDetailState] = useState<DetailStage | null>(null);
   const drawnList = useRef<SegmentList | null>(null);
   const plan = props.planner ?? null;
   // A job is running while the planner view is shown (Phase 3).
@@ -145,7 +152,6 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
         });
       });
     }
-    bitTurns.value = r.turnsBit;
     renderer.current = r;
     const detach = attachViewControls(el, r);
     const detachPick = attachPicking(el, r, {
@@ -229,7 +235,7 @@ function usePath(props: Preview3DProps, state: DrawingState): void {
       onProgress: (stage, fraction) => {
         if (controller.signal.aborted) return;
         if (stage !== 'refining') budget.current?.warmUp();
-        setDetailState({ stage, fraction });
+        setDetailState(stage);
         props.onProgress?.(fraction);
         if (canvas.current !== null) {
           canvas.current.dataset['detail'] = stage;
@@ -328,10 +334,7 @@ export function Preview3D(props: Preview3DProps): ComponentChild {
   useCarveUpdates(props, state);
 
   const { canvas, budgetState, detailState, hover } = state;
-  const lightBase = lightText(budgetState);
-  const coarse = detailState?.stage === 'coarse';
-  const light = lightBase === null ? null : `${lightBase}${coarse ? ' · Coarse detail' : ''}`;
-  const progress = detailState?.stage === 'refining' ? `Drawing full detail… ${Math.floor(detailState.fraction * 100)}%` : null;
+  usePublishNotes('preview-light', lightNotes(budgetState, detailState === 'coarse'));
   return h(Fragment, null, h('canvas', {
     ref: canvas,
     class: 'preview-canvas',
@@ -340,5 +343,6 @@ export function Preview3D(props: Preview3DProps): ComponentChild {
     role: 'img',
     'aria-label': props.label ?? 'Toolpath preview, 3D. Drag or use the arrow keys to turn it, shift to pan, plus and minus to zoom, 0 to fit.',
     'data-preview': 'canvas',
-  }), progress === null ? null : h('span', { class: 'preview-light-chip', role: 'status', 'data-preview': 'detail-progress' }, progress), light === null ? null : h('span', { class: 'preview-light-chip', role: 'status', 'data-preview': 'light', 'data-light': budgetState?.light ?? '' }, light), hover === null ? null : h('span', { class: 'scene-pick-label', 'data-preview': 'pick-label', 'aria-hidden': 'true', style: { left: `${hover.x + 14}px`, top: `${hover.y + 14}px` } }, hover.text));
+    'data-light': budgetState?.light ?? undefined,
+  }), hover === null ? null : h('span', { class: 'scene-pick-label', 'data-preview': 'pick-label', 'aria-hidden': 'true', style: { left: `${hover.x + 14}px`, top: `${hover.y + 14}px` } }, hover.text));
 }

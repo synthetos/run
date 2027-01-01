@@ -22,11 +22,28 @@ export function unitsAndPlane(ctx: InterpreterContext, { has, src, n }: UnitsAnd
   }
 }
 
-export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords }: OffsetsAndModesInput): void {
+function toolLength(ctx: InterpreterContext, axisWords: ReadonlyMap<Axis, number>, src: number): void {
+  for (const [a, v] of axisWords) {
+    if (ROTARY.has(a)) continue;
+    const value = v * unitScale(ctx);
+    if (value !== ctx.tool[a]) ctx.cuts.shifted('G43.1', src);
+    ctx.tool[a] = value;
+    ctx.cuts.set('tool');
+  }
+}
 
-  if (has('G49')) ctx.tool = zero();
-  if (has('G43.1')) for (const [a, v] of axisWords) if (!ROTARY.has(a)) ctx.tool[a] = v * unitScale(ctx);
-  for (const w of WCS_CODES) if (has(w)) ctx.wcs = w;
+export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords, src }: OffsetsAndModesInput): void {
+
+  if (has('G49')) {
+    ctx.tool = zero();
+    ctx.cuts.clear('tool');
+  }
+  if (has('G43.1')) toolLength(ctx, axisWords, src);
+  for (const w of WCS_CODES) {
+    if (!has(w)) continue;
+    ctx.wcs = w;
+    ctx.cuts.select(w);
+  }
   for (const d of ['G90', 'G91'] as const) {
     if (has(d)) {
       ctx.distance = d;
@@ -39,7 +56,6 @@ export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords }: Off
 
 export function feedAndWords(ctx: InterpreterContext, { params, codes }: FeedAndWordsInput): void {
 
-  // F is read in the units in force for this line.
   const f = params.get('F');
   if (f !== undefined) ctx.feed = f * unitScale(ctx);
   // With optional stop off the firmware does nothing at an M1: the tool does not slow down there.
@@ -54,6 +70,7 @@ interface UnitsAndPlaneInput {
 }
 
 interface OffsetsAndModesInput {
+  src: number;
   has: (c: string) => boolean;
   axisWords: Map<Axis, number>
 }

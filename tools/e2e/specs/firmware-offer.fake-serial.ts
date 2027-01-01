@@ -200,7 +200,7 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-for (const fb of [450.08, 450.09]) {
+for (const fb of [450.08, 450.09, 450.11]) {
   test(`TinyG ${fb} is never prompted to downgrade to 450.08`, async ({ page }) => {
     await own(page);
     const worker = await machineWorker(page);
@@ -212,11 +212,11 @@ for (const fb of [450.08, 450.09]) {
     expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
     await expect.poll(async () => (await session(worker)).identity?.fb).toBe(fb);
     const strip = page.locator('[data-region="machine-strip"]');
-    if (fb <= 450.08) {
+    if (fb <= 450.09) {
       await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
       await expect(strip).not.toContainText('Read only');
     } else {
-      await expect(strip).toContainText('450.09 is newer than Run supports');
+      await expect(strip).toContainText('450.11 is newer than Run supports');
       await expect(page.getByRole('button', { name: 'Update firmware', exact: true })).toHaveCount(0);
       await expect(page.locator('[data-region="control-block"]:visible').first()).toHaveText("Read only Run doesn't support this firmware yet. Read only for now.");
     }

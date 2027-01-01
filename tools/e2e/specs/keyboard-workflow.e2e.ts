@@ -3,7 +3,9 @@ import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 
 // Never focus an element programmatically. A visible control might be unreachable.
+// What Enter opened may still be on its way: 60 quick Tabs can pass before it is there, so wait to see it first.
 async function tabTo(page: Page, selector: string, reverse = false): Promise<void> {
+  await expect(page.locator(selector).first()).toBeVisible();
   for (let i = 0; i < 60; i++) {
     if (await page.evaluate(css => document.activeElement?.matches(css), selector)) return;
     await page.keyboard.press(reverse ? 'Shift+Tab' : 'Tab');

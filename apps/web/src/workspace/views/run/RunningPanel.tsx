@@ -24,6 +24,14 @@ export interface StatusFacts {
   facts?: FileFacts | undefined;
 }
 
+/** The first line after `at` where the job waits for a person: a tool change or a program stop. */
+function nextStop(facts: FileFacts, at: number): string | null {
+  const change = facts.toolChanges.find(c => c.line > at);
+  const stop = facts.programStops?.find(line => line > at);
+  if (stop !== undefined && (!change || stop < change.line)) return 'Program stop, line '+stop;
+  return change ? 'Tool change'+(change.tool === null ? '' : ' to T'+change.tool)+', line '+change.line : null;
+}
+
 function currentOperation(job: JobSnapshot, facts?: FileFacts) {
   const at = job.phase === 'running' || job.phase === 'paused' ? job.executing?.line : undefined;
   let op;
@@ -31,7 +39,7 @@ function currentOperation(job: JobSnapshot, facts?: FileFacts) {
     if (heading.line > at) break;
     op = heading;
   }
-  const next = at === undefined ? null : facts?.toolChanges.find(c => c.line > at);
+  const next = at === undefined || !facts ? null : nextStop(facts, at);
   const file = currentFile.value?.preview;
   const number = file && file.hash === job.hash && at !== undefined ? activeToolAt(file.tools, at) : null;
   return { op, next, tool: number ? toolLabel(number, runTools.value) : null };
@@ -47,7 +55,7 @@ export function RunningPanel({job, ui, line, units, facts}: StatusFacts) {
       {line && <div><dt>Line</dt><dd data-job="line">{line}</dd></div>}
       <div><dt>{feedLabel(ui.snapshot)}</dt><dd data-job="feed">{feedText(ui.snapshot,units)}</dd></div>
       {tool && <div><dt>Tool</dt><dd>{tool}</dd></div>}
-      {next && <div><dt>Next</dt><dd>Tool change{next.tool !== null && ' to T'+next.tool}, line {next.line}</dd></div>}
+      {next && <div><dt>Next</dt><dd>{next}</dd></div>}
     </dl>
   </div>;
 }

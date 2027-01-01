@@ -13,6 +13,7 @@ import { toolDisplayName } from '../workspace/tools/displayName.ts';
  * carveTools.ts): their statement, not a guess.
  */
 import { activeToolAt, changeAt, type ToolChanges } from '@synthetos/gcode';
+import { UNNAMED_TOOL } from '../gcode-worker/unnamedTool.ts';
 import type { ToolShape, ToolTip } from '@synthetos/gcode-view';
 import type { Tool, ToolType } from '@synthetos/library';
 
@@ -29,6 +30,8 @@ export interface ActiveTool {
   /** The T number to offer adding to the tool table, or null. */
   readonly missing: number | null;
 }
+
+export { UNNAMED_TOOL };
 
 /** The tool table's part this module reads. */
 export interface ToolTableEntry {
@@ -89,7 +92,8 @@ export function previewToolLine(scrubFileLine: number, changes: Pick<ToolChanges
  * at that change's line, the job's tool wins.
  */
 export function withJobChange(changes: ToolChanges, job: { readonly line: number; readonly tool: number | null } | null): ToolChanges {
-  if (job === null || job.tool === null) return changes;
+  // The job's T0 names no tool, so it says nothing the file's own table does not.
+  if (job === null || job.tool === null || job.tool === UNNAMED_TOOL) return changes;
   const i = changeAt(changes, job.line);
   if (i < 0 || changes.lines[i] !== job.line || changes.tools[i] === job.tool) return changes;
   const tools = changes.tools.slice();
@@ -105,15 +109,16 @@ export function toolNumbered(number: number, table: readonly ToolTableEntry[]): 
 }
 
 /**
- * The tool active at a file line, looked up in the tool table. Before the first tool change, `spindleTool` (the T
- * number the user chose as already in the spindle), when there is one.
+ * The tool active at a file line, looked up in the tool table. Before the first tool change, and after a change to
+ * T0, `spindleTool` (the T number the user chose as already in the spindle), when there is one.
  */
 export function activeTool(changes: ToolChanges, fileLine: number, table: readonly ToolTableEntry[], spindleTool: number | null = null): ActiveTool {
   const number = activeToolAt(changes, fileLine);
-  if (number !== null) return toolNumbered(number, table);
+  const unnamed = number === UNNAMED_TOOL;
+  if (number !== null && !unnamed) return toolNumbered(number, table);
   const i = changeAt(changes, fileLine);
+  if (spindleTool !== null && (i < 0 || unnamed)) return toolNumbered(spindleTool, table);
   if (i >= 0) return { number: null, shape: null, name: null, note: noToolNamed(changes.lines[i] as number), missing: null };
-  if (spindleTool !== null) return toolNumbered(spindleTool, table);
   const first = changes.lines[0];
   const cutsFirst = changes.firstCut > 0 && (first === undefined || changes.firstCut < first);
   return { number: null, shape: null, name: null, note: cutsFirst ? PLACEHOLDER_NOTE : null, missing: null };

@@ -8,7 +8,7 @@ import { machineWorker, motion, request } from './machineWorker.ts';
 import { PORT, session } from './jobFlow.ts';
 
 const WORDS = 'Z zero is too high. Lower the tool to the stock and set Z again.';
-const SET = 'Zero set on the board. The plan uses it.';
+const SET = 'Work zero set here. X 0.000 · Y 0.000 · Z 0.000';
 const SQUARE = ['G21 G90 G17', 'G0 Z5', 'G0 X0 Y0', 'G1 Z-1 F200', 'G1 X20 F900', 'G1 Y20', 'G1 X0', 'G1 Y0', 'G0 Z5', 'M30'].join('\n');
 
 /** A board with homing switches on X, Y and Z and 60 mm of Z travel, homed, with the file open. */

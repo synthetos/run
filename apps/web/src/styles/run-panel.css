@@ -37,6 +37,12 @@
 .choice-details { margin: 6px 0 0; font-size: 12px; }
 .choice-details summary { cursor: pointer; color: var(--muted); }
 .choice-details p { margin: 6px 0 0; }
+/* The start's own words under the travel question: one dialog, one Start. */
+.choice-modal .start-words { margin: 10px 0 14px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.choice-modal .start-words p { margin: 0; }
+.choice-modal .start-words .ready-tick { margin-top: 10px; }
+.choice-modal:has(.start-words) .motion-confirm-actions { flex-wrap: wrap; justify-content: flex-start; }
+.choice-modal:has(.start-words) .motion-confirm-actions > .primary { margin-left: auto; }
 
 /* The Notes tab (owner, 2026-11-09): one zebra row per note, ⚠ or ℹ, a bold title and one sentence, its button,
    More in place and ×; Needs you first, then Good to know. No coloured bars. */

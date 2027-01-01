@@ -1,13 +1,15 @@
 /**
  * The 3D view's explanatory notes, as notes in the Notes tab (owner, 2026-11-09): the scene's notes (machine position
  * not set, work zero versus the plan), a cut below the stock, and lines the stock
- * carving skipped. They no longer sit over the drawing; the key keeps a small "N notes" pill. Pure apart from reading
- * the carve progress signal.
+ * carving skipped. None of them sits over the drawing. Pure apart from reading the carve progress signal.
  */
 import type { Note } from '../workspace/notes/notes.ts';
 import { belowText } from './CarveKey.tsx';
 import { UNSET_NOTE, UNTRUSTED_NOTE, Z_NOTE_START } from './livePlacement.ts';
 import type { SceneKeyProps } from './SceneKey.ts';
+
+/** Opens the tool table at the missing T number (PreviewNotes.tsx registers it). */
+export const ADD_TOOL_ACTION = 'add-tool-number';
 
 /** A sentence's first clause as a title, the rest as its body: "A: b." → { title: "A.", body: "B." }. */
 export function splitNote(text: string): { readonly title: string; readonly body: string } {
@@ -35,10 +37,18 @@ export function previewNotes(key: SceneKeyProps | null): readonly Note[] {
     const { title, body } = splitNote(text);
     out.push({ id: `scene/${title}`, topic: 'Preview', title, body, tone: 'warn' });
   });
-  const note = key.tool?.note ?? null;
-  if (note !== null && note !== undefined) out.push({ id: 'tool-note', topic: 'Preview', title: key.tool?.missing == null ? 'The first tool is a placeholder.' : `T${String(key.tool.missing)} isn’t in your tool table.`, body: note, link: { kind: 'view', view: 'tools', label: 'Tools' } });
+  appendToolNote(key, out);
   appendCarveNotes(key, out);
   return out;
+}
+
+function appendToolNote(key: SceneKeyProps, out: Note[]): void {
+  const note = key.tool?.note ?? null;
+  if (note === null) return;
+  const missing = key.tool?.missing ?? null;
+  out.push(missing === null
+    ? { id: 'tool-note', topic: 'Preview', title: 'The first tool is a placeholder.', body: note, link: { kind: 'view', view: 'tools', label: 'Tools' } }
+    : { id: 'tool-note', topic: 'Preview', title: `T${String(missing)} isn’t in your tool table.`, body: note, link: { kind: 'action', action: ADD_TOOL_ACTION, label: `Add T${String(missing)} to your tool table` } });
 }
 
 function appendCarveNotes(key: SceneKeyProps, out: Note[]): void {

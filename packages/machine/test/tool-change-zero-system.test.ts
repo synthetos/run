@@ -79,6 +79,11 @@ describe('the zero counts for the next cut', () => {
     const h = await zeroedAtChange(file('G54', 'G0 X2', 'G55', 'T2 M6', ...CUT('G54')));
     expect(zeros(h)).toEqual(['G10 L20 P2 Z0']);
   });
+
+  it('noted as this connection\'s zero (workZeros.ts) only in the active system: `ofs` holds no other one', async () => {
+    expect((await zeroedAtChange(file(...CUT('G55')))).session.snapshot.notices.workZeros).toEqual({ 2: { z: -5 } });
+    expect((await zeroedAtChange(file(...CUT('G54')))).session.snapshot.notices.workZeros).toBeUndefined();
+  });
 });
 
 describe('more than one system before the next tool change', () => {

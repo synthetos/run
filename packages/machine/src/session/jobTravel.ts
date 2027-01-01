@@ -120,11 +120,12 @@ function zeroedChange(s: SessionState, j: JobState, system: number): ZeroedChang
   return { line: changeLine(j), system, offsets: { [token]: zeroed, g92 } as Values };
 }
 
-/** The zero the job goes on with from the change it stands at: the one set there, else the last one before. */
-export function zeroGoneOnWith(s: SessionState): ZeroedChange | undefined {
+/** The zeros the job goes on with from the change it stands at: the last one of each system, with the one set there. */
+export function zerosGoneOnWith(s: SessionState): readonly ZeroedChange[] {
   const j = s.job as JobState;
   const { zeroed } = j.toolChange as NonNullable<JobState['toolChange']>;
-  return zeroed === undefined ? j.lastZero : zeroedChange(s, j, zeroed);
+  const before = j.lastZeros ?? [];
+  return zeroed === undefined ? before : [...before.filter(({ system }) => system !== zeroed), zeroedChange(s, j, zeroed)];
 }
 
 /** Why the zero at the change says nothing about the next cuts, or null. */
@@ -138,11 +139,13 @@ function zeroUnproven(tc: NonNullable<JobState['toolChange']>): { readonly refus
 
 type Recheck = (state: SessionState, change: ZeroedChange) => Generator<void, SanitizeResult>;
 
-/** Z was not zeroed at this change: does the last zero of the job still stand for the same height at the next cut by it? */
-function* lastZeroHolds(s: SessionState, j: JobState, recheck: Recheck): Generator<void, { readonly refusal: string | null; readonly note: null }> {
-  if (j.lastZero === undefined) return { refusal: null, note: null };
-  const { zeroLost } = yield* recheck({ ...s, values: j.startValues as Values }, { ...j.lastZero, resumed: changeLine(j) });
-  return { refusal: zeroLost === undefined ? null : zeroMoved(zeroLost, j.lastZero.system).refusal, note: null };
+/** Z was not zeroed at this change: does the last zero of each system still stand for the same height at the next cut by it? */
+function* lastZerosHold(s: SessionState, j: JobState, recheck: Recheck): Generator<void, { readonly refusal: string | null; readonly note: null }> {
+  for (const zero of j.lastZeros ?? []) {
+    const { zeroLost } = yield* recheck({ ...s, values: j.startValues as Values }, { ...zero, resumed: changeLine(j) });
+    if (zeroLost !== undefined) return { ...zeroMoved(zeroLost, zero.system), note: null };
+  }
+  return { refusal: null, note: null };
 }
 
 /**
@@ -154,7 +157,7 @@ function* lastZeroHolds(s: SessionState, j: JobState, recheck: Recheck): Generat
  */
 export function* resumeTravel(s: SessionState, j: JobState, recheck: Recheck): Generator<void, { readonly refusal: string | null; readonly note: string | null }> {
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
-  if (tc.zeroed === undefined) return yield* lastZeroHolds(s, j, recheck);
+  if (tc.zeroed === undefined) return yield* lastZerosHold(s, j, recheck);
   const unproven = zeroUnproven(tc);
   if (unproven !== null) return { ...unproven, note: null };
   const replay = yield* replayValues(s, j, tc.zeroed);
