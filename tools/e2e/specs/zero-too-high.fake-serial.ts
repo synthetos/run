@@ -35,6 +35,8 @@ async function homed(page: Page, text = SQUARE): Promise<Worker> {
   const reply = await motion(worker, { op: 'home', axes: ['x', 'y', 'z'] });
   expect(reply, reply.message).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base, { timeout: 30_000 }).toBe('IDLE_HOMED');
+  // Then the file is checked again, and a move waits for it.
+  await expect.poll(async () => (await session(worker)).job?.phase, { timeout: 15_000 }).toMatch(/^(ready|blocked)$/);
   return worker;
 }
 
