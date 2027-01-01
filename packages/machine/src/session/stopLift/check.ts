@@ -5,6 +5,7 @@
  * Pure. The caller reads `LIFT_TOKENS`, counts the polls at rest and keeps the time limit.
  */
 import { homReads } from '../homedAxes.ts';
+import { inhibitedBlock } from '../inhibitedAxes.ts';
 import { interruptedRest } from '../motion/model.ts';
 import { mm, safeZLine } from '../motionLines.ts';
 import { sessionSettings } from '../settingWrite.ts';
@@ -70,8 +71,9 @@ export function machineAt(s: SessionState): Position {
   return status === 0 && typeof value === 'object' && value !== null ? (value as Position) : {};
 }
 
+/** At rest, with every motor where its position says: one that is not would jump with the lift (inhibitedAxes.ts). */
 function atRest(s: SessionState): boolean {
-  return s.dwellWait == null && interruptedRest(s);
+  return s.dwellWait == null && interruptedRest(s) && inhibitedBlock(s, { inJob: true }) === null;
 }
 
 /** Both the read and whatever a report said since. */

@@ -55,20 +55,42 @@ const isDraft = (v: unknown): v is Record<string, number> => isObject(v) && Obje
 /** Proposed settings, by token. Kept in this browser; never written to the board in this phase. */
 export const draftStore = stored<Readonly<Record<string, number>>>('board-draft.v1', {}, isDraft);
 
-export function setDraft(key: string, value: number | null): void {
+// Provenance is descriptive only. A missing marker or a different value never implies a hand edit.
+const hand = stored<Readonly<Record<string, number>>>('board-draft-hand.v1', {}, isDraft);
+type DraftSource = 'stored' | 'hand';
+
+export function draftSource(key: string, value: number): DraftSource {
+  return draftStore.value.value[key] === value && hand.value.value[key] === value ? 'hand' : 'stored';
+}
+
+function forgetHand(keys: readonly string[]) {
+  const next = { ...hand.value.value };
+  for (const key of keys) delete next[key];
+  hand.set(next);
+}
+
+export function replaceStoredDraft(values: Readonly<Record<string, number>>) {
+  hand.set({});
+  draftStore.set(values);
+}
+
+export function setDraft(key: string, value: number | null, source: DraftSource = 'stored'): void {
+  forgetHand([key]);
   const next: Record<string, number> = { ...draftStore.value.value };
   if (value === null || !Number.isFinite(value)) delete next[key];
   else next[key] = value;
   carryOrigins(draftStore.value.value,next,[key]);
   draftStore.set(next);
+  if (source === 'hand' && value !== null && next[key] === value) hand.set({ ...hand.value.value, [key]: value });
 }
 
 export function clearDraft(keys?: readonly string[]): void {
   if (keys === undefined) {
-    draftStore.set({});
+    replaceStoredDraft({});
     return;
   }
   const next: Record<string, number> = { ...draftStore.value.value };
+  forgetHand(keys);
   for (const k of keys) delete next[k];
   carryOrigins(draftStore.value.value,next,keys);
   draftStore.set(next);

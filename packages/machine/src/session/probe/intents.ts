@@ -4,6 +4,7 @@
  */
 import type { Decision } from '@synthetos/safety';
 import { freshPosition } from '../manualPosition.ts';
+import { inhibitedBlock } from '../inhibitedAxes.ts';
 import { requestPoll } from '../motion.ts';
 import type { SessionIntent, SessionState } from '../types.ts';
 import { finish, setProbe, tick, queueRead, type ProbeTx } from './common.ts';
@@ -60,14 +61,22 @@ function blocked(block: ProbeBlock): Decision {
   return deny(reason, remedy);
 }
 
+/** No setting is written while Probe Z is open (probeRefusal), so an axis mode is looked at once, at its start. */
+function touchRefusal(t: ProbeTx): Decision | null {
+  const block = touchBlock(t);
+  if (block !== null) return blocked(block);
+  const inhibited = inhibitedBlock(t.s);
+  return inhibited === null ? null : deny(inhibited.reason, inhibited.remedy);
+}
+
 /** The five commands (`probeZ`: touch, start, retest; `probeZClose`: cancel, plate off). The matrix has allowed the intent. */
 export function onProbeIntent(t: ProbeTx, request: Extract<SessionIntent, { intent: 'probeZ' | 'probeZClose' }>, at: number): Decision {
   const p = t.s.probeZ;
   switch (request.step) {
     case 'touch': {
       if (probeRunning(p.step)) return deny('The probe is running.', 'Use Stop job to end it.');
-      const block = touchBlock(t);
-      if (block !== null) return blocked(block);
+      const refusal = touchRefusal(t);
+      if (refusal !== null) return refusal;
       const plan = makePlan(request.thicknessMm, request.depthMm, request.feed, p.settings.zjh);
       if (typeof plan === 'string') return deny(plan, 'Change it and try again.');
       // The plate is out from here until the owner says it is off. The probe settings are read again first.

@@ -68,8 +68,16 @@ describe('a file with two zeros, one of them too high (RW-1)', () => {
     expect(zeroComesNext(s, null)).toBe(true);
   });
 
-  it('a zero that is still missing comes before that', () => {
-    expect(systemOffered(board(1, { 1: HERE }, checked(2)))).toBe('G55');
+  it('there no other system is offered, also while that one has no zero yet (ZW-2)', () => {
+    const s = board(1, { 1: HERE }, checked(2));
+    expect(systemOffered(s)).toBeNull();
+    expect(card(s)).not.toContain('Select G55 first');
+    expect(zeroComesNext(s, null)).toBe(true);
+  });
+
+  it('elsewhere a zero that is still missing comes before that', () => {
+    expect(systemOffered(board(1, { 1: HERE }, checked(5)))).toBe('G55');
+    expect(systemOffered(board(1, { 1: HERE }, checked(null)))).toBe('G55');
     expect(systemOffered(board(2, { 1: HERE }, checked(2)))).toBeNull();
   });
 

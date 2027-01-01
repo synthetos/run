@@ -121,6 +121,7 @@ exports[`W and C strings > render exactly as pinned 1`] = `
   "w6CutJobStrip": "Position not verified: the last job was cut off.",
   "w6LostBody": "This page lost its connection to the board, so Run can't trust the position. The machine may have kept moving after the connection was lost.",
   "w6LostStrip": "Position not verified: this page lost its connection to the board.",
+  "w6NotVerified": "Position not verified",
   "w6Question": "Has the machine moved since last time?",
   "w6QuestionBody": "The last session ended while connected, so Run can't trust the position. The machine may have kept moving after this page stopped.",
   "w6ReloadBody": "Run closed while connected to this board. If the machine was bumped or moved by hand, choose Not sure.",

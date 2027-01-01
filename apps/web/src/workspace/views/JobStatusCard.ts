@@ -120,8 +120,8 @@ function endedCard(ui: JobUi, job: JobSnapshot): ComponentChild {
   return job.phase === 'done' ? h(DoneCard, { job, ui }) : null;
 }
 
-// Keep the final line and progress on the receipt while the checklist shows the file check.
-function receiptJob(job: JobSnapshot | null): JobSnapshot | null {
+/** A job that has ended stays so while its file is checked again (after Home): its result is kept meanwhile. */
+export function receiptJob(job: JobSnapshot | null): JobSnapshot | null {
   return job?.phase === 'loading' && job.previousEnd ? { ...job, phase: job.previousEnd } : job;
 }
 
