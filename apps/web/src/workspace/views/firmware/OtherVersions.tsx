@@ -35,7 +35,7 @@ export function OtherVersions(props: Props) {
   const disabled = releases.fetching || releases.running || releases.blocked !== null || !releases.enabled;
   return h('details', { class: 'fw-options' },
     h('summary', null, 'Other versions', minimum === null ? null : h('small', null, minimum.toFixed(2) + ' and newer, from GitHub')),
-    releases.blocked && h('p', { class: 'fine fw-install-reason' }, releases.blocked),
+    !props.featured && releases.blocked && h('p', { class: 'fine fw-install-reason' }, releases.blocked),
     h('div', { class: 'fw-options-body' }, rows.map(r => {
       const featured = r === props.featured;
       const older = current !== null && r.fb < current;
