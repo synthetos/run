@@ -49,7 +49,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
   // Bring a new stop into view once. Leave the jog pad and other steps
   // accessible again while the same stop is waiting.
   useLayoutEffect(() => {
-    if (!phase || !['toolChange','programStop','breakpoint','refused','failed','stopped'].includes(phase)) return;
+    if (!phase || !['toolChange','programStop','breakpoint','refused','failed'].includes(phase)) return;
     previewExpanded.value = false;
     jobStep.value = 'run';
     const root = view.current;
@@ -86,7 +86,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
           previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, sceneKey, loading }),
           h(RowUnderPicture, { play: parts.play, state, result, actions, sceneKey }),
         ),
-        h(Dock, { parts, model, stops, fixed: active, receipt: step === 'run' && ['failed','stopped'].includes(phase) }),
+        h(Dock, { parts, model, stops, running: active, receipt: step === 'run' && ['failed','stopped'].includes(phase) }),
       ),
     ),
     h(RunInspector, { model, stops, tab, setTab, fileTool: parts.tool?.number ?? null }),

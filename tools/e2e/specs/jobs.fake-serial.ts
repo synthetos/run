@@ -172,7 +172,7 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect.poll(() => phase(worker), { timeout: 20_000 }).toMatch(/^(outputsOff|toolChange)$/);
   if ((await phase(worker)) === 'outputsOff') await expect(card).toHaveCount(0);
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('toolChange');
-  await expect(page.locator('.dock-resizer')).toBeHidden();
+  await expect(page.locator('.dock-resizer')).toBeVisible();
   await page.locator('[data-tab="gcode"]').click();
   await expect(page.locator('.preview-row[data-line="4"]')).toBeInViewport({ratio:0.99});
   await expect(page.locator('.preview-row[data-line="5"]')).toBeInViewport({ratio:0.99});
@@ -303,7 +303,7 @@ test('a breakpoint stops the job before its line with the queue drained; Resume 
   await expect(page.locator('.preview-row[data-line="9"]')).toHaveAttribute('data-breakpoint', 'true');
   await start(page);
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('breakpoint');
-  await expect(page.locator('.dock-resizer')).toBeHidden();
+  await expect(page.locator('.dock-resizer')).toBeVisible();
   await page.locator('[data-tab="gcode"]').click();
   await expect(page.locator('.preview-row[data-line="8"]')).toBeInViewport({ratio:0.99});
   await expect(page.locator('.preview-row[data-line="9"]')).toBeInViewport({ratio:0.99});

@@ -7,12 +7,14 @@ layout(location=0) in vec3 pos;
 layout(location=1) in vec3 color;
 uniform vec3 cam, lens;
 uniform vec4 map;
+uniform vec2 center;
 out vec3 at, rgb;
 out vec2 uv;
 void main(){
   float a=cam.x,t=cam.y;
-  float d=pos.z*cos(a)-pos.x*sin(a);
-  at=vec3(pos.x*cos(a)+pos.z*sin(a),pos.y*cos(t)-d*sin(t),pos.y*sin(t)+d*cos(t));
+  vec2 p=pos.xz-center;
+  float d=p.y*cos(a)-p.x*sin(a);
+  at=vec3(p.x*cos(a)+p.y*sin(a),pos.y*cos(t)-d*sin(t),pos.y*sin(t)+d*cos(t));
   rgb=color/255.;
   uv=pos.xz*map.xy+map.zw;
   float farZ=lens.z-at.z;
@@ -52,11 +54,15 @@ function programFor(gl: WebGL2RenderingContext) {
 export function renderer(gl: WebGL2RenderingContext, board: BoardPicture, mesh: Awaited<ReturnType<typeof boardMesh>>) {
   const program = programFor(gl);
   const buffer = gl.createBuffer();
+  const extra = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW);
-  for (const i of [0,1]) {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);
+  function bind(target: WebGLBuffer|null) {
+    gl.bindBuffer(gl.ARRAY_BUFFER,target);
+    for (const i of [0,1]) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12);
+    }
   }
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -67,14 +73,23 @@ export function renderer(gl: WebGL2RenderingContext, board: BoardPicture, mesh: 
   gl.uniform4f(gl.getUniformLocation(program,'map'),scale/board.width,scale/board.height,(x+w/2)/board.width,(y+h/2)/board.height);
   gl.enable(gl.DEPTH_TEST);
   return {
-    draw(view: View) {
+    draw(view: View, parts?: Float32Array, showBoard=true) {
       const l = lens(view);
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.uniform3f(gl.getUniformLocation(program,'cam'),view.yaw,view.tilt,0);
       gl.uniform3f(gl.getUniformLocation(program,'lens'),l.x,l.y,l.distance);
-      gl.drawArrays(gl.TRIANGLES,0,mesh.vertices.length/6);
+      gl.uniform2f(gl.getUniformLocation(program,'center'),view.center ?? 0,view.middle ?? 0);
+      if (showBoard) {
+        bind(buffer);
+        gl.drawArrays(gl.TRIANGLES,0,mesh.vertices.length/6);
+      }
+      if (parts) {
+        bind(extra);
+        gl.bufferData(gl.ARRAY_BUFFER,parts,gl.DYNAMIC_DRAW);
+        gl.drawArrays(gl.TRIANGLES,0,parts.length/6);
+      }
     },
-    dispose() { gl.deleteBuffer(buffer); gl.deleteTexture(texture); gl.deleteProgram(program); },
+    dispose() { gl.deleteBuffer(extra); gl.deleteBuffer(buffer); gl.deleteTexture(texture); gl.deleteProgram(program); },
   };
 }

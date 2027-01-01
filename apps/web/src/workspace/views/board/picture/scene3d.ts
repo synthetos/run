@@ -2,7 +2,7 @@ import type { BoardPicture } from './types.ts';
 
 export type Point = [number,number,number];
 export const startView = { yaw:-0.35, tilt:0.95, zoom:1, width:800, height:600 };
-export type View = typeof startView;
+export type View = typeof startView & {middle?:number; center?:number};
 
 export function terminals(board: BoardPicture) {
   const [x,y,w,h] = board.outline;
@@ -21,6 +21,8 @@ export function lens(view: View) {
 // Same view transform as the vertex shader. Picking stays in CSS pixels.
 export function project(view: View, [x,h,z]: Point): [number,number] {
   const {yaw,tilt,width,height} = view;
+  x -= view.center ?? 0;
+  z -= view.middle ?? 0;
   const u = x*Math.cos(yaw)+z*Math.sin(yaw);
   const d = z*Math.cos(yaw)-x*Math.sin(yaw);
   const v = h*Math.cos(tilt)-d*Math.sin(tilt);

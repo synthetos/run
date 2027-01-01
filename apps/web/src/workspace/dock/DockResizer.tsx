@@ -10,12 +10,13 @@ import { DOCK_MIN_PX, DOCK_STEP_PX } from './dockSize.ts';
 export interface DockResizerProps {
   /** The panel's height now, px. */
   readonly height: number;
+  readonly min?: number;
   readonly max: number;
   /** A new height the user asked for (the dock clamps and remembers it). */
   readonly onResize: (px: number) => void;
 }
 
-export function DockResizer({ height, max, onResize }: DockResizerProps): ComponentChild {
+export function DockResizer({ height, min = DOCK_MIN_PX, max, onResize }: DockResizerProps): ComponentChild {
   const drag = useRef<{ readonly y: number; readonly h: number } | null>(null);
   return h('div', {
     class: 'dock-resizer',
@@ -23,7 +24,7 @@ export function DockResizer({ height, max, onResize }: DockResizerProps): Compon
     tabindex: 0,
     'aria-orientation': 'horizontal',
     'aria-label': 'Panel height: drag, or press the up and down arrows',
-    'aria-valuemin': DOCK_MIN_PX,
+    'aria-valuemin': min,
     'aria-valuemax': max,
     'aria-valuenow': Math.round(height),
     'data-dock': 'resizer',
@@ -46,7 +47,7 @@ export function DockResizer({ height, max, onResize }: DockResizerProps): Compon
     },
     onKeyDown: (e: KeyboardEvent) => {
       const step = e.shiftKey ? DOCK_STEP_PX * 3 : DOCK_STEP_PX;
-      const next = e.key === 'ArrowUp' ? height + step : e.key === 'ArrowDown' ? height - step : e.key === 'Home' ? DOCK_MIN_PX : e.key === 'End' ? max : null;
+      const next = e.key === 'ArrowUp' ? height + step : e.key === 'ArrowDown' ? height - step : e.key === 'Home' ? min : e.key === 'End' ? max : null;
       if (next === null) return;
       e.preventDefault();
       onResize(next);

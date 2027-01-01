@@ -102,8 +102,8 @@ it('draws the travel span from the endpoints and marks the home switch',()=>{
   expect(html).toContain('homes here');
 });
 
-function assignMotor() {
-  const view = boardView({settings:{...settings,xam:0,'1ma':2,'2ma':2,'2pm':2}});
+function assignMotor(second = 2) {
+  const view = boardView({settings:{...settings,xam:0,'1ma':2,'2ma':second,'2pm':2}});
   const edit = () => setupFor(view)!;
   function assign(index:number, name:string|null) {
     const {board,values,change} = edit();
@@ -177,4 +177,12 @@ it('keeps the cause across an unrelated Board edit but respects an explicit mode
   setDraft('yam',1);
   assign(0,'X');
   expect(edit().draft.yam).toBe(1);
+});
+
+it.each(['draft','board'])('keeps an automatic activation needed by another motor in the %s',source=>{
+  const {edit,assign} = assignMotor(source==='board'?0:2);
+  assign(0,'X');
+  if(source==='draft') setDraft('2ma',0);
+  assign(0,'Y');
+  expect(edit().draft.xam).toBe(1);
 });
