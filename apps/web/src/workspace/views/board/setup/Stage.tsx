@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Editor } from './editor.ts';
 import type { Motor } from './types.ts';
 import { selectedMachine } from '../../../library.ts';
@@ -20,14 +20,30 @@ export interface StageProps {
 
 type Scene = typeof import('./scene/Scene.tsx').Scene;
 export function Stage(props:StageProps) {
+  const stage = useRef<HTMLDivElement>(null);
+  const [shown,setShown] = useState(false);
+  useEffect(()=>{
+    const screen = stage.current?.closest<HTMLElement>('[data-screen=board]');
+    const update = ()=>setShown(!screen?.hidden);
+    update();
+    if (!screen) return;
+    const observer = new MutationObserver(update);
+    observer.observe(screen,{attributeFilter:['hidden']});
+    return ()=>observer.disconnect();
+  },[]);
   const [Room,setRoom]=useState<Scene|null>(null);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
+    if (!shown) {
+      setRoom(null);
+      setReady(false);
+      return;
+    }
     let live=true;
     void import('./scene/Scene.tsx').then(m=>{if(live)setRoom(()=>m.Scene);},()=>{});
     return ()=>{live=false;};
-  },[]);
-  return <div class="viewer bs-stage" data-3d={ready} data-selected={!!props.motor} data-port-selected={!!props.id && props.id!=='motor' && !props.motor}>
+  },[shown]);
+  return <div ref={stage} class="viewer bs-stage" data-3d={ready} data-selected={!!props.motor} data-port-selected={!!props.id && props.id!=='motor' && !props.motor}>
     {Room && <Room {...props} ready={()=>setReady(true)} fail={()=>{setRoom(null);setReady(false);}}/>}
     {!ready && <FlatStage {...props}/>}
   </div>;

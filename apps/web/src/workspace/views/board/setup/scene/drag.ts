@@ -64,7 +64,7 @@ export function watchDrag(
   function cancel(e: PointerEvent) {
     if (e.pointerId === hand?.id) end(true);
   }
-  document.addEventListener('lostpointercapture', cancel, opts);
+  document.addEventListener('lostpointercapture', (e) => { if (e.target === hand?.button) cancel(e); }, opts);
   document.addEventListener('pointercancel', cancel, opts);
   document.addEventListener(
     'keydown',

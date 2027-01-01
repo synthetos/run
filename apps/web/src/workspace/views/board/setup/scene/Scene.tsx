@@ -38,7 +38,7 @@ export function Scene(props: StageProps & { ready: () => void; fail: () => void 
   function handle(k: Kind, x: number, y: number, drop: boolean) {
     const rect = canvas.current!.getBoundingClientRect();
     const at = room(setupView(rect.width, rect.height), x - rect.left, y - rect.top);
-    const inside = x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    const inside = canvas.current!.parentElement!.contains(document.elementFromPoint(x, y));
     const over = inside ? nearest(k, freePlaces(board, values, k), at) : undefined;
     if (!drop) setDrag({ kind: k, at, over });
     else if (over) place(k, over.id);

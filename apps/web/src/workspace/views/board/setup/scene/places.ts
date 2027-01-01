@@ -20,8 +20,8 @@ export function setupView(width: number, height: number, focus?: Place): View {
   };
 }
 
-// Inverse projection at the height of the part held over the table.
-export function room(view: View, x: number, y: number, h = 14): Point {
+// Inverse projection at the table where the targets are drawn.
+export function room(view: View, x: number, y: number, h = floor): Point {
   const l = lens(view);
   const s = Math.sin(view.tilt),
     c = Math.cos(view.tilt);
@@ -36,7 +36,7 @@ export function nearest<T extends Pick<Place, 'spot'>>(kind: Kind, free: readonl
   let reach = kind === 'motor' ? 15 : 9;
   for (const place of free) {
     const [u, d] = place.spot;
-    const distance = Math.hypot(u - x, (d + (d > 0 ? -8 : 6) - z) * 0.5);
+    const distance = Math.hypot(u - x, (d - z) * 0.5);
     if (distance < reach) {
       reach = distance;
       best = place;
