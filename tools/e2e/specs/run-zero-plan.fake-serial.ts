@@ -119,7 +119,7 @@ test('after a job in G55 the board still prints its offset: a G54 file is not co
   const row = page.locator('[data-ready-item="zero"]');
   await expect(row).toContainText('Can’t compare.');
   const question = await askStart(page);
-  await expect(question.dialog.locator('[data-full="C31"]')).toContainText('G54 not read');
+  await expect(question.dialog.locator('[data-full="C31"]')).toContainText('G54 not known');
   await expect(question.dialog.locator('[data-full="C31"]')).not.toContainText('X 5.000');
   await question.cancel.click();
   await expect(question.dialog).toHaveCount(0);
