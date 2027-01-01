@@ -138,6 +138,16 @@ describe('the travel question when the work zero is not the plan\'s', () => {
     expect(order(html)).toEqual(['travel-cancel', 'travel-start', 'travel-zero']);
     expect(order(plain)).toEqual(['travel-cancel', 'travel-start']);
   });
+
+  it('leads with the file\'s system while the board is in another one: a zero set there would not count (SY-4)', async () => {
+    const { renderToString } = await import('preact-render-to-string');
+    const { h } = await import('preact');
+    const { TravelModal } = await import('../src/workspace/run/TravelModal.tsx');
+    const html = renderToString(h(TravelModal, { ask: { ...PAST, zeroFirst: true, select: 'G54' }, onZero: () => undefined, onStart: () => undefined, onCancel: () => undefined }));
+    expect(html).toMatch(/class="small primary" data-action="travel-select"[^>]*>Select G54 first</);
+    expect(html).not.toContain('Set work zero first');
+    expect(html).toMatch(/class="small" data-action="travel-start"[^>]*>Start anyway</);
+  });
 });
 
 it('embedded blocked-file reason has no list repair or capitalized continuation', () => {
