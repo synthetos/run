@@ -4,8 +4,6 @@ import { buttonContrast } from './buttonContrast.ts';
 import { test,expect } from './fixtures.ts';
 import { connect, useMesh } from './boardSetup.ts';
 
-// Run against apps/web/test/setupPreview.mjs until the Setup tab is live.
-test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
 
 async function capture(page:Page,state:string) {
   const dir = process.env['BOARD_PROOF'];

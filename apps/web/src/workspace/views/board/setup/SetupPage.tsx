@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { AllSettings } from '../../../settings/AllSettings.tsx';
 import { pictureState } from '../picture/pictures.ts';
-import { pinRequest } from '../../../boardNavigation.ts';
+import { pinRequest, requestedPart } from '../../../boardNavigation.ts';
 import { coolantPinRef } from '../../../boardFacts.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { reviewOpen } from '../../../settings/reviewState.ts';
@@ -23,7 +23,6 @@ import { put } from './changes.ts';
 import { homingFix } from './wayOut.ts';
 import type { Input, Motor, Part } from './types.ts';
 import { freePlaces, items } from './parts.ts';
-import '../../../../styles/board-setup.css';
 
 export function SetupPage({view,model=null}: {view:LiveView|null;model?:WorkspaceModel|null}) {
   const editor = setupFor(view);
@@ -74,6 +73,13 @@ function Setup({editor}: {editor:Editor}) {
   const [dragging,busy] = useState(false);
   const [icons,setIcons] = useState<Partial<Record<Part['kind'],string>>>({});
   const {board,read,values} = editor;
+  const target = requestedPart.value;
+  useEffect(()=>{
+    if (target) {
+      select(target);
+      requestedPart.value=null;
+    }
+  },[target]);
   const asked = pinRequest.value;
   useEffect(()=>{
     if (asked && asked===coolantPinRef() && board.coolant) {

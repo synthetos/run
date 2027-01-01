@@ -85,6 +85,7 @@ test('switching views keeps the same machine worker and link, without replacing 
   expect(after.status.session).toMatchObject({ base: 'IDLE_UNHOMED', epoch: before });
   // The board view reads the real probe facts from the same session.
   await show(page, 'board');
+  await page.locator('[data-action=ui-level-advanced]').click();
   await expect(page.locator('[data-board-fact="id"]')).toHaveText(BOARD);
   await expect(page.locator('[data-board-fact="fb"]')).toHaveText('450.07');
   expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: true });
@@ -306,6 +307,7 @@ for (const width of [1440, 1280] as const) {
       await shot('materials-new-cutting');
       await page.locator('[data-region="material-form"] [data-action="cancel-material"]').last().click();
       await show(page, 'board');
+      await page.locator('[data-action=ui-level-advanced]').click();
       await expect(page.locator('[data-board-fact="id"]')).toHaveText(BOARD);
       await shot('board-overview');
       await page.locator('[data-pin="J7.3"]').click();

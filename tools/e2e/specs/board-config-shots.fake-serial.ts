@@ -45,6 +45,7 @@ for (const theme of ['dark', 'light'] as const) {
     test(`approved board, every tab, ${theme}`, async ({ page }) => {
       test.setTimeout(180_000);
       await connect(page);
+      await page.locator('[data-action=ui-level-advanced]').click();
       for (const id of TABS) await everyPart(page, 'approved', id, theme);
       await page.locator('[data-action="ui-level-advanced"]').click();
       await tab(page, 'settings');
@@ -107,6 +108,7 @@ for (const theme of ['dark', 'light'] as const) {
       await connect(page, READ_ONLY);
       // Wait for the settings read: the notice's Back up settings is enabled only once the board is read and at rest.
       await expect(page.locator('[data-action="notice-backup"]')).toBeEnabled({ timeout: 20_000 });
+      await page.locator('[data-action=ui-level-advanced]').click();
       for (const id of TABS) await everyPart(page, 'readonly', id, theme);
     });
   });

@@ -33,6 +33,7 @@ async function reachable(control: Locator) {
 
 test('the read-only notice gives the text a full row above both actions', async ({ page }) => {
   await readOnly(page, 449.01);
+  await page.locator('[data-action=ui-level-advanced]').click();
   const notice = page.locator('[data-region=read-only-notice]');
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });

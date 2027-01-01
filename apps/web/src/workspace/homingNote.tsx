@@ -5,7 +5,7 @@
  * and switch settings). Opening a view sends nothing.
  */
 import { h, type ComponentChild } from 'preact';
-import { boardTab, viewRequest } from './boardNavigation.ts';
+import { openBoard, viewRequest } from './boardNavigation.ts';
 import { usePublishNotes } from './notes/usePublishNotes.ts';
 
 export const HOMING_OFF = 'Home is off: no axis has a homing switch and search speed set on this board.';
@@ -19,6 +19,6 @@ export function HomingOffNote(): ComponentChild {
   return h(
     'p',
     { class: 'fine homing-off', 'data-home': 'off-reason', title: HOMING_OFF },
-    h('button', { type: 'button', class: 'link', 'data-action': 'homing-setup', onClick: () => { boardTab.value = 'axes'; viewRequest.value = 'board'; } }, 'Set up homing'),
+    h('button', { type: 'button', class: 'link', 'data-action': 'homing-setup', onClick: () => { openBoard('axes'); viewRequest.value = 'board'; } }, 'Set up homing'),
   );
 }

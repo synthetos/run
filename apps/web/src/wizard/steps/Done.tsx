@@ -3,7 +3,7 @@
  * (moreTopics.ts), each collapsed with a link to the place in Run where it is done. Not skippable.
  */
 import { h, type ComponentChild } from 'preact';
-import { boardTab } from '../../workspace/boardNavigation.ts';
+import { openBoard } from '../../workspace/boardNavigation.ts';
 import { DEMO_ACTION } from './FirstProject.tsx';
 import { MORE_TOPICS, type Topic } from '../moreTopics.ts';
 
@@ -20,7 +20,7 @@ export function doneHeadline(projectName: string | null, hasFile = true): string
 
 function TopicRow({ topic, onView }: { readonly topic: Topic; readonly onView: (v: string) => void }): ComponentChild {
   const go = (): void => {
-    if (topic.go.tab !== undefined) boardTab.value = topic.go.tab;
+    if (topic.go.tab !== undefined) openBoard(topic.go.tab);
     onView(topic.go.view);
   };
   return h(

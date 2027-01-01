@@ -1,3 +1,4 @@
+import { visitSettings } from './boardSetup.ts';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { selectRotaryProfile } from './rotaryProfile.ts';
@@ -24,7 +25,8 @@ for (const level of ['simple', 'advanced']) {
   test(`phone All settings shows a complete row and the readout directions in ${level}`, async ({ page }) => {
     await phone(page);
     await page.locator('[data-action=ui-level-' + level + ']').click();
-    await page.locator('[data-board-tab=settings]').click();
+    if (level === 'simple') await visitSettings(page);
+    else await page.locator('[data-board-tab=settings]').click();
     const pane = page.locator('#board-pane-settings');
     const box = pane.locator('.settings-page');
     const row = box.locator('tbody tr').first();
@@ -58,6 +60,7 @@ test('phone machine switch groups expose all five choices at each end of every a
 
 test('phone PWM tables fit without overlapping labels or values', async ({ page }) => {
   await phone(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab=io]').click();
   await page.locator('[data-subtab=pwm]').click();
   const pwm = page.locator('[data-region=pwm]');
@@ -72,6 +75,7 @@ test('phone PWM tables fit without overlapping labels or values', async ({ page 
 
 test('phone settings readout directions fit in full', async ({ page }) => {
   await phone(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab=settings]').click();
   await clear(page.locator('#board-pane-settings [data-settings-desc]'));
 });

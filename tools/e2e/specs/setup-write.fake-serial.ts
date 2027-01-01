@@ -2,7 +2,6 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect } from './boardSetup.ts';
 
-test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
 
 async function values(worker:Worker) {
   return worker.evaluate(()=>{

@@ -167,6 +167,7 @@ test('account controls, Stock link and the settings review fit below the strip',
   await page.goBack();
   await expect(page.locator('[data-action=project-go-stock]')).toBeVisible();
   await nav('board');
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab=axes]').click();
   await page.locator('#board-pane-axes [data-subtab=x]').click();
   const feed = page.locator('#board-pane-axes [data-setting-control=xfr] input');

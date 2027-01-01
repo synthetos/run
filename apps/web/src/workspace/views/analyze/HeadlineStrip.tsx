@@ -5,7 +5,7 @@
 import { h, type ComponentChild } from 'preact';
 import type { Estimate } from '@synthetos/advisor';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
-import { boardTab, viewRequest } from '../../boardNavigation.ts';
+import { openBoard, viewRequest } from '../../boardNavigation.ts';
 import type { MotionView } from '../../analysisState.ts';
 import { chips, headline, helpLines, subLine } from './headlineText.ts';
 
@@ -31,7 +31,7 @@ export interface HeadlineProps {
 const numbers = (text: string): ComponentChild[] => text.split(/(\d[\d.,]*)/).map((part, i) => (i % 2 === 1 ? h('b', { key: i }, part) : part));
 
 /** Opens Board → All settings (navigation only; nothing is sent). */
-const openBoardSettings = (): void => { boardTab.value = 'settings'; viewRequest.value = 'board'; };
+const openBoardSettings = (): void => { openBoard('settings'); viewRequest.value = 'board'; };
 
 export function HeadlineStrip({ view, connected, estimate = null, settingsLabel = null, modelled = false, reading = false, missing = [], material = null, advanced = true }:HeadlineProps): ComponentChild {
   const r = view.report;

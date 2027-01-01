@@ -144,6 +144,7 @@ test('settings that differ from the reference raise no banner at connect (OD-17)
   await expect(page.locator('[data-region="review-exits"]')).toHaveCount(0);
   await expect.poll(async () => ((await request(worker, { v: 3, kind: 'status' })) as { status: { session: { overlays: readonly string[] } } }).status.session.overlays).not.toContain('NEEDS_REVIEW');
   await page.locator('[data-region="rail"] [data-view="board"]').click();
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab="settings"]').click();
   await expect(page.locator('[data-settings="drift"]')).toBeVisible();
 });

@@ -10,7 +10,7 @@ import { signal } from '@preact/signals';
 import { boardText } from '@synthetos/safety';
 import { backupBlocked } from '../../../live/backup.ts';
 import { draftStore } from '../../boardFacts.ts';
-import { boardTab, type BoardTab } from '../../boardNavigation.ts';
+import { openBoard, type BoardTab } from '../../boardNavigation.ts';
 import { Icon } from '../../icons.ts';
 import type { FirmwareActions, FirmwareHubView, LiveView, WorkspaceModel } from '../../model.ts';
 import { defsFor } from '../../settings/defs.ts';
@@ -64,7 +64,7 @@ function restore(fw: FirmwareActions, id: string, view: LiveView | null): void {
       return;
     }
     const tab = defsFor(view)?.tokens.get(first)?.tab;
-    boardTab.value = (tab ?? 'settings') as BoardTab;
+    openBoard((tab ?? 'settings') as BoardTab);
   });
 }
 

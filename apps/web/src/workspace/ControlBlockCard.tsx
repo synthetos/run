@@ -5,7 +5,7 @@
  * Disconnect. UNKNOWN keeps its own exits (homing.ts UnknownExits), drawn in the same place.
  */
 import { h, type ComponentChild } from 'preact';
-import { boardTab, openFirmwareUpdate, viewRequest } from './boardNavigation.ts';
+import { openBoard, openFirmwareUpdate, viewRequest } from './boardNavigation.ts';
 import { goToUpdate } from './updateStart.ts';
 import { NotesPill } from './notes/NotesPill.tsx';
 import { usePublishNotes } from './notes/usePublishNotes.ts';
@@ -37,7 +37,7 @@ export function blockAction(id: BlockActionId, model: WorkspaceModel | null): vo
       goToUpdate(model?.live.value ?? null);
       return;
     case 'review':
-      boardTab.value = 'settings';
+      openBoard('settings');
       viewRequest.value = 'board';
       return;
     case 'machines':

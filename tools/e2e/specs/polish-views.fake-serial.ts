@@ -50,12 +50,14 @@ const CLEAR = ['rgba(0, 0, 0, 0)', 'transparent'];
 test('a × on informational notices outside the Job view, remembered per notice; safety text has none', async ({ page }) => {
   await connect(page);
   await rail(page, 'board');
+  await page.locator('[data-action=ui-level-advanced]').click();
   await boardTab(page, 'settings');
   const recorded = page.locator('[data-notice="board/settings-recorded"]');
   await expect(recorded).toContainText('First read of this board on this computer');
   await expect(recorded.locator('[data-action="dismiss-notice-x"]')).toHaveAttribute('aria-label', 'Hide: the settings read note.');
   await recorded.locator('[data-action="dismiss-notice-x"]').click();
   await expect(recorded).toHaveCount(0);
+  await page.locator('[data-action=ui-level-advanced]').click();
   await boardTab(page, 'inputs');
   await expect(page.locator('[data-notice="board/inputs-pullups"]')).toBeVisible();
   await rail(page, 'settings');
@@ -69,8 +71,10 @@ test('a × on informational notices outside the Job view, remembered per notice;
   await expect(page.locator('[data-notice="preferences/theme-hint"]')).toHaveCount(0);
   await expect(page.locator('[data-notice="preferences/storage"]')).toBeVisible();
   await rail(page, 'board');
+  await page.locator('[data-action=ui-level-advanced]').click();
   await boardTab(page, 'inputs');
   await expect(page.locator('[data-notice="board/inputs-pullups"]')).toBeVisible();
+  await page.locator('[data-action=ui-level-advanced]').click();
   await boardTab(page, 'settings');
   await expect(page.locator('[data-notice="board/settings-recorded"]')).toHaveCount(0);
 

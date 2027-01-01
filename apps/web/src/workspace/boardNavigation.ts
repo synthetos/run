@@ -1,8 +1,20 @@
+import { uiLevel } from './jobWorkflow.ts';
 import { signal } from '@preact/signals';
 
 /** Shared navigation only; selecting a Board section never sends a command. */
-export type BoardTab = 'overview' | 'motors' | 'axes' | 'inputs' | 'io' | 'settings' | 'backups' | 'firmware';
+export type BoardTab = 'setup' | 'overview' | 'motors' | 'axes' | 'inputs' | 'io' | 'settings' | 'backups' | 'firmware';
 export const boardTab = signal<BoardTab>('overview');
+
+export const visitTables = signal(false);
+export const requestedPart = signal<string | null>(null);
+
+/** Table-only links borrow Advanced for this visit without changing the saved level. */
+export function openBoard(tab: BoardTab, part?: string): void {
+  const simple = uiLevel.value.value === 'simple';
+  requestedPart.value = simple ? part ?? null : null;
+  visitTables.value = simple && !part && !['setup','overview','firmware','backups'].includes(tab);
+  boardTab.value = simple && part ? 'setup' : tab;
+}
 
 /** The Firmware tab's sub-tab (views/board/firmwareTabs.ts); null is the first, Update. */
 export const firmwareSubTab = signal<string | null>(null);
@@ -10,7 +22,7 @@ export const firmwareSubTab = signal<string | null>(null);
 /** Open Board → Firmware → Update (the update offer, a control block, the read-only notice's Update firmware). */
 export function openFirmwareUpdate(): void {
   firmwareSubTab.value = 'update';
-  boardTab.value = 'firmware';
+  openBoard('firmware');
 }
 
 /** A view another part of the page asks the shell to show ("Set up homing" opens Board, C17); the shell clears it. */

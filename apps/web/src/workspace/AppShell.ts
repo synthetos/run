@@ -51,7 +51,7 @@ import { stripStatus } from './status.ts';
 import { resumeAction } from './resumeAction.ts';
 import { FirmwareOffer } from './FirmwareOffer.ts';
 import { BoardView } from './views/BoardView.tsx';
-import { boardTab, viewRequest, visitOffsets, boardVisible } from './boardNavigation.ts';
+import { openBoard, viewRequest, visitTables, visitOffsets, boardVisible } from './boardNavigation.ts';
 import { observingElsewhere } from './tabControl.ts';
 import { unknownApplies } from './homing.ts';
 import { UnknownModal } from './unknownModal.ts';
@@ -230,7 +230,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
     document.documentElement.dataset['view'] = current;
     jobViewShown.value = current === 'job';
     boardVisible.value = current === 'board';
-    return () => { if (current === 'job') visitOffsets.value = false; };
+    return () => { if (current === 'job') visitOffsets.value = false; if (current === 'board') visitTables.value = false; };
   }, [current]);
   // The Position panel says when another tab of this browser controls the machine (controlBlock.ts).
   const observing = props.role?.value.observing === true && props.liveTab?.value !== true;
@@ -274,7 +274,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
         h(
           'main',
           { class: 'view-area', id: 'main', 'data-region': 'centre' },
-          h(Banners, { ...props, view: current, onReview: () => { boardTab.value = 'settings'; onView('board'); } }),
+          h(Banners, { ...props, view: current, onReview: () => { openBoard('settings'); onView('board'); } }),
           // After a connect: a newer signed release for this board (firmware/updateOffer.ts decides when).
           h(FirmwareOffer, { model, role: props.role?.value ?? null, live: props.liveTab?.value === true }),
           pane('job', jobPane(props, model, onView)),

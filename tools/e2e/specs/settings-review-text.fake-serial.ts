@@ -24,6 +24,7 @@ async function fourChanges(page: Page): Promise<void> {
     return { ...registry?.ports.at(-1)?.endpoint.device.settings.eeprom };
   });
   await page.locator('[data-region="rail"] [data-view="board"]').click();
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab="axes"]').click();
   for (const [axis, key] of [['x', 'xfr'], ['x', 'xvm'], ['y', 'yfr']] as const) {
     await page.locator(`#board-pane-axes [data-subtab="${axis}"]`).click();
