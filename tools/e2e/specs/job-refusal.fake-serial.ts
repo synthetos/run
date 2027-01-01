@@ -63,6 +63,7 @@ for (const [word,stop] of [['M0','programStop'],['T2 M6','toolChange'],['','brea
     await press(resume);
     await page.locator('[data-safety=C34] [data-action=motion-confirm]').click();
   } else {
+    await settled(resume);
     await panel.evaluate(el=>{
       const feed=document.querySelector('[data-override=feed]')!;
       [...feed.querySelectorAll('button')].at(-1)!.click();
