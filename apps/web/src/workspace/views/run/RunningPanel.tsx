@@ -24,22 +24,35 @@ export interface StatusFacts {
   facts?: FileFacts | undefined;
 }
 
-/** The first line after `at` where the job waits for a person: a tool change or a program stop. */
-function nextStop(facts: FileFacts, at: number): string | null {
+/** A confirmed drain target takes priority over stops inferred from file text. */
+function nextStop(job: JobSnapshot, facts: FileFacts | undefined, at: number | undefined): string | null {
+  if (job.phase === 'draining' && job.stop?.kind === 'breakpoint') return 'Breakpoint, line '+job.stop.line;
+  if (at === undefined || !facts) return null;
   const change = facts.toolChanges.find(c => c.line > at);
   const stop = facts.programStops?.find(line => line > at);
   if (stop !== undefined && (!change || stop < change.line)) return 'Program stop, line '+stop;
   return change ? 'Tool change'+(change.tool === null ? '' : ' to T'+change.tool)+', line '+change.line : null;
 }
 
+// The board can still report the previous cut just after Resume. A change that Run
+// has already passed is a lower bound for tool and stop lookup, never a position report.
+function toolLine(job: JobSnapshot) {
+  if (!['running', 'draining', 'ending', 'pausing', 'paused', 'resuming'].includes(job.phase)) return;
+  const first = job.report?.firstTool;
+  const initial = first && job.sent > first.index ? job.report?.toolChanges[0] : undefined;
+  const changed = job.toolChange?.line ?? initial;
+  const reported = job.executing?.line;
+  return changed === undefined ? reported : Math.max(changed, reported ?? 0);
+}
+
 function currentOperation(job: JobSnapshot, facts?: FileFacts) {
-  const at = job.phase === 'running' || job.phase === 'paused' ? job.executing?.line : undefined;
+  const at = toolLine(job);
   let op;
-  if (facts && at !== undefined) for (const heading of facts.operations) {
+  if (facts && at !== undefined && at === job.executing?.line) for (const heading of facts.operations) {
     if (heading.line > at) break;
     op = heading;
   }
-  const next = at === undefined || !facts ? null : nextStop(facts, at);
+  const next = nextStop(job, facts, at);
   const file = currentFile.value?.preview;
   const number = file && file.hash === job.hash && at !== undefined ? activeToolAt(file.tools, at) : null;
   return { op, next, tool: number ? toolLabel(number, runTools.value) : null };

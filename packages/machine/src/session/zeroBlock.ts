@@ -11,6 +11,7 @@ import type { OpenZeros, ZeroAxis } from './liveState.ts';
 import { activeSystem } from './motion/model.ts';
 import { SYSTEMS, ZERO_AXES } from './openZeros.ts';
 import type { JogAxis, JobReportSummary, SessionState } from './types.ts';
+import { withShiftedZeros } from './zeroUnderG92.ts';
 
 export interface ZeroBlock {
   readonly text: string;
@@ -19,7 +20,7 @@ export interface ZeroBlock {
   readonly axes: readonly ZeroAxis[];
 }
 
-const CAUSE = { restart: 'The board restarted.', doubt: 'The position was in doubt.' } as const;
+const CAUSES = [['restart', 'The board restarted. '], ['doubt', 'The position was in doubt. ']] as const;
 
 interface Use { readonly systems: readonly number[]; readonly axes: readonly string[] }
 
@@ -31,16 +32,16 @@ function openIn(zeros: OpenZeros, uses: readonly Use[], system: number): readonl
 }
 
 function blockFor(s: SessionState, uses: readonly Use[]): ZeroBlock | null {
-  const { zeros } = s.positionCount;
+  const zeros = withShiftedZeros(s);
   const used = SYSTEMS.filter((system) => uses.some((u) => u.systems.includes(system)));
   const open = used.map((system) => ({ system, axes: openIn(zeros, uses, system) })).filter(({ axes }) => axes.length > 0);
   const [first] = open;
   if (first === undefined) return null;
   const { axes } = first;
   const systems = open.filter((other) => String(other.axes) === String(axes)).map(({ system }) => system);
-  const cause = axes.some((axis) => zeros[first.system]?.[axis] === 'restart') ? 'restart' : 'doubt';
+  const cause = CAUSES.find(([why]) => axes.some((axis) => zeros[first.system]?.[axis] === why))?.[1] ?? '';
   const where = used.length === 1 && first.system === activeSystem(s) ? '' : ` in ${listed(systems.map((system) => `G${53 + system}`))}`;
-  return { text: `${CAUSE[cause]} Set ${listed(axes.map((axis) => axis.toUpperCase()))} zero${where} again.`, systems, axes };
+  return { text: `${cause}Set ${listed(axes.map((axis) => axis.toUpperCase()))} zero${where} again.`, systems, axes };
 }
 
 /** A system that was not read can be any of them. */
@@ -70,6 +71,6 @@ export interface CountView {
 }
 
 export function countView(s: SessionState): CountView {
-  const { check, zeros, inhibited } = s.positionCount;
-  return { trusted: check === undefined, zeros, start: startBlock(s, s.job?.report), ...(inhibited?.length ? { inhibited } : {}) };
+  const { check, inhibited } = s.positionCount;
+  return { trusted: check === undefined, zeros: withShiftedZeros(s), start: startBlock(s, s.job?.report), ...(inhibited?.length ? { inhibited } : {}) };
 }
