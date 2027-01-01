@@ -108,6 +108,24 @@ describe('the line that changes the shift before a cut by the zero', () => {
     expect(check('G0 X1', after, at(-7)).zeroLost).toEqual(lost);
   });
 
+  /** TL-1: G43.1 in force at the change; G49 is the cause, and the G10 in X moves nothing in Z. */
+  it('names the line that moved the zero, not a later one that left it alone', () => {
+    expect(check('G43.1 Z2.54', 'G49\nG10 L2 P1 X2\nG1 Z1 F500', at(-7)).zeroLost).toEqual({ line: 4, by: 'tool' });
+    expect(check('G43.1 Z2.54', 'G49\nG49\nG1 Z1 F500', at(-7)).zeroLost).toEqual({ line: 4, by: 'tool' });
+  });
+
+  it('G92 Z pauses the check of the tool length and the saved offset too, until it is taken away', () => {
+    expect(check('G43.1 Z3', 'G1 Z1 F500\nG92 Z0\nG92.1\nG49\nG1 Z1', at(-7)).zeroLost).toEqual({ line: 7, by: 'tool' });
+    expect(check('G0 X1', 'G1 Z1 F500\nG92 Z0\nG92.1\nG10 L2 P1 Z-10\nG1 Z1', at(-7)).zeroLost).toEqual({ line: 7, by: 'offset' });
+  });
+
+  /** The bench's two G10 L20 files: old zero -10, new one -5, and where G0 Z5 goes after G10 L20 P1 Z0. */
+  it.each([{ up: 10, height: 5 }, { up: 7, height: 2 }])('G10 L20 after the change at Z$up counts the moved zero once', ({ up, height }) => {
+    const start = { ...START, wcsOffsets: { ...START.wcsOffsets, G54: { X: 0, Y: 0, Z: -10 } } };
+    const r = run(`G21 G90 G17 G54\nG0 Z${up}\nG1 X1 F600\nT2 M6\nG10 L20 P1 Z0\nG1 Z-1 F300\nG1 X2 F300\nG0 Z5\nM30\n`, TINYG_EN, { start, rezero: { ...at(-5), line: 4 } });
+    expect(zOn(r, 8)?.max).toBeCloseTo(height, 6);
+  });
+
   it('a tool length that is not known, taken away', () => {
     const start = { ...START, toolOffset: { X: 0, Y: 0 } };
     expect(run('G21 G90 G17\nG0 X1\nT1 M6\nG49\nG1 Z1 F500\nM30\n', TINYG_EN, { start, rezero: at(-7) }).zeroLost).toEqual({ line: 4, by: 'tool' });

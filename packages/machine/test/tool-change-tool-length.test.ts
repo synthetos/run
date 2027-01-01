@@ -15,7 +15,7 @@ const file = (before: readonly string[], after: readonly string[]) => ['G21 G90'
 const at = (h: Harness, axis: number) => h.device.snapshot().position[axis] as number;
 
 /** At the tool change, G54 Z is machine -10; the new tool touches the work at -5. */
-async function touching(text: string, board: readonly string[]): Promise<Harness> {
+async function touching(text: string, board: readonly string[], jog = 5): Promise<Harness> {
   const h = harness('en', { device: { start: 'ready', rxm: 1 }, session: { manifest: EN_APPROVED, release: JOBS_RELEASE } });
   for (const line of ['G10 L2 P1 Z-10', ...board]) for (const byte of new TextEncoder().encode(`${line}\n`)) h.device.receive(byte, false);
   await h.run(500);
@@ -24,7 +24,7 @@ async function touching(text: string, board: readonly string[]): Promise<Harness
   await start(h, text);
   expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange', 30_000)).toBe(true);
   await h.run(1000);
-  expect(h.session.request({ intent: 'jog', axes: { z: -1 }, distanceMm: 5, feed: 300 })).toEqual({ allowed: true });
+  expect(h.session.request({ intent: 'jog', axes: { z: -1 }, distanceMm: jog, feed: 300 })).toEqual({ allowed: true });
   await h.run(4000);
   return h;
 }
@@ -75,6 +75,23 @@ describe('the file sets Z itself after the change: Z cannot be zeroed there', ()
     expect(await lowest(h)).toBeCloseTo(low, 1);
   });
 
+  /** Two files from the real board (2026-12-31): Run named a height 5 mm too high, as far as the zero had moved. */
+  it.each([
+    { label: 'refused-z10.nc', up: 'Z10', jog: 5, zero: 0 },
+    { label: 'refused-z7.nc', up: 'Z7', jog: 2, zero: -3 },
+  ])('$label: G10 L20 where the job stopped; the board goes where the file says', async ({ up, jog, zero }) => {
+    const text = ['G21 G90 G17 G54', `G0 ${up}`, 'G1 X1 F600', 'T2 M6', 'G10 L20 P1 Z0', 'G1 Z-1 F300', 'G1 X2 F300', 'M0', 'G0 Z5', 'M30'].join('\n');
+    const h = await touching(text, [], jog);
+    expect(at(h, 2)).toBe(-5);
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toMatchObject({ allowed: false, reason: words('G10, line 5') });
+    expect(await resumed(h)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'programStop', 60_000)).toBe(true);
+    expect(at(h, 2)).toBeCloseTo(zero - 1, 3);
+    expect(await resumed(h)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'done', 60_000)).toBe(true);
+    expect(at(h, 2)).toBeCloseTo(zero + 5, 3);
+  });
+
   it('a zero that was set all the same: Resume is refused with the same words, and nothing is sent', async () => {
     const h = await touching(file([], ['G43.1 Z3', ...CUT]), []);
     const { state } = h.session;
@@ -101,6 +118,7 @@ describe('a second tool change, with Z zeroed at the first one', () => {
 
   it.each([
     { label: 'the length is taken away before it', before: ['G43.1 Z3'], after: [...CUT, 'G49', ...SECOND, ...CUT], reason: why('line 9 of the file changes the tool length'), zeroed: { allowed: true } },
+    { label: 'G43.1 Z-3 before it (3 mm too deep)', before: [], after: [...CUT, 'G43.1 Z-3', ...SECOND, ...CUT], reason: why('line 8 of the file changes the tool length'), zeroed: { allowed: true } },
     {
       label: 'the offset is written before it', before: [], after: [...CUT, 'G10 L2 P1 Z-10', ...SECOND, ...CUT], reason: why('line 8 of the file sets the G54 offset'),
       // The check after a zero has always refused a file that writes the offset before the change (replayValues).
