@@ -57,7 +57,7 @@ test('a missing cutter cannot hide a centre path outside the stock', async ({ pa
   const zero = page.locator('[data-job-step=zero]');
   await expect(zero).toContainText('Cut past the edge');
   await zero.click();
-  await expect(page.locator('[data-job-panel=zero]')).toContainText('mm past');
+  await expect(page.locator('[data-job-panel=zero]')).toContainText('The cut is 350 mm wide. The stock is 200.');
   await page.locator('[data-job-step=run]').click();
   await page.locator('.job-work-panel').getByRole('button', { name: 'Library', exact: true }).click();
   await expect(page.locator('#library-tab-tools')).toHaveAttribute('aria-selected', 'true');
