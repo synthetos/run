@@ -7,6 +7,7 @@ import { currentFile } from '../src/workspace/fileBridge.ts';
 import { jobStep } from '../src/workspace/jobWorkflow.ts';
 import { createWorkspaceModel, type LiveActions } from '../src/workspace/model.ts';
 import { PositionPanel, ZeroSection } from '../src/workspace/views/RunView.tsx';
+import { PanelShell } from '../src/workspace/views/run/PanelShell.tsx';
 import { probeSnap } from './probeFixture.ts';
 import { snap, view } from './runMotionHarness.ts';
 
@@ -53,6 +54,17 @@ it.each([
   expect(card(panels({ notices }).html).includes('The words of it.')).toBe(said);
   jobStep.value = 'run';
   expect(card(panels({ notices }).html)).not.toContain('The words of it.');
+});
+
+it('Next works and is not blue while the system is to be selected first', () => {
+  const next = (step: 'zero' | 'check', zeroOpen: boolean) => {
+    jobStep.value = step;
+    return /<button[^>]*job-step-next[^>]*>/.exec(renderToString(h(PanelShell, { active: false, zeroOpen })))?.[0];
+  };
+  expect(next('zero', true)).toContain('class="small"');
+  expect(next('zero', true)).not.toMatch(/\sdisabled(=|\s|>)/);
+  expect(next('zero', false)).toContain('class="small primary"');
+  expect(next('check', true)).toContain('class="small primary"');
 });
 
 it.each([
