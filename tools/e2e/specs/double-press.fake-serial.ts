@@ -72,6 +72,15 @@ async function twice(page: Page, control: Locator, input: Input, gap: number): P
   await once();
 }
 
+/** Wherever the layout puts the tick: a press on it as it comes up does not set it. */
+async function tickAtOnce(page: Page, input: Input): Promise<void> {
+  await again(page).click();
+  const [x, y] = await middle(box(page));
+  await (input === 'mouse' ? page.mouse.click(x, y) : page.touchscreen.tap(x, y));
+  await page.waitForTimeout(700);
+  await expect.soft(box(page)).not.toBeChecked();
+}
+
 /** Nothing started, and nothing was ticked. */
 async function nothingTaken(page: Page, worker: Worker, ending: string): Promise<void> {
   await page.waitForTimeout(700);
@@ -90,6 +99,11 @@ for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [
       await stopped(page, worker);
       await twice(page, again(page), input, gap);
       await nothingTaken(page, worker, 'stopped');
+    }
+    if (tick) {
+      await start(page);
+      await stopped(page, worker);
+      await tickAtOnce(page, input);
     }
     // The next press, a moment later, starts it.
     await start(page);
@@ -121,8 +135,8 @@ for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [
   });
 }
 
-for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [[1280, 800], [390, 844]] as const) for (const gap of GAPS) {
-  test(`after a fault that was acknowledged, ${input}, ${width}, ${gap} ms`, async ({ page }) => {
+for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [[1280, 800], [390, 844]] as const) for (const gap of [...GAPS, null]) {
+  test(`after a fault that was acknowledged, ${input}, ${width}, ${gap === null ? 'on the tick' : gap + ' ms'}`, async ({ page }) => {
     const worker = await asksTick(page);
     await start(page);
     await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(4);
@@ -135,7 +149,7 @@ for (const input of ['mouse', 'touch'] as const) for (const [width, height] of [
     await page.locator('[data-action="unknown-verify"]').click();
     await expect(page.locator('[role="alertdialog"]').filter({ visible: true })).toHaveCount(0);
     await page.setViewportSize({ width, height });
-    await twice(page, again(page), input, gap);
+    await (gap === null ? tickAtOnce(page, input) : twice(page, again(page), input, gap));
     await nothingTaken(page, worker, 'failed');
   });
 }
