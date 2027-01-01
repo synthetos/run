@@ -83,7 +83,7 @@ describe('a file with two zeros (WK-1)', () => {
 });
 
 describe('a file with two zeros whose first part names no system (RW-2)', () => {
-  const HELP = 'Write G54 into the first part of the file, then open it again to set each zero.';
+  const HELP = 'Write G54 at the start of the file, then open it again to set each zero.';
   beforeEach(() => { open(TWO.replace(' G54', '')); });
 
   it('asks for the zero of the board’s system first', () => {
@@ -100,6 +100,23 @@ describe('a file with two zeros whose first part names no system (RW-2)', () => 
     expect(html).not.toContain('Zero set on the board');
     expect(html).toContain('title="The first part names no system, so it cuts in the one the board is in."');
     expect(zeroComesNext(s, null)).toBe(true);
+  });
+
+  it.each([
+    ['two parts', 'G21 G90\nG1 X5 F600\nG55\nG1 X9\nM30\n'],
+    ['a name line and a comment first', '%\nO1000\n(part)\nG21 G90\nG1 X5 F600\nG55\nG1 X9\nM30\n%\n'],
+    ['an arc first, and three zeros','G21 G90\nG2 X5 Y5 I5 F600\nG55 G1 X9\nG56\nG1 X1\nM30\n'],
+    ['a G92 of its own', 'G21 G90\nG92 X0 Y0 Z0\nG1 X5 F600\nG55\nG1 X9\nM30\n'],
+    ['a tool change in the first part', 'G21 G90\nG1 X5 F600\nT2 M6\nG1 X1\nG55\nG1 X9\nM30\n'],
+  ])('what it says to write helps: with G54 in the first line every part has a name (%s)', (_label, text) => {
+    const s = board(1, { 1: HERE });
+    open(text);
+    expect(zeroAsk(s, null).unnamed).toBe('G54');
+    const systems = open(`G54\n${text}`).cutSystems?.systems;
+    expect(systems?.[0]).toBe('G54');
+    expect(systems).not.toContain('board');
+    expect(zeroAsk(s, null).unnamed).toBeNull();
+    expect(systemOffered(s)).toBe('G55');
   });
 
   it('names the system the board is in', () => {

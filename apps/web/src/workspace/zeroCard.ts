@@ -18,7 +18,7 @@ export interface ZeroAsk {
 
 export const PRESS_HERE: ZeroAsk = { select: null, systems: [], press: 'here', stops: false, unnamed: null };
 
-export const writeSystemText = (system: string): string => `Write ${system} into the first part of the file, then open it again to set each zero.`;
+export const writeSystemText = (system: string): string => `Write ${system} at the start of the file, then open it again to set each zero.`;
 export const WRITE_SYSTEM_WHY = 'The first part names no system, so it cuts in the one the board is in.';
 
 /** "The file cuts in G54 and G55. Each has its own zero.", or null for a file with one. */

@@ -118,7 +118,7 @@ test('a file with its own G92, zeroed too high: no "set here", and Run leads bac
 
 test('a first part without a system: the card says what to write, and then offers the second zero', async ({ page }) => {
   test.setTimeout(120_000);
-  const help = 'Write G54 into the first part of the file, then open it again to set each zero.';
+  const help = 'Write G54 at the start of the file, then open it again to set each zero.';
   const worker = await opened(page, file(...CUT, 'G55', ...CUT));
   await jog(worker, { z: -1 }, 20);
   await zero(page);
@@ -135,6 +135,22 @@ test('a first part without a system: the card says what to write, and then offer
   await step(page, 'zero').click();
   await expect(card(page)).not.toContainText(help);
   await expect(offer(page)).toHaveText('Select G55 first');
+});
+
+test('a first part without a system, on a board without switches: the travel question leads to what helps, not in a circle (WK-3b)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const worker = await connect(page, { eeprom: { __layout: 10003, xsn: 0, xsx: 0, ysn: 0, ysx: 0, zsn: 0, zsx: 0, xtm: 100, ytm: 100, ztm: 60, aam: 3 } });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('[data-action="ui-level-simple"]').click();
+  await put(page, worker, file(...CUT, 'G55', 'G1 X120 F900'));
+  await step(page, 'zero').click();
+  await zero(page);
+  await expect(card(page)).toContainText('Write G54 at the start of the file');
+  await step(page, 'run').click();
+  await page.locator('[data-job="confirm-start-box"]').check();
+  await page.locator('[data-action="start-job"]').click();
+  await page.locator('[data-action="travel-zero"]').click();
+  await expect(card(page)).toContainText('Write G54 at the start of the file');
 });
 
 test('after Home the travel of the open file is judged again, without a new zero', async ({ page }) => {

@@ -76,7 +76,7 @@ describe('a file with two zeros, one of them too high (RW-1)', () => {
   it('a first part without a system: a cut of the named part leads to the file, one of the first part to its zero', () => {
     open(TWO.replace(' G54', ''));
     const named = card(board(1, { 1: HERE }, checked(5)), `Travel: line 5: ${LIMIT}`);
-    expect(named).toContain('Write G54 into the first part');
+    expect(named).toContain('Write G54 at the start');
     expect(named).not.toContain('Jog the tool');
     const first = card(board(1, { 1: HERE }, checked(2)));
     expect(first).toContain('Jog the tool');
