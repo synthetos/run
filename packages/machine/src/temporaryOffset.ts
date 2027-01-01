@@ -17,75 +17,31 @@
  * `g92` and `g54`..`g59` are printed in the current units, `ofs` always in mm (@cite EN config_app.c:430-435
  * `_fic`, config.h:275 F_CONVERT), so the reads are converted with the units read beside them.
  */
-import { offsetAddsUp } from '@synthetos/schema';
+import { MM_PER_INCH, offsetParts, readNumber, readXyz, savedOffset, type Xyz } from './offsetParts.ts';
 import type { SessionSnapshot } from './session/snapshot.ts';
 import type { Axis } from './session/types.ts';
 
 const XYZ = ['x', 'y', 'z'] as const;
-const MM_PER_INCH = 25.4;
 
 /** Below this (mm) a difference is report rounding, not an offset: 3 decimals, in inches 0.0127 mm a step. */
 function offsetToleranceMm(unit: number): number {
   return unit === 0 ? 0.03 : 0.005;
 }
 
-type Xyz = Readonly<Record<'x' | 'y' | 'z', number>>;
-
-function readXyz(s: SessionSnapshot, token: string): Xyz | null {
-  const r = s.values[token];
-  if (r === undefined || r.status !== 0 || typeof r.value !== 'object' || r.value === null || Array.isArray(r.value)) return null;
-  const v = r.value as Record<string, unknown>;
-  const out: Partial<Record<'x' | 'y' | 'z', number>> = {};
-  for (const a of XYZ) {
-    const n = v[a];
-    if (typeof n !== 'number' || !Number.isFinite(n)) return null;
-    out[a] = n;
-  }
-  return out as Xyz;
-}
-
-function readNumber(s: SessionSnapshot, token: string): number | undefined {
-  const r = s.values[token];
-  return r !== undefined && r.status === 0 && typeof r.value === 'number' ? r.value : undefined;
-}
-
 function liveXyz(v: Readonly<Partial<Record<Axis, number>>>): Xyz | null {
   return XYZ.every((a) => typeof v[a] === 'number' && Number.isFinite(v[a])) ? { x: v.x as number, y: v.y as number, z: v.z as number } : null;
-}
-
-/** The saved offset of coordinate system `coor` (1 = G54 .. 6 = G59) as read, or null (G53, unknown, not read). */
-function savedOffset(s: SessionSnapshot, coor: number | undefined): Xyz | null {
-  return coor !== undefined && coor >= 1 && coor <= 6 ? readXyz(s, `g${String(53 + coor)}`) : null;
-}
-
-const scaled = (v: Xyz, k: number): Xyz => ({ x: v.x * k, y: v.y * k, z: v.z * k });
-
-/** The reads beside `ofs`, mm: the G92 and the saved offset of the system read with it. Null without all of them. */
-function parts(s: SessionSnapshot): { readonly saved: Xyz; readonly g92: Xyz; readonly addsUp: boolean } | null {
-  const ofs = readXyz(s, 'ofs');
-  const g92 = readXyz(s, 'g92');
-  const saved = savedOffset(s, readNumber(s, 'coor'));
-  if (ofs === null || g92 === null || saved === null) return null;
-  const inInches = (readNumber(s, 'unit') ?? s.live.unit) === 0;
-  const mm = [saved, g92].map((v) => scaled(v, inInches ? MM_PER_INCH : 1)) as [Xyz, Xyz];
-  return { saved: mm[0], g92: mm[1], addsUp: offsetAddsUp(ofs, mm, inInches) };
-}
-
-/** `ofs` is an old one, or holds a tool length: it is no total of what is in force. */
-export function totalOffsetOld(s: SessionSnapshot): boolean {
-  return parts(s)?.addsUp === false;
 }
 
 /** At rest beside such an `ofs`: the G92 as read. Null while `ofs` adds up, and in a job, which can change the G92. */
 function readAtRest(s: SessionSnapshot): Xyz | null {
   const inJob = s.job !== null && s.job.startedAt !== null && s.job.endedAt === null;
-  const read = inJob ? null : parts(s);
+  const read = inJob ? null : offsetParts(s);
   return read === null || read.addsUp ? null : read.g92;
 }
 
 /** What `ofs` was when it was read, mm: in a job after an old one, the sum of its parts instead. */
 function totalAtRead(s: SessionSnapshot): Xyz | null {
-  const read = parts(s);
+  const read = offsetParts(s);
   if (read === null || read.addsUp) return readXyz(s, 'ofs');
   return { x: read.saved.x + read.g92.x, y: read.saved.y + read.g92.y, z: read.saved.z + read.g92.z };
 }

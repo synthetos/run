@@ -4,7 +4,7 @@ import { ModelGapError } from './common.ts';
 import { motionInputStatus, type GcodeInput } from './gcodeInput.ts';
 import { AXES, zeroVec, type Vec } from './motion.ts';
 import { outputsInhibited } from './edgeCycle.ts';
-import { unitFactor, coordOffset, resolveTarget, straight, arc, queueMove, queueBlock, queueCommand, programStop, programEnd } from './edgeMoves.ts';
+import { unitFactor, coordOffset, resolveTarget, straight, arc, queueMove, queueBlock, queueCommand, noteOffsetCommand, programStop, programEnd } from './edgeMoves.ts';
 import { boardTime, respond } from './edgeOutput.ts';
 import { ST, edge45007OrLater } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
@@ -32,6 +32,7 @@ export function executeBlock(board: EdgeState, g: GcodeInput): number {
   }
   const tool = toolLength(board, g);
   if (tool !== 0) return tool;
+  if (g.coord !== undefined || g.nextAction === 'setOrigin' || g.nextAction === 'resetOrigin') noteOffsetCommand(board);
   applyModes(board, g);
   const status = runAction(board, g, hasAxes);
   // cm_set_absolute_override(false) captures the offsets in force, also after a refused action (gcode_parser.c:723).

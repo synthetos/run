@@ -3,7 +3,7 @@ import '../marker.ts';
 import type { MotionMode } from './gcodeInput.ts';
 import type { GcodeSyntax } from './gcode.ts';
 import { parseHostJson, type HostValue } from './hostJson.ts';
-import { zeroVec, type ArcPath, type Vec } from './motion.ts';
+import { zeroVec, type ArcPath, type Block, type Vec } from './motion.ts';
 import type { OutValue } from './output.ts';
 import type { SettingValue } from './settings.ts';
 import { EN_TABLE, statusCode } from './table.ts';
@@ -173,6 +173,8 @@ export interface GcodeModel {
   toolOffset: Vec;
   /** cm.gm.work_offset after M2 or M30: still the last cut's, until the next block captures it again. */
   endOffset: Vec | null;
+  /** The block the last G54..G59 or G92 was queued behind; null when the planner was empty. */
+  offsetBehind: Block | null;
 }
 
 export const ALL_AXES_UNHOMED = (): boolean[] => [false, false, false, false, false, false];
@@ -195,6 +197,7 @@ export function EN_FRESH_GCODE(): GcodeModel {
     g92Enabled: false,
     toolOffset: zeroVec(),
     endOffset: null,
+    offsetBehind: null,
   };
 }
 

@@ -24,6 +24,8 @@ describe('the live start state and motion model for the sanitiser', () => {
         g57: value({ x: 1, a: 90 }),
         g92: value({ x: 0.5, y: 0, z: 0 }),
         ofs: value({ x: 38.1, y: 50.8, z: 78.2 }),
+        // Work position 0 at machine 38.1, 50.8, 78.2: a tool length of 2 mm.
+        pos: { ...value({ x: 0, y: 0, z: 0 }), machine: { x: 38.1, y: 50.8, z: 78.2 } },
         mpo: value([1, 2]),
         g28: value({ x: 0 }, 100),
         gun: value(0),
@@ -48,7 +50,7 @@ describe('the live start state and motion model for the sanitiser', () => {
     expect(other).toMatchObject({ arcDistance: 'G91.1', defaults: { units: 'G21', distance: 'G90', plane: 'G17' } });
     expect(other.units).toBeUndefined();
     expect(other.wcs).toBeUndefined();
-    expect(liveStart({ ...base, values: { unit: value(1), coor: value(1), g54: value({ x: 0 }), g92: value({ x: 0 }), ofs: value({ y: 1 }) } }).toolOffset).toEqual({});
+    expect(liveStart({ ...base, values: { unit: value(1), coor: value(1), g54: value({ x: 0 }), g92: value({ x: 0 }), ofs: value({ y: 1 }) } }).toolOffset).toBeUndefined();
     // Without the units read, offsets printed in them are unknown: never guessed as mm.
     const unitless = liveStart({ ...base, values: { coor: value(1), g54: value({ x: 1, y: 0, z: 0 }), g92: value({ x: 0, y: 0, z: 0 }), ofs: value({ x: 1, y: 0, z: 0 }), g28: value({ x: 1 }) } });
     expect(unitless.wcsOffsets).toEqual({});

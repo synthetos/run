@@ -5,7 +5,7 @@ import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts'
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState, RestoreEnded, ZeroReport } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
-import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, OfCycle, PendingRead, ProbeProgress, ReadValue, StopUnderFault } from './readTypes.ts';
+import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, OfCycle, PendingRead, PositionReads, ProbeProgress, ReadValue, StopUnderFault } from './readTypes.ts';
 import type { JobZero, ToolZeroState } from './toolZeroTypes.ts'; import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts'; import type { LiftContext, LiftSettingEvent, StopSource } from './stopLift/types.ts';
 /**
@@ -468,7 +468,7 @@ export type PolledValues = Readonly<Required<Pick<PollCycle, 'stat' | 'hold' | '
 export interface DwellWait { readonly durationMs: number; readonly until: number | null }
 
 /** The reducer's whole state. Plain, frozen data. */
-export interface SessionState extends ConnectionMemory {
+export interface SessionState extends ConnectionMemory, PositionReads {
   readonly rotary?: RotaryBinding;
   /** Accepted G4 durations not yet discharged by a conservative resting interval. */
   readonly dwellWait?: DwellWait | null;

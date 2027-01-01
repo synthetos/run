@@ -14,6 +14,7 @@ import { refreshJog } from './motion/jogTravel.ts';
 import { JOB_LIMITS } from './job/limits.ts';
 import { prepReads } from './job/shared.ts';
 import { jobActive, patchJob, type JobTx } from './jobState.ts';
+import { loadCheck } from './restOffset.ts';
 import type { PendingRead } from './types.ts';
 import { jobEndTokens, offsetsUnread, unanswered, zeroUnread } from './zeroReads.ts';
 
@@ -63,7 +64,7 @@ function reviewStop(t: JobTx, job: NonNullable<JobTx['s']['job']>): void {
   // An incomplete endpoint is no basis for a new preview. Start always checks again.
   patchJob(t, { offsetsReread: true });
   if (canReviewStop(t.s, job.endedAt as number)) {
-    patchJob(t, { previousEnd: 'stopped', phase: 'loading', check: { purpose: 'load', epoch: t.s.epoch, source: job.source } });
+    patchJob(t, { previousEnd: 'stopped', phase: 'loading', check: loadCheck(t.s, job.source) });
   }
 }
 
@@ -99,11 +100,11 @@ function readyForPosition(s: JobTx['s']): boolean {
     ['closed', 'result'].includes(s.probeZ.step) && !s.overlays.length && quiet(s);
 }
 
-// A verified re-zero after a settings write needs one full load pass.
-// The final answer installs the check before this hook runs again.
+// A verified re-zero after a settings write, or with a tool length kept, needs one full
+// load pass. The final answer installs the check before this hook runs again.
 function refreshPrep(t: JobTx): boolean {
   const s = t.s;
-  if (!s.job?.previousEnd || s.job.check) return false;
+  if (s.job?.phase !== 'loading' || s.job.check) return false;
   const busy = s.queue.some(q => q.purpose === 'jobPrep') || s.writing?.purpose === 'jobPrep'
     || s.expected.some(e => e.purpose === 'jobPrep' && !e.late);
   if (!busy) t.set({ queue: [...s.queue, ...prepReads(s)] });
