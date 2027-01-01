@@ -172,11 +172,11 @@ function connectionBlock(s: Snapshot, view: LiveView | null): ControlBlock | nul
   if (reason !== null) return { kind: 'orphaned', title: reason, lines: [s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view)], actions: [] };
   if (history && o.includes('ORPHANED_MOTION')) {
     const recovery = pendingUpdate(view);
-    if (recovery) return { kind: 'orphaned', title: recovery, lines: [orphanAdvice(s, !!history, true)], actions: [] };
+    if (recovery) return { kind: 'orphaned', title: recovery, lines: [orphanAdvice(s, view)], actions: [] };
     const canRecheck = canRecheckOrphan(s);
-    return { kind: 'orphaned', title: 'Job connection lost', lines: [canRecheck ? RECHECK : orphanAdvice(s, true, true), history], actions: canRecheck ? [disconnect] : [] };
+    return { kind: 'orphaned', title: 'Job connection lost', lines: [canRecheck ? RECHECK : orphanAdvice(s, view), history], actions: canRecheck ? [disconnect] : [] };
   }
-  if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: 'The machine is moving and this page didn’t start it.', lines: [orphanAdvice(s, !!history, true)], actions: [] };
+  if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: "Moves this page didn't send", lines: [orphanAdvice(s, view)], actions: [] };
   return null;
 }
 
