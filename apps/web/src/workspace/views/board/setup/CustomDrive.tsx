@@ -1,6 +1,5 @@
 /** @jsxImportSource preact */
 import { useState } from 'preact/hooks';
-import { INCHES_BLOCKED } from '../../../settings/pending.ts';
 import { numberInput } from '../../numberField.ts';
 import { drives } from './drives.ts';
 import { beltTravel, screwTravel } from './scaling.ts';
@@ -43,7 +42,7 @@ export function CustomDrive({editor,token,axis}:{editor:Editor;token:string;axis
           input?.select();
         }}>Custom</button>
     </div>
-    {inches && <small>{INCHES_BLOCKED}</small>}
+    {inches && <small>Set the board to mm to change this</small>}
     {!inches && <div class="bs-drive bs-custom"><span>Belt</span>
       {drives.teeth.map(n=><button type="button" key={n} disabled={disabled} aria-pressed={selected===n}
         onClick={()=>{if(change(n,pitch))setCustom(false);}}>{n}</button>)}

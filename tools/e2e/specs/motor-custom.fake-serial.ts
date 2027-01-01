@@ -104,6 +104,7 @@ test('inch travel',async({page})=>{
   await expect(page.getByLabel('Travel for one turn')).toHaveValue('0.049213');
   await expect(page.locator('.bs-custom')).toContainText('per inch');
   await expect(page.locator('.bs-custom button').first()).toBeDisabled();
+  await expect(page.locator('.bs-panel')).toContainText('Set the board to mm to change this');
   await pictures(page,'pitch-inch');
 });
 
@@ -118,4 +119,28 @@ test('long motor values are readable while typing and after leaving the field',a
   await page.locator('.bs-panel').getByRole('button',{name:'20',exact:true}).click();
   await expect(page.getByLabel('Travel for one turn')).toHaveValue('123.456');
   await pictures(page,'long-belt');
+});
+
+test('a fresh motor reading shows the steps without guessing the physical pair',async({page})=>{
+  await useMesh(page);
+  await connect(page,{eeprom:{__layout:10003,'1ma':0,'1sa':0.45,'1mi':8,'1tr':1.25,'1pm':2,xam:1,xvm:800}});
+  await page.locator('.bs-room [data-place=motor1]').click();
+  const panel=page.locator('.bs-panel');
+  const button=(name:string)=>panel.getByRole('button',{name,exact:true});
+  await button('Fine settings').click();
+  await expect(button('Outside driver')).toHaveAttribute('aria-pressed','true');
+  await expect(panel.getByLabel('Outside microsteps')).toHaveValue('');
+  await expect(button('1.8°')).toHaveAttribute('aria-pressed','false');
+  await expect(button('0.9°')).toHaveAttribute('aria-pressed','false');
+  await expect(panel).toContainText('6 400 steps per turn');
+  await expect(panel).toContainText('5 120 steps per mm');
+  await expect(panel.locator('.bs-write')).toHaveCount(0);
+  await pictures(page,'outside-read');
+  const divisor=panel.getByLabel('Outside microsteps');
+  await divisor.fill('16');
+  await divisor.blur();
+  await expect(panel.locator('.bs-write')).toHaveCount(0);
+  await button('1.8°').click();
+  await expect(divisor).toHaveValue('16');
+  await expect(panel).toContainText('2 560 steps per mm');
 });

@@ -13,18 +13,25 @@ const editor=()=>setupFor(boardView({settings}))!;
 it('matches pulses for a full revolution and for one unit, including the encoded board readings',()=>{
  const driver=editor().board.driver!;
  for(const angle of [1.8,0.9,0.45]) {
-  for(const divisor of [1,2,4,8,16,32,64,128,3,5,10,25]) {
+  for(const divisor of [1,2,4,8,16,32,64,128,256,3,5,7,10,25,37]) {
    const pulses=360/angle*divisor;
    const encoded=externalSteps(driver,angle,divisor);
-   if(angle===0.45 || !Number.isInteger(angle*8000/divisor)){
+   const ideal=angle*8/divisor;
+   const reported=Number(Math.fround(ideal).toFixed(3));
+   if(angle===0.45 || Math.abs(ideal/reported-1)>0.0001){
     expect(encoded).toBeNull();
     continue;
    }
-   expect(encoded).toEqual({angle:(angle*8000/divisor)/1000,micro:8});
+   expect(encoded?.micro).toBe(8);
+   expect(encoded?.angle).toBe(Number(ideal.toFixed(8)));
    for(const pitch of [1.25,2,4,5,6.35,8,10,32,40,72,123.456]){
-    const actual=stepsPerUnit(encoded!.angle,encoded!.micro,pitch)!;
-    expect(actual).toBeCloseTo(pulses/pitch,9);
-    expect(pulses/actual).toBeCloseTo(pitch,10);
+    const stored=Math.fround(encoded!.angle);
+    const actual=Math.fround(360*encoded!.micro/Math.fround(stored*Math.fround(pitch)));
+    const readBack=stepsPerUnit(Number(stored.toFixed(3)),encoded!.micro,pitch)!;
+    for(const rate of [actual,readBack]) {
+      expect(Math.abs(rate/(pulses/pitch)-1)).toBeLessThanOrEqual(0.0001);
+      expect(Math.abs(pulses/rate/pitch-1)).toBeLessThanOrEqual(0.0001);
+    }
    }
   }
  }
@@ -98,4 +105,15 @@ it('stages the same decimal from belt teeth and direct travel entry',()=>{
  expect(beltTravel(36,2.01234)).toBe(72.44424);
  expect(beltTravel(16.5,2)).toBeNull();
  expect(beltTravel(20,0)).toBeNull();
+});
+
+it('separates precision on the wire from the three-place board report',()=>{
+ const driver=editor().board.driver!;
+ const common=[2,4,8,16,32,64,128,256];
+ const accepted=(angle:number)=>common.filter(n=>externalSteps(driver,angle,n)!==null);
+ expect(accepted(1.8)).toEqual([2,4,8,16,32,64]);
+ expect(accepted(0.9)).toEqual([2,4,8,16,32]);
+ const stored=Math.fround(0.9*8/256);
+ expect(Math.abs(360*8/stored/102400-1)).toBeLessThan(0.0001);
+ expect(Math.abs(360*8/Number(stored.toFixed(3))/102400-1)).toBeGreaterThan(0.0001);
 });

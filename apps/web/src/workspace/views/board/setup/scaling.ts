@@ -6,12 +6,17 @@ export function screwTravel(pick:number, inches:boolean) {
   return inches ? 1/pick : pick;
 }
 
-// Preserve pulses per revolution. Never round an unrepresentable step angle.
+// settingWrite.wireNumber accepts eight decimals. TinyG stores float32 and
+// prints sa at the board's precision. At fixed travel the ratio of step
+// rates is the inverse ratio of angles. Check both the stored and read scale.
 export function externalSteps(driver:Driver, physical:number, divisor:number) {
   if (!driver.outsideAngles.includes(physical) || !Number.isSafeInteger(divisor) || divisor < 1) return null;
-  const ticks = physical * driver.angleScale * driver.reference / divisor;
-  if (!Number.isSafeInteger(ticks) || ticks < 1) return null;
-  return {angle:ticks/driver.angleScale, micro:driver.reference};
+  const ideal=physical*driver.reference/divisor;
+  const angle=Number(ideal.toFixed(8));
+  const stored=Math.fround(angle);
+  const reported=Math.round(stored*driver.angleScale)/driver.angleScale;
+  if ([stored,reported].some(n=>!(n>0) || Math.abs(ideal/n-1)>0.0001)) return null;
+  return {angle, micro:driver.reference};
 }
 
 export function speedLimit(driver:Driver, pulses:number, configured:number) {

@@ -35,7 +35,7 @@ function keyRole(keys: object, key: string) {
 function shortValue({board,inches}: {board:SetupBoard; inches:boolean}, {role,axisKey}: Role, values: Values, value: number) {
   if (role === 'axis') return board.axes.find(a => a.value === value)?.name;
   if (role === 'micro' && value > 1) return '1/'+value;
-  if (role === 'angle') return numberWords(value)+'°';
+  if (role === 'angle') return String(value)+'°';
   if (role === 'travel' && axisKey) {
     const axis = board.axes.find(a => a.value === values[axisKey]);
     if (!axis) return numberWords(value);
