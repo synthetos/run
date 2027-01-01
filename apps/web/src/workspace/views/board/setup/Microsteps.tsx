@@ -24,11 +24,13 @@ function Rates({editor,motor,turn}:Props & {turn:number|null}) {
     estimate ? 'about ' + numberWords(Number(n.toPrecision(4))) : numberWords(n);
   const old=read[motor.keys.axis]===axis.value?pulses(read,motor):null;
   const speed=values[axis.keys.speed];
+  const estimatedLimit = board.motors.some(({keys}) => keys.angle && values[keys.axis] === axis.value &&
+    editor.draft[keys.angle] === undefined && uncertainAngle(board.driver!, Number(read[keys.angle])));
   const cap=editor.view.readout.settingsUnit===0 ? null : axisLimit(editor,axis,boardBuild(editor.view));
   return <>
     <small>{turn!==null && <>{rate(turn,approximate)} steps per turn<br/></>}<strong>{rate(current,approximate)}</strong> steps per {axis.turns?'°':inches?'in':'mm'}
       {old && rate(old,uncertain)!==rate(current,approximate) && ', now '+rate(old,uncertain)}</small>
-    {cap!==null && <p>{axis.name} can reach <b>{numberWords(cap)} mm/min.</b> It is set to {numberWords(Number(speed))}.</p>}
+    {cap!==null && <p>{axis.name} can reach <b>{rate(cap,estimatedLimit)} mm/min.</b> It is set to {numberWords(Number(speed))}.</p>}
   </>;
 }
 

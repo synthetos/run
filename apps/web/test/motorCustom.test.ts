@@ -123,3 +123,11 @@ it('keeps a typed angle even when the board reports the same three digits',()=>{
     expect(pendingPlan(e.view)).toMatchObject({ok:true,changes:[{key:'1sa',from:read,to:angle}]});
   }
 });
+
+it('reads six places and preserves all six on a write back',()=>{
+  const read=0.028125;
+  const e=setupFor(boardView({settings:{...settings,'1sa':read}}))!;
+  expect(e.read['1sa']).toBe(read);
+  expect(e.change({'1sa':read},'1sa')).toBe(true);
+  expect(pendingPlan(e.view)).toMatchObject({ok:true,changes:[{key:'1sa',from:read,to:read}]});
+});

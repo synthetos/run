@@ -5,6 +5,9 @@
 import type { SettingValue } from '@synthetos/schema';
 import { stepsPerUnit } from '../boardFacts.ts';
 import type { LiveView } from '../model.ts';
+import { defsFor } from './defs.ts';
+import { v8Setup } from '../views/board/setup/boards/tinygV8h.ts';
+import { uncertainAngle } from '../views/board/setup/scaling.ts';
 import { plannedDrafts } from './editGate.ts';
 import { boardInches } from './meta.ts';
 import { numberWords } from './units.ts';
@@ -24,11 +27,21 @@ export function stepsChange(key: string, view: LiveView | null, reverse?: Settin
   const m = SCALE_KEY.exec(key)?.[1];
   if (m === undefined || view === null) return null;
   const board = view.readout.settings;
-  const planned = { ...board, ...(reverse ?? plannedDrafts(view)) };
+  const changes = reverse ?? plannedDrafts(view);
+  const planned = { ...board, ...changes };
   const before = steps(board, m);
   const after = steps(planned, m);
   if (before === after) return null;
   const ma = num(planned, `${m}ma`);
   const unit = ma !== undefined && ma >= 3 ? 'degree' : boardInches(view) ? 'inch' : 'mm';
-  return `Steps per ${unit}: ${words(before)} → ${words(after)}`;
+  const defs = defsFor(view);
+  const driver = defs && v8Setup(defs)?.driver;
+  const angle = m+'sa';
+  const estimate = (value: number | null, source: Settings) => {
+    const sa = num(source,angle);
+    return value !== null && sa && driver && !driver.outsideAngles.includes(sa) && uncertainAngle(driver,sa)
+      ? 'about '+numberWords(Number(value.toPrecision(4))) : words(value);
+  };
+  const exact = !reverse && changes[angle] !== undefined;
+  return `Steps per ${unit}: ${estimate(before,board)} → ${exact ? words(after) : estimate(after,planned)}`;
 }

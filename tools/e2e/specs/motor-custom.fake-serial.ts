@@ -152,6 +152,7 @@ test('a rounded step angle is only an estimate and cannot suppress a typed 1/256
   const panel=page.locator('.bs-panel');
   const button=(name:string)=>panel.getByRole('button',{name,exact:true});
   await button('Fine settings').click();
+  await expect(panel).toContainText('can reach about 32 mm/min');
   await expect(panel).toContainText('about 102 900 steps per turn');
   const divisor=panel.getByLabel('Outside microsteps');
   await expect(divisor).toHaveValue('');
@@ -171,6 +172,10 @@ test('Advanced also keeps an explicitly typed angle within one printed step', as
   const field = page.locator('#board-pane-motors [data-setting-control="1sa"] input');
   await expect(field).toHaveValue('0.028');
   await field.focus();
+  await field.blur();
+  await expect(page.locator('[data-region=pending-bar]')).toHaveCount(0);
+  await field.fill('0.0281');
+  await field.press('Backspace');
   await field.blur();
   await expect(page.locator('[data-region=pending-bar]')).toHaveCount(0);
   await field.fill('0.028125');

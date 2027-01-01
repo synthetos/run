@@ -132,10 +132,6 @@ function NumberField({ c }: { readonly c: Ctx }): ComponentChild {
     h('input', {
       ...numberInput({
         value: c.current,
-        // A typed motor angle can differ from the stored float even if it matches the display.
-        unchanged: () => {
-          if (isMotorAngle(c.k) && c.current !== undefined && c.draft === undefined) pick(c, c.current);
-        },
         save: (n) => (pick(c, n) ? board : n),
         empty: () => {
           pick(c, null);
