@@ -62,7 +62,7 @@ export { SWITCH_KEYS, validate } from './validate.ts';
 export { HOMING_AXES, homingAxes, homingAxis } from './homing.ts';
 export type { HomingAxis, HomingAxisConfig } from './homing.ts';
 export type { Issue, IssueCode, ValidateContext } from './validate.ts';
-export { reportedOffsets } from './offsets.ts';
+export { offsetAddsUp, reportedOffsets } from './offsets.ts';
 export { TRAVEL_AXES, TRAVEL_SEMANTICS, confirmSoftLimits, firmwareTravelEqual, travelSemanticsFor, travelWriteProblem } from './travel.ts';
 export type { AxisSoftLimit, SoftLimitConfirmation, SoftLimitReadBack, TravelAxis, TravelSemantics, TravelWriteProblem } from './travel.ts';
 export { screenWritePlan } from './writePlan.ts';
