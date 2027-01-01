@@ -6,18 +6,13 @@
 import type { VNode } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FirmwareSession } from '@synthetos/machine';
-import { PHASE_1_SETTINGS_RELEASE } from '@synthetos/safety';
-import { planSettingsWrite } from '@synthetos/schema';
-import { FlashableBoard, SimEndpoint, VirtualClock } from '@synthetos/testkit';
-import { EN_APPROVED } from '../../../packages/machine/test/jobHarness.ts';
-import { flush, microtasks, PORT, SimTransport, simSource } from '../../../packages/machine/test/simTransport.ts';
 import { memoryDeviceSafety, openDeviceSafety } from '../src/live/deviceSafety.ts';
 import { mountFirmware, type FirmwareHub } from '../src/live/firmwareHub.ts';
-import type { MachineRequest, SnapshotMessage } from '../src/machine-worker/rpc.ts';
+import type { SnapshotMessage } from '../src/machine-worker/rpc.ts';
 import { UpdateController } from '../src/update/controller.ts';
 import { restoreStep } from '../src/update/RestoreSteps.ts';
 import { updateView } from '../src/update/updateView.ts';
+import { RECONNECT, SETTINGS_READ, silentBoard, twoChanges, type AtWrite } from './silentBoardRig.ts';
 
 vi.mock('../src/live/firmwareHub.ts', () => ({ mountFirmware: vi.fn() }));
 vi.mock('../src/live/deviceSafety.ts', async original => ({
@@ -38,71 +33,24 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-type AtWrite = 'reset' | 'lost' | 'dead';
-
-/** The page on a connected board. What happens to the board at the write of yvm is `how`. */
+/** The page on a connected board, with the restore confirmed and the write of yvm on its way. */
 async function rig(how: AtWrite) {
-  const clock = new VirtualClock();
-  const board = new FlashableBoard({ id: 'SIM-A' });
-  const endpoint = new SimEndpoint({ clock, device: board });
-  /** Lines since the write, with the board's state when they arrived. */
-  const after: { at: number; state: string; text: string }[] = [];
-  let wroteAt = -1;
-  let line = '';
-  let held: [number, boolean][] = [];
-  const receive = board.receive.bind(board);
-  board.receive = (byte, overrun) => {
-    line += String.fromCharCode(byte);
-    held.push([byte, overrun]);
-    if (byte !== 10) return;
-    const [text, bytes] = [line.trim(), held];
-    line = '';
-    held = [];
-    if (wroteAt >= 0) after.push({ at: clock.now() - wroteAt, state: board.state, text });
-    if (wroteAt < 0 && /"yvm":\d/.test(text)) {
-      wroteAt = clock.now();
-      if (how === 'reset') board.resetBoard();
-      if (how !== 'lost') return;
-    } else if (wroteAt < 0 || how !== 'dead') for (const [b, o] of bytes) receive(b, o);
-  };
-  const session = new FirmwareSession({ source: simSource(() => new SimTransport(endpoint)), clock, manifest: EN_APPROVED, release: PHASE_1_SETTINGS_RELEASE });
+  const h = silentBoard(how);
   const page = new UpdateController({ postMessage: vi.fn() } as unknown as Worker);
-  vi.spyOn(page, 'call').mockImplementation((async (request: MachineRequest) => {
-    if (request.kind === 'settingWrite') {
-      const decision = session.writeSetting(request.key, request.value);
-      return decision.allowed ? { ok: true, kind: 'settingWrite', id: session.snapshot.settingWrite?.id } : { ok: false, message: decision.reason };
-    }
-    if (request.kind !== 'read') throw new Error(request.kind);
-    const decision = session.read(request.tokens);
-    return decision.allowed ? { ok: true } : { ok: false, message: decision.reason };
-  }) as unknown as UpdateController['call']);
+  vi.spyOn(page, 'call').mockImplementation(h.answer as unknown as UpdateController['call']);
   await page.init();
-  session.subscribe(() => port.onmessage({ data: { kind: 'snapshot', flash: null, postFlash: null, snapshot: session.snapshot } as unknown as SnapshotMessage }));
-  const run = async (ms: number): Promise<void> => {
-    const target = clock.now() + ms;
-    await flush();
-    for (let next = clock.nextAt(); next !== undefined && next <= target; next = clock.nextAt()) {
-      clock.advanceTo(next);
-      await microtasks();
-    }
-    clock.advanceTo(target);
-    await flush();
-  };
-  void session.connect(PORT);
-  await run(8000);
+  h.session.subscribe(() => port.onmessage({ data: { kind: 'snapshot', flash: null, postFlash: null, snapshot: h.session.snapshot } as unknown as SnapshotMessage }));
+  await h.connect();
   await vi.waitFor(() => expect(page.settings).toMatchObject({ xvm: 800, yvm: 800 }));
-  const plan = planSettingsWrite('tinyg-en', [{ key: 'xvm', value: 1000 }, { key: 'yvm', value: 1000 }], page.settings);
-  if (!plan.ok) throw new Error(JSON.stringify(plan.refused));
-  page.patch({ changes: plan.changes });
-  void page.applyRestore();
-  for (let i = 0; i < 400 && wroteAt < 0; i++) await run(50);
-  expect(wroteAt, JSON.stringify(page.state.value.apply)).toBeGreaterThan(0);
-  return { page, board, session, after, run };
+  const restore = (): void => {
+    page.patch({ changes: twoChanges(page.settings) });
+    void page.applyRestore();
+  };
+  restore();
+  expect(await h.untilWritten(), JSON.stringify(page.state.value.apply)).toBe(true);
+  return { ...h, page, restore };
 }
 const STOPPED = { kind: 'failed', message: expect.stringContaining('The board did not answer the write in time') };
-
-const SETTINGS_READ = '{"sys":null}';
-const RECONNECT = "Reconnect and check the board's settings.";
 
 /** The alert on the page's restore card. */
 function alert(page: UpdateController): string {
@@ -113,7 +61,7 @@ function alert(page: UpdateController): string {
 }
 
 it('sends nothing to a board that reset at the write, asks to reconnect, and reads it on the new connection', async () => {
-  const { page, board, session, after, run } = await rig('reset');
+  const { page, board, session, after, run, connect } = await rig('reset');
   await run(4500);
   expect(board.state).toBe('bootloader');
   expect(after).toEqual([]);
@@ -129,8 +77,7 @@ it('sends nothing to a board that reset at the write, asks to reconnect, and rea
   expect(alert(page)).toContain(RECONNECT);
 
   await session.disconnect();
-  void session.connect(PORT);
-  await run(8000);
+  await connect();
   expect(after.filter(x => x.state !== 'app')).toEqual([]);
   await vi.waitFor(() => expect(page.settings).toMatchObject({ xvm: 1000, yvm: 800 }));
 });
@@ -156,4 +103,28 @@ it('never reads the settings of a board that stays silent, and keeps the first e
   expect(page.state.value.apply).toMatchObject(STOPPED);
   expect(alert(page)).toContain(RECONNECT);
   expect(page.settings).toMatchObject({ xvm: 800 });
+});
+
+it('a restore confirmed while the board is silent sends nothing, and the read after the write still comes later', async () => {
+  const { page, after, run, restore } = await rig('lost');
+  await run(3000);
+  restore();
+  await run(1500);
+  expect(after).toEqual([]);
+  expect(page.state.value.apply).toMatchObject({ kind: 'failed', steps: [] });
+  expect(alert(page).split(RECONNECT)).toHaveLength(2);
+  await run(25_000);
+  await vi.waitFor(() => expect(page.settings).toMatchObject({ xvm: 1000, yvm: 800 }));
+  expect(after.filter(x => x.text === SETTINGS_READ)).toHaveLength(1);
+});
+
+it('a read asked for by the Restore press while the board is silent waits for its next answer', async () => {
+  const { page, after, run } = await rig('lost');
+  await run(3000);
+  vi.mocked(mountFirmware).mock.calls[0]?.[0].reread();
+  await run(1500);
+  expect(after).toEqual([]);
+  await run(25_000);
+  await vi.waitFor(() => expect(page.settings).toMatchObject({ xvm: 1000, yvm: 800 }));
+  expect(after.filter(x => x.text === SETTINGS_READ)).toHaveLength(1);
 });
