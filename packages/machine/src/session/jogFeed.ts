@@ -25,6 +25,8 @@ export interface JogContext {
   readonly temporaryBefore?: ReadValue | undefined;
   /** `change`, a Set zero: `G92.1` goes before its line (clearFirst.ts). `done`: the board took it. */
   readonly clearFirst?: 'due' | 'done';
+  /** `change`: the `G92.1` once a job was stopped. Nobody pressed it. */
+  readonly afterStop?: true;
 }
 
 export type JogIntent =

@@ -1,8 +1,9 @@
 import { beginReceipt, failReceipt } from '../changeReceipt.ts';
 import { OVERLAYS, STOP_TEXT } from '@synthetos/safety';
 import { noteSetByHand } from '../homedAxes.ts';
-import { jobStopped } from '../jobState.ts';
+import { jobActive, jobStopped } from '../jobState.ts';
 import {
+  CLEAR_TEMP_OFFSET_LINE,
   restoreLine
 } from '../motionLines.ts';
 import { unanswered } from '../stopNotice.ts';
@@ -17,9 +18,9 @@ import type { ChangeExpectation } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx } from '../types.ts';
 import { setByHand } from '../positionCount.ts';
 import { forgetWorkZeros } from '../workZeros.ts';
-import { temporary } from './clearFirst.ts';
+import { clearsAfterStop, temporary } from './clearFirst.ts';
 import { type MotionTx } from './contract.ts';
-import { changeNotice, dropPolls, message, queueLine, readBack, setMotion } from './effects.ts';
+import { changeNotice, dropPolls, message, queueLine, readBack, setMotion, startChange } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
 
 function closingLines(ctx: MotionCtx, stop: boolean): readonly string[] {
@@ -94,7 +95,9 @@ export function complete(t: MotionTx, at: number): void {
   if (changed && ctx.change === 'setPosition') setHere(t, ctx.axes as readonly JogAxis[]);
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  if (changed) changeEnded(t, ctx, at);
+  // Nobody pressed it, so nothing is reported. The reads after a job show whether the G92 is off (jobOffsets.ts).
+  if (ctx.afterStop) readBack(t, ['pos']);
+  else if (changed) changeEnded(t, ctx, at);
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
     readBack(t, ['hom', 'pos', 'home']);
@@ -167,8 +170,14 @@ function stopEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
     return jobStopped(t, at, OUTPUTS_MAY_BE_ON);
   }
   if (!released) return;
-  message(t, 'stopped', STOP_TEXT.stopped, at);
+  const ended = jobActive(t.s);
   jobStopped(t, at);
+  // A change of its own, once the stop is over: whatever becomes of it, the stop stays a good one.
+  if (ended && clearsAfterStop(t.s)) {
+    startChange(t, 'clearTempOffset', CLEAR_TEMP_OFFSET_LINE, 'tempOffset');
+    setMotion(t, { afterStop: true });
+  }
+  message(t, 'stopped', STOP_TEXT.stopped, at);
 }
 
 // Only the local stop sequence can retire the warning. The hold or flush

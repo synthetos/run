@@ -1,6 +1,6 @@
 /**
- * A zero set in Run stays where it was set (SAFETY H68). A stopped job can leave its G92 on the board. A zero written
- * under it is right only until the next M30 takes the G92 away, so outside a job Set zero takes it away first.
+ * A zero set in Run stays where it was set (SAFETY H68). A zero written under a G92 is right only until the next M30
+ * takes the G92 away, so outside a job Set zero takes it away first. After Stop job: stop-clears-g92.test.ts.
  */
 import type { TinyGEdgeNextModel } from '@synthetos/testkit';
 import { describe, expect, it } from 'vitest';
@@ -26,17 +26,9 @@ async function connected(board: readonly string[] = []): Promise<Harness> {
   return h;
 }
 
-/** A job that sets a G92 is stopped in its first cut: its G92 stays on the board. */
-async function stopped(system = 'G54'): Promise<Harness> {
-  const h = await connected();
-  // Long enough that the board has not read the M30 yet: reading it would take the G92 away.
-  const cuts = Array.from({ length: 200 }, (_, i) => `G1 X${i % 2 === 0 ? 20 : 2} F600`);
-  await start(h, ['G21 G90', system, 'G0 X2 Y2', SHIFT, ...cuts, 'M30'].join('\n'));
-  await h.run(3000);
-  expect(h.session.state.job?.phase).toBe('running');
-  expect(h.session.request({ intent: 'stopJob' })).toEqual({ allowed: true });
-  await h.run(5000);
-  expect(h.session.state.job?.phase).toBe('stopped');
+/** The board was left with a G92 before Run connected, by another program or a pulled cable. */
+async function left(system = 'G54'): Promise<Harness> {
+  const h = await connected([system, 'G0 X2 Y2', SHIFT]);
   expect(value(h, 'g92')).not.toMatchObject({ x: 0, y: 0, z: 0 });
   return h;
 }
@@ -50,7 +42,7 @@ async function zero(h: Harness, axes: readonly ('x' | 'y' | 'z')[] = ALL): Promi
 
 describe('Set zero with a G92 left on the board', () => {
   it.each([['G54', 1], ['G55', 2]] as const)('the zero in %s is still there after the next job', async (system, number) => {
-    const h = await stopped(system);
+    const h = await left(system);
     const lines = await zero(h);
     const done = change(h);
     expect(done?.kind).toBe('done');
@@ -69,7 +61,7 @@ describe('Set zero with a G92 left on the board', () => {
   });
 
   it('one axis: the others go back to the zeros they were given', async () => {
-    const h = await stopped();
+    const h = await left();
     expect(await zero(h, ['z'])).toEqual(['G92.1', 'G10 L20 P1 Z0']);
     expect(change(h)?.kind).toBe('done');
     expect(value(h, 'g54')).toMatchObject({ x: 3, y: 2 });
