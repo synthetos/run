@@ -125,7 +125,11 @@ export class NoteRecorder {
     if (relative) this.#height = { ...from, mm: from.mm + delta };
     else if (g53) this.#height = { base: 'machine', mm: z };
     else this.#height = { base: this.#reference(), mm: z, cleared: this.#cleared };
-    if (g53) this.facts.returns.push({ line, code: 'G53', from, to: this.#height });
+    if (!g53) return;
+    // The sender can split a slow move. The note describes the source line, including its final endpoint.
+    const last = this.facts.returns.at(-1);
+    if (last?.line === line && last.code === 'G53') last.to = this.#height;
+    else this.facts.returns.push({ line, code: 'G53', from, to: this.#height });
   }
 }
 

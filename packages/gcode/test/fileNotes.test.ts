@@ -89,3 +89,10 @@ it('allows only the next M6 to explain a selection as preselection', () => {
   expect(fileNotes(facts(program + 'T2 M6'))).toEqual([]);
   expect(fileNotes(facts(program + 'T3 M6\nG1 X3\nT2 M6'))).toEqual([{ kind: 'tool', tool: 2, line: 3 }]);
 });
+
+it.each(['G21\nG53 G1 Z-12.7 F12', 'G20\nG53 G1 Z-0.5 F0.5'])('uses the last endpoint of a split machine move: %s', code=>{
+  const result = analyse(code,TINYG_EN,{start:{...start({Z:29.5}),firmwareBuild:450.07},sanitize:{c14:false}});
+  expect(fileNotes(result.analysis.fileNotes,{...board,z:29.5})).toEqual([
+    {kind:'machine',code:'G53',line:2,target:-12.7,down:true},
+  ]);
+});
