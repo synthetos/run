@@ -1,7 +1,7 @@
 /** Check's rows for a file that names no tool and no operations (bench 201: rows that led nowhere or said nothing). */
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { scrubRequest } from '../src/workspace/analysisState.ts';
 import { spindleToolChoice } from '../src/workspace/advisorState.ts';
@@ -156,4 +156,19 @@ it('shows both warnings as sentences even when notes are folded',()=>{
   const output = text(card({result}));
   expect(output).toContain('a cutting move with the spindle off');
   expect(output).toContain('a rapid move ends below work Z0');
+});
+
+it('leads with the rejected source line, retaining the reason and folding later findings on staging', () => {
+  const source = new TextEncoder().encode('G21 G90\nG999 X5\nG999 X6\nM30\n');
+  const file = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  expect(file.summary.blocked).toBe(true);
+  const screen = () => renderToString(h(CheckCard, { result: file, travel: null, onView: () => {} }));
+  vi.stubGlobal('location', { hostname: 'staging.run.synthetos.com' });
+  try {
+    expect(screen()).toContain('Line 2 stops this file');
+    expect(screen()).toContain('G999 X5');
+    expect(screen()).toContain('More ·');
+    vi.stubGlobal('location', { hostname: 'run.synthetos.com' });
+    expect(screen()).toContain('Blocked:');
+  } finally { vi.unstubAllGlobals(); }
 });

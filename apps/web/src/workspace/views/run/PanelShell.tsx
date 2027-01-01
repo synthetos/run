@@ -25,7 +25,7 @@ export function panelFooter(step: JobStep, primary: ComponentChild, secondary?: 
  * `above`: a block right above the footer, outside the part that scrolls, so it keeps its place. `zeroOpen`: in the
  * Zero step the zero is the next press, so Next works and is not blue.
  */
-export function PanelShell({ active, fileOpen, children, tool, above, runFooter, zeroOpen = false }: { readonly zeroOpen?: boolean; readonly above?: ComponentChild; runFooter?: ComponentChild; tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
+export function PanelShell({ checkAction, active, fileOpen, children, tool, above, runFooter, zeroOpen = false }: { checkAction?: ComponentChild; readonly zeroOpen?: boolean; readonly above?: ComponentChild; runFooter?: ComponentChild; tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
   const step = jobStep.value;
   const index = JOB_STEPS.findIndex((s) => s.id === step);
   const next = JOB_STEPS[index + 1];
@@ -77,13 +77,13 @@ export function PanelShell({ active, fileOpen, children, tool, above, runFooter,
       h(ContextHelp, { id: 'panel-help-' + step, label: title, below: true }, typeof help === 'string' ? help : help())),
     h('div', { ref: panel, role: 'region', 'aria-label': JOB_STEPS[index]?.label, class: `job-panel-scroll${step === 'run' && !active ? ' run-mode' : ''}`, tabindex: 0,
       onKeyDown: (event: KeyboardEvent) => {
-        if (!next || waiting || event.target !== event.currentTarget || event.defaultPrevented || event.key !== 'Enter' ||
+        if (checkAction || !next || waiting || event.target !== event.currentTarget || event.defaultPrevented || event.key !== 'Enter' ||
             event.repeat || event.isComposing || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
         event.preventDefault();
         nextStep(step, next.id);
       },
     }, children),
     above,
-    next ? panelFooter(step, h('button', { type: 'button', class: step === 'zero' && zeroOpen ? 'small' : 'small primary', 'data-action': 'job-step-next', disabled: waiting,
+    next ? panelFooter(step, checkAction ?? h('button', { type: 'button', class: step === 'zero' && zeroOpen ? 'small' : 'small primary', 'data-action': 'job-step-next', disabled: waiting,
       onClick: () => nextStep(step, next.id) }, 'Next: ' + next.label)) : runFooter);
 }
