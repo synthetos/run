@@ -105,7 +105,7 @@ test('a corner file on the same job is placed at its corner; an unclear file say
   await expect(point(place, 'back right')).toHaveAttribute('aria-checked', 'true');
 });
 
-test('a corner change updates the same stock warning in Place, Stock and Check without a board', async ({ page }) => {
+test('a corner change updates the same stock warning in Zero and Stock without repeating it on Check', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await openFile(page, 'square.nc', rect({ x0: 0, x1: 40, y0: 0, y1: 40 }));
@@ -117,12 +117,14 @@ test('a corner change updates the same stock warning in Place, Stock and Check w
   const warning = 'The cut goes 41.6 mm past the right and back edges.';
   await expect(place).toContainText(warning);
   await step('check');
-  await expect(page.locator('[data-preview="summary"]')).toContainText(warning);
+  await expect(page.locator('[data-job-step=zero]')).toContainText('Cut past the edge');
+  await expect(page.locator('[data-preview="summary"]')).not.toContainText(warning);
   await expect(page.locator('[data-preview="summary"]')).not.toContainText('No blocking findings');
   await step('stock');
   await expect(page.locator('[data-job-panel="stock"]')).toContainText(warning);
   await step('zero');
   await point(place, 'center').click();
+  await expect(page.locator('[data-job-step=zero]')).not.toContainText('Cut past the edge');
   await step('check');
   await expect(page.locator('[data-preview="summary"]')).not.toContainText(warning);
 });
