@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 
@@ -96,6 +97,34 @@ test('Back between steps leaves a question open on its original step', async ({ 
   await expect.poll(() => page.evaluate(() => history.state?.step)).toBe('stock');
   await expect(page.locator('#step-question')).toBeVisible();
   await expect(page.locator('[data-job-step="stock"]')).toHaveAttribute('aria-current', 'step');
+});
+
+/** Presses a step at the top, puts the focus on the next step's button at once, and says where it is when all is over. */
+function focusAfterStep(page: Page, step: string, next: string): Promise<string | null> {
+  return page.evaluate(async ([to, other]) => {
+    const button = (id: string | undefined) => document.querySelector<HTMLElement>(`[data-job-step="${String(id)}"]`)!;
+    button(to).click();
+    await Promise.resolve();
+    button(other).focus();
+    await new Promise((done) => setTimeout(done, 300));
+    return document.activeElement!.getAttribute('data-job-step');
+  }, [step, next]);
+}
+
+test('a step pressed at the top never takes the keyboard from where the person goes next', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-job-step="run"]').click();
+  await page.locator('[data-job-step="zero"]').click();
+  // Back to the step just left: Run steps the browser back for it, and that answers a moment later.
+  expect(await focusAfterStep(page, 'run', 'check')).toBe('check');
+  await expect(page.locator('[data-job-step="run"]')).toHaveAttribute('aria-current', 'step');
+  // A step that is not the one before.
+  expect(await focusAfterStep(page, 'stock', 'check')).toBe('check');
+  // The browser's own Back changes the step under the person, so there the panel takes the focus.
+  await page.goBack();
+  await expect(page.locator('[data-job-step="run"]')).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('.job-panel-scroll')).toBeFocused();
 });
 
 test('after panel Back, browser Back continues to the earlier step', async ({ page }) => {

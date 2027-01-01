@@ -9,8 +9,13 @@ import type {WatchSample} from '../pendant/report.ts';
 
 export type Owner=Parameters<Parameters<typeof hostRooms>[3]>[0];
 type Room=NonNullable<ReturnType<Owner['add']>>;
-type Report=WatchSample['status'] & Pick<WatchSample,'ended'> & {
+type Report=WatchSample['status'] & Pick<WatchSample,'ended'|'stopKind'> & {
   job:ReturnType<JobProjection['update']>;info:WatchSample['info']|null};
+function statusRows(status:WatchSample['status'],stopKind:Report['stopKind'],features:number){
+  const row=gestureStatus(status);
+  return stopKind && (features & 32) ? [{id:74,statusSeq:status.seq,...stopKind},row] : [row];
+}
+
 function gestureStatus(status:WatchSample['status']){
   const valid=status.gesture?status.valid|16:status.valid&~16;
   return {...status,valid};
@@ -28,7 +33,9 @@ export function reports(post:(mark:number)=>void,rejected:()=>void){
   function publish(sample:WatchSample|null,mark:number){
     if(sample){
       machine=sample.info.machine;
-      hub.publish({...sample.status,info:sample.info,job:projection.update(sample.status,sample.jobName),ended:sample.ended},mark);
+      const {status,stopKind,info,ended,jobName}=sample;
+      const job=projection.update(status,jobName);
+      hub.publish({...status,...(stopKind?{stopKind}:{}),info,job,ended},mark);
     }else{
       hub.publish({info:null,job:null,ended:null,...disconnected(machine,1)},mark);
     }
@@ -105,7 +112,7 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
       return false;
     }
   }
-  async function report({info,job,ended,...status}:Report){
+  async function report({info,job,ended,stopKind,...status}:Report){
     const batch=[];
     if(info){
       wire.setAxes(info.axes);
@@ -116,7 +123,7 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
     const ending=ended && ended.jobRun===observed;
     const next=ending || !info?0:status.jobRun || observed;
     if(ending) batch.push({id:70,seq:++seq,code:6,arg:ended.arg});
-    batch.push(gestureStatus({...status,...(info && route?.status()),seq:++seq}));
+    batch.push(...statusRows({...status,...(info && route?.status()),seq:++seq},stopKind,keys.features));
     if(!await packed(batch)){
       hub.rejected();
       if(!file || !await packed(batch.filter(row=>row.id!==72))){

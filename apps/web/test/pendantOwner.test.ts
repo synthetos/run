@@ -153,6 +153,7 @@ it('pairs without a board but only a LIVE owner gets a watch worker',()=>{
   expect(sent.at(-1)).toEqual({subject:'a',watch:true});
   const change=vi.fn();
   page('a',change);
+  expect(sent.at(-1)).toMatchObject({start:true,machineName:'Mill'});
   window.dispatchEvent(new Event('visibilitychange'));
   locks.value={own:[]};
   view.value={message:null} as unknown as typeof view.value;

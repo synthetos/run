@@ -34,7 +34,7 @@ export class Handshakes {
     return earliest;
   }
 
-  async run<T>(accept:()=>Promise<T>,waitForSpacing=false):Promise<T>{
+  async run<T>(accept:()=>Promise<T>,waitForSpacing=false,provisional=false):Promise<T>{
     const now=performance.now();
     const earliest=this.#earliest(now,waitForSpacing);
     let spacing:ReturnType<typeof setTimeout>|undefined;
@@ -63,7 +63,8 @@ export class Handshakes {
       if(performance.now()-now>=10000) throw new Error('Handshake timeout');
       return result;
     }catch(error){
-      if(error instanceof InvalidOffer && this.#cancel===cancel) this.#failed(performance.now());
+      // A local knock has no account identity and must not lock out the paired phone.
+      if(!provisional && error instanceof InvalidOffer && this.#cancel===cancel) this.#failed(performance.now());
       throw error;
     }finally{
       clearTimeout(spacing);

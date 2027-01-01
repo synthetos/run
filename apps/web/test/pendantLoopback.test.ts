@@ -41,15 +41,17 @@ it('replays the pending phase while the original delivery has not finished',asyn
   expect(fake.written()).toBe(1);
 });
 
-it('a stop during recheck requires no write and replays AlreadyOver',async()=>{
+it('a stop during the check of a start is written, confirmed after rest, and its end replayed',async()=>{
   const fake = await board(7,'1234567890123456');
+  expect(fake.phase()).toBe('checking');
   const row = {id:4,opId:1,machine:7,action:4,target:fake.snapshot().jobRun};
   const phases:number[] = [];
   const send = async (reply:unknown) => { phases.push((reply as {phase:number}).phase); };
   await fake.stop(row,send);
   await fake.stop(row,send);
-  expect(phases).toEqual([1,5,5]);
-  expect(fake.written()).toBe(0);
+  expect(phases).toEqual([1,2,3,3]);
+  expect(fake.written()).toBe(1);
+  expect(fake.phase()).toBe('stopped');
 });
 
 it.skipIf(!key)('pairs with Dart, reconnects and answers its authenticated probe', async () => {

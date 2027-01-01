@@ -2,6 +2,7 @@
 import { fromBase64url, isToken } from './authCrypto.ts';
 
 export const PENDANT_PROTOCOL = 'run-pendant.v2';
+export const LOCAL_PROTOCOL = 'run-pendant.local.v2';
 export const SUBJECT_LABEL = 'run-pendant subject v1';
 export const PING = 'ping';
 export const PONG = 'pong';
@@ -21,9 +22,9 @@ export function parsePendantPath(pathname: string): Path | null {
   };
 }
 
-export function offeredToken(header: string | null): string | null {
+export function offeredToken(header: string | null, protocol=PENDANT_PROTOCOL): string | null {
   const parts = (header ?? '').split(',').map(s => s.replace(/^[ \t]+|[ \t]+$/g, ''));
-  if (parts.length !== 2 || parts[0] !== PENDANT_PROTOCOL) return null;
+  if (parts.length !== 2 || parts[0] !== protocol) return null;
   const token = String(parts[1]);
   return isToken(token) ? token : null;
 }
