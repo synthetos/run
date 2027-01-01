@@ -334,6 +334,8 @@ test('keyboard follows motor positions then the panel and returns to parts after
   await expect(grid.locator('[data-part=motor]')).toBeFocused();
   await grid.locator('[data-part=coolant]').focus();
   await page.keyboard.press('Tab');
+  await expect(grid.getByRole('link',{name:'All settings'})).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(button('Discard')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(grid.locator('.bs-write')).toBeFocused();
