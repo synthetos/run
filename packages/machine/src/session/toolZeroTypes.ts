@@ -1,0 +1,25 @@
+/** Types of the Z zero at a manual tool change (toolZero.ts); a leaf, so the session's own types can hold them. */
+import type { Wcs } from '@synthetos/safety';
+import type { Axis } from './liveState.ts';
+
+/** Kept with the tool change the job stopped at. */
+export interface ToolZeroState {
+  /** The systems whose Z zero the file moves by from here up to the next tool change; absent when there is none. */
+  readonly zSystems?: readonly Wcs[];
+  /** Z was zeroed at this stop, in this system (1..6). */
+  readonly zeroed?: number;
+  /** The read-back of that zero came and holds it. A read asked for by anything else does not count. */
+  readonly zeroRead?: boolean;
+}
+
+export type AxisGroup = Readonly<Partial<Record<Axis, number>>>;
+
+/** For the page, when Z zero does not simply go to the active system. */
+export interface ToolZeroView {
+  readonly system: Wcs | null;
+  /** Work position in `system`, and its saved offset; null until the offsets are read at the stop. */
+  readonly work: AxisGroup | null;
+  readonly offset: AxisGroup | null;
+  /** Why Z cannot be zeroed here. */
+  readonly refusal: string | null;
+}

@@ -78,10 +78,11 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
 function recheckOffsets(t: Tx) {
   // A loaded plan was checked with the old offsets. Re-run the existing
   // asynchronous check. Refresh all prep reads if a write retired the snapshot.
-  // A tool stop belongs to Resume's own recheck, never to this path.
+  // A tool stop belongs to Resume's own recheck, never to this path: it learns that the zero was read back.
   const job = t.s.job;
   if (!job) return;
   const { phase } = job;
+  if (phase === 'toolChange') t.set({ job: { ...job, toolChange: { ...job.toolChange!, zeroRead: true } } });
   const ended = phase === 'done' || phase === 'stopped' || phase === 'failed';
   if (phase === 'ready' || phase === 'blocked' || ended) {
     const refresh = ended && !job.axisReadings;

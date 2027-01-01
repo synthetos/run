@@ -11,7 +11,7 @@ import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { type LiveView, type WorkspaceModel } from '../../model.ts';
 import { liveAxes, motionUi, offsetsView, type MotionUi, type OffsetsView } from '../../motion.ts';
 import { coord, UNKNOWN } from '../../status.ts';
-import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, zeroBlocked } from '../../toolChangeControls.ts';
+import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero, zeroBlocked } from '../../toolChangeControls.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 import { unsentNote } from './unsentNote.ts';
 
@@ -90,7 +90,8 @@ function offsetsReadouts({ view, ui, send }: { readonly view: LiveView | null; r
   const off = offsetsView(view);
   const system = off.system ?? 'G54';
   const dro = view?.message?.dro.axes ?? [];
-  const work = (a: MotionAxis): number | null => dro.find((d) => d.axis === a)?.work ?? null;
+  const zero = toolZero(view?.message?.snapshot);
+  const work = (a: MotionAxis): number | null => (zero === null ? dro.find((d) => d.axis === a)?.work : zero.work?.[a]) ?? null;
   const enabled = ui.enabled && send !== undefined;
   return { enabled, system, off, work };
 }

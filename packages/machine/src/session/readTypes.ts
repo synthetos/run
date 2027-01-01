@@ -92,7 +92,12 @@ export interface ChangeReceipt {
   readonly epoch: number;
 }
 
-export interface PendingRead {
+/** Which poll cycle a read or a record belongs to (none: not a read of a cycle). Answers of two cycles never make up one. */
+export interface OfCycle {
+  readonly cycle?: number | undefined;
+}
+
+export interface PendingRead extends OfCycle {
   /** Local proof that this mfo request was queued after the last override answer or job end. */
   readonly feedCheck?: { readonly at: number };
   /** One of the reads after a job (jobOffsets.ts): a press goes before it (afterJobReads.ts). */
@@ -178,6 +183,10 @@ export interface Expected extends PendingRead {
   readonly late: boolean;
   /** A late G-code line: complete polls at rest since, in a row. The second one drops it as lost (owedLines.ts). */
   readonly restPolls?: number;
+  /** When it was written (a job line has none: it has no answer timer). */
+  readonly writtenAt?: number;
+  /** The next read of a Stop job may go out before this one is answered (stopReads.ts). Its answer still counts. */
+  readonly passed?: true;
   /** A timed-out move or closing line which needs a verified stop barrier. */
   readonly stopBarrier?: true;
 }

@@ -6,6 +6,7 @@ import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { ConsoleAnswer } from '../live/consoleRead.ts';
 import { jobStreaming } from '../live/consoleRead.ts';
 import { allowedRead, readableTokens, replyRows, statusText } from '../console/words.ts';
+import { toolZero } from '../workspace/toolChangeControls.ts';
 import type { TerminalContext } from './translate.ts';
 import type { BoardModes } from './preview.ts';
 import type { TypedMoveNotice } from './format.ts';
@@ -18,18 +19,25 @@ function scalar(s: Snapshot, token: string): number | undefined {
   return v !== undefined && v.status === 0 && typeof v.value === 'number' ? v.value : undefined;
 }
 
+/** The active system (1..6). A typed zero goes the way of the button: at a tool change, to the system the file goes on in. */
+function systemInUse(s: Snapshot | null): number | null {
+  const zero = toolZero(s);
+  if (zero !== null) return Number(zero.system.slice(1)) - 53;
+  const coor = s?.live.coor;
+  return coor !== undefined && Number.isInteger(coor) && coor >= 1 && coor <= 6 ? coor : null;
+}
+
 /** The translator's context for this snapshot (null: no board connected or classified). */
 export function terminalContext(s: Snapshot | null): TerminalContext {
   const connected = s !== null && s.base !== 'NOT_CONNECTED';
   const dialect = connected ? (s.classification?.dialectId ?? null) : null;
-  const coor = s?.live.coor;
   const feed = s === null ? undefined : scalar(s, 'feed');
   return {
     readDecision: dialect === null ? null : allowedRead(dialect),
     jobStreaming: jobStreaming(s),
     dialect,
     readable: readableTokens(dialect).map((t) => t.token),
-    activeSystem: coor !== undefined && Number.isInteger(coor) && coor >= 1 && coor <= 6 ? coor : null,
+    activeSystem: systemInUse(s),
     // The session decides again with a fresh read; here only to give the plain refusal before anything is sent.
     feedInEffect: feed !== undefined && feed > 0 && s !== null && scalar(s, 'unit') === 1,
   };

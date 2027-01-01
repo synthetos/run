@@ -75,11 +75,10 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   if (index < 0) return;
   const missed = t.s.expected[index] as Expected;
   if (missed.receipt) failReadback(t, missed, at);
-  // A single transport timer covers both phone pieces. By this timeout the
-  // travel deadline has passed. Neither lost reply may strand the stop polls.
-  t.set({ expected: t.s.expected.map((e, i) =>
-    i === index || (missed.phonePieceAt !== undefined && e.phonePieceAt !== undefined)
-      ? { ...e, late: true } : e) });
+  // A read that went past it (stopReads.ts) is given up with it: the link has been silent for the whole time. So are
+  // both phone pieces: one timer covers them, the travel deadline has passed by now, and neither lost reply may
+  // strand the stop polls.
+  t.set({ expected: t.s.expected.map((e) => (e.purpose === 'job' ? e : { ...e, late: true })) });
   if (missed.purpose === 'splice' || missed.purpose === 'probe') {
     // A busy or silent board (PN §2.3 step 0): only stop-class bytes from now on.
     giveUpAfterStop(t);
