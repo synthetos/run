@@ -101,3 +101,14 @@
 .job-view .dock .gcode-tools:has(.warn) { flex-wrap: wrap; }
 .job-view .dock .gcode-bp-note.warn { display: block; flex-basis: 100%; }
 .job-view .dock .gcode-tools:has(.warn) .gcode-bp-note:not(.warn) { display: none; }
+
+@media (min-width: 651px) {
+  /* Reserve room for the dock tabs, G-code tools and at least two file lines. */
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has([data-job-panel="check"]:not([hidden])):has(.preview-list):not(:has(.dock[data-dock-sized])) {
+    grid-template-rows: minmax(0,auto) minmax(144px,1fr);
+  }
+  .job-view .job-panel-scroll:has([data-job-panel="zero"]:not([hidden])) { padding-bottom: 38px; }
+  .job-view:not([data-preview-expanded="true"]) .job-grid .job-work-panel:has([data-job-panel="zero"]:not([hidden])) { max-height: calc(100vh - 220px); }
+  .job-view .zero-panel .zero-map { max-width: 248px; }
+  .job-view .zero-height, .job-view .zero-issue { padding-block: 3px; }
+}
