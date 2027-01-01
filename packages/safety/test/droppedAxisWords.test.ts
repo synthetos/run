@@ -4,7 +4,7 @@
  *
  * 450.07 to 450.09 (TinyG firmware/tinyg/gcode_parser.c at tag 450.09; `_execute_gcode_block` is the same in all three):
  * one line has one `next_action` (:47), and only NEXT_ACTION_DEFAULT moves (:731).
- * G4 sets it at :359 and dwells at :691; G92.1, G92.2 and G92.3 run at :727-729 without a target.
+ * G4 sets it at :359 and dwells at :691. G28.1 (:714), G30.1 (:716), G92.1, G92.2 and G92.3 (:727-729) take no target.
  */
 import { DIALECTS, TINYG_440, TINYG_EN } from '@synthetos/protocol';
 import { expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import { blocks, run } from './sanitizeHelpers.ts';
 const messages = (file: string, board = TINYG_EN) => run(file, board).report.entries.filter((e) => e.severity === 'block')
   .map(({ line, rule, message }) => ({ line, rule, message }));
 
-it.each(['G4', 'G92.1', 'G92.2', 'G92.3'])('X beside %s is refused, on its line', (code) => {
+it.each(['G4', 'G28.1', 'G30.1', 'G92.1', 'G92.2', 'G92.3'])('X beside %s is refused, on its line', (code) => {
   const words = code === 'G4' ? 'G4 P1' : code;
   const refused = [{ line: 2, rule: 'modal-conflict', message: `X is beside ${code}. The board would skip the move. Put ${code} on its own line.` }];
   expect(messages(`G1 X10 F600\nG1 X50 ${words}\nX20`)).toEqual(refused);
