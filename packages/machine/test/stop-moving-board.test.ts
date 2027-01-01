@@ -28,7 +28,7 @@ async function stopAfterCut(after: number, jv: number) {
   h.endpoint.reconnect();
   h.endpoint.hostWrite(FIRST_BYTES);
   await h.run(250);
-  void h.session.connect(PORT, { interruptedJobs: new Set([id]) });
+  void h.session.connect(PORT, { interruptedJobs: new Map([[id, null]]) });
   await h.run(900);
   const stoppedAsking = h.session.state.probe?.stoppedByMotion === true && h.session.state.classification === null;
   expect(h.device.snapshot().spindle).not.toBe('off');

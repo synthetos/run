@@ -76,6 +76,12 @@ export function axisHomedHere(s: SessionState, axis: string): boolean {
 
 const axes = ['x', 'y', 'z', 'a'] as const;
 
+/** The board says that it does not move this axis: it is disabled or inhibited there. Not read is not off. */
+export function axisOff(s: SessionState, a: JogAxis): boolean {
+  const mode = axisMode(s, a);
+  return mode === 0 || mode === 2;
+}
+
 export function rotaryConfigured(s: SessionState): boolean {
   const r = s.rotary;
   return r?.epoch === s.epoch && !!r.board && r.board === s.identity?.id;

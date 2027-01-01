@@ -27,7 +27,7 @@ async function cutOff(recorded: boolean, eeprom?: Readonly<Record<string, number
   h.session.acknowledgeLost();
   h.endpoint.reconnect();
   await h.run(100);
-  void h.session.connect(PORT, { interruptedJobs: new Set(recorded ? [id] : ['another board']) });
+  void h.session.connect(PORT, { interruptedJobs: new Map([[recorded ? id : 'another board', null]]) });
   await h.run(3000);
   expect(h.transports).toHaveLength(2);
   return { h };
