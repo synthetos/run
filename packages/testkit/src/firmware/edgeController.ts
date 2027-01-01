@@ -1,7 +1,8 @@
 /** Scheduling and command dispatch for the edge-next model. */
 import '../marker.ts';
 import { TICK_MS } from './common.ts';
-import { readline } from './edgeReader.ts';
+import { deferredSave } from './edgeOffsetSave.ts';
+import { noteLoss, readline } from './edgeReader.ts';
 import { interruptedSearch, isAlarmed, alarm, requestFeedhold, requestEndHold, requestQueueFlush, feedholdSequencing } from './edgeMachine.ts';
 import { gcodeParser } from './edgeGcode.ts';
 import { jsonParser } from './edgeJson.ts';
@@ -27,8 +28,13 @@ function tick(board: EdgeState): void {
     board.tickTimer = boardClock(board).setTimeout(() => tick(board), Math.max(0, board.eepromBusyUntil - boardTime(board)));
     return;
   }
+  if (board.listening !== undefined) return; // the end of the 100 ms wakes the loop (edgeOffsetSave.ts)
+  if (board.lostInSave) {
+    board.lostInSave = false;
+    noteLoss(board);
+  }
   for (let i = 0; i < 256; i++) {
-    if (!pass(board)) break;
+    if (!pass(board) || board.listening !== undefined) break;
   }
   if (controllerBusy(board)) board.tickTimer = boardClock(board).setTimeout(() => tick(board), TICK_MS);
   else scheduleHeartbeat(board);
@@ -54,6 +60,7 @@ function controllerBusy(board: EdgeState): boolean {
     board.pool.length > 0 ||
     board.charHeld !== null ||
     board.gapReport ||
+    board.offsetsOwed ||
     board.motion.queue.length > 0 ||
     board.motion.current() !== null ||
     (board.hold !== HOLD.OFF && board.hold !== HOLD.HOLD) ||
@@ -85,6 +92,8 @@ function pass(board: EdgeState): boolean {
   const probe = board.probe.callback(); // cm_probe_callback(), EAGAIN while busy or after a stage (@cite EN controller.c:194)
   if (probe === 'stepped') return true;
   if (probe === 'busy') return board.progress !== before;
+  deferredSave(board);
+  if (eepromBusy(board)) return false;
   if (defer || !syncToMotion(board)) return board.progress !== before;
   // @behaviour EN-PLANNER: a line is read only with 12 free buffers (@cite EN controller.c:620-626)
   if (board.motion.available() < PLANNER_HEADROOM) return board.progress !== before;

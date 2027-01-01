@@ -25,6 +25,10 @@ export function powerUp(board: EdgeState, printBanners: boolean): void {
   board.motorOffTimer = undefined;
   board.hbTimer = undefined;
   board.bootAt = boardTime(board);
+  if (board.listening !== undefined) clock.clearTimeout(board.listening);
+  board.listening = undefined;
+  board.offsetsOwed = false;
+  board.lostInSave = false;
   resetRam(board);
   const fresh = loadSettings(board);
   if (!printBanners) {
