@@ -1,6 +1,6 @@
 /**
  * The offset in force, proven at rest: machine minus work position. It holds the saved offset, the G92 and a tool
- * length, and it is right after a job's M30, when `ofs` still prints that job's (schema offsetAddsUp).
+ * length, and it is right after the M30 of a job in G55, when `ofs` still prints that job's (schema offsetAddsUp).
  *
  * The proof is three reads in this order, `mpo`, `pos`, `mpo`, with the same machine position before and after the
  * work position, and nothing but reads written since the first. Then the `pos` read keeps that machine position

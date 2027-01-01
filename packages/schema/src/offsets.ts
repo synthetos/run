@@ -8,9 +8,9 @@ const SUM_INCH_MM = 0.03;
 
 /**
  * The one rule for what the board's total offset (`ofs`) is worth, all in mm: it counts only while it is the sum of its
- * parts, the saved offset of the board's system and the G92. After the M30 of a job in another system, or with a G92,
+ * parts, the saved offset of the board's system and the G92. After the M30 of a job in another system than G54
  * the board prints that job's `ofs` until its next G-code line, while `coor` and `g92` are right (bench 201, 450.08,
- * 2026-12-31). A tool length kept from a job (G43.1) is in `ofs` too, and cannot be told from an old value.
+ * 2026-12-31). After a job with a G92 it is right. A tool length kept from a job (G43.1) is in `ofs` too, and cannot be told from an old value.
  */
 export function offsetAddsUp(total: Xyz, parts: readonly Xyz[], inInches: boolean): boolean {
   const tolerance = inInches ? SUM_INCH_MM : SUM_MM;

@@ -249,7 +249,7 @@ for (const inch of [false, true]) it(`a board in ${inch ? 'inches' : 'mm'}: each
 
 it.each([
   ['after the M30 of a job in G55', readings(1, [-4.978, -6.606, 0], [0, 0, 0])],
-  ['after the M30 of a job with a G92', readings(1, [5, 11, 0], [0, 0, 0])],
+  ['with a total no reading explains', readings(1, [5, 11, 0], [0, 0, 0])],
   ['right after a G92, while ofs is the plain zero', readings(1, [3, 11, 0], [2, 0, 0])],
   ['with a tool length kept from the last job', readings(1, [3, 11, 2], [0, 0, 0])],
   ['in inches, a hundredth of an inch apart', readings(1, [3.254, 11, 0], [0, 0, 0], true)],
@@ -271,14 +271,16 @@ it('a G92 that was not read leaves nothing to compare, and the numbers stay', ()
   expect(cutZeroText(cut)).toBe('X 3.000 Y 11.000 Z 0.000 (machine)');
 });
 
-it('after the M30 of a job with a G92, on the simulated board: nothing is compared until a zero is set', async () => {
-  const text = G54.replace('G1 Z-1', 'G92 X5\nG1 Z-1');
+it.each([
+  ['in G55: nothing is compared until a zero is set', G54.replace('G54', 'G55'), false],
+  ['with a G92: compared at once, the board has cleared it', G54.replace('G1 Z-1', 'G92 X5\nG1 Z-1'), true],
+])('after the M30 of a job %s', async (_name, text, compared) => {
   const r = await rig(text);
   await r.run();
   const next = { systems: ['G54'], known: true } as const;
   const now = () => r.h.session.snapshot as unknown as Snapshot;
-  expect(cutZero(now(), next).known).toBe(false);
-  expect(boardZeroCheck(now(), OLD_G54, next).zero).toMatchObject({ comparable: false });
+  expect(cutZero(now(), next).known).toBe(compared);
+  if (!compared) expect(boardZeroCheck(now(), OLD_G54, next).zero).toMatchObject({ comparable: false });
   await r.zero('x', 'y', 'z');
   expect(zeroedHere(now(), next)).toBe(true);
   expect(cutZero(now(), next).known).toBe(true);
