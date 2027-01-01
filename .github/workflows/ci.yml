@@ -397,16 +397,16 @@ jobs:
         run: pnpm --filter @synthetos/e2e canary
 
   e2e-fake-serial-shard:
-    name: e2e-fake-serial-shard (${{ matrix.shard }}/6)
+    name: e2e-fake-serial-shard (${{ matrix.shard }}/8)
     needs: [build]
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-24.04
     # Playwright assigns whole files in order. Give fewer tests to the early shards
-    # with real-time bootloader and flash waits. Run 52930716115 suggests about
-    # 11 minutes of tests for the slowest of six, leaving room for a slow machine within 20.
+    # with real-time bootloader and flash waits. The times of 2027-01-01 (75 minutes in all) suggest
+    # about 11 minutes of tests for the slowest of eight, leaving room for a slow machine within 20.
     timeout-minutes: 20
     permissions:
       contents: read
@@ -473,8 +473,8 @@ jobs:
       - name: Playwright fake-serial suite against wrangler dev serving the test artifact
         env:
           SHARD: ${{ matrix.shard }}
-          PWTEST_SHARD_WEIGHTS: "2:3:4:6:6:4"
-        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/6"
+          PWTEST_SHARD_WEIGHTS: "4:3:4:6:6:7:7:5"
+        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/8"
 
   e2e-fake-serial:
     name: e2e-fake-serial
