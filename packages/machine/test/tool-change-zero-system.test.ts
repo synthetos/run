@@ -153,6 +153,55 @@ describe('what the page is told', () => {
   });
 });
 
+describe('"Z was zeroed here" is for that stop only', () => {
+  const TEXT = file(...CUT('G54'));
+  const change = (h: Harness) => h.session.snapshot.job?.toolChange;
+  const atTool = (h: Harness, tool: number) => runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange' && change(h)?.tool === tool);
+
+  it('the second tool change of a job starts without it', async () => {
+    const h = await zeroedAtChange(file(...CUT('G54'), 'M5', 'T2 M6', 'S1000 M3', ...CUT('G54')));
+    expect(change(h)).toMatchObject({ tool: 1, zeroed: true });
+    const answer = h.session.resumeChecked({ intent: 'resume' });
+    await h.run(5);
+    expect(await answer).toEqual({ allowed: true });
+    expect(await atTool(h, 2)).toBe(true);
+    await h.run(1000);
+    expect(change(h)?.zeroed).toBeUndefined();
+  });
+
+  it('after Stop job the same file starts without it', async () => {
+    const h = await zeroedAtChange(TEXT);
+    expect(change(h)?.zeroed).toBe(true);
+    expect(h.session.request({ intent: 'stopJob' })).toEqual({ allowed: true });
+    await h.run(12_000);
+    expect(h.session.snapshot.job?.phase).toBe('stopped');
+    await start(h, TEXT);
+    expect(await atTool(h, 1)).toBe(true);
+    await h.run(1000);
+    expect(change(h)?.zeroed).toBeUndefined();
+  });
+
+  it('after a reset of the board the same file starts without it', async () => {
+    const h = await zeroedAtChange(TEXT);
+    expect(change(h)?.zeroed).toBe(true);
+    h.device.receive(0x18, false);
+    await h.run(4000);
+    expect(h.session.snapshot.job?.phase).toBe('failed');
+    h.session.request({ intent: 'ackFault' });
+    await h.run(5000);
+    expect(h.session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    await h.run(5000);
+    expect(h.session.snapshot.overlays).toEqual([]);
+    // After a restart the zeros are set again before Start.
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+    await h.run(3000);
+    await start(h, TEXT);
+    expect(await atTool(h, 1)).toBe(true);
+    await h.run(1000);
+    expect(change(h)?.zeroed).toBeUndefined();
+  });
+});
+
 it('a zero the board never got is not called done: no number, no Resume, and the next press works', async () => {
   // At the touch G55, the active system, reads 0 already: that says nothing about G54.
   const h = await atChange(file(...CUT('G54')), ['G10 L2 P1 Z-10', 'G10 L2 P2 Z-5', 'G55']);
