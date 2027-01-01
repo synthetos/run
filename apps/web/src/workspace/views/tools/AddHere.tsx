@@ -2,9 +2,6 @@
 import { useState } from 'preact/hooks';
 import { ToolModal } from './ToolModal.ts';
 
-export function canAddHere(): boolean {
-  return typeof location !== 'undefined' && ['staging.run.synthetos.com', 'localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-}
 
 /** Use the library's draft and validation. Only a successful save answers the question. */
 export function AddHere({ pick, check = false }: { pick: (number: string) => void; check?: boolean }) {
