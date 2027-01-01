@@ -54,8 +54,8 @@ const looked = ({ up, at }: PositionCount): RunningTime | undefined => (up === u
 
 /** What the browser keeps for this board. */
 export function zeroRecord(count: PositionCount): ZeroRecord {
-  const { zeros, switchZeros, shifted, frame, seen } = count;
-  return { zeros, switchZeros, ...(shifted ? { shifted } : {}), frame, look: seen ?? looked(count) };
+  const { zeros, switchZeros, shifted, frame, inhibited, seen } = count;
+  return { zeros, switchZeros, ...(shifted ? { shifted } : {}), frame, ...(inhibited?.length ? { inhibited } : {}), look: seen ?? looked(count) };
 }
 
 /**
@@ -82,7 +82,8 @@ function recall(s: SessionState, key: string): PositionCount {
   }
   const check = own ? own.check : s.overlays.includes('UNKNOWN') ? 'pending' : undefined;
   const frame = (own?.frame ?? []).filter((axis) => record === undefined || record.frame.includes(axis));
-  return { ...own, ...here, shifted: (record ?? own)?.shifted, check, zeros, frame, seen: record?.look };
+  const { shifted, inhibited } = record ?? own ?? COUNT_TRUSTED;
+  return { ...own, ...here, shifted, check, zeros, frame, inhibited, seen: record?.look };
 }
 
 /** The connection ends. The board was on until its last line, also through a long job without heartbeats. */
@@ -143,20 +144,21 @@ export function runningTimeRead(t: CountTx, value: unknown, at: number): void {
   const check = proven && !restartedHere ? undefined : 'refused';
   t.set({ positionCount: {
     ...known, up, at, epoch: t.s.epoch, check, look: undefined, seen: undefined,
-    zeros: zerosSince(t.s, { verdict, up, at }), frame: verdict === 'same' ? known.frame : [],
+    ...since(t.s, { verdict, up, at }), frame: verdict === 'same' ? known.frame : [],
   } });
 }
 
 /**
  * On a new connection the last look from any page of this browser decides. Without a proof that the board stayed on
- * since, its zeros are open; a board never looked at before has none to open.
+ * since, its zeros are open; a board never looked at before has none to open. After a restart the position and the
+ * step counts both began at 0, so an axis inhibited before it is none now.
  */
-function zerosSince(s: SessionState, { verdict, up, at }: { readonly verdict: Verdict; readonly up: number | undefined; readonly at: number }): OpenZeros {
-  const { id, epoch, seen, zeros } = s.positionCount;
+function since(s: SessionState, { verdict, up, at }: { readonly verdict: Verdict; readonly up: number | undefined; readonly at: number }): Pick<PositionCount, 'zeros' | 'inhibited'> {
+  const { id, epoch, seen, zeros, inhibited } = s.positionCount;
   const last = epoch !== s.epoch && id?.trim() ? seen ?? looked(s.positionCount) : undefined;
-  const since = last ? byRunningTime(last, up, at) : verdict;
-  if (since === 'restarted') return restarted(zeros);
-  return last && since === 'unknown' ? opened(zeros, ZERO_AXES, 'doubt') : zeros;
+  const now = last ? byRunningTime(last, up, at) : verdict;
+  if (now === 'restarted') return { zeros: restarted(zeros), inhibited: undefined };
+  return { zeros: last && now === 'unknown' ? opened(zeros, ZERO_AXES, 'doubt') : zeros, inhibited };
 }
 
 /**

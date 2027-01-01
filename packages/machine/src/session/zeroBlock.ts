@@ -64,8 +64,11 @@ export interface CountView {
   readonly zeros: OpenZeros;
   /** What keeps the loaded file from starting. */
   readonly start: ZeroBlock | null;
+  /** The axes that were inhibited since their position was last established (inhibitedAxes.ts); absent without one. */
+  readonly inhibited?: readonly string[];
 }
 
 export function countView(s: SessionState): CountView {
-  return { trusted: s.positionCount.check === undefined, zeros: withShiftedZeros(s), start: startBlock(s, s.job?.report) };
+  const { check, inhibited } = s.positionCount;
+  return { trusted: check === undefined, zeros: withShiftedZeros(s), start: startBlock(s, s.job?.report), ...(inhibited?.length ? { inhibited } : {}) };
 }

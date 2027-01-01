@@ -22,6 +22,7 @@ import { manualWriteRefusal } from './spindleGuard.ts';
  */
 import { lookWritableIn } from './afterSilence.ts';
 import { rotaryAvailable } from './homedAxes.ts';
+import { unsureMotors } from './inhibitedAxes.ts';
 import { BYTE, SPLICE_GUARD_LINE } from '@synthetos/protocol';
 import { allowed, type Intent, type Release } from '@synthetos/safety';
 import { LINE_INTENTS, motionLineKind, type MotionLineKind } from './motionLines.ts';
@@ -362,5 +363,8 @@ function clearStillAllowed(current: SessionState, emitted: SessionState): boolea
 function rotaryDenied(current: SessionState, emitted: SessionState, bytes: Uint8Array, intent: Intent): boolean {
   if (intent !== 'jog' && intent !== 'home' && intent !== 'setMachinePosition') return false;
   if (!bytes.includes(65)) return false; // A in the checked, uppercase motion grammar
-  return current.rotary !== emitted.rotary || !rotaryAvailable(current);
+  if (current.rotary !== emitted.rotary) return true;
+  // G28.3 moves nothing. An A that was inhibited stops every motion until its position is set, also without a machine.
+  if (intent === 'setMachinePosition' && unsureMotors(current).includes('a')) return false;
+  return !rotaryAvailable(current);
 }

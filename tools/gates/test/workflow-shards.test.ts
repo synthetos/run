@@ -35,17 +35,17 @@ describe('fake serial gates', () => {
     ['digest', 'sha256sum --check --strict', 'echo'],
     ['manifest', 'verify site', 'verify wrong'],
     ['seam', 'diff-cli.ts', 'other.ts'],
-    ['missing shard', '[1, 2, 3, 4, 5, 6]', '[1, 2, 4, 5, 6]'],
-    ['duplicate shard', '[1, 2, 3, 4, 5, 6]', '[1, 2, 3, 4, 5, 5]'],
+    ['missing shard', '[1, 2, 3, 4, 5, 6, 7, 8]', '[1, 2, 4, 5, 6, 7, 8]'],
+    ['duplicate shard', '[1, 2, 3, 4, 5, 6, 7, 8]', '[1, 2, 3, 4, 5, 6, 7, 7]'],
     ['exclude', 'matrix:', 'matrix:\n        exclude: [{shard: 2}]'],
-    ['include', 'matrix:', 'matrix:\n        include: [{shard: 7}]'],
+    ['include', 'matrix:', 'matrix:\n        include: [{shard: 9}]'],
     ['fail fast', 'fail-fast: false', 'fail-fast: true'],
-    ['denominator', '--shard="$SHARD/6"', '--shard="$SHARD/5"'],
-    ['fixed shard', '--shard="$SHARD/6"', '--shard=1/6'],
-    ['missing weights', 'PWTEST_SHARD_WEIGHTS: "2:3:4:6:6:4"', ''],
-    ['wrong weight count', '2:3:4:6:6:4', '2:3:4:6:6'],
+    ['denominator', '--shard="$SHARD/8"', '--shard="$SHARD/7"'],
+    ['fixed shard', '--shard="$SHARD/8"', '--shard=1/8'],
+    ['missing weights', 'PWTEST_SHARD_WEIGHTS: "4:3:4:6:6:7:7:5"', ''],
+    ['wrong weight count', '4:3:4:6:6:7:7:5', '4:3:4:6:6:7:7'],
     ['longer timeout', 'timeout-minutes: 20', 'timeout-minutes: 21'],
-    ['changed weights', '2:3:4:6:6:4', '1:1:1:1:1:1'],
+    ['changed weights', '4:3:4:6:6:7:7:5', '1:1:1:1:1:1:1:1'],
     ['wrong env', 'SHARD: ${{ matrix.shard }}', 'SHARD: 1'],
     ['missing env', 'SHARD: ${{ matrix.shard }}', ''],
     ['command', 'e2e:fake-serial --', 'e2e:other --'],
@@ -95,7 +95,7 @@ it.each(['failure', 'cancelled', 'skipped', 'success'])('checks the aggregate sh
 });
 
 it('keeps weights confined to the fake-serial test step', () => {
-  const env = 'PWTEST_SHARD_WEIGHTS: "2:3:4:6:6:4"';
+  const env = 'PWTEST_SHARD_WEIGHTS: "4:3:4:6:6:7:7:5"';
   for (const source of [
     `env:\n  ${env}\n${ci}`,
     change('verify-static', 'run: pnpm lint', `env:\n          ${env}\n        run: pnpm lint`),
@@ -115,7 +115,7 @@ it('checks the installed Playwright CLI still reads the shard weights', () => {
 });
 
 it('keeps the matrix expression out of the shard shell', () => {
-  const changed = change(shard, '--shard="$SHARD/6"', '--shard=${{ matrix.shard }}/6');
+  const changed = change(shard, '--shard="$SHARD/8"', '--shard=${{ matrix.shard }}/8');
   expect(checkWorkflow('ci.yml', changed).map(f => f.rule)).toContain('expression-in-run');
 });
 

@@ -80,7 +80,7 @@ it('a store that was refused the write does not stop the next one', async () => 
 
 const EMPTY = { zeros: {}, switchZeros: {}, frame: [] };
 
-it.each([null, {}, { zeros: {} }, { ...EMPTY, zeros: 1 }, { ...EMPTY, frame: 1 }, { ...EMPTY, shifted: 1 }, { ...EMPTY, look: { up: 'x', at: 1 } }, { ...EMPTY, look: { up: 1 } }])('a record that is not one (%j) stops the connection, like the homing records', async (broken) => {
+it.each([null, {}, { zeros: {} }, { ...EMPTY, zeros: 1 }, { ...EMPTY, frame: 1 }, { ...EMPTY, shifted: 1 }, { ...EMPTY, inhibited: 1 }, { ...EMPTY, look: { up: 'x', at: 1 } }, { ...EMPTY, look: { up: 1 } }])('a record that is not one (%j) stops the connection, like the homing records', async (broken) => {
   const store = new Map([['v8', broken]]) as unknown as Store;
   await expect(new ZeroRecords(store).load()).rejects.toThrow('safety record');
 });
