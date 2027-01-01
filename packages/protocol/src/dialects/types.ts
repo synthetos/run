@@ -296,7 +296,7 @@ export interface DialectTransport {
  * A preflight block rule, as data for the sanitiser (P0-10, SAFETY §4.7).
  * Every rule has a stable id for reports and a reason with its source.
  */
-export type GcodeRule =
+export type GcodeRule = { readonly fix: string; readonly explanation?: string } & (
   /** Non-whitespace after a comment opener, or an unclosed `(`: TinyG drops it silently. */
   | { readonly id: string; readonly kind: 'textAfterComment'; readonly reason: string }
   /** Any block containing this code (`G28.4`, `G93`, `M201.3`, `M100`). */
@@ -320,7 +320,7 @@ export type GcodeRule =
       readonly max: number;
       readonly counted: readonly string[];
       readonly reason: string;
-    };
+    });
 
 export interface DialectGcode {
   /** G10 L values allowed; any other L is blocked. */

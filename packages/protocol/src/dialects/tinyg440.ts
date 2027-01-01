@@ -140,26 +140,44 @@ export const TINYG_440: Dialect = deepFreeze<Dialect>({
     blocked: [
       {
         id: 'text-after-comment',
+        fix: 'Move the commands after the comment onto a separate line.',
+        explanation: 'Commands follow a comment on this line, but this firmware ignores them',
         kind: 'textAfterComment',
         reason: 'Comments end the block, so text after one is silently dropped (PN §9.3; OLD-PN §9.1, TG gcode_parser.c:98, :108-109).',
       },
       {
         id: 'g18-arc',
+        fix: 'Export the XZ arc as short straight moves for this firmware.',
         kind: 'arcInPlane',
         plane: 'G18',
         reason: 'G18 arcs run in the non-standard direction (E029), so the preview would be wrong (PN §9.3).',
       },
       {
         id: 'g28-g30-g20-g91',
+        fix: 'Replace this return move with explicit moves in a supported units and distance mode.',
         kind: 'codeUnderModal',
         codes: ['G28', 'G30'],
         modes: ['G20', 'G91'],
         reason: 'G28/G30 are broken under G20 or G91 (E039, PN §9.3).',
       },
-      { id: 'g28.4', kind: 'code', code: 'G28.4', reason: 'G28.4 rewrites the machine position (E055, PN §9.3).' },
-      { id: 'e-word', kind: 'word', letter: 'E', reason: '`E` is read as an exponent (E159, PN §9.3).' },
+      {
+        id: 'g28.4',
+        fix: 'Remove G28.4; establish the machine position through the supported homing controls.',
+        explanation: 'G28.4 changes the recorded machine position without homing, so later moves could go to the wrong place',
+        kind: 'code', code: 'G28.4',
+        reason: 'G28.4 rewrites the machine position (E055, PN §9.3).',
+      },
+      {
+        id: 'e-word',
+        fix: 'Remove E words or export with a postprocessor for this controller.',
+        explanation: 'E is read as part of a number rather than as an axis or command on this firmware',
+        kind: 'word', letter: 'E',
+        reason: '`E` is read as an exponent (E159, PN §9.3).',
+      },
       {
         id: 'e088-queued-per-line',
+        fix: 'Put queued commands on separate lines, with at most three queued commands plus motion per line.',
+        explanation: 'This line queues too many controller actions at once and can shut the controller down',
         kind: 'queuedCommandsPerLine',
         max: 3,
         // PN §9.3 lists S, T, M3-M9, G4 and G54-G59. The 440.21 source also queues one buffer for each of
@@ -174,6 +192,8 @@ export const TINYG_440: Dialect = deepFreeze<Dialect>({
       },
       {
         id: 'g93',
+        fix: 'Export with G94 feed per minute instead of G93 inverse-time feed.',
+        explanation: 'Run cannot verify the requested speed with G93 inverse-time feed on this firmware',
         kind: 'code',
         code: 'G93',
         reason: 'Inverse time is broken (E130); blocked on both TinyG dialects until B-E130 closes (PN §9.3).',
