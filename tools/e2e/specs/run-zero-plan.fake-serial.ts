@@ -4,7 +4,7 @@
  * once it is set (here with Set machine zero here), it says how far, in mm and in words. It never says "No plan is
  * recorded" while Place job has a planned zero, and C31 names the plan.
  */
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
 import { connect, open, phase, PORT, session, start, zigzag } from './jobFlow.ts';
@@ -66,7 +66,7 @@ async function startQuestion(page: Page): Promise<Locator> {
 }
 
 /** X 5 mm off, the board put in G55, and X, Y and Z zeroed there. G54 keeps its zero at 0. */
-async function zeroedInG55(page: Page): Promise<void> {
+async function zeroedInG55(page: Page): Promise<Worker> {
   const worker = await connect(page);
   for (const command of [{ op: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 600 }, { op: 'selectCoord', system: 2 }, { op: 'setZero', axes: ['x', 'y', 'z'] }]) {
     const reply = await motion(worker, command);
@@ -74,6 +74,7 @@ async function zeroedInG55(page: Page): Promise<void> {
     // At rest, with the read-back in.
     await expect.poll(() => session(worker)).toMatchObject({ base: 'IDLE_UNHOMED', motion: null, live: { xyzAt: expect.any(Number) } });
   }
+  return worker;
 }
 
 test('a zero set in G55 is not the zero of a file that cuts in G54: the row stays, and Start names G54 and its numbers', async ({ page }) => {
@@ -114,8 +115,7 @@ for (const [name, head, rows] of [
 
 test('after a job in G55 the board still prints its offset: a G54 file is not compared with it, and a Zero settles it', async ({ page }) => {
   test.setTimeout(90_000);
-  await zeroedInG55(page);
-  const worker = await machineWorker(page);
+  const worker = await zeroedInG55(page);
   await open(page, zigzag(4, [], ['G55']), 'g55.nc');
   await start(page);
   await expect.poll(() => phase(worker), { timeout: 60_000 }).toBe('done');
