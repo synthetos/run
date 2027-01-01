@@ -213,6 +213,7 @@ export const TINYG_440: Dialect = deepFreeze<Dialect>({
       g53UnderG91: 'distance', toolOffsetEndsWithProgram: false,
       controllerName: 'TinyG',
       manualToolChange: false, storedReturn: 'all',
+      dropsAxisWords: [], // not looked at for 440.21
       codes: [
         'G0', 'G1', 'G2', 'G3', 'G4', 'G10', 'G17', 'G18', 'G19', 'G20', 'G21', 'G28', 'G28.1', 'G30', 'G30.1',
         'G40', 'G49', 'G53', 'G54', 'G55', 'G56', 'G57', 'G58', 'G59', 'G61', 'G61.1', 'G64', 'G80',

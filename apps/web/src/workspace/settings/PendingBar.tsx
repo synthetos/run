@@ -5,6 +5,7 @@
  * Review and apply… A read-only board gets none (it gets the notice above
  * the tabs instead). The bar writes nothing.
  */
+import { WriteReason } from './WriteReason.tsx';
 import { h, type ComponentChild } from 'preact';
 import { sameSetting, type PlannedChange } from '@synthetos/schema';
 import { clearDraft, draftStore } from '../boardFacts.ts';
@@ -90,7 +91,7 @@ export function PendingBar({ model }: { readonly model: WorkspaceModel | null })
     high === 0 ? null : h('span', { class: 'tag danger' }, `${high} high risk`),
     one === null ? null : h('span', { class: 'pending-one', 'data-pending-one': '', title: one }, one),
     s.refused === 0 ? null : h('span', { class: 'pending-refused', 'data-pending-refused': '', role: 'status' }, refusedWords(s.refused)),
-    s.blocked === null || s.apply.kind !== 'idle' ? null : h('span', { class: 'pending-why fine' }, s.blocked),
+    s.blocked === null || s.apply.kind !== 'idle' ? null : h('span', { class: 'pending-why fine' }, h(WriteReason,{view,reason:s.blocked})),
     h('span', { class: 'grow' }),
     h(BarActions, { s }),
   );

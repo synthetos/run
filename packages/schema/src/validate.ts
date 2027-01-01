@@ -58,6 +58,8 @@ export interface Issue {
   readonly key: string;
   readonly code: IssueCode;
   readonly message: string;
+  /** Firmware evidence for diagnostics only. Never part of the displayed refusal. */
+  readonly source?: string;
 }
 
 export interface ValidateContext {
@@ -74,8 +76,8 @@ const SW_HOMING_BIT = 0x01;
 /** Switch mode 4 is "probe" on edge-next (EN switch.h:46). */
 const SW_MODE_PROBE = 4;
 
-function issue(key: string, code: IssueCode, message: string): Issue {
-  return Object.freeze({ key, code, message });
+function issue(key: string, code: IssueCode, message: string, source?: string): Issue {
+  return Object.freeze({ key, code, message, ...(source ? { source } : {}) });
 }
 
 function isFiniteNumber(v: unknown): v is number {
@@ -90,22 +92,26 @@ function ownEntries(record: Readonly<Record<string, unknown>>): [string, unknown
 function checkKey(schema: SettingsSchema, key: string, value: unknown): Issue[] {
   if (schema.mode === 'readOnly') return [issue(key, 'readOnlyDialect', `${schema.dialectId} is read-only: nothing is written to this firmware`)];
   const forbidden = forbiddenWriteReason(schema.forbidden, key, value);
-  if (forbidden !== null) return [issue(key, 'forbidden', `"${key}" is never written: ${forbidden}`)];
+  if (forbidden !== null) {
+    // Preserve the rule's explanation, including ordinary parentheses and text after a citation.
+    const reason = forbidden.replace(/ \((?:PN|EN) [^)]*\)/g, '');
+    return [issue(key, 'forbidden', `"${key}" is never written: ${reason}`, forbidden)];
+  }
   const def = schema.settings.get(key);
   if (def === undefined) {
     const canonical = key.trim().toLowerCase();
     if (canonical !== key && schema.settings.has(canonical)) {
       return [issue(key, 'nonCanonicalKey', `"${key}" is not how the firmware spells "${canonical}"; keys are written exactly as the table names them`)];
     }
-    return [issue(key, 'unknownKey', `"${key}" is not a ${schema.dialectId} setting (table ${schema.table.source.name} @ ${schema.table.source.tableCommit})`)];
+    return [issue(key, 'unknownKey', `"${key}" is not a setting on this firmware`, `${schema.table.source.name} @ ${schema.table.source.tableCommit}`)];
   }
-  if (setterClass(def.setter) !== 'value') return [issue(key, 'notWritable', `"${key}" is not a stored setting (${def.setter})`)];
+  if (setterClass(def.setter) !== 'value') return [issue(key, 'notWritable', `"${key}" is not a stored setting`, def.setter)];
   const o = def.overlay;
   if (o === undefined) return [issue(key, 'notReviewed', `"${key}" has no reviewed definition for ${schema.dialectId} yet, so it is not written`)];
   if (typeof value !== 'number') return [issue(key, 'type', `${o.label} must be a number`)];
   if (!Number.isFinite(value)) return [issue(key, 'notFinite', `${o.label} must be a finite number`)];
   if (o.valueType === 'integer' && !Number.isInteger(value)) return [issue(key, 'notInteger', `${o.label} must be a whole number`)];
-  if (o.e158 === true && value <= 0) return [issue(key, 'belowMinimum', `${o.label} must be greater than 0 (the firmware refuses it with 108, E158)`)];
+  if (o.e158 === true && value <= 0) return [issue(key, 'belowMinimum', `${o.label} must be greater than 0`, '108, E158')];
   if (o.values !== undefined && !o.values.some((v) => v.value === value)) {
     return [issue(key, 'enum', `${o.label} must be one of ${o.values.map((v) => `${v.value} (${v.label})`).join(', ')}`)];
   }
@@ -199,15 +205,15 @@ function switchIssues(schema: SettingsSchema, valid: ReadonlyMap<string, number>
         const mx = modes.get(`${a}sx`) as number;
         const homing = (m: number): boolean => (m & SW_HOMING_BIT) !== 0;
         if (homing(mn) && homing(mx)) {
-          issues.push(issue(`${a}sn`, 'multipleHomingSwitches', `${a.toUpperCase()} has a homing switch on both ends; homing refuses that axis (EN cycle_homing.c:265, status 246)`));
+          issues.push(issue(`${a}sn`, 'multipleHomingSwitches', `${a.toUpperCase()} has a homing switch on both ends, so ${a.toUpperCase()} can't be homed.`, 'EN cycle_homing.c:265, status 246'));
         }
       }
       const probes = ['xsn', 'xsx', 'ysn', 'ysx', 'zsn', 'zsx'].filter((k) => modes.get(k) === SW_MODE_PROBE);
       if (probes.length > 1) {
-        issues.push(issue(probes[1] as string, 'multipleProbeInputs', `only one probe input is allowed; ${probes.join(' and ')} are both set to probe (EN switch.c:309-323, status 253)`));
+        issues.push(issue(probes[1] as string, 'multipleProbeInputs', `only one probe input is allowed; ${probes.join(' and ')} are both set to probe`, 'EN switch.c:309-323, status 253'));
       }
       for (const k of ['asn', 'asx']) {
-        if (modes.get(k) === SW_MODE_PROBE) issues.push(issue(k, 'probeOnRotary', `the probe input cannot be on the A axis (EN switch.c:303-306, status 254)`));
+        if (modes.get(k) === SW_MODE_PROBE) issues.push(issue(k, 'probeOnRotary', `the probe input cannot be on the A axis`, 'EN switch.c:303-306, status 254'));
       }
     }
   }
