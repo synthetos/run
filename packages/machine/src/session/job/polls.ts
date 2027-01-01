@@ -4,7 +4,7 @@ import { ACTIVE_PHASES, jobEvent, patchJob, stopLocation } from '../jobState.ts'
 import { MOTION_LIMITS, atRestPolled, beginHold, completedPoll, heldPolled, requestPoll } from '../motion.ts';
 import type { JobState, PolledValues, SessionState } from '../types.ts';
 import { pausedAtBreakpoint } from './atBreakpoint.ts';
-import { boardStopPoll } from './boardStop.ts';
+import { boardStopPoll, pausedAtProgramStop } from './boardStop.ts';
 import { type JobDeps, type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { stopReached } from './outputs.ts';
@@ -110,6 +110,9 @@ function pollDrain(t: JobLayerTx, p: PolledValues, at: number): void {
   return;
 }
 
+/** The Pause found the job at a stop: it is shown there, and Resume does what it does there. */
+const pausedAtStop = (t: JobLayerTx, p: PolledValues, at: number): boolean => pausedAtBreakpoint(t, job(t.s)) || pausedAtProgramStop(t, p, at);
+
 function pollPause(t: JobLayerTx, p: PolledValues, at: number): void {
   const s = t.s;
   const j = job(s);
@@ -128,7 +131,7 @@ function pollPause(t: JobLayerTx, p: PolledValues, at: number): void {
     return;
   }
   t.cancel('job');
-  if (pausedAtBreakpoint(t, j)) return;
+  if (pausedAtStop(t, p, at)) return;
   t.set({ base: 'HELD', notices: { ...t.s.notices, motion: { kind: 'paused', text: s.live.spe === 1 ? 'Paused · spindle still on' : 'Paused', at } } });
   if (j.phase === 'pausing') {
     patchJob(t, { phase: 'paused', repeatOn: null, message: s.live.spe === 1 ? 'Paused · spindle still on' : 'Paused' });
