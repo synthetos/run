@@ -228,6 +228,31 @@ it('a file whose job has ended keeps its result and is checked again', async () 
   expect(job(h)?.report).not.toEqual(before);
 });
 
+it.each(['M5', 'M9'])('%s of a Spindle off during the read-back is lost: the file is no longer ready, and is checked again', async (line) => {
+  const h = await opened();
+  await press(h, CHANGES['G92 zero'][0], 3);
+  await press(h, STOPS.Pause, 0);
+  expect(await runUntil(h, () => h.session.state.motion === null && change(h)?.kind === 'pending', 3000, 1)).toBe(true);
+  const lost = loseOne(h, (text) => text === line);
+  await press(h, STOPS['Spindle off'], 0);
+  expect(await runUntil(h, () => change(h)?.kind === 'failed', 2 * LOST_MS, 1)).toBe(true);
+  expect(lost.lost).toBe(true);
+  expect(change(h)).toMatchObject(UNPROVEN);
+  expect(job(h)?.phase).toBe('loading');
+  await h.run(8000);
+  await expectTrue(h);
+});
+
+it.each([undefined, ...stops])('Set position forgets the work zeros of its axes only (stop: %s)', async (stop) => {
+  const h = await opened();
+  await press(h, { intent: 'setWorkZero', axes: ['x', 'y'] });
+  expect(Object.keys(h.session.state.notices.workZeros?.[1] ?? {})).toEqual(['x', 'y']);
+  await press(h, CHANGES['Set position'][0], 3);
+  if (stop !== undefined) await press(h, STOPS[stop], 0);
+  await h.run(6000);
+  expect(h.session.state.notices.workZeros).toEqual({ 1: { y: expect.any(Number) } });
+});
+
 describe('Set position on an axis homed by its switches', () => {
   async function homed(): Promise<Harness> {
     const h = await boardIn('', SWITCHES);
