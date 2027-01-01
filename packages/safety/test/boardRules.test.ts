@@ -1,4 +1,4 @@
-import { TINYG_EN, type Dialect, type DialectJobGcode } from '@synthetos/protocol';
+import { DIALECTS, TINYG_EN, namedReturn, type Dialect, type DialectJobGcode } from '@synthetos/protocol';
 import { expect, it } from 'vitest';
 import { JobModel } from '../src/sanitize/analyze.ts';
 import { resetProgram } from '../src/sanitize/analyze/outputs.ts';
@@ -32,4 +32,23 @@ it.each([true, false])('resets the tool offset only if the board does (%s)', too
 it('uses the selected controller name in a repair', () => {
   const { entries } = run('$H', board({ controllerName: 'Test board' })).report;
   expect(entries[0]?.message).toContain('a Test board post-processor');
+});
+
+const samples = ['G91 G53 G0 Z1', 'T2 M6', 'G28 X1', 'G43.1 Z1\nM30', 'G93', 'G18 G2 X2 I1 F200'];
+const refused = samples.map(() => ['read-only-dialect']);
+const expected = new Map([
+  ['tinyg-en', [['modal-conflict'], [], [], [], ['g93'], []]],
+  ['tinyg-440', [['modal-conflict'], ['m6-without-c14'], [], ['unsupported-code'], ['g93'], ['g18-arc']]],
+  ['tinyg-449-stock', refused],
+  ['g2core-edge', refused],
+]);
+
+it.each(DIALECTS)('checks the same source files under $id', dialect => {
+  expect(samples.map(line => blocks(run(line, dialect, { start: { ...START, firmwareBuild: 450.07 } })))).toEqual(expected.get(dialect.id));
+});
+
+it('takes the return axis cutoff from the dialect and keeps all axes for unknown builds', () => {
+  const job = board({ storedReturn: { namedFrom: 500 } }).gcode.job;
+  if (!job) throw new Error('Missing job data');
+  expect([undefined, 450.07, 499.99, 500].map(build => namedReturn(job, build))).toEqual([false, false, false, true]);
 });
