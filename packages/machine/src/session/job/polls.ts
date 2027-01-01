@@ -1,4 +1,5 @@
 import { mapStat } from '@synthetos/protocol';
+import { STOP_TEXT } from '@synthetos/safety';
 import { ACTIVE_PHASES, jobEvent, patchJob, stopLocation } from '../jobState.ts';
 import { MOTION_LIMITS, atRestPolled, beginHold, completedPoll, heldPolled, requestPoll } from '../motion.ts';
 import type { JobState, PolledValues, SessionState } from '../types.ts';
@@ -120,7 +121,7 @@ function pollPause(t: JobLayerTx, p: PolledValues, at: number): void {
     // `!` is dropped while no cycle runs yet (a line still parsing): send it again once a cycle has started.
     if (p.hold === 0 && !atRestPolled(s, p)) writeRealtime(t, 'feedhold', 'feedhold');
     if (j.pauseAt !== null && at - j.pauseAt > JOB_LIMITS.pauseNoAnswerMs && s.notices.motion?.kind !== 'failed') {
-      t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: 'Pause not confirmed. Use your E-stop if it’s still moving.', at } } });
+      t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: STOP_TEXT.pauseNoAnswer, at } } });
     }
     requestPoll(t);
     return;
