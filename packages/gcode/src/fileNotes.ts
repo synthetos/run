@@ -39,7 +39,8 @@ export class NoteRecorder {
   #last?: number;
   #pending: Tool | null = null;
   #stopped = false;
-  // A later M6 can explain a T word as preselection, even across intervening cuts.
+  #missed: Tool | undefined;
+  // Only the next M6 can explain a T word as preselection, even across intervening cuts.
   readonly #unmatched = new Map<number, Tool>();
 
   #height: Height = { base: 'z', mm: 0 };
@@ -56,6 +57,8 @@ export class NoteRecorder {
     }
     if (manual) {
       if (this.#last !== undefined) this.#unmatched.delete(this.#last);
+      this.#missed ??= this.#unmatched.values().next().value;
+      this.#unmatched.clear();
       this.stop();
     }
   }
@@ -77,7 +80,7 @@ export class NoteRecorder {
   }
 
   finish({ shift }: CutSystems): FileFacts {
-    const first = this.#unmatched.values().next().value;
+    const first = this.#missed ?? this.#unmatched.values().next().value;
     if (first) this.facts.notes.push(first);
     if (shift && shift.code !== 'G92.1') this.facts.notes.push({ kind: 'zero', code: shift.code, line: shift.line });
     return this.facts;

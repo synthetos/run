@@ -39,3 +39,9 @@ it('keeps the connected unsupported firmware warning on Check, with no disconnec
   expect(renderToString(h(AnalysisWarning, { connected: true, dialect: 'tinyg-en' }))).toBe('');
   expect(renderToString(h(AnalysisWarning, { connected: false, dialect: undefined }))).toBe('');
 });
+
+it('does not blame approved firmware for a flow-control restriction', () => {
+  expect(renderToString(h(AnalysisWarning, {
+    connected: true, dialect: 'tinyg-en', readOnly: true, reason: 'flowControl',
+  }))).toBe('');
+});

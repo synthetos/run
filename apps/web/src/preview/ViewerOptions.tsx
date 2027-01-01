@@ -16,7 +16,7 @@ export function ViewerOptions({ parts, disabled }: { readonly parts: PreviewPart
 }
 
 /** The connected-board warning belongs to Check, in both Simple and Advanced. */
-export function AnalysisWarning({ connected, dialect, readOnly }: { readonly readOnly?: boolean; readonly connected: boolean; readonly dialect: DialectId | null | undefined }): ComponentChild {
-  const note = connected ? analysisDialect(true, dialect, readOnly).note : null;
+export function AnalysisWarning({ connected, dialect, readOnly, reason }: { readonly reason?: string | undefined; readonly readOnly?: boolean; readonly connected: boolean; readonly dialect: DialectId | null | undefined }): ComponentChild {
+  const note = connected ? analysisDialect(true, dialect, readOnly && reason !== 'flowControl').note : null;
   return note === null ? null : h('p', { class: 'warn-text', 'data-preview': 'analysis-note' }, note);
 }

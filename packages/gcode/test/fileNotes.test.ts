@@ -83,3 +83,9 @@ it.each(['G49','G92.1'])('a no-op %s leaves a known upward retract alone', code 
   const f = facts(code+'\nG0 Z-3\nG53 G0 Z0');
   expect(fileNotes(f, { ...board, zero:0, extra:0 })).toEqual([]);
 });
+
+it('allows only the next M6 to explain a selection as preselection', () => {
+  const program = 'T1 M6\nG1 X1 F60\nT2\nG1 X2\n';
+  expect(fileNotes(facts(program + 'T2 M6'))).toEqual([]);
+  expect(fileNotes(facts(program + 'T3 M6\nG1 X3\nT2 M6'))).toEqual([{ kind: 'tool', tool: 2, line: 3 }]);
+});
