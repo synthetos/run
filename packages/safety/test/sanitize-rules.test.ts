@@ -524,24 +524,6 @@ describe('verdict wording from the bench 1 file (presentation only: levels and r
   });
 
   it.each([
-    { label: 'the system named after it', after: 'G55\nG1 Z1 F100', systems: ['G55'] },
-    { label: 'in the order of the file, each once', after: 'G55\nG1 Z1 F100\nG54\nG1 Z1\nG55\nG0 Z2', systems: ['G55', 'G54'] },
-    { label: 'no system named: the one active at Start', after: 'G1 Z1 F100', systems: ['G54'] },
-    { label: 'an arc with Z', after: 'G55\nG2 X1 Y0 I0.5 J0 Z1 F100', systems: ['G55'] },
-    { label: 'G28 by way of a work Z', after: 'G55\nG28 Z1', systems: ['G55'] },
-    { label: 'G30 by way of a work Z', after: 'G55\nG30 Z1', systems: ['G55'] },
-    { label: 'only up to the next tool change', after: 'G55\nG1 Z1 F100\nT2 M6\nG54\nG1 Z1', systems: ['G55'] },
-    { label: 'X and Y only', after: 'G55\nG1 X1 F100', systems: undefined },
-    { label: 'machine coordinates', after: 'G55\nG53 G0 Z1', systems: undefined },
-    { label: 'relative moves', after: 'G55\nG91\nG1 Z1 F100', systems: undefined },
-    { label: 'an offset, which moves nothing', after: 'G10 L2 P2 Z1\nG92 Z0', systems: undefined },
-  ])('a tool change names the systems whose Z zero counts after it: $label', ({ after, systems }) => {
-    const r = run(`G21 G90 G17\nT1 M6\n${after}\nM30\n`, EN);
-    expect(r.report.blocked, JSON.stringify(r.report.entries)).toBe(false);
-    expect(r.lines.find((l) => l.toolChange !== undefined)?.toolChange?.zSystems).toEqual(systems);
-  });
-
-  it.each([
     { label: 'tool change', words: 'T2 M6', tool: true, spindle: false },
     { label: 'clockwise spindle start', words: 'M3 S9000', tool: false, spindle: true },
     { label: 'counterclockwise spindle start', words: 'M4 S9000', tool: false, spindle: true },

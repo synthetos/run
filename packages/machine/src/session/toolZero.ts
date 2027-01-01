@@ -27,7 +27,7 @@ export function zeroSystem(s: SessionState): number | null {
 /** Why Z cannot be zeroed at this tool change, or null. */
 export function zeroRefusal(s: SessionState): string | null {
   const systems = systemsAhead(s);
-  return systems.length < 2 ? null : `The file cuts in ${named(systems)} after this tool change, so Z can't be zeroed here.`;
+  return systems.length < 2 ? null : `The file uses ${named(systems)} after this tool change, so Z can't be zeroed here.`;
 }
 
 function systemsAhead(s: SessionState): readonly Wcs[] {

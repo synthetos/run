@@ -12,7 +12,7 @@ import { toolZero, zeroBlocked } from '../src/workspace/toolChangeControls.ts';
 import { PositionPanel, ZeroSection } from '../src/workspace/views/RunView.tsx';
 import { snap, view, type Snapshot } from './runMotionHarness.ts';
 
-const REFUSAL = "The file cuts in G54 and G55 after this tool change, so Z can't be zeroed here.";
+const REFUSAL = "The file uses G54 and G55 after this tool change, so Z can't be zeroed here.";
 const G54 = { system: 'G54', work: { x: 1, y: 2, z: 5 }, offset: { x: 0, y: 0, z: -10 }, refusal: null };
 
 /** G55 is active, Z reads 15 in it. */

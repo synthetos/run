@@ -278,7 +278,7 @@ describe('Resume after a Z re-zero at a tool change', () => {
     };
     const job = (t: JobLayerTx) => t.s.job as NonNullable<SessionState['job']>;
     expect(variant((t) => (t.s = { ...t.s, job: { ...job(t), startValues: undefined } as never }))).toContain('the active coordinate system is not known');
-    expect(variant((t) => (t.s = zeroedIn(t.s, 2)))).toContain('the file cuts in G54 after it');
+    expect(variant((t) => (t.s = zeroedIn(t.s, 2)))).toContain('the file uses G54 after it');
     // Only G92 read again (not the active system's offset): not exact, refused.
     expect(variant((t) => (t.s = { ...t.s, values: { ...t.s.values, g54: { ...(s.values['g54'] as NonNullable<SessionState['values'][string]>) } } }))).toContain('the G54 offset was not read again after the change');
     expect(variant((t) => (t.s = { ...t.s, values: { ...t.s.values, g54: { value: { x: 0 }, status: 0, at: 1e12 } } }))).toContain('the G54 Z offset was not read');

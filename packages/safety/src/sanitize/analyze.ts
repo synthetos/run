@@ -57,7 +57,7 @@ export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generat
   updateOutputs(ctx, { S, T, has, programEnd });
 
   const ok = !findings.some((f) => f.severity === 'block');
-  const zSystem = zeroOfZ({ axisWords, isLinearMove, isArcMove, action, g53, distance, wcs });
+  const zSystem = zeroOfZ({ axisWords, isLinearMove, isArcMove, action, g53, distance, wcs, plane, arcDistance });
   return { findings, ok, motion: ok ? chargeJointResidual(ctx, motion) : null, toolChange, programStop, optionalStop, programEnd, outputsOn, extent: ok && motion !== null ? ctx._extent : null, zSystem };
 }
 

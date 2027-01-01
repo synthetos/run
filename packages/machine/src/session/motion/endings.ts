@@ -76,7 +76,7 @@ export function complete(t: MotionTx, at: number): void {
   const ctx = t.s.motion as MotionCtx;
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  if (ctx.op === 'change' && ctx.reason === null && ctx.refusal === null) changeEnded(t, ctx, at);
+  if (ctx.op === 'change' && (zeroPaused(ctx) || (ctx.reason === null && ctx.refusal === null))) changeEnded(t, ctx, at);
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
     readBack(t, ['hom', 'pos', 'home']);
@@ -97,7 +97,12 @@ export function complete(t: MotionTx, at: number): void {
   else if (ctx.refusal !== null) message(t, 'refused', ctx.refusal, at);
 }
 
-/** The change was sent and not refused: read back what it changed. */
+/** Pause ended a zero: whether its line reached the board is not known, so only the read-back can show that it did. */
+function zeroPaused(ctx: MotionCtx): boolean {
+  return ctx.change === 'setZero' && ctx.reason === 'pause';
+}
+
+/** The change was sent and not refused, or may have been sent: read back what it changed. */
 function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const change = ctx.change as ChangeKind;
   if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
@@ -108,7 +113,7 @@ function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
   readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
     ...receipt, settingWorkZero: change === 'setZero' && !elsewhere, settingTemporary: change === 'tempOffset',
-    ...(ctx.changeUnanswered ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
+    ...(ctx.changeUnanswered || zeroPaused(ctx) ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
   });
 }
 

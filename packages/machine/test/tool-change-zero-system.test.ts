@@ -45,6 +45,10 @@ async function zeroedAtChange(text: string, before?: readonly string[]): Promise
 /** Resume, then the lowest machine Z of the rest of the job. */
 async function lowestCut(h: Harness): Promise<number> {
   expect(await h.session.resumeChecked({ intent: 'resume' })).toEqual({ allowed: true });
+  return restOfJob(h);
+}
+
+async function restOfJob(h: Harness): Promise<number> {
   let low = Infinity;
   const over = () => ['done', 'failed', 'stopped'].includes(h.session.state.job?.phase ?? '');
   expect(await runUntil(h, () => { low = Math.min(low, h.device.snapshot().position[2] as number); return over(); }, 60_000)).toBe(true);
@@ -80,7 +84,7 @@ describe('the zero counts for the next cut', () => {
 describe('more than one system before the next tool change', () => {
   it('refused at the press, with nothing changed on the board', async () => {
     const h = await atChange(file(...CUT('G55'), ...CUT('G54')));
-    const refusal = "The file cuts in G55 and G54 after this tool change, so Z can't be zeroed here.";
+    const refusal = "The file uses G55 and G54 after this tool change, so Z can't be zeroed here.";
     expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toMatchObject({ allowed: false, reason: refusal });
     await h.run(2000);
     expect(zeros(h)).toEqual([]);
@@ -91,7 +95,7 @@ describe('more than one system before the next tool change', () => {
 
   it('three are named with commas; after the change nothing is refused', async () => {
     const h = await atChange(file(...CUT('G54'), ...CUT('G55'), ...CUT('G56')));
-    expect(zeroRefusal(h.session.state)).toContain('cuts in G54, G55 and G56 after');
+    expect(zeroRefusal(h.session.state)).toContain('uses G54, G55 and G56 after');
     expect(zeroRefusal({ ...h.session.state, job: { ...(h.session.state.job as JobState), phase: 'running' } })).toBeNull();
   });
 
@@ -99,7 +103,7 @@ describe('more than one system before the next tool change', () => {
     const { session: { state } } = await zeroedAtChange(file(...CUT('G54')));
     const job = state.job as JobState;
     const t = layer({ ...state, job: { ...job, toolChange: { ...(job.toolChange as NonNullable<JobState['toolChange']>), zSystems: ['G54', 'G55'] } } });
-    expect(onJobResume(t, { intent: 'resume' }, 99_999)).toMatchObject({ allowed: false, reason: expect.stringContaining('the file cuts in G55 after it') });
+    expect(onJobResume(t, { intent: 'resume' }, 99_999)).toMatchObject({ allowed: false, reason: expect.stringContaining('the file uses G55 after it') });
   });
 });
 
@@ -154,6 +158,42 @@ it('a zero the board never got is not called done: no number, no Resume, and the
   await h.run(3000);
   expect(h.session.state.notices.change?.kind).toBe('done');
   expect(await lowestCut(h)).toBeCloseTo(-6, 0);
+});
+
+describe('Pause while the zero is under way (TZ-1)', () => {
+  /** Zero, then Pause `wait` ms later, and everything that follows from both. */
+  async function pausedZero(system: string, wait: number, lost: boolean): Promise<Harness> {
+    const h = await atChange(file(...CUT(system)));
+    if (lost) loseOne(h, (line) => line.startsWith('G10'));
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+    await h.run(wait);
+    expect(h.session.request({ intent: 'feedhold' })).toEqual({ allowed: true });
+    await h.run(8000);
+    expect(h.session.state).toMatchObject({ motion: null, job: { phase: 'toolChange' } });
+    return h;
+  }
+  const MOMENTS = ['G54', 'G55'].flatMap((system) => [0, 1, 3, 8, 15, 25, 40, 80, 150, 250].map((wait) => ({ system, wait })));
+
+  it.each(MOMENTS)('$system, Pause after $wait ms: read back, and the job cuts with the new zero or not at all', async ({ system, wait }) => {
+    const h = await pausedZero(system, wait, false);
+    expect(h.session.state.notices.change?.kind).not.toBe('pending');
+    const done = h.session.state.notices.change?.kind === 'done';
+    const resumed = await h.session.resumeChecked({ intent: 'resume' });
+    expect(resumed.allowed).toBe(done);
+    if (!done) expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+    await h.run(done ? 0 : 3000);
+    if (!done) expect(await h.session.resumeChecked({ intent: 'resume' })).toEqual({ allowed: true });
+    expect(await restOfJob(h)).toBeCloseTo(-6, 0);
+  });
+
+  it.each(MOMENTS)('$system, Pause after $wait ms and the zero lost: no Resume before a zero that was read back', async ({ system, wait }) => {
+    const h = await pausedZero(system, wait, true);
+    expect(h.session.state.notices.change).toMatchObject({ unverified: true, text: 'Position not verified.' });
+    expect(await h.session.resumeChecked({ intent: 'resume' })).toMatchObject({ allowed: false, reason: expect.stringContaining(`the ${system} offset was not read again after the change`) });
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+    await h.run(3000);
+    expect(await lowestCut(h)).toBeCloseTo(-6, 0);
+  });
 });
 
 it('only a zero at a tool change is noted', async () => {
