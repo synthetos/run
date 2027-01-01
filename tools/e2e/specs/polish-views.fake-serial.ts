@@ -98,6 +98,7 @@ for (const theme of ['light', 'dark'] as const) {
     await ownTools(page);
     await connect(page);
 
+    await page.locator('[data-action="ui-level-advanced"]').click();
     await rail(page, 'board');
     await shot(page, 'board-overview', theme);
     await boardTab(page, 'motors');
@@ -115,7 +116,6 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('.cfg-section .cfg-table tbody tr:nth-child(even)').first()).toBeAttached();
 
     await boardTab(page, 'firmware');
-    await page.locator('[data-action="ui-level-advanced"]').click();
     await page.locator('.fw-options > summary').click();
     await shot(page, 'board-firmware', theme);
     await expect(page.locator('.fw-options [data-release-title]')).toHaveText([
