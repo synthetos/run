@@ -155,3 +155,94 @@ for (const [name, width, depth] of [['20x20', 20, 20], ['150x15', 150, 15]] as c
     }
   });
 }
+
+test('Check keeps the tool question and all four file notes outside the scrolling tool list', async ({page})=>{
+  await board(page);
+  const file = ['G21 G90 G54','G0 Z5','G1 X1 F200','G92 X3','G10 L2 P2 Z3','G53 G0 Z-5',
+    'T1 M6','G1 X4 F200','T2','G1 X5','T3 M6','G1 X6','T1 M6','G1 X7','M30'];
+  await openFile(page,'several-tools.nc',file.join('\n'));
+  await step(page,'check').click();
+  const card = page.locator('.check-card');
+  await expect(card.locator('[data-file-note]')).toHaveCount(4);
+  const pick = card.getByRole('combobox',{name:'Tool in the spindle'});
+  await expect(pick).toBeVisible();
+  for (const height of [700,800]) {
+    await page.setViewportSize({width:1280,height});
+    for (const level of ['simple','advanced']) {
+      await page.locator('[data-action="ui-level-'+level+'"]').click();
+      const toggle = card.locator('.check-note-toggle');
+      await expect(card.locator('[data-check=warn]')).toHaveCount(2);
+      await expect(card.locator('[data-check=warn]').first()).toBeInViewport({ratio:1});
+      await expect(card.locator('[data-check=warn]').last()).toBeInViewport({ratio:1});
+      await shots(page,'closed-'+height+'-'+level);
+      const next = page.locator('[data-action="job-step-next"]');
+      const before = await next.boundingBox();
+      if (height === 700) {
+        await expect(toggle).toHaveText(/machine Z-5 .*3 more/);
+        await toggle.click();
+        expect(await next.boundingBox()).toEqual(before);
+        await shots(page,'open-'+height+'-'+level);
+        const list = await card.locator('.check-note-list').boundingBox();
+        expect(list!.width).toBeLessThanOrEqual(352);
+      } else await expect(toggle).toBeHidden();
+      await expect(card.locator('.check-tool').first()).toBeVisible();
+      await expect(pick).toBeInViewport({ratio:1});
+      for (const note of await card.locator('[data-file-note]').all()) await expect(note).toBeInViewport({ratio:1});
+      await fits(page,'.check-card');
+      if (height === 700) {
+        await card.locator('.check-note-close').click();
+        await toggle.click();
+        await page.keyboard.press('Escape');
+        await expect(toggle).toBeFocused();
+        await toggle.click();
+        await page.locator('.job-panel-heading h2').click();
+        await expect(toggle).toHaveAttribute('aria-expanded','false');
+      }
+      await expect(page.locator('.preview-list')).toBeVisible();
+      expect(await page.evaluate(()=>document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
+      const toolbar = page.locator('.viewer-tools');
+      expect(await toolbar.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+      const overflow = await card.evaluate(el=>{
+        const panel = el.closest('.job-panel-scroll')!;
+        return Math.max(el.scrollHeight-el.clientHeight,panel.scrollHeight-panel.clientHeight);
+      });
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+  }
+  await page.setViewportSize({width:1280,height:700});
+  for (const level of ['advanced','simple']) {
+    await page.locator('[data-action="ui-level-'+level+'"]').click();
+    await expect(card.locator('.check-measures')).toBeHidden();
+    await card.getByRole('button',{name:level === 'advanced' ? /^Details$/ : /^More/}).click();
+    await expect(card.locator('.check-stat').filter({hasText:'Cut area'})).toBeVisible();
+    await expect(card.locator('.job-facts').getByText('Time',{exact:true})).toBeVisible();
+    await card.getByRole('button',{name:'Summary',exact:true}).click();
+    if (level === 'simple') await card.getByRole('button',{name:'Fewer'}).click();
+  }
+  await card.locator('.check-note-toggle').click();
+  await card.locator('[data-file-note="zero"]').click();
+  await expect(card.locator('.check-note-list')).toBeHidden();
+  await expect(page.locator('.preview-list')).toBeVisible();
+});
+
+test('two tools leave one file note in view',async({page})=>{
+  await board(page);
+  await openFile(page,'two-tools.nc',['G21 G90 G54','T1 M6','S12000 M3','G0 Z5','G92 X2','G1 X4 F200','T2 M6','S10000 M3','G1 X6 F200','M5','M30'].join('\n'));
+  await step(page,'check').click();
+  await expect(page.locator('.check-tool')).toHaveCount(2);
+  await expect(page.locator('[data-file-note]')).toHaveCount(1);
+  await expect(page.locator('[data-file-note]')).toBeInViewport({ratio:1});
+  await shots(page,'two-tools');
+  await fits(page,'.check-card');
+});
+
+test('Check keeps Next above the phone navigation with two tools',async({page})=>{
+  await board(page);
+  await page.setViewportSize({width:390,height:844});
+  await openFile(page,'two-tools.nc',['G21 G90 G54','T1 M6','S12000 M3','G0 Z5','G1 X4 F200','T2 M6','S10000 M3','G1 X6 F200','M5','M30'].join('\n'));
+  await step(page,'check').click();
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await expect(page.locator('.check-tool')).toHaveCount(2);
+  await shots(page,'next-390');
+  await expect(page.locator('[data-action="job-step-next"]')).toBeInViewport({ratio:1});
+});

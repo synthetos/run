@@ -83,3 +83,19 @@
 .job-source-readout dd { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .job-source-readout .job-source-details { font-size: 12px; }
 .job-source-details :is(dt, dd) { padding: 4px 0; }
+
+/* A refusal replaces supporting facts, never the warning or the control row. */
+.job-work-panel .resume-reason { flex:none; font-size:12px; line-height:1.25; margin:0 14px; padding:2px 0; }
+.job-work-panel :is(.resume-reason,.tool-reason):empty { display:none; }
+.job-work-panel .tool-change { display:grid; grid-template-columns:minmax(0,1fr); }
+.job-work-panel .tool-change .job-facts,
+.job-work-panel .tool-change .tool-reason { grid-area:4 / 1; }
+.job-work-panel .tool-change .tool-reason { margin:0; align-self:center; }
+.job-work-panel .tool-change:has(.tool-reason:not(:empty)) .job-facts { visibility:hidden; }
+@media (max-width:650px) {
+  .job-work-panel:has(.resume-reason) { display:grid; grid-template-columns:minmax(0,1fr); }
+  .job-work-panel:has(.resume-reason) .job-panel-scroll,
+  .job-work-panel .resume-reason { grid-area:2 / 1; }
+  .job-work-panel .resume-reason { align-self:end; margin-bottom:22px; }
+  .job-work-panel:has(.resume-reason:not(:empty)) .run-data { visibility:hidden; }
+}

@@ -2,11 +2,12 @@
  * An ordinary Disconnect at proven rest is a quiet release for the other tabs (SAFETY §4.3); anything else still takes
  * the proof of rest back, so they show W29. Worker and observer share the locks and the channel, as two tabs do.
  */
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionSnapshot } from '@synthetos/machine';
 import { LockWatcher, type Timers } from '../src/live/tabStop.ts';
 import type { BroadcastChannelLike } from '../src/machine-worker/stopChannel.ts';
-import { MachineStopService, type StopSession } from '../src/machine-worker/stopService.ts';
+import { PORT_CLOSE_MS } from '../src/machine-worker/restWitness.ts';
+import { MachineStopService,type StopSession } from '../src/machine-worker/stopService.ts';
 import { FakeLocks } from './tabStopLocks.ts';
 
 const timers: Timers = { setTimeout: () => 0, clearTimeout: () => undefined };
@@ -28,7 +29,9 @@ async function twoTabs() {
   const locks = new OneHolder();
   const changed: (() => void)[] = [];
   let snapshot = { base: 'NOT_CONNECTED', port: null, overlays: [] } as unknown as SessionSnapshot;
-  const session: StopSession = { get snapshot() { return snapshot; }, subscribe: (l: () => void) => changed.push(l), stopWritten: async () => true };
+  /** What the port does when the session closes it. */
+  const port = { closed: Promise.resolve(true) };
+  const session: StopSession = { get snapshot() { return snapshot; }, subscribe: (l: () => void) => changed.push(l), stopWritten: async () => true, portReleased: () => port.closed };
   const flash = { on: false };
   new MachineStopService({ session, channel, locks, instance: 'w', owner: 'a', flashing: () => (flash.on ? { boardId: 'BOARD' } : null) });
   const watcher = new LockWatcher({ channel, locks, owner: 'b', isLive: () => false, timers, onChange: () => undefined });
@@ -41,7 +44,7 @@ async function twoTabs() {
   await set({});
   await watcher.poll();
   expect(watcher.role.held).toEqual([MACHINE]);
-  return { session, set, watcher, flash, rest: () => [...locks.held.keys()].filter((name) => name.startsWith('synthetos_rest:')) };
+  return { session, set, watcher, flash, port, locks, rest: () => [...locks.held.keys()].filter((name) => name.startsWith('synthetos_rest:')) };
 }
 type Tabs = Awaited<ReturnType<typeof twoTabs>>;
 
@@ -75,6 +78,66 @@ it('a link that is lost is not quiet', async () => {
   const tabs = await twoTabs();
   await tabs.set({ ...GONE, overlays: ['LOST'] });
   expect(await released(tabs)).toBe(false);
+});
+
+describe('Disconnect at rest, by how the port closes (SAFETY §4.3: an uncertain close requires W29)', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('a close that fails is not quiet, whether the other tab looked before it failed or not', async () => {
+    for (const looked of [false, true]) {
+      const tabs = await twoTabs();
+      let fail = (_closed: boolean) => undefined as void;
+      tabs.port.closed = new Promise((resolve) => { fail = resolve; });
+      await tabs.set(GONE);
+      if (looked) expect(await released(tabs)).toBe(true);
+      fail(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await released(tabs)).toBe(false);
+    }
+  });
+
+  it('a close that never answers stops being quiet after its time', async () => {
+    const tabs = await twoTabs();
+    tabs.port.closed = new Promise(() => undefined);
+    await tabs.set(GONE);
+    await vi.advanceTimersByTimeAsync(PORT_CLOSE_MS - 1);
+    expect(await released(tabs)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await released(tabs)).toBe(false);
+  });
+
+  it('a close that takes a while and succeeds stays quiet', async () => {
+    const tabs = await twoTabs();
+    let done = (_closed: boolean) => undefined as void;
+    tabs.port.closed = new Promise((resolve) => { done = resolve; });
+    await tabs.set(GONE);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await released(tabs)).toBe(true);
+    done(true);
+    await vi.advanceTimersByTimeAsync(PORT_CLOSE_MS * 2);
+    expect(await released(tabs)).toBe(true);
+  });
+
+  it('a tab that vanishes during the close is what it is at rest without a Disconnect: quiet', async () => {
+    const tabs = await twoTabs();
+    tabs.port.closed = new Promise(() => undefined);
+    await tabs.set(GONE);
+    // The worker is gone: its timers never run and it holds nothing.
+    vi.clearAllTimers();
+    for (const name of [...tabs.locks.held.keys()]) tabs.locks.drop(name);
+    expect(await released(tabs)).toBe(true);
+    await vi.advanceTimersByTimeAsync(PORT_CLOSE_MS * 2);
+    expect(await released(tabs)).toBe(true);
+  });
+
+  it('a session that cannot say how its port closed is not quiet', async () => {
+    const tabs = await twoTabs();
+    (tabs.session as { portReleased?: unknown }).portReleased = undefined;
+    await tabs.set(GONE);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await released(tabs)).toBe(false);
+  });
 });
 
 it('a firmware update takes the proof back, and its end is not quiet', async () => {

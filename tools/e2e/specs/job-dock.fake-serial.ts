@@ -1,0 +1,130 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { connect, open, phase, start, zigzag } from './jobFlow.ts';
+
+const sizes = [
+  [1280, 700],
+  [1280, 720],
+  [1280, 760],
+  [1280, 800],
+  [760, 1024],
+  [900, 700],
+] as const;
+
+async function measure(page: Page, state: string) {
+  const heights = [];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const m = await page.evaluate(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const el = (s: string) => document.querySelector<HTMLElement>(s)!;
+      const scroll = el('.job-panel-scroll');
+      const h = (s: string) => el(s).getBoundingClientRect().height;
+      return {
+        card: h('.job-work-panel'),
+        panel: h('.dock-panel'),
+        overflow: scroll.scrollHeight - scroll.clientHeight,
+        spare: Math.round(
+          scroll.getBoundingClientRect().bottom -
+            scroll.querySelector('[data-job-panel=run]')!.getBoundingClientRect().bottom,
+        ),
+        lines: el('.dock .preview-list')?.clientHeight,
+        parts: Array.from(el('.job-work-panel').children, (n) => Math.round(n.getBoundingClientRect().height)),
+        handle: !!document.querySelector('.dock-resizer'),
+      };
+    });
+    const label = state + ' ' + width + 'x' + height;
+    if (process.env['MEASURE_JOB']) console.log(label, JSON.stringify(m));
+    heights.push(m.card);
+    expect.soft(m.handle, label).toBe(true);
+    expect.soft(m.lines, label).toBeGreaterThanOrEqual(44);
+    if (state !== 'done') {
+      expect.soft(m.overflow, label).toBe(0);
+      if (height === 800) expect.soft(m.card, label).toBe(474);
+      expect
+        .soft(m.panel, label)
+        .toBeGreaterThanOrEqual(height === 700 && width === 1280 && state !== 'toolChange' ? 90 : 44);
+    }
+  }
+  return heights;
+}
+test('during a job the dock can grow without losing stop controls', async ({ page }) => {
+  test.setTimeout(85000);
+  const worker = await connect(page);
+  await open(page, zigzag(32, ['M0', 'G1 X1 F800', 'T2 M6', 'G1 X2 F800']));
+  await start(page);
+  const wait = (p: string) => expect.poll(() => phase(worker), { timeout: 30000 }).toBe(p);
+  await wait('running');
+  await page.locator('[data-tab=gcode]').click();
+  const running = await measure(page, 'running');
+  await page.locator('[data-region="machine-strip"] [data-safety="W2"]').click();
+  await wait('paused');
+  expect.soft(await measure(page, 'paused')).toEqual(running);
+  const resume = page.locator('.job-work-panel [data-machine-control=resume]:visible');
+  await resizePaused(page);
+  await resume.first().click();
+  await wait('programStop');
+  expect.soft(await measure(page, 'programStop')).toEqual(running);
+  await resume.first().click();
+  await wait('toolChange');
+  await measure(page, 'toolChange');
+  const handle = page.locator('.dock-resizer');
+  await expect(handle).toBeVisible();
+  await handle.press('End');
+  await expect.poll(() => page.locator('.dock-panel').evaluate((el) => el.clientHeight)).toBeGreaterThan(140);
+  const footer = page.locator('.job-step-actions');
+  await expect(footer).toBeInViewport({ ratio: 1 });
+  const before = await footer.boundingBox();
+  await page.locator('.job-panel-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  expect(await footer.boundingBox()).toEqual(before);
+});
+test('finished card leaves the dock available', async ({ page }) => {
+  const worker = await connect(page);
+  await open(page, zigzag(3));
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 20000 }).toBe('done');
+  await page.locator('[data-tab=gcode]').click();
+  await measure(page, 'done');
+});
+test('Stop job leaves Check and the expanded picture open', async ({ page }) => {
+  const worker = await connect(page);
+  await open(page, zigzag(100));
+  await start(page);
+  await expect.poll(() => phase(worker)).toBe('running');
+  await page.locator('[data-job-step=check]').click();
+  await page.locator('.expand-preview').click();
+  await page.locator('[data-region=machine-strip] [data-action=stop-job]').click();
+  await expect.poll(() => phase(worker)).toBe('stopped');
+  await expect(page.locator('.job-view')).toHaveAttribute('data-job-stage', 'check');
+  await expect(page.locator('.job-view')).toHaveAttribute('data-preview-expanded', 'true');
+});
+
+async function resizePaused(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const handle = page.locator('.dock-resizer');
+  const dock = page.locator('.dock-panel');
+  for (const tab of ['notes', 'terminal']) {
+    await page.locator('[data-tab=' + tab + ']').click();
+    expect((await dock.boundingBox())!.height).toBeGreaterThanOrEqual(90);
+  }
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y - 70, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => dock.evaluate((el) => el.clientHeight)).toBeGreaterThan(140);
+  const scroll = page.locator('.job-panel-scroll');
+  const controls = page.locator(
+    '.job-step-actions button:visible,.job-resume-row button[data-machine-control=resume]',
+  );
+  await expect(controls).toHaveCount(3);
+  const boxes = () => controls.evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().y));
+  const before = await boxes();
+  await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  for (const button of await controls.all()) await expect(button).toBeInViewport({ ratio: 1 });
+  expect(await boxes()).toEqual(before);
+  await handle.press('Home');
+  await expect(page.locator('.dock')).not.toHaveAttribute('data-dock-sized', '');
+  await page.locator('[data-tab=gcode]').click();
+}

@@ -32,15 +32,18 @@ function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) 
 
 type ToolColor = (n: number | null) => string;
 function Summary({ snapshot=null, result, onView, color, job, ranges }: Props & {color: ToolColor}) {
+  const feed = feedStatus();
   const active = ACTIVE_JOB_PHASES.has(job?.phase ?? '');
   const rows = jobChecks(result, result.facts, null, { snapshot, job: job ?? null, ranges: ranges ?? null, onView: active ? undefined : onView });
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>
-    <Geometry color={color} result={result}/>
-    <div class="check-stat">Time <strong>{checkTime(result)}</strong></div>
-    <ul class="job-checks">{rows.at(-1)}</ul>
+    <div class="check-measures">
+      <Geometry color={color} result={result}/>
+      <div class="check-stat">Time <strong>{checkTime(result)}</strong></div>
+    </div>
+    <ul class="job-checks check-tools">{rows.at(-1)}</ul>
     <div class="check-feeds">
-      <div>Feeds and speeds<small>{feedStatus()}</small></div>
+      <div>{feed === 'Not checked. Optional.' ? 'Feeds and speeds: not checked' : <>Feeds and speeds<small>{feed}</small></>}</div>
       <button type="button" class="small" data-action="advisor-open" onClick={() => onView('analyze')}>Check feeds</button>
     </div>
   </div>;
@@ -55,12 +58,17 @@ export function CheckCard(props: Props) {
     const slot = tools?.entries.find(e => e.number === tool)?.slot;
     return slot === undefined ? 'var(--carve-cut)' : rgb(tools?.palette[slot]);
   };
+  function revealMeasures(button: HTMLButtonElement) {
+    const measures = button.closest('.check-card')?.querySelector('.check-measures');
+    if (measures && !measures.getClientRects().length) select('Details');
+  }
   const tabs = <div class="seg" role="group" aria-label="File details">
     {pages.map(p => <button type="button" key={p} aria-pressed={tab===p} class={tab===p?'selected':''} onClick={() => select(p)}>{p}</button>)}
   </div>;
   return <div class="check-card">
-    {advanced ? tabs : <MoreRow step="check" label="operations, details">{tabs}</MoreRow>}
+    {advanced ? tabs : <MoreRow step="check" onOpen={revealMeasures} label="operations, details">{tabs}</MoreRow>}
     {page === 'Summary' ? <Summary {...props} color={color}/> :
-      <JobDetails result={result} color={color} facts={result.facts} tab={page} travel={props.travel}/>}
+      <>{page==='Details' && <Geometry color={color} result={result}/>}
+      <JobDetails result={result} color={color} facts={result.facts} tab={page} travel={props.travel}/></>}
   </div>;
 }

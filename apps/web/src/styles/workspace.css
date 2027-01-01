@@ -1535,7 +1535,7 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 }
 @media (max-width: 650px) {
   .job-grid { display: flex; flex-direction: column; overflow: auto; }
-  .job-grid .canvas-column { order: -1; flex: none; min-height: 380px; }
+  .job-grid .canvas-column { flex: none; min-height: 380px; }
   .job-work-panel { flex: none; min-height: 0; }
   .job-panel-scroll { max-height: 480px; }
   .job-grid .run-inspector { flex: none; max-height: 400px; }

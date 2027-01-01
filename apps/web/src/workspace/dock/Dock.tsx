@@ -3,7 +3,7 @@ import { dockRevealHeight } from './dockRequest.ts';
  * The dock under the Job view's preview: a tab strip (from registry.ts) with the open file's summary, and one pane
  * per tab. Only offered tabs get a button; every registered pane stays mounted and is hidden unless shown.
  */
-import { h, type ComponentChild } from 'preact';
+import { h, type ComponentChild, type RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
 import type { WorkspaceModel } from '../model.ts';
@@ -12,7 +12,7 @@ import { fileSummary } from '../lineWords.ts';
 import type { DockContext, DockTab } from './dockTab.ts';
 import type { StopHooks } from '../views/JobStatusCard.ts';
 import { dockTabRequest, dockTabs } from './registry.ts';
-import { DOCK_MIN_PX, VIEWER_MIN_PX, clampDock, dockMax, loadDockHeight, saveDockHeight, terminalHeight } from './dockSize.ts';
+import { CARD_MIN_PX, DOCK_MIN_PX, clampDock, dockMax, loadDockHeight, saveDockHeight, terminalHeight } from './dockSize.ts';
 import { DockResizer } from './DockResizer.tsx';
 
 function TabButton({ tab, ctx, selected, onSelect }: { readonly tab: DockTab; readonly ctx: DockContext; readonly selected: boolean; readonly onSelect: () => void }): ComponentChild {
@@ -27,7 +27,60 @@ function TabButton({ tab, ctx, selected, onSelect }: { readonly tab: DockTab; re
   );
 }
 
-export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops?: StopHooks }): ComponentChild {
+function roomForPanel(grid: Element, chrome: number, card: number): number {
+  const style = getComputedStyle(grid);
+  const available = grid.clientHeight - parseFloat(style.paddingBottom) - parseFloat(style.rowGap);
+  return Math.max(DOCK_MIN_PX, Math.floor(available - chrome - card));
+}
+
+function desiredHeight(view: number, saved: number | null, tab: string, css: number) {
+  if (!view) return null;
+  if (saved !== null) return saved;
+  return tab === 'terminal' ? Math.max(terminalHeight(view), css) : null;
+}
+
+function useDockBounds(dock: RefObject<HTMLDivElement | null>, panel: RefObject<HTMLDivElement | null>, card: number) {
+  const [viewPx, setViewPx] = useState(0);
+  const [cssPx, setCssPx] = useState(0);
+  // Keep the card usable when the dock below it is enlarged.
+  const [fitPx, setFitPx] = useState(Number.POSITIVE_INFINITY);
+  useLayoutEffect(() => {
+    const view = dock.current?.closest('.job-view') ?? null;
+    const measure = (): void => {
+      const wide = (globalThis.innerWidth ?? 0) > 650;
+      // On a phone the page scrolls: the share is of the window, not of the scrolling Job view.
+      setViewPx(wide ? (view?.clientHeight ?? globalThis.innerHeight ?? 0) : (globalThis.innerHeight ?? 0));
+      const p = panel.current;
+      const d = dock.current;
+      if (p === null || d === null) return;
+      const ph = p.getBoundingClientRect().height;
+      if (p.style.height === '' && ph > 0) setCssPx(ph);
+      const column = d.closest('.job-grid');
+      if (!wide || column === null || !ph) {
+        setFitPx(Number.POSITIVE_INFINITY);
+        return;
+      }
+      const chrome = d.getBoundingClientRect().height - ph;
+      setFitPx(roomForPanel(column, Math.max(0, chrome), card));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined' || view === null) return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(view);
+    if (panel.current) watch.observe(panel.current);
+    return () => watch.disconnect();
+  }, [card, dock, panel]);
+  const max = Math.min(dockMax(viewPx), fitPx);
+  return { viewPx, cssPx, max };
+}
+
+// During a job reserve the overrides, a resumable line and the footer.
+function cardMinimum(running: boolean, receipt: boolean): number {
+  if (running) return 310;
+  return receipt ? 350 : CARD_MIN_PX;
+}
+
+export function Dock({ parts, model, stops = {}, running = false, receipt = false }: { readonly running?: boolean; readonly receipt?: boolean; readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops?: StopHooks }): ComponentChild {
   const all = dockTabs();
   const [tab, setTab] = useState<string>(all[0]?.id ?? 'gcode');
   const ctx: DockContext = { parts, model, advanced: uiLevel.value.value === 'advanced', stops };
@@ -47,53 +100,25 @@ export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewPart
   const dock = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [userHeight, setUserHeight] = useState<number | null>(null);
+  // A live resize belongs only to this job. Preserve the saved working height.
+  const [liveHeight, setLiveHeight] = useState<number | null>(null);
+  useLayoutEffect(() => { if (!running) setLiveHeight(null); }, [running]);
   const loaded = storageReady.value;
   useLayoutEffect(() => { if (loaded) setUserHeight(loadDockHeight()); }, [loaded]);
-  const [viewPx, setViewPx] = useState(0);
-  const [cssPx, setCssPx] = useState(0);
-  // On a laptop the 3D view and the panel share the column: the panel may take what the view has above its minimum.
-  const [fitPx, setFitPx] = useState(Number.POSITIVE_INFINITY);
-  useLayoutEffect(() => {
-    const view = dock.current?.closest('.job-view') ?? null;
-    const measure = (): void => {
-      const wide = (globalThis.innerWidth ?? 0) > 650;
-      // On a phone the page scrolls: the share is of the window, not of the scrolling Job view.
-      setViewPx(wide ? (view?.clientHeight ?? globalThis.innerHeight ?? 0) : (globalThis.innerHeight ?? 0));
-      const p = panel.current;
-      const d = dock.current;
-      if (p === null || d === null) return;
-      const ph = p.getBoundingClientRect().height;
-      if (p.style.height === '') setCssPx(ph);
-      const column = d.closest('.canvas-column');
-      const viewer = column?.querySelector('.viewer') ?? null;
-      if (!wide || column === null || viewer === null) {
-        setFitPx(Number.POSITIVE_INFINITY);
-        return;
-      }
-      // What the column holds besides the 3D view and the dock (the timeline), from its content height, so the fit is
-      // the same whatever the split is now, even while the column overflows.
-      const dh = d.getBoundingClientRect().height;
-      const rest = column.scrollHeight - viewer.getBoundingClientRect().height - dh;
-      setFitPx(Math.max(DOCK_MIN_PX, Math.round(column.clientHeight - rest - (dh - ph) - VIEWER_MIN_PX)));
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined' || view === null) return;
-    const watch = new ResizeObserver(measure);
-    watch.observe(view);
-    return () => watch.disconnect();
-  }, []);
-  const max = Math.min(dockMax(viewPx), fitPx);
-  const wanted = viewPx === 0 ? null : userHeight !== null ? userHeight : tab === 'terminal' ? Math.max(terminalHeight(viewPx), cssPx) : null;
+  const { viewPx, cssPx, max } = useDockBounds(dock, panel, cardMinimum(running, receipt));
+  const wanted = running ? liveHeight : desiredHeight(viewPx, userHeight, tab, cssPx);
   const height = wanted === null ? null : Math.min(clampDock(wanted, viewPx), max);
+  const min = running ? Math.min(DOCK_MIN_PX, Math.round(cssPx)) : DOCK_MIN_PX;
   const resize = (px: number): void => {
     const next = Math.min(clampDock(px, viewPx === 0 ? globalThis.innerHeight : viewPx), max);
+    if (running) return setLiveHeight(px <= min ? null : next);
     setUserHeight(next);
     saveDockHeight(next);
   };
   return h(
     'div',
     { class: 'dock', 'data-dock-tab': tab, ref: dock, ...(height === null ? {} : { 'data-dock-sized': '' }) },
-    h(DockResizer, { height: height ?? cssPx, max, onResize: resize }),
+    h(DockResizer, { height: height ?? cssPx, min, max, onResize: resize }),
     h(
       'div',
       { class: 'dock-tabs', role: 'tablist', 'aria-label': 'File and machine' },

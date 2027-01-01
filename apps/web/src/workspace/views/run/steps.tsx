@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+/** @jsxImportSource preact */
+import { useEffect, useState } from 'preact/hooks';
 import { currentBlock } from '../../ControlBlockCard.tsx';
 import { CheckCard } from '../check/CheckCard.tsx';
 import { systemToSelect } from '../../cutZero.ts';
@@ -64,8 +65,26 @@ function zeroZ(block: ReturnType<typeof currentBlock>, onZeroZ: (() => void) | u
  */
 function runningFooter(ui: JobUi, stops: StopHooks, onRunStep: WorkspaceModel | null): ComponentChild | null {
   if (!ui.active || ui.job?.startedAt == null) return null;
-  const resume = ui.job.phase === 'toolChange' && ui.job.toolChange !== null && onRunStep?.actions.value?.job !== undefined;
-  return h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob), resume ? h(ToolResumeButton, null) : null);
+  return h(RunningFooter, { job: ui.job, stops, model: onRunStep });
+}
+
+function RunningFooter({ job, stops, model }: {
+  job: NonNullable<JobUi['job']>; stops: StopHooks; model: WorkspaceModel | null;
+}) {
+  const [note, setNote] = useState<string | null>(null);
+  const send = model?.actions.value?.job;
+  const paused = job.phase === 'programStop' || job.phase === 'breakpoint';
+  useEffect(() => setNote(null), [job.phase, model]);
+  const tool = job.phase === 'toolChange' && job.toolChange !== null;
+  return <>
+    {paused && send && <p role="status" class="unavailable resume-reason">{note}</p>}
+    <div class="job-step-actions">
+      {jobControls(stops.onPause, stops.onStopJob)}
+      {tool && send && <ToolResumeButton />}
+      {paused && send && <button type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
+        onClick={() => void send({ op:'resume', skip:false, spindleRestart:false }).then(setNote)}>Resume</button>}
+    </div>
+  </>;
 }
 
 function useReceipt(ui: JobUi, result: PreviewResult | null) {
