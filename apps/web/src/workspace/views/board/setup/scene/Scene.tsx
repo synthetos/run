@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { startBoard, type BoardScene } from '../../picture/startBoard.ts';
 import { project, terminals } from '../../picture/scene3d.ts';
 import { pendingPlan } from '../../../../settings/pending.ts';
@@ -66,7 +66,7 @@ export function Scene(props: StageProps & { ready: () => void; fail: () => void 
     );
   }, [scene]);
   const key = parts.map((p) => p.kind + p.item.id).join(',');
-  useEffect(() => {
+  useLayoutEffect(() => {
     scene?.draw(view, assemble(picture, parts, drag));
   }, [scene, size, key, focus?.id, drag]);
   return (
@@ -160,7 +160,7 @@ function Labels({
         onClick={() => (empty ? place(k, item.id) : isMotor ? choose(item) : select(item.id))}
       >
         {empty && !drag && '＋'}
-        <b style={{marginLeft:offset.get(item.id)}} data-short={empty && isMotor ? item.connector : undefined}>{!empty && axis ? <strong>{axis.name}</strong> : item.name}</b>
+        <b style={{marginLeft: (offset.get(item.id) ?? 0) + "px"}} data-short={empty && isMotor ? item.connector : undefined}>{!empty && axis ? <strong>{axis.name}</strong> : item.name}</b>
       </button>
     );
   }

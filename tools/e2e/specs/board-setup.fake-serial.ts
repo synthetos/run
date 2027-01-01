@@ -11,7 +11,7 @@ async function capture(page:Page,state:string) {
   const dir = process.env['BOARD_PROOF'];
   for (const [width,height] of [[1280,800],[1280,700],[390,844]] as const) {
     await page.setViewportSize({width,height});
-    if (state === "mesh") await nextFrame(page);
+    if (state.startsWith('mesh')) {      await nextFrame(page);      await nextFrame(page);    }
     for (const colorScheme of ['dark','light'] as const) {
       await page.emulateMedia({colorScheme});
       await page.evaluate(()=>document.fonts.ready.then(()=>true));
@@ -349,11 +349,13 @@ async function checkRoom(page:Page,state:string,width:number,height:number) {
   });
 
   if(state==='mesh'){
-    const gap=await page.locator('.bs-room button[data-kind=switch] b').evaluateAll(labels=>{
+    const bounds=await page.locator('.bs-room button[data-kind=switch] b').evaluateAll(labels=>{
       const boxes=labels.map(label=>label.getBoundingClientRect());
-      return Math.min(...boxes.slice(1).map((box,index)=>box.left-boxes[index]!.right));
+      return boxes.map(box=>[box.left,box.right] as const);
     });
-    expect(gap).toBeGreaterThanOrEqual(0);
+    for (const [i, box] of bounds.slice(1).entries()) {
+      expect(box[0], JSON.stringify(bounds)).toBeGreaterThanOrEqual(bounds[i]![1]);
+    }
   }
   if (height===800) {
     expect.soft(metrics.height,state).toBe(height);
