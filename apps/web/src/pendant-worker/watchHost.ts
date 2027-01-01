@@ -19,9 +19,15 @@ async function notifyRemoval(link:Link){
   try{await link.send({id:83,reason:2});}catch{ /* No pairing for a later join. */ }
 }
 
+// A local pairing currently permits relay watching and the two stops only.
+function watchCapabilities(peer:Pair,route:Context['route']){
+  return peer.computerApproved ? {direct:false,control:false} : {direct:route?.direct,control:route?.control};
+}
+
 async function openLink({ctx,local,peer,room}:{ctx:Context;local:Local;peer:Pair;room:NonNullable<ReturnType<Owner['add']>>},bytes:Bytes,
   hooks:{reply(response:Bytes):Bytes;fail():void;attach(active:Link):boolean}){
-  const accepted=await (await watchRoom(local,peer)).accept(bytes,ctx.route?.direct,ctx.route?.control);
+  const {direct,control}=watchCapabilities(peer,ctx.route);
+  const accepted=await (await watchRoom(local,peer)).accept(bytes,direct,control);
   const active=await watchLink({...accepted.keys,features:accepted.features},room,ctx.hub,hooks.fail);
   if(!hooks.attach(active)){active.close();throw new Error('Ended');}
   if(!room.send(hooks.reply(accepted.response))) throw new Error('Closed');

@@ -53,10 +53,10 @@ class Socket {
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();sockets.length=0;});
 
 async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes,
-  {features=0,candidate}:{features?:number;candidate?:string}={}){
+  {features=0,offer=features,candidate}:{features?:number;offer?:number;candidate?:string}={}){
   socket.onopen!();
   const noise=await start({pc:false,mode:'session',room:socket.room,local,remote,kind:2});
-  const first=await noise.write(new Uint8Array([2,2,2,0,features,0,0,0]));
+  const first=await noise.write(new Uint8Array([2,2,2,0,offer,0,0,0]));
   socket.onmessage!({data:first.buffer});
   const reply=await socket.read();
   const prefix=new TextEncoder().encode('reply:'+candidate+':');
@@ -498,5 +498,31 @@ it('keeps an existing login phone watching beside a new computer-approved pairin
     host.publish(await firstReport(0),0);
     await vi.advanceTimersByTimeAsync(100);
     expect(await client.read()).toMatchObject([{id:71},{id:72},{id:65,state:3}]);
+  }finally{host.close();controller.abort();await held;}
+});
+
+it.each([true,false])('selects direct control only for a login phone (computerApproved %s)',async local=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2,
+    ...(local?{computerApproved:true as const}:{})},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const page=vi.fn(()=>({postMessage:vi.fn(),close(){}} as unknown as MessagePort));
+  const route=relayStops({postMessage:vi.fn()} as unknown as MessagePort);
+  route.enable(page,true);
+  const host=watchHost(owner,()=>{},()=>{},route);
+  try{
+    await host.restore(await book.load(Date.now()));
+    const ws=sockets[0]!;
+    if(local){
+      ws.onopen!();
+      ws.onmessage!({data:'candidate:one'});
+    }
+    const client=await phone(ws,mobile,pc.pub,local?{offer:5,candidate:'one'}:{offer:5,features:5});
+    if(local) expect(await ws.read()).toBe('confirm:one');
+    ws.onmessage!({data:'peer-joined'});
+    expect(await client.read()).toMatchObject([{id:82,n:2}]);
+    expect(page).toHaveBeenCalledTimes(local?0:1);
   }finally{host.close();controller.abort();await held;}
 });
