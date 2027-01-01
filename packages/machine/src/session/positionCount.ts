@@ -11,13 +11,14 @@
  * too: a firmware update is a restart like any other.
  *
  * After a restart the saved work zeros stand somewhere else (openZeros.ts). Set position does not make them right, and
- * after a position in doubt it opens them.
+ * as the answer to a position in doubt it opens them. A new connection compares the running time with the last look at
+ * it from any page of this browser: a board that restarted meanwhile, or that cannot be told from one, opens them too.
  *
- * Kept over connections of this page; the browser keeps the zeros per board (zeroRecord). Pure functions over the
- * reducer's transition.
+ * The check is kept over connections of this page; the browser keeps the zeros and the last look per board
+ * (zeroRecord). Pure functions over the reducer's transition.
  */
 import { homeRecordKey } from './homedAxes.ts';
-import type { LiveState, OpenZeros, PositionCount, ZeroRecord } from './liveState.ts';
+import type { LiveState, OpenZeros, PositionCount, RunningTime, ZeroRecord } from './liveState.ts';
 import type { JogAxis } from './jogFeed.ts';
 import { ZERO_AXES, afterHand, afterHoming, cleared, marked, opened } from './openZeros.ts';
 import type { FaultCause, SessionState } from './types.ts';
@@ -29,11 +30,15 @@ interface CountTx {
 
 export const COUNT_TRUSTED: PositionCount = Object.freeze({ zeros: Object.freeze({}), frame: Object.freeze([]), switchZeros: Object.freeze({}) });
 
-/** The board's clock against the computer's: 2 % and whole seconds on both sides. */
-const DRIFT = 0.02;
-const MARGIN_S = 3;
-/** `up` starts again after 2^32 ticks of 1/1024 s (450.08 runtime.c:196). That close to it, less is no restart. */
-const WRAP_S = 4_000_000;
+/**
+ * The board's clock against the computer's: whole seconds on both sides, and a share of the time passed. The board's
+ * seconds come from its chip's own RC oscillator, not from a crystal (450.08 xmega_rtc.c:42), which is set to 1 % at the
+ * factory and moves with the temperature. One test board ran 0.023 % slow, steadily (2027-01-01); other boards may be
+ * further off. The rate of a board is not learned: in whole seconds most connections are too short to measure it.
+ */
+const ALLOWANCE = Object.freeze({ seconds: 3, share: 0.01 });
+/** `up` starts again after 2^32 ticks of 1/1024 s (450.08 runtime.c:196), 48.5 days. Across that, less is no restart. */
+const WRAP_S = 2 ** 32 / 1024;
 /** A count this close to 0 before a restart is as good as unbroken, mm. */
 const NEAR_ZERO = 0.1;
 
@@ -44,26 +49,39 @@ export function carryCount({ check, rest: _rest, look: _look, ...known }: Positi
   return check === 'refused' ? { ...known, check } : known;
 }
 
+const looked = ({ up, at }: PositionCount): RunningTime | undefined => (up === undefined ? undefined : { up, at: at as number });
+
 /** What the browser keeps for this board. */
-export function zeroRecord({ zeros, switchZeros }: PositionCount): ZeroRecord {
-  return { zeros, switchZeros };
+export function zeroRecord(count: PositionCount): ZeroRecord {
+  const { zeros, switchZeros, frame, seen } = count;
+  return { zeros, switchZeros, frame, look: seen ?? looked(count) };
 }
 
 /**
- * The board is identified. What this page saw of it goes before the browser's record; what it saw of another board
- * does not count. A refusal from an earlier connection asks its question again.
+ * The board is identified. Once per connection the browser's record goes before what this page remembers: another tab
+ * can have had the board since. What this page saw of another board does not count. A refusal from an earlier
+ * connection asks its question again.
  */
 export function recallCount(t: CountTx & { requirePositionCheck(): void }): void {
   const key = homeRecordKey(t.s.identity);
-  const { id, epoch } = t.s.positionCount;
-  const record = t.s.zeroRecords?.get(key);
-  // An update on a page that never saw the board: its restart is known, and nothing else.
-  if (id === undefined && epoch === t.s.epoch) patch(t, { id: key, switchZeros: record?.switchZeros ?? {} });
-  else if (id !== key) {
-    const check = t.s.overlays.includes('UNKNOWN') ? 'pending' : undefined;
-    t.set({ positionCount: { ...COUNT_TRUSTED, ...record, id: key, check } });
-  }
+  const { id, recalled } = t.s.positionCount;
+  if (id !== key || recalled !== t.s.epoch) t.set({ positionCount: recall(t.s, key) });
   if (t.s.positionCount.check === 'refused') t.requirePositionCheck();
+}
+
+function recall(s: SessionState, key: string): PositionCount {
+  const last = s.positionCount;
+  const own = last.id === key ? last : undefined;
+  const record = s.zeroRecords?.get(key);
+  const { zeros, switchZeros } = record ?? own ?? COUNT_TRUSTED;
+  const here = { id: key, recalled: s.epoch, switchZeros };
+  // Marked by `updated` before the board was known: it restarted, whichever board this page saw last.
+  if (last.epoch === s.epoch && last.recalled !== s.epoch) {
+    return { ...here, epoch: s.epoch, check: 'refused', zeros: restarted(zeros), frame: [] };
+  }
+  const check = own ? own.check : s.overlays.includes('UNKNOWN') ? 'pending' : undefined;
+  const frame = (own?.frame ?? []).filter((axis) => record === undefined || record.frame.includes(axis));
+  return { ...own, ...here, check, zeros, frame, seen: record?.look };
 }
 
 /** The connection ends. The board was on until its last line, also through a long job without heartbeats. */
@@ -84,10 +102,9 @@ export function settleCount(t: CountTx): void {
   patch(t, { check: undefined });
 }
 
-/** An update restarts the board, also when this page never saw it before. */
+/** An update restarts the board. Which board that is shows only when it is identified (recallCount). */
 export function updated(t: CountTx): void {
-  countBroken(t);
-  patch(t, { epoch: t.s.epoch });
+  patch(t, { epoch: t.s.epoch, check: 'refused' });
 }
 
 /** A fault was acknowledged. One that the board reported itself lost no line, so no restart went unseen. */
@@ -99,8 +116,8 @@ const restarted = (zeros: OpenZeros): OpenZeros => opened(zeros, ZERO_AXES, 'res
 
 /** The board restarted on this connection. */
 export function countBroken(t: CountTx): void {
-  const { id, zeros, switchZeros } = t.s.positionCount;
-  t.set({ positionCount: { id, check: 'refused', zeros: restarted(zeros), frame: [], switchZeros } });
+  const { id, recalled, zeros, switchZeros } = t.s.positionCount;
+  t.set({ positionCount: { id, recalled, check: 'refused', zeros: restarted(zeros), frame: [], switchZeros } });
 }
 
 /** At the end of READING: a homed flag outlives no restart. */
@@ -124,15 +141,27 @@ export function runningTimeRead(t: CountTx, value: unknown, at: number): void {
   const proven = known.check === 'pending' ? verdict === 'same' : known.check === undefined;
   const check = proven && !restartedHere ? undefined : 'refused';
   t.set({ positionCount: {
-    ...known, up, at, epoch: t.s.epoch, check, look: undefined,
-    zeros: verdict === 'restarted' ? restarted(known.zeros) : known.zeros, frame: verdict === 'same' ? known.frame : [],
+    ...known, up, at, epoch: t.s.epoch, check, look: undefined, seen: undefined,
+    zeros: zerosSince(t.s, { verdict, up, at }), frame: verdict === 'same' ? known.frame : [],
   } });
+}
+
+/**
+ * On a new connection the last look from any page of this browser decides. Without a proof that the board stayed on
+ * since, its zeros are open; a board never looked at before has none to open.
+ */
+function zerosSince(s: SessionState, { verdict, up, at }: { readonly verdict: Verdict; readonly up: number | undefined; readonly at: number }): OpenZeros {
+  const { id, epoch, seen, zeros } = s.positionCount;
+  const last = epoch !== s.epoch && id?.trim() ? seen ?? looked(s.positionCount) : undefined;
+  const since = last ? byRunningTime(last, up, at) : verdict;
+  if (since === 'restarted') return restarted(zeros);
+  return last && since === 'unknown' ? opened(zeros, ZERO_AXES, 'doubt') : zeros;
 }
 
 /** The answer after a silence on this connection. True when the board restarted in it; else nothing was lost. */
 export function restartedInSilence(t: CountTx, value: unknown, at: number): boolean {
   const up = seconds(value);
-  if (byRunningTime(t.s.positionCount, up, at) === 'restarted') return true;
+  if (byRunningTime(looked(t.s.positionCount), up, at) === 'restarted') return true;
   patch(t, { look: undefined, ...(up === undefined ? {} : { up, at }) });
   return false;
 }
@@ -141,15 +170,23 @@ function compare(s: SessionState, up: number | undefined, at: number): Verdict {
   const last = s.positionCount;
   const here = last.epoch === s.epoch;
   // Boards without an id cannot be told apart.
-  const verdict = here || last.id?.trim() ? byRunningTime(last, up, at) : 'unknown';
+  const verdict = here || last.id?.trim() ? byRunningTime(looked(last), up, at) : 'unknown';
   if (verdict !== 'unknown') return verdict;
   return here && s.live.xyzAt !== undefined && !atZero(s.live.mpo) ? 'same' : 'unknown';
 }
 
-function byRunningTime(last: PositionCount, up: number | undefined, at: number): Verdict {
-  if (up === undefined || last.up === undefined || last.up > WRAP_S) return 'unknown';
-  const away = (at - (last.at as number)) / 1000;
-  const slack = MARGIN_S + DRIFT * away;
+/** Seconds since the last look, and how far the two clocks may be apart after them. */
+function passed(last: RunningTime, at: number): { readonly away: number; readonly slack: number; readonly wraps: boolean } {
+  const away = (at - last.at) / 1000;
+  const slack = ALLOWANCE.seconds + ALLOWANCE.share * Math.max(0, away);
+  return { away, slack, wraps: last.up + away + slack >= WRAP_S };
+}
+
+/** Did the board start at the moment it had started at by the last look? Later: it restarted. Earlier: a clock was set. */
+function byRunningTime(last: RunningTime | undefined, up: number | undefined, at: number): Verdict {
+  if (up === undefined || last === undefined) return 'unknown';
+  const { away, slack, wraps } = passed(last, at);
+  if (wraps) return 'unknown';
   if (up < last.up + away - slack) return 'restarted';
   // On for no longer than Run was away: it may just as well have restarted right after the last look.
   return up > away + slack && up <= last.up + away + slack ? 'same' : 'unknown';
@@ -157,10 +194,11 @@ function byRunningTime(last: PositionCount, up: number | undefined, at: number):
 
 /** A heartbeat (`up` in it). True when the board has been on for less time than before: it restarted. */
 export function heartbeatRestarted(t: CountTx, value: unknown, at: number): boolean {
-  const { up, epoch, check } = t.s.positionCount;
+  const { epoch, check } = t.s.positionCount;
   if (epoch !== t.s.epoch || typeof value !== 'number') return false;
+  const last = looked(t.s.positionCount);
   // Whole seconds against a time worked out to the millisecond.
-  if (up !== undefined && value < Math.floor(up) && up <= WRAP_S) return true;
+  if (last && value < Math.floor(last.up) && !passed(last, at).wraps) return true;
   patch(t, { up: value, at, look: undefined, check: check === 'pending' ? undefined : check });
   return false;
 }
@@ -196,9 +234,13 @@ export function homedBySwitch(t: CountTx, axes: readonly JogAxis[]): void {
   patch(t, { zeros: afterHoming(zeros, switchZeros, axes), frame: ZERO_AXES.filter((axis) => frame.includes(axis) || axes.includes(axis)) });
 }
 
-/** The position of these axes was set by hand. When it was in doubt, nothing says where the saved zeros stand now. */
+/**
+ * The position of these axes was set by hand. As the answer to an open position question it says that the machine may
+ * have moved, also when the board's count is proven: then nothing says where the saved zeros stand now.
+ */
 export function setByHand(t: CountTx, axes: readonly JogAxis[]): void {
   const { check, zeros, frame, switchZeros } = t.s.positionCount;
-  const open = check === undefined ? zeros : opened(zeros, axes, 'doubt');
+  const asked = check !== undefined || t.s.overlays.includes('UNKNOWN');
+  const open = asked ? opened(zeros, ZERO_AXES, 'doubt') : zeros;
   patch(t, { zeros: open, frame: frame.filter((axis) => !axes.includes(axis)), switchZeros: afterHand(switchZeros, open, axes) });
 }

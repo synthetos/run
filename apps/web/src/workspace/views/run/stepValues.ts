@@ -83,8 +83,8 @@ function zeroState(job: Job | null, result: PreviewResult | null, name: string |
 
 function zeroStep(job: Job | null, result: PreviewResult | null, name: string | null, ui: JobUi): Indicator {
   if (zeroAgain(ui, result)) return { value: 'Set it again', state: 'blocked' };
-  const zero = job && result && stockWarning(job) ? 'Cut past the edge' : job && placement(job);
-  return { value: zero ?? 'Choose datum', state: zeroState(job, result, name, ui.snapshot) };
+  const value = job && result && stockWarning(job) ? 'Cut past the edge' : job && placement(job);
+  return { value: value ?? 'Choose datum', state: zeroState(job, result, name, ui.snapshot) };
 }
 
 function preparation(job: Job | null, result: PreviewResult | null, name: string | null, ui: JobUi): Record<'file' | 'stock' | 'zero', Indicator> {

@@ -13,9 +13,10 @@ const OFF = { intent: 'spindleOffNow' } as const;
 const open = (h: Harness) => h.session.state.overlays.includes('UNKNOWN');
 const change = (h: Harness) => h.session.state.notices.change;
 
-/** The page was loaded again: the question is open, X, Y and Z were set by hand, and their reads have just begun. */
-async function readingBack(): Promise<Harness> {
+/** The page was loaded again, and the question is open. A board that was on for a while (ms) proves that it stayed on. */
+async function asked(onFor = 0): Promise<Harness> {
   const h = await jobHarness({ rxm: 1 });
+  await h.run(onFor);
   h.endpoint.disconnect();
   await h.run(1000);
   h.session.acknowledgeLost();
@@ -25,10 +26,30 @@ async function readingBack(): Promise<Harness> {
   void h.session.connect(PORT, { unknown: true });
   await h.run(8000);
   expect(open(h)).toBe(true);
+  return h;
+}
+
+/** X, Y and Z were set by hand, and their reads have just begun. */
+async function readingBack(): Promise<Harness> {
+  const h = await asked();
   expect(h.session.request(SET)).toEqual({ allowed: true });
   expect(await runUntil(h, () => h.session.state.motion === null && change(h)?.kind === 'pending', 3000, 1)).toBe(true);
   return h;
 }
+
+const STOPS = [{ intent: 'feedhold' }, { intent: 'stopJob' }, OFF] as const;
+it.each(STOPS)('$intent ends Set position with the question open: it stays open, and so do the zeros', async (stop) => {
+  const h = await asked(30_000);
+  expect(h.session.state.positionCount.zeros).toEqual({});
+  expect(h.session.request({ intent: 'setMachinePosition', axes: ['x'] })).toEqual({ allowed: true });
+  await h.run(3);
+  expect(h.session.request(stop)).toEqual({ allowed: true });
+  await h.run(6000);
+  expect(change(h)).toMatchObject({ kind: 'failed', unverified: true });
+  expect(open(h)).toBe(true);
+  // The board may have taken the new position: no saved zero counts until it is set again.
+  expect(h.session.state.positionCount.zeros).toMatchObject({ 1: { x: 'doubt', y: 'doubt', z: 'doubt' }, 6: { x: 'doubt', y: 'doubt', z: 'doubt' } });
+});
 
 it.each([0, 1, 8, 15, 30])('%s ms into the reads: M5 goes before them, and the last one answers the question', async (wait) => {
   const h = await readingBack();

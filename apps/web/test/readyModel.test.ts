@@ -312,4 +312,8 @@ it('puts an overhanging cut on the Run list without adding a Start condition', (
   });
   expect(model.blocked).toBe(false);
   expect(model.tick).toEqual([]);
+  const again = readyModel({ ...READY, stockWarning: 'The cut goes 2 mm past the left edge.', zeroAgain: 'The board restarted. Set X zero again.' });
+  // The cut was worked out with the old zero: its row waits for the new one.
+  expect(again.items.find(row => row.id === 'cut')).toBeUndefined();
+  expect(again.items.find(row => row.id === 'zero')).toMatchObject({ mark: 'blocked', actions: [{ id: 'place', label: 'Go to Zero' }] });
 });
