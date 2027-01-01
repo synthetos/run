@@ -173,28 +173,27 @@ async function offDuringReads(name: Change, stop: Stop | undefined, wait: number
 }
 
 describe.each(changes)('Spindle off while %s is read back', (name) => {
-  it.each([undefined, ...stops])('M5 waits for the line in flight only, and the change is still read back (stop before: %s)', async (stop) => {
-    for (const wait of [1, 8, 15]) {
-      const { m5, h } = await offDuringReads(name, stop, wait);
-      expect(m5, `${wait} ms`).toBeLessThanOrEqual(12);
-      // No read tells a position set by hand from the one before.
-      expect(change(h)).toMatchObject(name === 'Set position' && stop !== undefined ? UNPROVEN : { kind: 'done' });
-      await expectTrue(h);
-    }
+  const cases = [undefined, ...stops].flatMap((stop) => [1, 8, 15].map((wait) => ({ stop, wait })));
+  it.each(cases)('$wait ms in, M5 waits for the line in flight only, and the change is still read back (stop before: $stop)', async ({ stop, wait }) => {
+    const { m5, h } = await offDuringReads(name, stop, wait);
+    expect(m5).toBeLessThanOrEqual(12);
+    // No read tells a position set by hand from the one before.
+    expect(change(h)).toMatchObject(name === 'Set position' && stop !== undefined ? UNPROVEN : { kind: 'done' });
+    await expectTrue(h);
   });
 });
 
-it.each(stops)('the count goes to 0, 0, 0 in Set position, then %s: the board did not restart, and its zeros stay', async (stop) => {
-  for (let wait = 0; wait <= 60; wait += 4) {
+describe.each(stops)('the count goes to 0, 0, 0 in Set position, then %s', (stop) => {
+  it.each(Array.from({ length: 16 }, (_, i) => i * 4))('%s ms later: the board did not restart, and its zeros stay', async (wait) => {
     const h = await opened();
     const { zeros, check } = h.session.state.positionCount;
     await press(h, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }, wait);
     await press(h, STOPS[stop], 6000);
-    expect(h.session.state.live.mpo, `${wait} ms`).toMatchObject({ x: 0, y: 0, z: 0 });
-    expect(h.session.state.positionCount, `${wait} ms`).toMatchObject({ zeros });
+    expect(h.session.state.live.mpo).toMatchObject({ x: 0, y: 0, z: 0 });
+    expect(h.session.state.positionCount).toMatchObject({ zeros });
     expect(h.session.state.positionCount.check).toBe(check);
     expect(h.session.state.overlays).toEqual([]);
-  }
+  });
 });
 
 const READ_BACK = ['{"g92":null}', '{"ofs":null}', '{"pos":null}'];

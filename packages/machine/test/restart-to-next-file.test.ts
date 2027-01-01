@@ -3,7 +3,7 @@
  * the new zero at the tool change, and the travel check of the next file, which is in G54 again. The board still prints
  * the first job's `ofs` then. Each rule has its own tests; here they have to agree on the same zeros.
  */
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { loseOne } from './droppedPressHarness.ts';
 import { confirmFor, load, runUntil, writes } from './jobHarness.ts';
 import { at, connected, count, cutting, done, open, restarted, setPosition, setZero } from './restartHarness.ts';
@@ -16,7 +16,7 @@ const IN_G55 = [
 ].join('\n');
 
 const press = (h: Harness) => h.session.startJob([], confirmFor(h));
-const jog = (h: Harness, axis: 'x' | 'y' | 'z', distanceMm: number, way: 1 | -1 = 1) => done(h, { intent: 'jog', axes: { [axis]: way }, distanceMm, feed: 1000 });
+const jog = (h: Harness, axis: 'x' | 'y' | 'z', distanceMm: number, way: 1 | -1 = 1) => done(h, { intent: 'jog', axes: { [axis]: way }, distanceMm, feed: 1000 }, 2500);
 
 /** The lowest machine Z from here to the end of the job. */
 async function lowest(h: Harness): Promise<number> {
@@ -52,8 +52,10 @@ async function zeroedInBoth(): Promise<Harness> {
   return h;
 }
 
+let h: Harness;
+beforeAll(async () => { h = await zeroedInBoth(); });
+
 it('the file in G55 cuts by the zeros set for it, and the next file in G54 is checked at the zero of G54', async () => {
-  const h = await zeroedInBoth();
   expect(press(h)).toEqual({ allowed: true });
   expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange', 60_000)).toBe(true);
   await h.run(1000);

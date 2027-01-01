@@ -137,6 +137,8 @@ describe('Run stops at the first tool change when the board or the run is not as
   it('a new connection between the tick and Start', async () => {
     const h = await loaded(ONE);
     const { epoch } = h.session.snapshot;
+    // On for long enough to prove at the next Connect that it did not restart: the zeros stay, Start is taken.
+    await h.run(10_000);
     await h.session.disconnect();
     void h.session.connect(PORT);
     await h.run(3000);

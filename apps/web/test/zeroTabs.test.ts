@@ -5,8 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ZeroRecord } from '@synthetos/machine';
 import { acknowledged, count, done, ID, open, setPosition, setZero } from '../../../packages/machine/test/restartHarness.ts';
-import type { Harness } from '../../../packages/machine/test/sessionHarness.ts';
-import { boardOn, power, tab, type Tab } from '../../../packages/machine/test/tabs.ts';
+import { boardOn, power, tab, type SharedBoard, type Tab } from '../../../packages/machine/test/tabs.ts';
 import { ZeroRecords } from '../src/machine-worker/zeroRecords.ts';
 
 const MINUTE = 60_000;
@@ -16,7 +15,7 @@ const DOUBT = { allowed: false, reason: 'The position was in doubt. Set X, Y and
 const TAKEN = { allowed: true };
 
 /** One browser: its store, and the computer's clock, which someone can set. */
-function browser(board: Harness) {
+function browser(board: SharedBoard) {
   const store = new Map<string, ZeroRecord>();
   const set = { by: 0 };
   return { store, set, tab: (): Tab => tab(board, (clock) => new ZeroRecords(store, clock, () => 1_800_000_000_000 + board.clock.now() + set.by)) };
