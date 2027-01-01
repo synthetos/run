@@ -53,6 +53,12 @@ it('waits for identification before calling the board version unreadable', () =>
   const pending = { ...view, message: { ...message, snapshot: { ...message.snapshot, base:'IDENTIFYING' as const } } };
   const html = renderToString(h(OverviewTab, {view:pending}));
   expect(html).toContain('Reading the board…');
+  expect(html).not.toContain('Board version not read');
+  const finished = { ...view, message: { ...message, snapshot: { ...message.snapshot, identity: { hp: 1 } } } };
+  const missing = renderToString(h(OverviewTab, { view: finished }));
+  expect(missing).toContain('Board version not read');
+  expect(missing).not.toContain('Reading the board…');
+  expect(missing).not.toContain('data-pin=');
   expect(html).not.toContain('data-pin=');
 });
 
