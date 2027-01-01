@@ -1,63 +1,85 @@
-import { h, type ComponentChild } from 'preact';
+/** @jsxImportSource preact */
 import { useEffect, useState } from 'preact/hooks';
+import { BOARD_DEFINITIONS } from '@synthetos/schema';
 import { pinRequest } from '../../boardNavigation.ts';
-import {
-  pinByRef,
-  settingsOf
-} from '../../boardFacts.ts';
-import { type LiveView } from '../../model.ts';
-import { Dismissable } from '../../notes/Dismissable.tsx';
-import { TabBar, TabPane } from '../../ui.ts';
+import { coolantPinRef, pinByRef, settingsOf, v8Pins } from '../../boardFacts.ts';
+import { connected, snapshotOf, type LiveView } from '../../model.ts';
+import { CoolantWiringPanel } from './CoolantWiring.tsx';
 import { BoardFacts } from './identity.tsx';
-import { BoardIllustration } from './illustration.tsx';
 import { MotorFacts } from './motorCard.tsx';
 import { PinCard } from './pin.tsx';
+import { ConnectorStrip } from './picture/ConnectorStrip.tsx';
+import { BoardPicture, axisLetter } from './picture/BoardPicture.tsx';
+import { NoPicture } from './picture/NoPicture.tsx';
+import { example, pictureState } from './picture/pictures.ts';
 
-type OverviewSide = 'board' | 'pin';
+export function OverviewTab({view}: {readonly view: LiveView | null}) {
+  const snapshot = view && connected(view) ? snapshotOf(view) : null;
+  const state = snapshot ? pictureState(snapshot.classification?.dialectId ?? null, snapshot.identity ?? {}) : null;
+  return <Overview key={snapshot ? [snapshot.epoch,state?.board?.id,state?.heading].join('/') : 'offline'} state={state} view={view}/>;
+}
 
-export function OverviewTab({ view }: { readonly view: LiveView | null }): ComponentChild {
-  const [selected, setSelected] = useState<string | null>(null);
-  const [side, setSide] = useState<OverviewSide>('board');
-  // A pin another view asked for (the coolant toggle's "Set what is wired") opens when asked, mounted or not.
+function Overview({state,view}: {state: ReturnType<typeof pictureState> | null; view: LiveView | null}) {
+  const [selected,select] = useState<string | null>(null);
+  const [preview,setPreview] = useState(false);
   const asked = pinRequest.value;
   useEffect(() => {
     if (asked === null) return;
-    setSelected(asked);
-    setSide('pin');
+    select(asked);
     pinRequest.value = null;
   }, [asked]);
-  const settings = settingsOf(view);
-  const pin = selected === null ? null : pinByRef(selected);
-  const select = (ref: string): void => {
-    setSelected(ref);
-    setSide('pin');
-  };
-  return h(
-    'div',
-    { class: 'configure-grid' },
-    h(
-      'div',
-      { class: 'viewer board-canvas' },
-      h('div', { class: 'viewer-top' }, h('span', { class: 'viewer-label' }, 'TinyG v8 · choose any terminal'),
-        h('button', { type: 'button', class: 'small', 'data-action': 'board-skip-drawing',
-          onClick: () => document.getElementById(`bside-tab-${side}`)?.focus() }, 'Skip to board details')),
-      h(BoardIllustration, { selected, onSelect: select, settings }),
-      h('div', { class: 'viewer-foot' }, h(Dismissable, { id: 'board/drawing-source', label: 'where the drawing comes from', inNotes: false }, 'Drawn from public information about the board · pin names from the board definition · check your board’s revision')),
-    ),
-    h(
-      'aside',
-      { class: 'inspector tabbed', 'aria-label': 'Board' },
-      h(TabBar<OverviewSide>, { label: 'Board details', prefix: 'bside', variant: 'underline', current: side, onSelect: setSide, tabs: [{ id: 'board', label: 'This board' }, { id: 'pin', label: pin === null ? 'Selected pin' : pin.ref }] }),
-      h(TabPane, { prefix: 'bside', id: 'board', current: side, class: 'tpane insp-scroll' }, h(BoardFacts, { view })),
-      h(
-        TabPane,
-        { prefix: 'bside', id: 'pin', current: side, class: 'tpane insp-scroll' },
-        pin === null
-          ? h('section', { class: 'insp' }, h('p', { class: 'fine' }, 'Select a pin to see its wiring and settings.'))
-          : pin.role === 'motor'
-            ? [h(PinCard, { key: 'card', pin, view, onClose: () => setSelected(null) }), h(MotorFacts, { key: 'motor', m: Number(pin.connector.slice(1)), view })]
-            : h(PinCard, { pin, view, onClose: () => setSelected(null) }),
-      ),
-    ),
-  );
+  const info = selection(state, preview, selected);
+  const { drawing, board } = info;
+  return <div class="configure-grid">
+    <div class="viewer board-canvas">
+      <button type="button" class="small bp-skip" data-action="board-skip-drawing"
+        onClick={()=>document.getElementById('board-details')?.focus()}>Skip to board details</button>
+      {drawing ? <>
+        <span class="bp-label" title={preview ? undefined : drawing.fact} tabIndex={preview ? undefined : 0}>
+          {preview ? 'Example: ' : ''}{drawing.label}
+        </span>
+        <BoardPicture drawing={drawing} pins={v8Pins(board)} selected={selected} settings={preview ? {} : settingsOf(view)} onSelect={select}/>
+      </> : state ? <NoPicture heading={state.heading} detail={state.detail!}/> :
+        <NoPicture heading="No board connected" detail="The picture shows once Run knows your board." preview={()=>setPreview(true)}/>}
+    </div>
+    <aside class="inspector bp-details" id="board-details" aria-label="Board" tabIndex={-1}>
+      <Details info={info} view={view} selected={selected} select={select} preview={preview}/>
+    </aside>
+  </div>;
+}
+
+function selection(state: ReturnType<typeof pictureState> | null, preview: boolean, selected: string | null) {
+  const drawing = preview ? example : state?.picture;
+  const board = preview ? BOARD_DEFINITIONS.find(b=>b.id===example.id) ?? null : state?.board ?? null;
+  const pin = selected ? pinByRef(selected,board) : null;
+  const group = drawing?.connectors.find(c=>c.id===pin?.connector);
+  const printed = group?.pins.find(p=>p.ref===selected);
+  const motor = group?.motor;
+  return {drawing,board,pin,printed,motor,group};
+}
+
+interface DetailProps {
+  info: ReturnType<typeof selection>;
+  view: LiveView | null;
+  selected: string | null;
+  select(pin: string | null): void;
+  preview: boolean;
+}
+
+function Details({info, view, selected, select, preview}: DetailProps) {
+  const { board, pin, printed, group, motor } = info;
+  const close = () => select(null);
+  if (pin && group && printed) return <>
+    <PinCard board={board} pin={pin} title={motor ? group.label : printed.name}
+      axis={preview ? undefined : axisLetter(group, settingsOf(view))}
+      strip={<ConnectorStrip group={group} active={pin.ref} select={select} note={pin.role === 'motor' ? pin.note : undefined}/>}
+      view={preview ? null : view} example={preview} onClose={close} />
+    {motor && !preview && <MotorFacts m={motor} view={view} axisKey={group.axisKey}/>}
+  </>;
+  // Coolant wiring belongs to the machine. No board identification is needed or implied.
+  if (selected && selected === coolantPinRef()) return <section class="insp" data-pin-card={selected}>
+    <button type="button" class="icon-button quiet" aria-label="Close the pin" onClick={close}>×</button>
+    <CoolantWiringPanel/>
+  </section>;
+  return <BoardFacts view={view}/>;
 }

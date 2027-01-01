@@ -5,7 +5,8 @@ import { centreCut, zeroProblem, actLine } from './zero/zeroProblem.ts';
 import { placeMargins } from '../placeMargins.ts';
 import { placementCut } from './placementCut.ts';
 import { placementOffset, withDatum, type Job } from '../jobModel.ts';
-import { boardAxes } from '../zeroAdoption.ts';
+import { Icon } from '../icons.ts';
+import { boardAxes, zeroPress } from '../zeroAdoption.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
 import { POINT_NAMES } from '../placeFit.ts';
 import { zeroTooHighText } from '../run/zeroTooHigh.ts';
@@ -46,12 +47,25 @@ function setAxes(job: Job) {
   return h('p', { class: 'fine', 'data-place': 'set-axes' }, 'Set on the board: ' + axes.join(' and ').replace(/\b[xyz]\b/g, a => a.toUpperCase()) + '.');
 }
 
-/** Where to jog while the point on the stock still counts. */
-function stockPoint(job: Job, edit: Edit, tooHigh: boolean) {
-  return [heightToggle(job, edit),
-    tooHigh ? h('p', { class: 'zero-act' }, zeroTooHighText()) : h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
-      h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })), actLine(job)),
-    setAxes(job)];
+/** What to do with the tool, naming the button in Position by its picture. */
+function jogLine(job: Job) {
+  return h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
+    h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })),
+    h('span', null, actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ' on the XYZ row in Position.'));
+}
+
+/** Zero is on the board: here, while the tool still stands at it. */
+function setLine(onMachine: boolean) {
+  const here = zeroPress.value === 'here';
+  return h('p', { class: 'zero-act zero-done', 'data-place': 'machine-zero' }, Icon('check', 18),
+    here ? h('span', null, h('strong', null, 'Work zero set here.'), ' X 0.000 · Y 0.000 · Z 0.000')
+      : h('span', null, 'Zero set on the board.' + (onMachine ? ' The plan uses it.' : '')));
+}
+
+/** The line that says what to do about zero, or that it is done. */
+function zeroLine(job: Job, onMachine: boolean, tooHigh: boolean) {
+  if (tooHigh) return h('p', { class: 'zero-act', ...(onMachine ? { 'data-place': 'machine-zero' } : {}) }, zeroTooHighText());
+  return onMachine || zeroPress.value !== null ? setLine(onMachine) : jogLine(job);
 }
 
 function plannedIssue(job: Job, { onMachine, live, cut, zero }: ReturnType<typeof placementCut>, issue: ReturnType<typeof zeroProblem>) {
@@ -87,7 +101,9 @@ export function PlacePanel({ job, edit, advanced, travel, tooHigh = false }: Pla
       h(ZeroMap, { job, margins, compact: advanced || moreOpen('zero'), machine: onMachine,
         pick: corner => edit(j => withDatum(j, { ...j.placement.datum, corner })) })),
     !margins && h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).'),
-    onMachine ? h('p', { class:'zero-act', 'data-place':'machine-zero' }, tooHigh ? zeroTooHighText() : 'Zero set on the board. The plan uses it.') : stockPoint(job, edit, tooHigh),
+    !onMachine && heightToggle(job, edit),
+    zeroLine(job, onMachine, tooHigh),
+    !onMachine && setAxes(job),
     problem(issue, plannedIssue(job, placement, issue), edit),
     advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));
 }

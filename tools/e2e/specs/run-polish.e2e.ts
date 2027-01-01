@@ -47,8 +47,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-job-step="file"]')).toHaveAttribute('aria-current', 'step');
     await expect(page.locator('[data-sample]')).toHaveCount(2);
     await expect(page.locator('.viewer-file-prompt')).toHaveCount(0);
-    const light = page.locator('[data-preview="light"]');
-    await expect(light).toBeVisible();
+    await expect(page.locator('[data-preview="canvas"][data-light]')).toBeVisible();
+    await expect(page.locator('[data-note="light"]')).toContainText('Light preview: this computer has no 3D acceleration');
     for (const action of ['ui-level-simple', 'ui-level-advanced']) {
       await expect(page.locator(`[data-action="${action}"]`)).toBeVisible();
     }

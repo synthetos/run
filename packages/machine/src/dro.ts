@@ -27,7 +27,7 @@
 import { stationaryDisplay, positionTime } from './session/positionTime.ts';
 import { DEFAULT_TIMINGS, type Axis } from './session/types.ts';
 import type { SessionSnapshot } from './session/snapshot.ts';
-import { temporaryOffsetActive } from './temporaryOffset.ts';
+import { temporaryOffsetActive, totalOffsetOld } from './temporaryOffset.ts';
 
 export const DRO_AXES: readonly Axis[] = Object.freeze(['x', 'y', 'z', 'a', 'b', 'c']);
 /** Red at the silence window with the heartbeat on (the default timings). */
@@ -54,6 +54,8 @@ export interface DroAxis {
   readonly work: number | null;
   /** From a read of `hom`; null when not read. */
   readonly homed: boolean | null;
+  /** Display only: the numbers before a press that still waits to be sent, while `machine` and `work` are null. */
+  readonly last?: { readonly machine: number | null; readonly work: number | null };
 }
 
 export interface DroWcs {
@@ -61,7 +63,7 @@ export interface DroWcs {
   readonly code: string | null;
   /** The active system's offsets (`g5x` read), or null. */
   readonly offsets: Readonly<Partial<Record<Axis, number>>> | null;
-  /** Total current offsets (`ofs` read, including G92), or null. */
+  /** Total current offsets (`ofs` read, including G92), or null: also while it is not the total of the offsets in force. */
   readonly total: Readonly<Partial<Record<Axis, number>>> | null;
 }
 
@@ -126,7 +128,7 @@ export function droView(s: SessionSnapshot, now: number): DroView {
   const coor = s.live.coor ?? readOk(s, 'coor');
   const code = typeof coor === 'number' && Number.isInteger(coor) && coor >= 0 && coor <= 6 ? `G${53 + coor}` : null;
   const offsets = code !== null && code !== 'G53' ? numbers(readOk(s, code.toLowerCase())) : null;
-  const total = numbers(readOk(s, 'ofs'));
+  const total = totalOffsetOld(s) ? null : numbers(readOk(s, 'ofs'));
   // Display only (OD-19): the reported positions are in the units of the reports that carried them, so the label
   // follows the live view; nothing written depends on it.
   const unitValue = s.live.unit ?? readOk(s, 'unit');
@@ -144,14 +146,14 @@ export function droView(s: SessionSnapshot, now: number): DroView {
 }
 
 function axisRows(s: SessionSnapshot, mpo: SessionSnapshot['live']['mpo'] | null, hom: ReturnType<typeof numbers>, missing: readonly string[]) {
-  return DRO_AXES.map((axis) =>
-    Object.freeze({
+  return DRO_AXES.map((axis) => {
+    const sample = Object.freeze({ machine: mpo?.[axis] ?? null, work: s.live.pos[axis] ?? null });
+    return Object.freeze({
       axis,
-      machine: missing.includes(axis) ? null : mpo?.[axis] ?? null,
-      work: missing.includes(axis) ? null : s.live.pos[axis] ?? null,
+      ...(missing.includes(axis) ? { machine: null, work: null, ...(s.motion?.lastKnown ? { last: sample } : {}) } : sample),
       homed: hom === null ? null : hom[axis] === 1 && s.notices.homedAxes?.some(a => a === axis) === true,
-    }),
-  );
+    });
+  });
 }
 
 // After settling, mask only the unresolved coordinates. During motion the

@@ -7,7 +7,7 @@
  */
 import { NO_TOOL, type ToolChanges } from '@synthetos/gcode';
 import { SEGMENT, type SegmentList } from '@synthetos/gcode-view';
-import { notInTable, toolNumbered, type ToolTableEntry } from './activeTool.ts';
+import { notInTable, toolNumbered, UNNAMED_TOOL, type ToolTableEntry } from './activeTool.ts';
 import { TOOL_COLOURS } from './toolPalette.ts';
 
 export interface LegendEntry {
@@ -52,7 +52,7 @@ function firstSentAt(sourceLines: Uint32Array, fileLine: number): number {
 
 /**
  * The legend and line slots for a file's tool changes, the tool table and the tool the user chose as already
- * in the spindle (for the lines before the first tool change), or null.
+ * in the spindle (for the lines before the first tool change, and those the file gives to T0), or null.
  */
 export function toolLegend(changes: Pick<ToolChanges, 'lines' | 'tools'>, sourceLines: Uint32Array, segments: Pick<SegmentList, 'kinds' | 'lineToVertex'>, table: readonly ToolTableEntry[], spindleTool: number | null = null): ToolLegend {
   const lines = segments.lineToVertex.length - 1;
@@ -87,11 +87,13 @@ interface ToolSpan {
 }
 
 export function toolSpans(changes: Pick<ToolChanges, 'lines' | 'tools'>, sourceLines: Uint32Array, spindleTool: number | null): ToolSpan[] {
-  // Spans: [start, tool) where tool is a T number, NO_TOOL, or null before the first change.
+  // Spans: [start, tool) where tool is a T number, NO_TOOL, or null where the file names none (before the first
+  // change, and after a change to T0) and nobody chose it.
   const spans: ToolSpan[] = [{ start: 0, tool: spindleTool }];
   for (let k = 0; k < changes.lines.length; k++) {
     const start = firstSentAt(sourceLines, changes.lines[k] as number);
-    const tool = changes.tools[k] as number;
+    const named = changes.tools[k] as number;
+    const tool = named === UNNAMED_TOOL ? spindleTool : named;
     if ((spans[spans.length - 1] as ToolSpan).start === start) spans[spans.length - 1] = { start, tool };
     else spans.push({ start, tool });
   }

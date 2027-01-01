@@ -11,7 +11,7 @@ import * as plans from '../src/workspace/jobUi.ts';
 import { jobStep, jobViewShown } from '../src/workspace/jobWorkflow.ts';
 import type { LiveActions, WorkspaceModel } from '../src/workspace/model.ts';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
-import { job, liveModel, snap, view } from './jobFixtures.ts';
+import { job, liveModel, snap, view, zeroReads } from './jobFixtures.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 const bytes = new TextEncoder().encode('G21 G90\nG0 X0 Y0\nG1 X20 Y10 F600\nM30\n');
@@ -121,7 +121,7 @@ it.each<[string, (p: Page) => Promise<void>, ((p: Page) => Promise<void>)?]>([
   ['another connection', report({ epoch: 2 })],
   ['another job', report({ job: job({ hash: result.hash, id: 2 }) })],
   ['an alarm', report({ base: 'ALARM' }), report({})],
-  ['another work zero on the board', report({ values: { ofs: { value: { x: 11, y: 20, z: -5 }, status: 0, at: 1 } } })],
+  ['another work zero on the board', report({ values: zeroReads({ x: 11, y: 20, z: -5 }, 1) })],
   ['a read of the board that is still running', report({ connectionReads: 'read' })],
   ['a read of the board that has ended', report({ connectionReads: 'setup' }), report({})],
   ['a hidden page', async () => { page.hidden = true; page.dispatchEvent(new Event('visibilitychange')); }, async () => { page.hidden = false; }],

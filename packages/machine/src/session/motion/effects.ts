@@ -67,11 +67,20 @@ export function setMotion(t: MotionTx, patch: Partial<MotionCtx>): void {
   t.set({ motion: { ...(t.s.motion as MotionCtx), ...patch } });
 }
 
+type NoticeTx = { s: SessionState; set(patch: Partial<SessionState>): void };
+
+/** "Not sent" is about the last press only: the next one takes it away. Any other result of a change stays. */
+export function clearUnsent(t: NoticeTx): void {
+  const { change, ...rest } = t.s.notices;
+  if (change?.unsent) t.set({ notices: rest });
+}
+
 /**
  * The last motion result ("Stopped: queue cleared…", "Jog stopped…") goes when the next action starts (first-time
  * walk C25): a jog, a go to zero, a homing, a change or a job. Words only.
  */
-export function clearMotionNotice(t: { s: SessionState; set(patch: Partial<SessionState>): void }): void {
+export function clearMotionNotice(t: NoticeTx): void {
+  clearUnsent(t);
   if (t.s.notices.motion === undefined) return;
   const { motion: _done, ...rest } = t.s.notices;
   t.set({ notices: rest });
@@ -91,7 +100,8 @@ export function newCtx(s: SessionState, op: MotionCtx['op']): MotionCtx {
  */
 export function startChange(t: MotionTx, ...[change, line, intent, axes = []]: [change: ChangeKind, line: string, intent: Intent, axes?: readonly JogAxis[]]): Decision {
   const retried = change === 'setZero' || change === 'selectCoord' ? { line, attempts: 1, retryAt: null } : {};
-  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, ...retried } });
+  const known = t.s.live.xyzAt === undefined ? {} : { positionKnown: true as const };
+  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, ...retried, ...known } });
   clearMotionNotice(t);
   queueLine(t, line, intent);
   requestPoll(t);

@@ -15,6 +15,7 @@ import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeExpectation } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx } from '../types.ts';
+import { forgetWorkZeros } from '../workZeros.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, dropPolls, message, queueLine, readBack, setMotion } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
@@ -110,14 +111,20 @@ function zeroPaused(ctx: MotionCtx): boolean {
 /** The change was sent and not refused, or may have been sent: read back what it changed. */
 function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const change = ctx.change as ChangeKind;
-  if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
+  const axes = ctx.axes as readonly JogAxis[];
+  if (change === 'setPosition') {
+    noteSetByHand(t, axes);
+    forgetWorkZeros(t, axes);
+  }
   const tokens = CHANGE_READBACK[change](ctx);
-  // The reported position shows a zero in the active system only (another one: at a tool change, toolZero.ts).
-  const elsewhere = change === 'setZero' && zeroedSystem(ctx.line as string) !== activeSystem(t.s);
-  if (change === 'setZero') noteZeroed(t, zeroedSystem(ctx.line as string));
-  const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
+  const system = change === 'setZero' ? zeroedSystem(ctx.line as string) : null;
+  // The reported position and `ofs` show a zero in the active system only (another one: at a tool change, toolZero.ts).
+  const elsewhere = system !== null && system !== activeSystem(t.s);
+  if (system !== null) noteZeroed(t, system);
+  const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(axes)), at);
   readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
-    ...receipt, settingWorkZero: change === 'setZero' && !elsewhere, settingTemporary: change === 'tempOffset',
+    ...receipt, settingTemporary: change === 'tempOffset',
+    ...(system !== null && !elsewhere ? { settingWorkZero: { system, axes } } : {}),
     ...(ctx.changeUnanswered || zeroPaused(ctx) ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
   });
 }

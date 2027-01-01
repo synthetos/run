@@ -1,0 +1,1 @@
+TinyG v8h top render from synthetos-hardware at 39429e3d, boards/TinyGv8h, with our own part shapes. Connector locations and printed legends are derived facts (OD-5 and OD-8). Hit areas are in rendered image pixels. Only the flattened image is distributed.

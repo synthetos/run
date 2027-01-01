@@ -55,7 +55,7 @@ export interface PreviewParts {
   readonly play: PlayView;
   /** The planner view of a running job, or null: its legend shows while it is on. */
   readonly planner: PlannerOverlay | null;
-  /** The planner has starved for longer than half a second while the job runs (the "Planner starved" chip). */
+  /** The planner has starved for longer than half a second while the job runs (the "Planner starved" note). */
   readonly starved: boolean;
   /** The spindle as the board reports it (the marker turns; under reduced motion a badge says so). */
   readonly spin: SpinDirection | null;
@@ -182,7 +182,7 @@ function usePreviewLines({ scrubTo, reportedLine = null, job = null, planner }: 
   const executingLine = result === null ? null : job !== null ? job.executing : executingFileLine(reportedLine, result.sourceLines);
   const jobPlanner = result === null || planner === undefined ? null : planner(result.sourceLines);
   const plannerView = jobPlanner ?? (range === null ? null : { cutEnd: range.from, execEnd: range.from, queuedEnd: range.to + 1, starving: true });
-  // The "Planner starved" chip: starving for longer than half a second while the job runs (owner, 2026-11-10).
+  // The "Planner starved" note: starving for longer than half a second while the job runs (owner, 2026-11-10).
   const starved = useSustained(jobPlanner?.starving === true, 500);
   return { listData, listKey, highlight, highlightLine, finding, executingLine, jobPlanner, plannerView, starved };
 }

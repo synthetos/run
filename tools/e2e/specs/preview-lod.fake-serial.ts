@@ -25,16 +25,14 @@ test.describe(`preview detail (${renderer})`, () => {
     const rendererName = await canvas.getAttribute('data-renderer');
     expect(rendererName).not.toBeNull();
     await expect(canvas).toHaveAttribute('data-detail', /coarse|full/, { timeout: 60_000 });
-    const light = await page.locator('[data-preview="light"]').count();
+    const light = await page.locator('[data-preview="canvas"][data-light]').count();
     let fullDraw: number | null = null;
     if (light > 0) {
-      await expect(page.locator('[data-preview="light"]')).toContainText('Coarse detail');
+      await expect(page.locator('[data-note="light"]')).toContainText('Coarse detail');
       await expect(canvas).toHaveAttribute('data-detail', 'coarse');
     } else {
       await expect(canvas).toHaveAttribute('data-full-draw-at', /\d/, { timeout: 60_000 });
-      fullDraw = Number(await canvas.getAttribute('data-full-draw-at')) - start;
-      await expect(page.locator('[data-preview="detail-progress"]')).toHaveCount(0);
-    }
+      fullDraw = Number(await canvas.getAttribute('data-full-draw-at')) - start;    }
     const worker = page.workers().find(w => w.url().includes('gcode.worker'));
     for (const coarse of [true, false]) {
       await page.locator('[data-action="preview-detail"]').click();

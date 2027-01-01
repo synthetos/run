@@ -1,3 +1,4 @@
+import type { BoardDefinition } from '@synthetos/schema';
 import { h, type ComponentChild } from 'preact';
 import {
   connectorLabel,
@@ -43,18 +44,30 @@ function PinSettings({ pin, view }: { readonly pin: PinInfo; readonly view: Live
   );
 }
 
-export function PinCard({ pin, view, onClose }: { readonly pin: PinInfo; readonly view: LiveView | null; readonly onClose: () => void }): ComponentChild {
+interface CardProps {
+  board?: BoardDefinition | null;
+  example?: boolean;
+  pin: PinInfo;
+  view: LiveView | null;
+  title?: string | undefined;
+  axis?: string | undefined;
+  strip?: ComponentChild;
+  onClose(): void;
+}
+
+export function PinCard({ pin, view, onClose, board, example, strip, title, axis }: CardProps): ComponentChild {
+  const detail = axis ? `Drives the ${axis} axis` : defsFor(view)?.inputs.find(i => i.pin === pin.ref)?.label ?? pin.function;
   return h(
     'section',
     { class: 'insp pin-card', 'data-pin-card': pin.ref, 'aria-labelledby': 'pin-title' },
-    h('header', null, h('h2', { id: 'pin-title' }, h('span', { class: 'pin-ref big' }, pin.ref), ` ${pin.label}`), h('button', { type: 'button', class: 'icon-button quiet', 'data-action': 'clear-pin', 'aria-label': 'Close the pin', onClick: onClose }, '×')),
+    h('header', null, h('h2', { id: 'pin-title' }, title ?? pin.label), h('button', { type: 'button', class: 'icon-button quiet', 'data-action': 'clear-pin', 'aria-label': 'Close the pin', onClick: onClose }, '×')),
     // A switch input goes by its one name from the settings file (review finding 10); other pins by the board's words.
-    h('p', { class: 'pin-function' }, defsFor(view)?.inputs.find((i) => i.pin === pin.ref)?.label ?? pin.function, pin.mcu === undefined ? null : h('small', { class: 'raw-key' }, ` ${pin.mcu}`)),
-    h('p', { class: 'fine' }, connectorLabel(pin.connector)),
-    pin.keys.length === 0 || pin.role === 'motor' ? null : h(PinSettings, { pin, view }),
+    h('p', { class: 'pin-function' }, detail, pin.mcu === undefined ? null : h('small', { class: 'raw-key' }, ` ${pin.mcu}`)),
+    strip ?? h('p', { class: 'fine' }, connectorLabel(pin.connector, board)),
+    example || pin.keys.length === 0 || pin.role === 'motor' ? null : h(PinSettings, { pin, view }),
     // What is wired to the coolant output is the machine's (owner 152), saved with it, never written to the board.
-    pin.keys.includes('cof') ? h(CoolantWiringPanel, null) : null,
-    pin.note === undefined ? null : h('p', { class: 'note' }, pin.note),
+    !example && pin.keys.includes('cof') ? h(CoolantWiringPanel, null) : null,
+    pin.note === undefined || pin.role === 'motor' ? null : h('p', { class: 'note' }, pin.note),
     h('p', { class: 'raw-key block' }, `Source: ${pin.src}`),
   );
 }

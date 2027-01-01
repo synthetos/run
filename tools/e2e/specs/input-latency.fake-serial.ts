@@ -92,7 +92,7 @@ test('during a job with the 3D view drawing, Pause and Stop job reach the board 
     await pressResume(worker, page.locator('[data-job="status"]'));
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
   }
-  // The light chip in the drawing, both themes (RUN_SCREENSHOTS_DIR).
+  // The light preview, both themes (RUN_SCREENSHOTS_DIR).
   const shots = process.env['RUN_SCREENSHOTS_DIR'];
   if (shots !== undefined) {
     for (const theme of ['light', 'dark'] as const) {
@@ -109,9 +109,9 @@ test('during a job with the 3D view drawing, Pause and Stop job reach the board 
     const info = gl?.getExtension('WEBGL_debug_renderer_info') as { UNMASKED_RENDERER_WEBGL: number } | null | undefined;
     return gl === null || gl === undefined ? 'no webgl2' : String(info === null || info === undefined ? gl.getParameter(gl.RENDERER) : gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
   });
-  const chip = await page.locator('[data-preview="light"]').count();
+  const light = await page.locator('[data-preview="canvas"][data-light]').count();
   const frame = await page.locator('[data-preview="canvas"]').first().evaluate((el) => `${(el as HTMLElement).dataset['frameMs'] ?? '?'}ms@${(el as HTMLElement).dataset['frameScale'] ?? '?'}`);
-  console.log(`LATENCY renderer=${renderer} pause=${pauses.map((p) => p.toFixed(1)).join(',')} stop=${stop.toFixed(1)} longtasks=${long.length} maxLong=${Math.max(0, ...long)} long=[${long.join(',')}] frame=${frame} lightChip=${chip}`);
+  console.log(`LATENCY renderer=${renderer} pause=${pauses.map((p) => p.toFixed(1)).join(',')} stop=${stop.toFixed(1)} longtasks=${long.length} maxLong=${Math.max(0, ...long)} long=[${long.join(',')}] frame=${frame} light=${light}`);
   for (const p of pauses) expect(p).toBeLessThan(BUDGET_MS);
   expect(stop).toBeLessThan(BUDGET_MS);
 });

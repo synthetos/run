@@ -11,7 +11,7 @@ export interface ReadValue {
   readonly at: number;
 }
 
-export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
+export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; /** Nothing of the press was written. It goes with the next press. */ readonly unsent?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
 
 /** Why a read is in flight. */
 /** `liveness`: the watchdog's proof-of-life GET where ENQ is not available (SAFETY §4.2). */
@@ -75,7 +75,8 @@ export interface ChangeExpectation {
 export interface ChangeReceipt {
   /** Only when the change itself got no answer: it is done only if the read-back shows this. Null: no read can. */
   readonly expected?: ChangeExpectation | null;
-  readonly settingWorkZero?: boolean;
+  /** A Zero: the system it writes (1 = G54 .. 6 = G59) and its axes. */
+  readonly settingWorkZero?: { readonly system: number; readonly axes: readonly string[] };
   readonly settingTemporary?: boolean;
   readonly temporaryBefore?: ReadValue | undefined;
   readonly pending: ChangeNotice;

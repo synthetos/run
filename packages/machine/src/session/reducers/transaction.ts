@@ -6,6 +6,7 @@ import {
   type TimerId,
   type Transition
 } from '../types.ts';
+import { forgetWorkZeros } from '../workZeros.ts';
 import { endCheckAnswer } from './checkAnswer.ts';
 
 export class Tx {
@@ -75,6 +76,7 @@ export class Tx {
       const { previousLiveSession: _prior, reloadBoard: _scope, positionCheckRequired: _check, ...notices } = this.s.notices;
       this.set({ notices });
     }
+    if (this.s.overlays.includes('UNKNOWN')) forgetWorkZeros(this);
     return { state: deepFreezeState(this.s), effects: Object.freeze(this.fx) };
   }
 }

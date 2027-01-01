@@ -166,6 +166,6 @@ export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobStat
     return;
   }
   const text = `Program stop at line ${line}: the spindle and coolant may still be running.`;
-  patchJob(t, { phase: 'programStop', message: text });
+  patchJob(t, { phase: 'programStop', message: text, reportedLine: stop.index + 1, restedAt: stop.index + 1 });
   jobEvent(t, at, 'warn', text, line);
 }

@@ -16,6 +16,7 @@ import {
   sentSourceLines,
   toolChanges,
   type Box,
+  type CutSystems,
   type EventTape,
   type Finding,
   type FindingIndex,
@@ -32,6 +33,7 @@ import { scanCutBounds, type CutBounds } from './cutBounds.ts';
 import { operationDepths, fileFacts, type FileFacts } from './fileFacts.ts';
 import { bytesHash, latin1, lineSpans } from './lines.ts';
 import { motionCoverage, type MotionCoverage } from './motionCoverage.ts';
+import { unnamedChanges } from './unnamedTool.ts';
 
 import { sizeError } from './fileSize.ts';
 export { MAX_FILE_BYTES } from './fileSize.ts';
@@ -172,6 +174,8 @@ export interface PreviewResult {
    * (gcode frames.ts): one entry per offset change. Independent of drawing detail.
    */
   readonly frameTable: ProgramFrames;
+  /** Which work systems the file cuts in (gcode cutSystems.ts): the zero Run compares and names (workspace/cutZero.ts). */
+  readonly cutSystems: CutSystems;
   /** The tool changes by file line and the first cut (gcode `toolChanges`): which tool the 3D marker shows. Display only. */
   readonly tools: ToolChanges;
   /** The programmed feed per sent line, mm/min (NaN before any F): what Play preview times feeds by; retained at every detail level. Display only. */
@@ -268,7 +272,8 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
       routineLines: shown.routineLines,
       sourceLines,
       frameTable: analysis.frameTable,
-      tools: toolChanges(sanitized.lines, analysis),
+      cutSystems: analysis.cutSystems,
+      tools: unnamedChanges(toolChanges(sanitized.lines, analysis)),
       // Play preview needs them only where the file is drawn.
       feeds: analysis.lineFeeds,
       bytes,

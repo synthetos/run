@@ -6,6 +6,7 @@ import { OverviewTab } from '../src/workspace/views/board/overview.tsx';
 import { AnalyzeView } from '../src/workspace/views/AnalyzeView.tsx';
 
 import { accountIdentity } from '../src/live/account.ts';
+import { boardView } from './boardViews.ts';
 
 it('does not point members without permission at an absent Connect button', () => {
   const prior = accountIdentity.value;
@@ -20,11 +21,13 @@ it('does not point members without permission at an absent Connect button', () =
 });
 
 it('offers a path past the drawing before its first terminal and names the visible Connect control', () => {
-  const page = renderToString(h(OverviewTab, { view: null }));
-  expect(page).toContain('Skip to board details');
-  expect(page.indexOf('Skip to board details')).toBeLessThan(page.indexOf('J1.1'));
-  expect(page).toContain('Use Connect at the top');
-  expect(page).not.toContain('GETs only');
+  const known = renderToString(h(OverviewTab, { view: boardView({}) }));
+  expect(known).toContain('Skip to board details');
+  expect(known).toContain('data-pin=');
+  expect(known.indexOf('Skip to board details')).toBeLessThan(known.indexOf('data-pin='));
+  const off = renderToString(h(OverviewTab, { view: null }));
+  expect(off).toContain('Use Connect at the top');
+  expect(off).not.toContain('GETs only');
 });
 
 it('names the analysis region and offers a direct route to the file step', () => {
