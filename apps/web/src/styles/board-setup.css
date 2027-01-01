@@ -95,6 +95,7 @@
 .bs-ports button[aria-pressed=true] { color:var(--blue); }
 .bs-ports button::after { content:"";height:12px;border-left:2px solid var(--muted); }
 .bs-ports .bs-switch { transform:scale(.8); }
+.bs-issue-count { display:none; }
 .bs-issue { flex:none; max-height:42%; overflow:auto; padding:8px 18px; color:var(--danger); font-size:14px; }
 .bs-portrait { display:grid;place-items:center;height:80px;margin:8px auto; }
 .bs-actions { display:contents; }
@@ -207,6 +208,7 @@
   .bs-panel .bs-portrait { width:58px;height:38px;position:absolute;top:4px;right:52px;margin:0; }
   .bs-body:has(.bs-portrait) { position:relative; }
   .bs-panel .bs-issue { padding:4px 12px; }
+  .bs-issue-count { display:inline; margin-right:6px; white-space:nowrap; }
   .bs-panel .bs-issue button { margin-top:3px; }
   .bs-panel:has(.bs-issue) .bs-body > p { font-size:13px; line-height:1.2; }
   .bs-panel:has(.bs-issue) .bs-body .bs-picks button { min-height:36px; }
@@ -242,6 +244,8 @@
    actions anchored to that area, even before the settings reach the top. */
 @media (max-width: 760px) and (max-height: 740px) {
   .board-view:has(> .cpane:not([hidden]) .bs-stage) { overflow-y:auto; scroll-padding-bottom:68px; }
+  /* Keep keyboard focus clear of both the 68px refusal and the pinned actions. */
+  .board-view:has(> .cpane:not([hidden]) .bs-actions .bs-issue) { scroll-padding-bottom:136px; }
   .board-view > .cpane:has(.bs-stage), .cpane > .configure-grid.bs-grid:has(.bs-stage) {
     flex:none; overflow:visible; gap:0;
   }
@@ -304,4 +308,29 @@
     .bs-portrait { height:54px; margin-block:2px; }
     :is(p,h3,.bs-away) { margin-block:6px 3px; }
   }
+}
+
+/* Only the available places are targets while dragging on a short phone. */
+@media (max-width:760px) and (max-height:780px) {
+  .bs-room[data-drag=true] button[data-free=false] { pointer-events:none; }
+  .bs-room[data-drag=true] button[data-free=false] b { visibility:hidden; }
+}
+
+.configure-grid.bs-review { grid-template-columns:minmax(0,1fr) minmax(360px,42%); }
+.bs-still { display:contents; }
+.bs-review .bs-panel:only-child { grid-column:1 / -1; }
+.bs-list { margin:10px 0; padding:0; list-style:none; }
+.bs-list li { padding:9px; font-size:14px; }
+.bs-list li:nth-child(odd) { background:var(--raise); }
+.bs-list li > div { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.bs-list small { display:block; margin-top:4px; }
+.bs-result { display:flex; flex-direction:column; align-items:center; gap:14px; overflow-wrap:anywhere; }
+.bs-result > :first-child { margin-top:auto; flex:none; }
+.bs-result > :last-child { margin-bottom:auto; }
+.bs-result details { width:100%; }
+@media(max-width:760px) {
+  .board-view .cpane > .configure-grid.bs-review { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  .bs-review .bs-still { display:none; }
+  .bs-grid.bs-review .bs-panel { display:flex; flex:1; min-height:0; }
+  .bs-review .bs-panel .bs-body { flex:1; min-height:0; overflow:auto; padding:12px; }
 }

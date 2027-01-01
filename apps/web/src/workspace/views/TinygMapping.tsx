@@ -138,7 +138,7 @@ function proposedDraft({ proposals, staged, axis, settings, on, blocked, stagedC
           disabled: blocked !== null || staged.length === 0,
           title: blocked ?? 'Add these values to the pending changes in the Board view',
           onClick: () => {
-            for (const x of staged) setDraft(x.key, x.value);
+            for (const x of staged) setDraft(x.key, x.value, 'stored');
             setStagedCount(staged.length);
           },
         },

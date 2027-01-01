@@ -131,6 +131,9 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
     plannerBlocks: 32, // pool size (@cite EN planner.h:83); provisional until B-QR-1, see `unverified`
     plannerHeadroom: 12, // E088 (@cite EN planner.h:84)
     lineHeaders: 12, // in a 1000-byte pool (@cite EN xio.h:215-217)
+    // The board waits for 250 ms of silence up to 450.09 and for 500 ms from 450.10 on: 500 and 150 to spare. Measured
+    // on 450.08 (2027-01-01): about 33 ms for a changed value.
+    offsetSave: { silenceMs: 650, perValueMs: 35 },
   },
 
   polls: POLLS,

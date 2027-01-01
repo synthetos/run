@@ -3,6 +3,7 @@ import {
 } from '@synthetos/protocol';
 import { allowed, type Intent } from '@synthetos/safety';
 import { getLineFor } from '@synthetos/schema';
+import { waitsForSave } from '../offsetSave.ts';
 import { settleBefore } from '../owedLines.ts';
 import { JV_LINE, reportLineShape } from '../reports.ts';
 import { settingLine, settingRefusal } from '../settingWrite.ts';
@@ -58,7 +59,7 @@ function canSend(s: SessionState, next: PendingRead): boolean {
   if (s.expected.some(e => !e.late && e.phonePieceAt !== undefined)) {
     return next.phonePieceAt !== undefined && s.expected.length === 1;
   }
-  return mayWrite(s, next);
+  return mayWrite(s, next) && !waitsForSave(s);
 }
 
 /**

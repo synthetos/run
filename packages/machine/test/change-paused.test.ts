@@ -24,7 +24,9 @@ const changes = Object.keys(CHANGES) as Change[];
 const stops = Object.keys(STOPS) as Stop[];
 const PAIRS = changes.flatMap((change) => stops.map((stop) => ({ change, stop })));
 
-const SWITCHES = { __layout: 10002, xsn: 1, xsv: 1500, xtm: 100, ysn: 1, ysv: 1500, ytm: 100, zsx: 1, zsv: 1500, ztm: 60 };
+/** By then both lines of a Set zero with a G92 on the board are written: G92.1, and the zero once that is answered. */
+const BOTH_MS = 10;
+const SWITCHES ={ __layout: 10002, xsn: 1, xsv: 1500, xtm: 100, ysn: 1, ysv: 1500, ytm: 100, zsx: 1, zsv: 1500, ztm: 60 };
 const FILE = 'G21 G90\nG1 X135 F3000\nM30';
 
 async function press(h: Harness, request: object, ms = 4000): Promise<void> {
@@ -82,9 +84,13 @@ describe.each(PAIRS)('$change, then $stop', ({ change: name, stop }) => {
     const from = writes(h).length;
     await press(h, request, wait);
     await press(h, STOPS[stop], 6000);
-    expect(writes(h).slice(from).some((w) => w.startsWith(line))).toBe(true);
+    const sent = writes(h).slice(from);
+    // Set zero takes the G92 off first: stopped before the answer to that, the zero itself is never written.
+    const early = name === 'Set zero' && wait < BOTH_MS;
+    expect(sent.some((w) => w.startsWith(line))).toBe(!early);
+    if (name === 'Set zero') expect(sent).toContain('G92.1');
     // No read tells a position set by hand from the one before.
-    expect(change(h)).toMatchObject(name === 'Set position' ? UNPROVEN : { kind: 'done' });
+    expect(change(h)).toMatchObject(name === 'Set position' || early ? UNPROVEN : { kind: 'done' });
     if (stop === 'Pause') expect(h.session.state.notices.motion?.text).toBe(PAUSED_AT_REST);
     expect(h.session.state.notices.motion?.text).not.toBe(STOP_TEXT.pausedIdle);
     await expectTrue(h);
@@ -92,8 +98,9 @@ describe.each(PAIRS)('$change, then $stop', ({ change: name, stop }) => {
 
   it('the line was lost: not verified, and what the board has is read', async () => {
     const h = await opened();
-    loseOne(h, (text) => text.startsWith(line));
-    await press(h, request, 3);
+    const lost = loseOne(h, (text) => text.startsWith(line));
+    await press(h, request, name === 'Set zero' ? BOTH_MS : 3);
+    expect(lost.lost).toBe(true);
     await press(h, STOPS[stop], 6000);
     expect(change(h)).toMatchObject(name === 'Select G55' ? { ...UNPROVEN, text: 'G55 was not selected. Press again.' } : UNPROVEN);
     await expectTrue(h);
@@ -161,7 +168,7 @@ it('a read-back is lost under a new stop: the file is read again only after the 
 /** When M5 went out, ms after Spindle off was pressed `wait` ms into the read-back of `name` that `stop` left. */
 async function offDuringReads(name: Change, stop: Stop | undefined, wait: number): Promise<{ readonly m5: number; readonly h: Harness }> {
   const h = await opened();
-  await press(h, CHANGES[name][0], 3);
+  await press(h, CHANGES[name][0], name === 'Set zero' ? BOTH_MS : 3);
   if (stop !== undefined) await press(h, STOPS[stop], 0);
   expect(await runUntil(h, () => h.session.state.motion === null && change(h)?.kind === 'pending', 3000, 1)).toBe(true);
   await h.run(wait);

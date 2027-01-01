@@ -306,7 +306,8 @@ describe('M1: the Resume re-check replays from the values read at Start', () => 
     await h.run(3000);
     await load(h, text);
     h.session.startJob([], confirmFor(h));
-    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange', 20_000)).toBe(true);
+    // And a zero the file set is saved: until then Resume says only "Wait a moment." (offsetSave.ts).
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange' && h.session.state.offsetSave === undefined, 20_000)).toBe(true);
     return h.session.state;
   }
 

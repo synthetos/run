@@ -21,7 +21,7 @@ const turn = () => new Promise(resolve => setTimeout(resolve, 0));
 
 /** A real session with a loaded job, and a store that answers when `stored` is called. */
 async function ready() {
-  const store = new Set<string>();
+  const store = new Map<string, true>();
   const records = new JobRecords(store);
   let stored = () => {};
   const gate = new Promise<void>(resolve => { stored = resolve; });
@@ -65,8 +65,8 @@ it('a store that hangs keeps the job back only for the limit', async () => {
 });
 
 it('a store that refuses the write does not stop the job', async () => {
-  const store = new Set<string>();
-  store.add = () => { throw new Error('quota'); };
+  const store = new Map<string, true>();
+  store.set =() => { throw new Error('quota'); };
   const h = await jobHarness();
   await load(h, zigzag(4));
   const send = vi.fn((): MachineReply => ({ v: 3, ok: true, kind: 'job' } as MachineReply));
@@ -139,7 +139,7 @@ it.each(['stopJob', 'feedhold', 'spindleOffNow'] as const)('%s between the press
   const pressed = h.session.homeCheck.stops;
   h.session[intent]();
   await h.run(100);
-  const start = new JobStart(new JobRecords(new Set<string>()), new TestClock());
+  const start = new JobStart(new JobRecords(new Map()), new TestClock());
   const send = vi.fn((): MachineReply => ({ v: 3, ok: true, kind: 'job' } as MachineReply));
   expect(await start.run(h.session, send, pressed)).toMatchObject({ ok: false, message: 'The job did not start.' });
   expect(send).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ it.each([['Pause', 1], ['Stop job', 4]])('%s on a phone between the press and th
   expect(h.session.homeCheck.stops).toBe(pressed + 1);
   await h.run(100);
   const send = vi.fn((): MachineReply => ({ v: 3, ok: true, kind: 'job' } as MachineReply));
-  const start = new JobStart(new JobRecords(new Set<string>()), new TestClock());
+  const start = new JobStart(new JobRecords(new Map()), new TestClock());
   expect(await start.run(h.session, send, pressed)).toMatchObject({ ok: false, message: 'The job did not start.' });
   expect(send).not.toHaveBeenCalled();
 });

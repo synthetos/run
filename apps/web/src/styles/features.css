@@ -591,3 +591,25 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
   .hub .flash-confirm-warnings { gap: 6px; }
   .tool-table-wrap .tool-table td { padding-block: 7px; }
 }
+
+/* The dock tab already names Terminal. Leave two traffic lines between the filters
+   and command field in the short live dock. Show typing help on focus. */
+@media (min-width: 651px) {
+  .job-grid:has(.job-step-actions > .job-controls) .dock-pane:has(.term) {
+    container-type: size;
+    @container (max-height: 145px) {
+      .cl-head { gap: 4px; padding: 0 4px; min-height: 25px; }
+      .term .cl-title, .console-wire .cl-phase { display: none; }
+      .cl-empty { min-height: 0; overflow: auto; padding: 2px; }
+      .term .cl-phase { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .cl-head .quiet-link svg { display: none; }
+      .cl-head .quiet-link { padding: 0 4px; }
+      .cl-form { gap: 4px; padding: 0 4px; }
+      .cl-form :is(input, button) { height: 24px; min-height: 24px; }
+      .term-log { padding: 0; line-height: 16px; }
+      .term-entry { padding: 0 4px; }
+      .cl-hint { padding-block: 0; }
+      .term:not(:focus-within) .cl-hint { display: none; }
+    }
+  }
+}

@@ -148,12 +148,21 @@ function gets(board: EdgeState): GetsResult {
   }
 }
 
+/** A byte was lost after the last one stored (@cite EN xio/xio_usb.c:173-189). */
+export function noteLoss(board: EdgeState): void {
+  if (!board.rxLost) {
+    board.rxLost = true;
+    board.lostFirst = board.ring.lastStoredSeq;
+  }
+  board.lostLast = board.ring.lastStoredSeq;
+  if (board.ring.count === 0) lossAtReader(board);
+}
+
 /**
- * A loss with nothing left in the ring (only a forced-overrun fault can do
- * this; a real overrun needs a full ring): the reader is told at once, as
- * the firmware would be at the last kept byte.
+ * A loss with nothing left in the ring (a forced-overrun fault, or input that came while offsets were saved; a real
+ * overrun needs a full ring): the reader is told at once, as the firmware would be at the last kept byte.
  */
-export function lossAtReader(board: EdgeState): void {
+function lossAtReader(board: EdgeState): void {
   board.rxLost = false;
   if (board.partial.length > 0 || board.filling) {
     board.gapReport = true;

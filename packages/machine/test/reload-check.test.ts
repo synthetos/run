@@ -36,7 +36,7 @@ it.each<[string, readonly ('x' | 'y' | 'z')[], readonly string[] | undefined, Re
 });
 
 it.each<[string, InterruptedRecords]>([
-  ['job', { interruptedJobs: new Set([A]) }],
+  ['job', { interruptedJobs: new Map([[A, null]]) }],
   ['homing search', { interruptedHomes: new Map([[A, ['x'] as const]]) }],
 ])('a cut-off %s keeps its own check, homed or not', async (_name, cut) => {
   for (const homed of [[], XYZ]) {

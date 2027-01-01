@@ -11,7 +11,7 @@ import { ControlBlockCard, currentBlock } from '../../ControlBlockCard.tsx';
 import { currentFile } from '../../fileBridge.ts';
 import { jobUi } from '../../jobUi.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
-import { goWaits, zeroAgain, zeroNext } from '../../zeroAgain.ts';
+import { askedAxes, goWaits, zeroAgain, zeroNext } from '../../zeroAgain.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../../model.ts';
 import { axesText, liveAxes, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
 import { PositionStatus } from '../../positionStatus.tsx';
@@ -27,8 +27,8 @@ import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx'
 /**
  * The Position readout with the hobbyist's two actions on each axis row (OD-13): Zero here (G10 L20 in the active
  * system) and Go to zero (Z rises first, C25), plus Zero all and Go to zero for X, Y and Z in the same column,
- * on the status line's row. Only the machine's axes are shown. While a block holds (controlBlock.ts: read only,
- * UNKNOWN, alarm, another tab, ...) one card at the top says why and offers the way out, and the actions are not
+ * on the status line's row. Only the machine's axes are shown, and a turning axis the open file waits for after a
+ * restart (askedAxes). While a block holds (controlBlock.ts: read only, UNKNOWN, alarm, another tab, ...) one card at the top says why and offers the way out, and the actions are not
  * drawn at all (owner, 2026-11-09); a passing gate (a move or a job running) leaves them in place, disabled.
  */
 function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
@@ -49,6 +49,10 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
     return manualReads(model, snap.epoch);
   }, [model, idle, snap?.epoch, snap?.base, snap?.overlays.length, snap?.live.xyzAt === undefined]);
   const again = zeroAgain(jobUi(view), currentFile.value?.preview);
+  const [kept, keep] = hk.state<readonly MotionAxis[]>([]);
+  const asked = askedAxes(kept, again);
+  hk.effect(() => keep(asked), [String(asked)]);
+  const rows = [...axes, ...asked.filter((axis) => !axes.includes(axis))];
   const act: ZeroButton = (label, action, restriction = null) => {
     const go = action.kind === 'go';
     const blocked = restriction ?? viewWait(view) ?? (go ? goWaits(snap, action.axes) ?? stale : null);
@@ -68,7 +72,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
   const below = actions ? belowPosition({ model: model ?? null, view, enabled, reason: ui.reason ?? null, run }) : null;
-  return positionSection({ below, m, age, block, model, actions, advanced, units, axes, row, act, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run, ui.reason), homed, tool, view, xyz, card, note: positionNote(snap, note) });
+  return positionSection({ below, m, age, block, model, actions, advanced, units, axes: rows, row, act, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run, ui.reason), homed, tool, view, xyz, card, note: positionNote(snap, note) });
 }
 
 type PositionProps = { readonly model?: WorkspaceModel | null };

@@ -182,3 +182,32 @@ async function pinnedReason(page:Page) {
   }
   await page.setViewportSize({width:1280,height:800});
 }
+
+test('belt length clears the dimension and both runs of the belt',async({page})=>{
+  await openBoard(page,1280,{__layout:10003,'1tr':8});
+  await page.locator('.bs-room [data-place=motor1]').click();
+  const panel=page.locator('.bs-panel');
+  const drawing=panel.locator('.bs-turn');
+  const label=drawing.locator('text');
+  for (const [pitch,expected] of [['2','40 mm'],['6.1728','123.456 mm']] as const) {
+    const input=panel.getByLabel('Belt pitch');
+    await input.fill(pitch);
+    await input.blur();
+    await panel.getByRole('button',{name:'20',exact:true}).click();
+    await expect(label).toHaveText(expected);
+    for(const [width,height] of [[1280,700],[390,844]] as const) {
+      await page.setViewportSize({width,height});
+      for(const colorScheme of ['light','dark'] as const) {
+        await page.emulateMedia({colorScheme});
+        const clearance=await drawing.evaluate(svg=>{
+          const box=svg.querySelector('text')!.getBBox();
+          const belt=svg.querySelector('path')!.getBBox();
+          const measure=svg.querySelector<SVGPathElement>('path:last-of-type')!.getBBox();
+          return Math.min(box.y-measure.y-measure.height, belt.y+belt.height-box.y-box.height,
+            box.x-belt.x, belt.x+belt.width-box.x-box.width);
+        });
+        expect(clearance).toBeGreaterThan(2);
+      }
+    }
+  }
+});

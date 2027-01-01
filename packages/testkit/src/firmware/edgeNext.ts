@@ -11,6 +11,7 @@ import { powerUp } from './edgeBoot.ts';
 import { machineStatus, isAlarmed } from './edgeMachine.ts';
 import { newProbe, newMotion } from './edgePlanner.ts';
 import { queueCommand } from './edgeMoves.ts';
+import { endListening } from './edgeOffsetSave.ts';
 import { eepromBusy, recordEvent, boardTime } from './edgeOutput.ts';
 import { EdgeState } from './edgeState.ts';
 import { trapRealtime, bufferByte } from './edgeReceive.ts';
@@ -77,12 +78,15 @@ export class TinyGEdgeNextModel implements SimDevice {
     if (!this.#state.booted) return; // the UART is not initialised yet (model limit: bytes during boot are lost)
     // Any byte in, realtime characters too, restarts the heartbeat interval (@cite EN xio/xio_usb.c:199; runtime.c:57-60).
     this.#state.hbQuietSince = boardTime(this.#state);
+    this.#state.lastByteAt = boardTime(this.#state);
     if (eepromBusy(this.#state)) {
       // @behaviour EN-EEPROM-STALL (model): a persisted write stalls the board; bytes sent meanwhile are lost.
       this.eepromLostBytes++;
+      this.#state.lostInSave = this.#state.options.offsetSaveMs !== undefined;
       recordEvent(this.#state, `byte 0x${byte.toString(16).padStart(2, '0')} lost: EEPROM write in progress`);
       return;
     }
+    endListening(this.#state);
     if (trapRealtime(this.#state, byte)) return;
     bufferByte(this.#state, byte, overrun);
   }

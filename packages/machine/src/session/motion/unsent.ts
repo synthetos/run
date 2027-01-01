@@ -1,6 +1,6 @@
 /** Which waiting lines belong to the press of the motion layer, and whether nothing of it has been written yet. */
 import type { Intent } from '@synthetos/safety';
-import { ABSOLUTE_MM_LINE, UNITS_LINE } from '../motionLines.ts';
+import { ABSOLUTE_MM_LINE, CLEAR_TEMP_OFFSET_LINE, UNITS_LINE } from '../motionLines.ts';
 import type { MotionCtx, PendingRead, SessionState, TypedMoveCtx } from '../types.ts';
 
 /** The intents of the lines a motion context owns. An output, a clear or a job's line has its own owner. */
@@ -14,7 +14,8 @@ export function owns(entry: PendingRead): boolean {
 export function unsent(ctx: MotionCtx, lines: readonly PendingRead[]): boolean {
   if (ctx.op === 'goToZero') return lines.some((q) => q.line === ABSOLUTE_MM_LINE);
   if (ctx.op === 'jog') return lines.some((q) => q.line === UNITS_LINE);
-  if (ctx.op !== 'typed') return true; // a change and a homing are one line
+  if (ctx.clearFirst) return lines.some((q) => q.line === CLEAR_TEMP_OFFSET_LINE);
+  if (ctx.op !== 'typed') return true; // any other change and a homing are one line
   const typed = ctx.typed as TypedMoveCtx;
   return typed.raise.length > 0 ? !typed.raised && ctx.steps.length === typed.raise.length - 1 : typed.next === 1;
 }
