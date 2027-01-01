@@ -49,14 +49,15 @@ function EntryRow({ entry }: { readonly entry: Entry }): ComponentChild {
 }
 
 function terminalHeader({ isConnected, snapshot, filter, setFilter }: TerminalState) {
+  const modes = isConnected ? modesLine(boardModes(snapshot)) : 'Not connected';
   return h(
     'div',
     { class: 'cl-head' },
     h('span', { class: 'cl-title' }, Icon('terminal', 15), 'Terminal'),
     h(
       'span',
-      { class: 'cl-phase', 'data-terminal': 'modes', title: 'Units, distance mode and work coordinate system, as read from the board' },
-      isConnected ? modesLine(boardModes(snapshot)) : 'Not connected',
+      { class: 'cl-phase', 'data-terminal': 'modes', title: modes + '\nUnits, distance mode and work coordinate system, as read from the board' },
+      modes,
     ),
     h(
       'label',

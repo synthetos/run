@@ -167,15 +167,6 @@
       .programStop .job-message { line-height:1.3; }
       .phase-programStop .job-status-grid { row-gap:2px; }
       .phase-programStop .run-data { gap:3px; }
-      /* With an operation and both facts, use the empty tracks around the progress bar. */
-      .job-panel-scroll:has(.phase-paused .run-operation) {
-        padding-block:1px;
-        .phase-paused { padding-top:0; }
-        .job-status-grid { row-gap:1px; }
-        .job-resume-row { padding-block:1px; }
-        .run-data { gap:2px; }
-        .run-wells dd { margin-top:1px; }
-      }
       .refused { padding-block:0; }
       .refused .job-line { padding-block:3px; margin-bottom:3px; }
       :is(.refused,.tool-change) h2 { margin-bottom:3px; }
@@ -227,4 +218,52 @@
     .place-offset .fine { margin-block: 1px 0; }
     .place-z :is(.unit-input, input) { height: 30px; min-height: 30px; }
   }
+}
+
+@media (min-width: 651px) {
+  /* A manually enlarged dock still leaves the program-stop warning in view. */
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.dock[data-dock-sized]):has(.job-step-actions > .job-controls) {
+    .job-panel-heading { height: 34px; padding-block: 2px; }
+    .job-work-panel .ov-row { padding-block: 1px; }
+    .job-work-panel .job-stop.programStop { padding-block: 0; }
+    /* The cover scrolls with the last row, hiding the shade at the bottom
+       and whenever the card fits, including with overlay scrollbars. */
+    .job-panel-scroll {
+      background:
+        linear-gradient(var(--sheet), var(--sheet)) bottom / 100% 12px no-repeat local,
+        linear-gradient(transparent, color-mix(in srgb, var(--ink) 18%, transparent)) bottom / 100% 12px no-repeat scroll;
+    }
+    .job-panel-scroll:has(.phase-programStop) { padding-block: 0; }
+    .phase-programStop { padding-top: 0; }
+    .phase-programStop .run-wells > div { padding-block: 2px; }
+    .phase-programStop .run-wells dd { margin-top: 1px; }
+    .programStop h2 { margin-bottom: 2px; }
+    .ov-note { line-height: 1.2; height: 1.2em; margin-top: 0; }
+    .phase-programStop .job-status-grid { row-gap: 2px; }
+    .phase-programStop .run-data { gap: 2px; }
+    .programStop .job-message { line-height: 1.25; }
+    .job-step-actions { min-height: 48px; padding-block: 3px; }
+  }
+}
+
+/* Fit two lines of operation name and both facts without resizing the card or its controls. */
+@media (min-width: 651px) {
+  .job-view:not([data-preview-expanded="true"]) .job-grid:has(.job-step-actions > .job-controls) .job-panel-scroll:has(.run-operation) {
+    padding-block: 1px;
+    .job-status { padding-top: 0; }
+    .job-status-grid { row-gap: 1px; }
+    .run-data { gap: 2px; }
+    .run-operation { line-height: 1.18; }
+    .run-wells > div { padding-block: 2px; }
+    .run-wells dd { margin-top: 1px; }
+    .job-facts > div { padding-block: 1px; }
+    .job-resume-row { padding-block: 1px; }
+    @media (max-height: 759px) {
+      .job-facts > div { padding-block: 0; }
+      .run-wells > div { padding-block: 1px; }
+    }
+  }
+}
+@media (max-width: 650px) {
+  .job-view .check-card .check-pick select { min-height: 32px; }
 }

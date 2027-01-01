@@ -42,10 +42,16 @@ export function axisMode(s: SessionState, a: Axis): unknown {
   return fields['am'] ?? fields[a + 'am'];
 }
 
-/** The board took a write of this mode. Its read-back can still fail to come, and then nothing read says so. */
-function written(s: SessionState, axis: Axis): boolean {
-  const { key, value, phase } = s.settingWrite ?? {};
-  return phase === 'readback' && key === `${axis}am` && value === INHIBITED;
+/**
+ * In this step the board took a write of this mode, or it ended and the board may hold it: the answer was lost, or it
+ * was not saved (`er` 9 or 106). Nothing read has to say so later. Only in this step: that write stays the last one, and
+ * homing or Set machine zero could never end it. A restart in the middle of it began both counts at 0.
+ */
+function written(before: SessionState, s: SessionState, axis: Axis): boolean {
+  const { key, value, phase, outcome, exception } = s.settingWrite ?? {};
+  if (key !== `${axis}am` || value !== INHIBITED || before.settingWrite?.phase !== 'writing') return false;
+  const restarted = s.positionCount.check === 'refused' && before.positionCount.check !== 'refused';
+  return phase === 'readback' || (!restarted && (outcome === 'unconfirmed' || outcome === 'interrupted' || exception !== undefined));
 }
 
 /** After every step of the session, whichever way a mode came in: an axis that is inhibited now is remembered. */
@@ -53,7 +59,7 @@ export function withInhibitedAxes(before: SessionState, result: Transition): Tra
   const { state, effects } = result;
   if (before.values === state.values && before.settingWrite === state.settingWrite) return result;
   const known = state.positionCount.inhibited ?? [];
-  const more = AXES.filter((axis) => !known.includes(axis) && (axisMode(state, axis) === INHIBITED || written(state, axis)));
+  const more = AXES.filter((axis) => !known.includes(axis) && (axisMode(state, axis) === INHIBITED || written(before, state, axis)));
   if (more.length === 0) return result;
   return { state: Object.freeze({ ...state, positionCount: { ...state.positionCount, inhibited: [...known, ...more] } }), effects };
 }

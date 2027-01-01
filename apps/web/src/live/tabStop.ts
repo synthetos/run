@@ -158,7 +158,7 @@ export class LockWatcher {
   #handle: unknown = null;
 
   constructor(options: LockWatcherOptions) {
-    this.#evidence = new ReleaseEvidence(options.channel);
+    this.#evidence = new ReleaseEvidence(options.channel, (machine) => this.#watched.add(machine));
     this.#locks = options.locks;
     this.#owner = options.owner;
     this.#isLive = options.isLive;
@@ -185,10 +185,10 @@ export class LockWatcher {
     this.#handle = null;
   }
 
-  /** Clears W29 for the released locks (the user read it). */
+  /** Clears the notice for the released locks (the user read it). After the calm line, W29 can still follow (CF-1). */
   dismissReleased(): void {
     for (const name of this.#role.released) this.#watched.delete(name);
-    this.#evidence.clear();
+    this.#evidence.dismiss(this.#role.quietRelease === true);
     this.#set({ ...this.#role, released: [], quietRelease: false });
   }
 

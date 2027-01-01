@@ -244,7 +244,7 @@ it('distinguishes a silent first probe from a latched motion warning in the mach
     return text(one(root(node), byAttr('data-ready-summary', 'machine')));
   };
   expect(summary()).toBe('The board did not answer the identification questions.');
-  expect(summary(0)).toBe('The machine is moving and this page didn’t start it.');
+  expect(summary(0)).toBe("Moves this page didn't send");
 });
 
 it.each(['ready', 'blocked'])('an empty preview does not close a %s job loaded directly in the worker', phase => {
@@ -274,36 +274,36 @@ it('pins the state × flag × tick matrix', async () => {
   }
   expect(sums).toMatchInlineSnapshot(`
     {
-      "ALARM": "c9bbcb3b326ad149f045e462e8408a67f16ba7ce755f53f7bef180a331702722",
-      "ARMED": "320490a5cffd49c0056aab8c82dd77f7c52bc9859079fd95a7f8e6c60e294241",
-      "BARRIER_DRAINING": "bcc74d0ef8e89f68b9baea9bbf96fd3988e2eabaccdca87debd27e53213ebaea",
-      "BLOCKED": "944e2f9207a4ab7b6a1b219b780a54e95adc2b301126b23ab05864b9ff024eec",
-      "BOOTLOADER_MODE": "aad3a85ce6411155233a334be3140992b6bae8f2708584eb366ca2838d43649c",
-      "CONNECTED_UNKNOWN": "4c9901caf60fc49373392d574d8e59a9419b821a01e71c3b63d0a17949ba824b",
-      "DONE": "d1e1073ff9b29483f1223914e95dba606d16c21275b2a5e78ac69304cb2b2aa4",
-      "END_HOLDBACK": "4e2c2ef8b77899636e03a22f9079d67a66fa3eff25c5c994668129b35f27fae4",
-      "HELD": "3bd76b4dabb7d037063ec3d77ef950d750dc2c576d3be9510596271922168860",
-      "HOLD_REQUESTED": "f26bd48c7dd08b9c6ef445946d1afe76ad6a497593d9d82d06ee951f3a4a98f0",
-      "HOMING": "1ccada3faed0370beebb2668aff0929b1648f34abd53f1a3be53ac31291e8823",
-      "IDENTIFYING": "6e885528771c59aaa670e6b9703b39127edaf86726140d616e52093c2ecfe24a",
-      "IDLE_HOMED": "62558b2f9ef966f339953dae55ccc52b0fb8bc3c93e426236e118ff133b52351",
-      "IDLE_UNHOMED": "b54e15e198c47fab527d4eda3fd1fc6acf00fb0f62e49dc720c185a706076575",
-      "INTERLOCK": "4fbdd075781300c42590dcd4287d2661a8df9b16a59cfa4379ca9045ca5be267",
-      "JOB_LOADED": "015badcd7942720fdc4bf52cb76e083385e611d68c85d6e4cd30a4d71bc599c8",
-      "JOGGING": "7af8b353d9083c71cdbf25ec250b8a89f96fad48d154a66c5206a9925644a0cf",
+      "ALARM": "0110d8b532768960d07189199ade61a5284bec64600a1796e0812cb0ed65bf8f",
+      "ARMED": "8340938731081934eb55ee8071dfff0ac4157b37a3ce56aef994006d59bccdb1",
+      "BARRIER_DRAINING": "ecae6e46712ba7944117ca5546c838ef457440af96d1a6ffd723990a523dfa5c",
+      "BLOCKED": "a78a78c779c1228c56e6bbcf947f79074f27f76ccdef2ab371ab82d888bb80fc",
+      "BOOTLOADER_MODE": "73cceff987b1835764402d72371b8fe3b26732f1f1b2e55c57c79a14ef829d83",
+      "CONNECTED_UNKNOWN": "56a8ec5026d5d0fb044973b1b4c1b048d148be3fddde77291e1aca7525776402",
+      "DONE": "e0b42532b4b97ec175cbd3b7f2d0df5e612a22463a91858d58f17e988be61cc3",
+      "END_HOLDBACK": "93df3ab7c1fd35ab68d307e1fe0a35472089a706d5f14801dcb43a970bf7a855",
+      "HELD": "1aeb41ab02af7654e20e9cb46bce635c63815d1494ff414f0e88ae792da0a634",
+      "HOLD_REQUESTED": "15ea9849fa76607914eaf27ea7eb29a08132d85b0c419cd431e3b5418c3cd6f5",
+      "HOMING": "72ecedf958f94a7e8f046a625bfa144c1b74e5b19820f424a0b2756b67e8da4b",
+      "IDENTIFYING": "d5cab892b79c69f596952e73f3b902da2d57717255086dcc2e3633533cef1fdf",
+      "IDLE_HOMED": "8e7112b186c5145d1be2c64add357504e96013e61cc198e64a4fc65d669b018f",
+      "IDLE_UNHOMED": "0c686828214e913ca05b428da48d28816f021a11952264183112223f8564a343",
+      "INTERLOCK": "55cef1be8e49d514dd89a54ddca33de6d8a7f2f650e2a8a81a6a742203eed2e2",
+      "JOB_LOADED": "bcbbd688b0f2b05571058f5e71f8f6bcdc0e7113725588824fa653f2d356094a",
+      "JOGGING": "ac5f4a68ba3b4c67d1042f699c5078b4c695abad13078f0fd9bbfe6305fdfcdb",
       "NOT_CONNECTED": "328f6441b3332aa69d96d44e87f81f989f5f4084fe3fe4cac37570674f59796e",
-      "OPENING": "2c3f3e41ca6e5a7716c54a7b18035e6587c35089fef3c00cf63a96a65a8eb02b",
-      "PANIC": "b14a964ef0bb3d36858a4ac2c0aba4387b83dc676a3d7fa9fb231299dc908f64",
-      "PORT_REQUEST": "4b367c2f4020f30c4f1205c2b51dc86cb96320e481eb544471ff1b2acf62e0f1",
-      "PREAMBLE": "c9ae9e72bf60b7cab9f0aef566143f86b78a93428ec9e652a58bda4dabc5065b",
-      "PREFLIGHT_BLOCKED": "561110420662538ee71c096fb85501669713ac0fb2b5dfdeb48e60e4afa99f37",
-      "PREFLIGHT_OK": "52ba67e7fa33674b3a1ff43f0ec43e6d6e401fcad1c285f90a85620034ed3687",
-      "PROGRAM_PAUSED": "c488c4b9b6eb8d10656ab8f277c13c18a9f339958791ccd6b75b086fbe5983da",
-      "READING": "8b991eb38222d904e0766dbc0b1eabe161a0d593e889e5bee0493f5a9fd23a14",
-      "RUNNING": "b0efb4241a8035d9e08d01b65b8d1b49e4df56a43a2f59316840dedd9bcfae45",
-      "SETTINGS_WRITE": "2c80a7c3d75f7e16bbe8b4c62c8dda58e940189c8b5530fce8f8c1373fd6f04b",
-      "SHUTDOWN": "92cb0ddaa8621efce96aa97a8d83d0882697111d4aa8e2c50c6597dbfe8871e5",
-      "STOPPING_JOB": "46d31825fa1a248b58b1b03cc521f6c2b92e62582cdacd4a2b2080605e695cc7",
+      "OPENING": "514c9e57993218166529d8623af13be51bf26c3e761dec005f82e5ee054d55f0",
+      "PANIC": "2bf6a19e7af6c34e4eac54f2147938c50db0ddb1aea5e0dc4ad42bcc737d9267",
+      "PORT_REQUEST": "f8c264e161e165d3fc1186db76370b98b8d872db622e387ed14482b6aeebef54",
+      "PREAMBLE": "9da6e4a786d2fdcfb43bb324642983768d3081c72124109c8e91804d724db8f5",
+      "PREFLIGHT_BLOCKED": "28da4d936997888bfb7716694485e62997f96752067243954b202a68dddce537",
+      "PREFLIGHT_OK": "313031332a71bd433023b36d75e717db56d8e4a7c4745de9f33658beb57f0232",
+      "PROGRAM_PAUSED": "ef4a4d8141d01675bb4bf45f718a1c632a8c9e2428180099d1c80a43d0f485b0",
+      "READING": "d11de91c3bfb7c3653670923a677b760ff7db84acb80aef15648a0e36a9f01c2",
+      "RUNNING": "2f99379cee84abb46bfa2571b6a09182026ef372f7547b49c08a447fd0edeadf",
+      "SETTINGS_WRITE": "29ff952bf80fb5f46392ddafc46ed35ab9358e399c3ddb85ad18400c97423b08",
+      "SHUTDOWN": "44931fe74f2ca55d080e86dbf948dfa9e2d8dcb4fd222f3f5994eef502c66f81",
+      "STOPPING_JOB": "863dc3e0d9f41a72aa01099c614fd635ede0df3ea84f8e3c10262b208ead0b35",
     }
   `);
 });

@@ -79,6 +79,26 @@ describe('observeDwellPoll', () => {
     observeDwellPoll(notData, poll(), 10);
     expect(notData.s.dwellWait?.until).toBe(10 + 1000 + DWELL_MARGIN_MS);
   });
+  it('on a build that reports its dwells two quiet polls in a row end it, whatever its time', () => {
+    for (const fb of [450.07, 450.09]) {
+      const t = tx({ identity: { fb }, dwellWait: { durationMs: 1000, until: null } });
+      for (const busy of [poll({ stat: RUN }), poll({ hold: 6 }), poll({ vel: 1 }), poll({ qr: EN.limits.plannerBlocks - 1 }), null]) {
+        observeDwellPoll(t, poll(), 0); // its stat may be older than the G4
+        expect(t.s.dwellWait).toEqual({ durationMs: 1000, until: 0 });
+        observeDwellPoll(t, busy, 5);
+        expect(t.s.dwellWait).toEqual({ durationMs: 1000, until: null });
+      }
+      observeDwellPoll(t, poll(), 10);
+      observeDwellPoll(t, poll(), 20);
+      expect(t.s.dwellWait).toBeNull();
+    }
+    const silent = { ...EN, caps: { ...EN.caps, dwellReportedFrom: undefined } };
+    for (const board of [{ identity: null }, { identity: {} }, { identity: { fb: 450.06 } }, { identity: { fb: 450.09 }, dialect: silent }]) {
+      const t = tx({ ...board, dwellWait: { durationMs: 1000, until: null } });
+      observeDwellPoll(t, poll(), 10);
+      expect(t.s.dwellWait?.until).toBe(10 + 1000 + DWELL_MARGIN_MS);
+    }
+  });
   it('a busy poll restarts; quiet polls start the interval, then discharge it', () => {
     const t = tx({ dwellWait: { durationMs: 1000, until: null } });
     observeDwellPoll(t, poll({ stat: RUN }), 0);
