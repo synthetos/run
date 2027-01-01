@@ -217,5 +217,14 @@
 }
 
 @media (min-width: 1051px) and (max-height: 759px) {
-  .job-view .job-work-panel .job-panel-scroll:has([data-job-panel="stock"]:not([hidden])) { padding-bottom: 21px; }
+  .job-view .job-work-panel .job-panel-scroll:has(:is([data-job-panel="zero"], [data-job-panel="stock"]):not([hidden])) { padding-bottom: 21px; }
+  /* Zero with its shift fields and room for "Select G54 first.": every row fits, and Next keeps its place. */
+  .job-view .zero-panel {
+    .zero-map { max-width: 238px; }
+    .zero-height { padding-block: 0; }
+    .zero-act { margin-block: 0; }
+    .place-offset { gap: 2px; margin-bottom: 2px; }
+    .place-offset .fine { margin-block: 1px 0; }
+    .place-z :is(.unit-input, input) { height: 30px; min-height: 30px; }
+  }
 }
