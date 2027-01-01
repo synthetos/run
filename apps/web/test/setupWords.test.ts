@@ -6,7 +6,7 @@ import { describeChange } from '../src/workspace/views/board/setup/words.ts';
 const defs = settingsDefsFor('tinyg-en')!;
 const board = v8Setup(defs)!;
 const show = (key: string, from: number, to: number) =>
-  describeChange({board,defs}, { '1ma':0, [key]:from }, { [key]:to }, key)!;
+  describeChange({board,defs,inches:false}, { '1ma':0, [key]:from }, { [key]:to }, key)!;
 
 it('names every part setting and preserves its existing risk and consequence', () => {
   const keys = [...board.motors,...board.axes,board.spindle!].flatMap(p => Object.values(p.keys));
@@ -35,7 +35,7 @@ it.each([
 });
 
 it('uses the axis on each side of a remapping and the read units', () => {
-  const read = {'1ma':0,'1tr':0.25,unit:0};
-  expect(describeChange({board,defs},read,{'1ma':3,'1tr':360},'1tr')).toMatchObject({from:'0.25 in',to:'360°'});
-  expect(describeChange({board,defs},read,{},'1tr')).toBeNull();
+  const read = {'1ma':0,'1tr':0.1};
+  expect(describeChange({board,defs,inches:true},read,{'1ma':3,'1tr':360},'1tr')).toMatchObject({from:'0.1 in',to:'360°'});
+  expect(describeChange({board,defs,inches:true},read,{},'1tr')).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { axisDraft } from './axisDraft.ts';
 import { setDraft } from '../../../boardFacts.ts';
 import type { LiveView } from '../../../model.ts';
 import { defsFor } from '../../../settings/defs.ts';
@@ -27,8 +28,11 @@ export function setupFor(view: LiveView | null) {
     return !blocked && typeof read[key] === 'number' && !!def?.write && !(inches && def.convert) && writableKey(key,defs!.dialect);
   }
   function change(patch: Patch | null) {
-    if (!patch || editBlocked(view) || !Object.entries(patch).every(([k,v]) => v === null || (editable(k) && Number.isFinite(v)))) return false;
-    applyPatch(read,patch,setDraft);
+    if (!patch || editBlocked(view)) return false;
+    const {edits,remember} = axisDraft(board!,plannedDrafts(view),patch);
+    if (!Object.entries(edits).every(([k,v]) => v === null || (editable(k) && Number.isFinite(v)))) return false;
+    applyPatch(read,edits,setDraft);
+    remember(plannedDrafts(view));
     return true;
   }
   return { board, picture, read, draft, values, inches, blocked, defs, editable, change, view };

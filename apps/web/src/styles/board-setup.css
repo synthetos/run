@@ -64,7 +64,11 @@
 .bs-coil:first-of-type span { transform:translateX(-20%); }
 .bs-coil:nth-of-type(4) span { transform:translateX(-80%); }
 .bs-drawing button .bs-motor { position:absolute;inset:6%;width:88%;height:88%; }
-.bs-panel .bs-drive button[aria-pressed=true]:enabled { background:var(--blue);color:var(--paper); }
+/* Keep selection colours together, including under the workspace's plain hover. */
+.bs-panel button[aria-pressed] { transition-property:border-color; }
+.bs-panel :is(.bs-drive,.bs-axes,.bs-picks,.bs-probes) button[aria-pressed=true] {
+  background:var(--blue);color:var(--on-blue);
+}
 .bs-panel input:where(:not([type=radio])) { min-height:54px; }
 .bs-drive input { min-height:34px; }
 @media(max-width:760px) {
@@ -92,6 +96,7 @@
 .bs-ports button::after { content:"";height:12px;border-left:2px solid var(--muted); }
 .bs-ports .bs-switch { transform:scale(.8); }
 .bs-issue { margin-top:12px;color:var(--danger); }
+.bs-issue button { display:flex;margin-top:8px; }
 
 .bs-stage[data-ports=true] .bs-drawing { width:min(92cqw,62cqh);margin-bottom:0; }
 .bs-ports button[data-refused=true] { color:var(--danger);border-color:var(--danger); }

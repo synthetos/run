@@ -6,7 +6,7 @@ import { openReview } from '../../../settings/reviewState.ts';
 import type { LiveView } from '../../../model.ts';
 import { applyRunning, editBlocked, plannedDrafts } from '../../../settings/editGate.ts';
 
-export function SetupFoot({view}: {view:LiveView}) {
+export function SetupFoot({view,inlineIssues}: {view:LiveView;inlineIssues?:boolean}) {
   const plan = pendingPlan(view);
   const n = plan?.ok ? plan.changes.length : Object.keys(plannedDrafts(view)).length;
   if (!n) return <footer class="bs-foot"/>;
@@ -14,7 +14,7 @@ export function SetupFoot({view}: {view:LiveView}) {
   return <footer class="bs-foot">
     {reason && <small><WriteReason view={view} reason={reason}/></small>}
     <button type="button" disabled={applyRunning(view)} onClick={()=>clearDraft()}>Discard</button>
-    <button type="button" class="bs-write" disabled={!!reason||view.apply.kind!=='idle'} onClick={openReview}>
+    <button type="button" class="bs-write" disabled={(inlineIssues && plan?.ok===false)||!!reason||view.apply.kind!=='idle'} onClick={openReview}>
       Write {n} {n===1?'change':'changes'}</button>
   </footer>;
 }

@@ -41,7 +41,7 @@ function Problems({editor}: {editor:Editor}) {
   return <div class="bs-issue">{plan.refused.map(issue=>{
     const fix = homingFix(editor.board,editor.read,editor.draft,issue);
     return <div key={issue.key+issue.code}>{issue.message}
-      {fix && <button type="button" disabled={!!editor.blocked} onClick={()=>editor.change(fix.patch)}>{fix.label}</button>}</div>;
+      {fix && <button type="button" class="primary" disabled={!!editor.blocked} onClick={()=>editor.change(fix.patch)}>{fix.label}</button>}</div>;
   })}</div>;
 }
 
@@ -93,7 +93,7 @@ function Setup({editor}: {editor:Editor}) {
         {!id && <PartsPanel editor={editor} choose={chooseKind}/>}
         <Problems editor={editor}/>
       </div>
-      <SetupFoot view={editor.view}/>
+      <SetupFoot view={editor.view} inlineIssues/>
     </aside>
   </div>;
 }

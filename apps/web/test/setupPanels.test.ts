@@ -1,3 +1,4 @@
+import { setAxis, takeAway } from '../src/workspace/views/board/setup/changes.ts';
 import { MotorPanel } from "../src/workspace/views/board/setup/MotorPanel.tsx";
 import { AxisPanel } from "../src/workspace/views/board/setup/AxisPanel.tsx";
 import { beforeEach, expect, it } from 'vitest';
@@ -87,6 +88,8 @@ it('draws linear, belt and rotary travel and keeps the board reading beside a dr
     const editor = setupFor(view)!;
     const html = renderToString(h(MotorPanel,{editor,motor:editor.board.motors.find(m=>m.id==='motor1')!,close:()=>{}}));
     expect(html).toContain(label);
+    expect(html).not.toContain(axis === 3 ? "Screw" : "Gear");
+    if (axis === 3) expect(html).not.toContain("Belt");
     expect(html).toContain('now 1.25');
     expect(html).toContain('bs-turn');
   }
@@ -97,4 +100,60 @@ it('draws the travel span from the endpoints and marks the home switch',()=>{
   const html = renderToString(h(AxisPanel,{editor,axis:editor.board.axes[0]!}));
   expect(html).toContain('90 mm long');
   expect(html).toContain('homes here');
+});
+
+function assignMotor() {
+  const view = boardView({settings:{...settings,xam:0,'1ma':2,'2ma':2,'2pm':2}});
+  const edit = () => setupFor(view)!;
+  function assign(index:number, name:string|null) {
+    const {board,values,change} = edit();
+    const motor = board.motors.find(m=>m.id==="motor"+(index+1))!;
+    const patch = name ? setAxis(board,values,motor,board.axes.find(a=>a.name===name)!)
+      : takeAway(board,{kind:'motor',item:motor});
+    expect(change(patch)).toBe(true);
+  }
+  return {edit,assign};
+}
+
+it('undoes only the last motor’s automatic axis change',()=>{
+  const {edit,assign} = assignMotor();
+  assign(0,'X');
+  assign(1,'X');
+  assign(0,'Y');
+  expect(edit().draft.xam).toBe(1);
+  assign(1,null);
+  expect(edit().draft.xam).toBeUndefined();
+  expect(edit().draft.yam).toBe(1);
+  assign(0,'X');
+  expect(edit().draft.yam).toBeUndefined();
+});
+
+it('keeps an axis explicitly enabled by the person',()=>{
+  const {edit,assign} = assignMotor();
+  assign(0,'X');
+  expect(edit().change({xam:1})).toBe(true);
+  assign(0,'Y');
+  expect(edit().draft.xam).toBe(1);
+});
+
+it('restores an explicit Off even if another motor already mapped there before the edit',()=>{
+  const view = boardView({settings:{...settings,'2ma':2,'2pm':2}});
+  const edit = () => setupFor(view)!;
+  const {board} = edit();
+  const motor = board.motors.find(m=>m.id==='motor2')!;
+  expect(edit().change({xam:0})).toBe(true);
+  for (const axis of board.axes.slice(0,2)) {
+    expect(edit().change(setAxis(board,edit().values,motor,axis))).toBe(true);
+  }
+  expect(edit().draft.xam).toBe(0);
+});
+
+it('offers the homing fix instead of a primary Write that would only repeat the refusal',()=>{
+  const view = boardView({settings:{...settings,xsn:1,xsx:0,ysn:0,ysx:0,zsn:0,zsx:1,asn:0,asx:0,st:0}});
+  setupFor(view)!.change({xsx:1});
+  const show = ()=>renderToString(h(SetupPage,{view}));
+  expect(show()).toMatch(/class="bs-write" disabled/);
+  expect(show()).toContain('class="primary">Stop homing at X min');
+  setupFor(view)!.change({xsn:0});
+  expect(show()).not.toContain('class="bs-write" disabled');
 });

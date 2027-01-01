@@ -1,5 +1,6 @@
 import { connect as jobBoard, open, zigzag } from "./jobFlow.ts";
 import type { Page, Worker } from '@playwright/test';
+import { buttonContrast } from './buttonContrast.ts';
 import { test,expect } from './fixtures.ts';
 import { connect } from './boardSetup.ts';
 
@@ -108,9 +109,19 @@ test('two homing ends offer one way out without a board write', async({page})=>{
   await panel.getByRole('button',{name:'X max',exact:true}).click();
   await panel.getByRole('button',{name:'Homing',exact:true}).click();
   await expect(panel.getByRole('button',{name:'Stop homing at X min'})).toHaveCount(1);
+  await expect(panel.locator('.bs-issue')).toContainText("X has a homing switch on both ends, so X can't be homed.");
+  const below = await panel.locator('.bs-issue').evaluate(issue=>{
+    const line = document.createRange();
+    line.selectNodeContents(issue.querySelector('div')!.firstChild!);
+    return issue.querySelector('button')!.getBoundingClientRect().top >= line.getBoundingClientRect().bottom;
+  });
+  expect(below).toBe(true);
+  await expect(panel.locator('.bs-write')).toBeDisabled();
+  await expect(panel.locator('.bs-issue button.primary')).toBeEnabled();
   await capture(page,'refused');
   await panel.getByRole('button',{name:'Stop homing at X min'}).click();
   await expect(panel.locator('.bs-issue')).toHaveCount(0);
+  await expect(panel.locator('.bs-write')).toBeEnabled();
   await capture(page,'switch');
   expect(await writes(worker)).toEqual(before);
 });
@@ -144,4 +155,39 @@ test('probe, spindle and coolant panels leave writes to review',async({page})=>{
   await panel.getByRole('button',{name:/Probe/}).click();
   await expect(panel.getByRole('button',{name:'Z min'})).toHaveAttribute('aria-pressed','true');
   expect(await writes(worker)).toEqual(before);
+});
+
+for (const colorScheme of ['dark','light'] as const) test('Homing label contrast in '+colorScheme,async({page})=>{
+  await page.emulateMedia({colorScheme});
+  await connect(page,{eeprom:{__layout:10003,xsn:1,xsx:0}});
+  const panel = page.locator('.bs-panel');
+  const pick = (name:string)=>panel.getByRole('button',{name,exact:true});
+  await panel.getByRole('button',{name:/Limit switch/}).click();
+  await pick('X max').click();
+  const label = pick('Homing');
+  const check = async (state:string)=>{
+    const {ratio,detail} = await buttonContrast(label);
+    expect.soft(ratio,state+' '+detail).toBeGreaterThanOrEqual(4.5);
+  };
+  await check('normal');
+  await label.focus();
+  await check('focus');
+  await label.hover();
+  await expect(label).toHaveCSS('transition-property','border-color');
+  await check('hover');
+  await page.mouse.down();
+  await check('down');
+  await page.mouse.up();
+  await expect(label).toHaveAttribute('aria-pressed','true');
+  await expect(panel.locator('.bs-issue')).toBeVisible();
+  await label.hover();
+  await label.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  await check('refused and hovered');
+
+  await page.mouse.move(0,0);
+  await label.focus();
+  await label.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  await check('refused and focused');
+  await pick('Stop homing at X min').click();
+  await check('corrected');
 });
