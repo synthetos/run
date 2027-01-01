@@ -23,7 +23,7 @@ const cut = (h: Harness) => h.session.snapshot.live.interruptedJob;
 
 it('found as it was left: the answer is taken, and the job no longer matters', async () => {
   const { h, notes } = await left();
-  const next = await nextPage(h, notes, () => h.run(60_000));
+  const next = await nextPage(h, notes, () => h.run(10_000));
   expect(next.session.snapshot).toMatchObject({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'] });
   expect(cut(next)).toBeUndefined();
   expect(next.session.state.interruptedJobs?.size).toBe(0);
@@ -33,7 +33,7 @@ it('found as it was left: the answer is taken, and the job no longer matters', a
 
 it.each<[string, (h: Harness) => Promise<void>, object]>([
   ['restarted', async (h) => { await h.run(20_000); h.device.receive(RESET, false); await h.run(5000); }, open('restart')],
-  ['moved', async (h) => { fromElsewhere(h, 'G91 G0 X0.01'); await h.run(60_000); }, {}],
+  ['moved', async (h) => { fromElsewhere(h, 'G91 G0 X0.01'); await h.run(10_000); }, {}],
 ])('%s: refused as before', async (_what, away, zeros) => {
   const { h, notes } = await left();
   const next = await nextPage(h, notes, () => away(h));
