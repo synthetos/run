@@ -158,3 +158,16 @@ test('while identifying there is no guess at a picture',async ({page})=>{
     await capture(page,'unknown');
   }
 });
+
+for (const width of [390,768,820,1000]) {
+  test(`zoom and return focus to the terminal at ${width}`,async ({ page }) => {
+    await page.setViewportSize({width,height:900});
+    await connect(page);
+    const pin = page.locator('[data-pin="M2.1"]');
+    await pin.press('Enter');
+    await expect(page.locator('.bp-near')).toBeVisible();
+    await page.getByRole('button',{name:'Whole board'}).press('Enter');
+    await expect(pin).toBeFocused();
+    await expect(page.locator('[data-pin]')).toHaveCount(36);
+  });
+}

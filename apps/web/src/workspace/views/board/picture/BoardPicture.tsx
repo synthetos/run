@@ -27,7 +27,7 @@ export function tipPlace(drawing: Drawing, ref: string) {
 function useNarrow() {
   const [narrow,set] = useState(false);
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 760px)');
+    const query = window.matchMedia('(max-width: 1000px)');
     const sync = () => set(query.matches);
     sync();
     query.addEventListener('change',sync);
@@ -125,6 +125,10 @@ export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
     {hint && <div class="bp-tip" role="tooltip" style={{left:'clamp(105px,'+hint.x+'px,100% - 105px)',top:hint.y+'px',transform:'translate(-50%,'+(hint.above?'-100%':'0')+')'}}>
       <strong>{hint.name}</strong> {hint.detail}
     </div>}
-    {close && <button type="button" class="small bp-whole" onClick={() => choose(null)}>Whole board</button>}
+    {close && <button type="button" class="small bp-whole" onClick={e => {
+      const pin = e.currentTarget.parentElement?.querySelector<SVGElement>('[aria-pressed="true"]');
+      choose(null);
+      if (e.detail === 0) requestAnimationFrame(() => pin?.focus());
+    }}>Whole board</button>}
   </div>;
 }

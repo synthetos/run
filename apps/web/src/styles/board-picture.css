@@ -49,3 +49,6 @@
 .bp-details:has([data-motor-facts]) .pin-card { padding-bottom: 0; border: 0; }
 .bp-details [data-motor-facts] { padding-top: 0; }
 .bp-details [data-action=open-motors] { margin-top: 18px; font-weight: 600; border-color: var(--blue); color: var(--blue); }
+@media (min-width: 761px) and (max-width: 1000px) {
+  .bp-whole { position: absolute; top: 0; right: 0; }
+}

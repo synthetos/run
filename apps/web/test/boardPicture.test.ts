@@ -45,3 +45,12 @@ it('groups the two motor coils under their terminals', () => {
   expect(html).toContain('one coil');
   expect(html).toContain('other coil');
 });
+
+it('waits for identification before calling the board version unreadable', () => {
+  const view = boardView();
+  const message = view.message!;
+  const pending = { ...view, message: { ...message, snapshot: { ...message.snapshot, base:'IDENTIFYING' as const } } };
+  const html = renderToString(h(OverviewTab, {view:pending}));
+  expect(html).toContain('Reading the board…');
+  expect(html).not.toContain('data-pin=');
+});
