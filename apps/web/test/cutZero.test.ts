@@ -249,7 +249,7 @@ for (const inch of [false, true]) it(`a board in ${inch ? 'inches' : 'mm'}: each
 
 it.each([
   ['after the M30 of a job in G55', readings(1, [-4.978, -6.606, 0], [0, 0, 0])],
-  ['with a total no reading explains', readings(1, [5, 11, 0], [0, 0, 0])],
+  ['after the M30 of a job with a G92', readings(1, [5, 11, 0], [0, 0, 0])],
   ['right after a G92, while ofs is the plain zero', readings(1, [3, 11, 0], [2, 0, 0])],
   ['with a tool length kept from the last job', readings(1, [3, 11, 2], [0, 0, 0])],
   ['in inches, a hundredth of an inch apart', readings(1, [3.254, 11, 0], [0, 0, 0], true)],
@@ -273,7 +273,8 @@ it('a G92 that was not read leaves nothing to compare, and the numbers stay', ()
 
 it.each([
   ['in G55: nothing is compared until a zero is set', G54.replace('G54', 'G55'), false],
-  ['with a G92: compared at once, the board has cleared it', G54.replace('G1 Z-1', 'G92 X5\nG1 Z-1'), true],
+  ['with a G92 done long ago: nothing either', G54.replace('G0 X0', 'G92 X5\nG0 X0'), false],
+  ['with a G92 still queued as the M30 was read: compared at once', G54.replace('G1 Z-1', 'G92 X5\nG1 Z-1'), true],
 ])('after the M30 of a job %s', async (_name, text, compared) => {
   const r = await rig(text);
   await r.run();

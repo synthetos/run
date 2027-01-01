@@ -10,7 +10,7 @@
  * system the job selected since. A job's G10 or G43.1 cannot be told from a G92 this way (both are rare in
  * CAM files); the estimate then names a G92 that is really one of them.
  *
- * After a job in G55 `ofs` can be that job's, with no G92 in force (schema offsetAddsUp). While it does not add up it is left
+ * After a job `ofs` can be that job's, with no G92 in force (schema offsetAddsUp). While it does not add up it is left
  * out: at rest the G92 read is the G92, since every G92 Run sends is read back; in a job the whole offset is compared
  * with the saved offset alone.
  *

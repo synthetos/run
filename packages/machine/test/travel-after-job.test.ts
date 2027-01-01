@@ -1,8 +1,8 @@
 /**
- * After the M30 of a job in G55 the board still prints that job's `ofs` until its next G-code line; after a job with a
- * G92 it is right (bench 201, 450.08, 2026-12-31). The travel checks may not take the old one for a tool length: at
- * Start, at Resume after a tool change, for a typed line and for the "lower Z zero" advice. The true offset is machine
- * minus work position, read at one rest. The model board's X and Y travel is 0 to 150 mm, Z 0 to 75 mm.
+ * After the M30 of a job in G55 or with a G92 the board still prints that job's `ofs` until its next G-code line (bench
+ * 201, 450.08, 2026-12-31). The travel checks may not take it for a tool length: at Start, at Resume after a tool
+ * change, for a typed line and for the "lower Z zero" advice. The true offset is machine minus work position, read at
+ * one rest. The model board's X and Y travel is 0 to 150 mm, Z 0 to 75 mm.
  */
 import { describe, expect, it } from 'vitest';
 import { liveStart } from '../src/session/job/model.ts';
@@ -233,6 +233,16 @@ describe('the proof at rest', () => {
     reset.device.resetBoard();
     await reset.run(2000);
     expect(proof(reset)).toBeUndefined();
+  });
+
+  it('a line that changes no offset and no position does not end it: the heartbeat Connect writes, line mode, a report (TO-1)', () => {
+    const made = { mpo: { value: { x: 1 }, status: 0, at: 1 }, pos: { value: { x: 0 }, status: 0, at: 2, machine: { x: 1 } } };
+    const s = { epoch: 1, values: made } as unknown as SessionState;
+    const after = (effect: object) => withRestOffset(s, { type: 'noop' } as never, { state: s, effects: [{ kind: 'writeLine', line: '{"rt":{"hb":1}}', ...effect }] as never }).state;
+    // The same values, so a check of an open file that runs meanwhile is not interrupted either.
+    for (const intent of ['configureReports', 'lineMode', 'jobRuntime']) expect(after({ intent }).values).toBe(made);
+    for (const intent of ['settingsWrite', 'jobLine', 'flash']) expect(after({ intent }).values['pos']?.machine).toBeUndefined();
+    expect(after({ motion: { intent: 'jog' }, line: 'G1 X1' }).values['pos']?.machine).toBeUndefined();
   });
 
   it('is not made when the machine moved between the two reads, or one was refused', async () => {

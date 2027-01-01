@@ -1,7 +1,7 @@
 /**
- * After the M30 of a job in G55 the board still prints that job's `ofs` until its next G-code line (bench 201, 450.08,
- * 2026-12-31). It is no G92 (WZ-6): nothing may say "G92 on", and the old total is not shown. After a job with a G92
- * `ofs` is right. A G92 in force is still shown: at rest, inside a running file, and after Stop job.
+ * After the M30 of a job in G55 or with a G92 the board still prints that job's `ofs` until its next G-code line (bench
+ * 201, 450.08, 2026-12-31). It is no G92 (WZ-6): nothing may say "G92 on", and the old total is not shown. A G92 that
+ * is in force is still shown: at rest, inside a running file, and after Stop job.
  */
 import { expect, it } from 'vitest';
 import { droView } from '../src/index.ts';
@@ -51,14 +51,14 @@ async function whileCutting(b: Board, text: string): Promise<Set<boolean | undef
   return seen;
 }
 
-it.each([['in G55', IN_G55, null], ['with a G92', WITH_G92, { x: 3, y: 11, z: 0 }]])('after the M30 of a job %s no G92 is shown, nor an old total', async (_, text, total) => {
+it.each([['in G55', IN_G55], ['with a G92', WITH_G92]])('after the M30 of a job %s no G92 is shown, nor the old total', async (_, text) => {
   const b = await board();
   expect(b.total()).toMatchObject({ x: 3, y: 11 });
   await b.start(text);
   await b.done();
   expect(b.h.session.snapshot.values['g92']?.value).toMatchObject({ x: 0, y: 0, z: 0 });
   expect(b.g92On()).toBe(false);
-  expect(b.total()).toEqual(total && expect.objectContaining(total));
+  expect(b.total()).toBeNull();
   await b.ask({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 });
   expect(b.g92On()).toBe(false);
   // A G92 set now is shown, and its read-back makes the total right again.
@@ -75,7 +75,7 @@ it.each([['in G55', IN_G55], ['with a G92', WITH_G92]])('the next job after one 
   await b.start(text);
   await b.done();
   expect(await whileCutting(b, 'G21 G90 G54\nG1 X20 Y9 F700\nM30')).toEqual(new Set([false]));
-  // Twice from one place: the G92 of the run before does not hide the same one now.
+  // Twice from one place: the second time its G92 is the one the board still prints in `ofs`.
   const own = 'G21 G90 G54\nG0 X0 Y0\nG92 X2\nG1 X20 Y9 F700\nM30';
   expect(await whileCutting(b, own)).toEqual(new Set([true]));
   expect(await whileCutting(b, own)).toEqual(new Set([true]));

@@ -202,12 +202,21 @@ export function programStop(board: EdgeState): void {
   } });
 }
 
+/** G54..G59 and G92 to G92.3 queue `_exec_offset`, which captures the offset in force when the blocks before it are done (450.08 cm_coords.c:516-656). */
+export function noteOffsetCommand(board: EdgeState): void {
+  board.gm.offsetBehind = board.motion.queue.at(-1) ?? null; // a move that runs is still in the queue
+}
+
+function offsetQueued(board: EdgeState): boolean {
+  return board.gm.offsetBehind !== null && board.motion.queue.includes(board.gm.offsetBehind);
+}
+
 /** `cm_program_end()` (@cite EN canonical_machine.c:2292-2333): spindle and coolant off at runtime (@behaviour EN-PROGRAM-END). */
 export function programEnd(board: EdgeState): void {
   // 450.07 cycle_feedhold.c:979–999: reset model offsets at parse time.
-  // gco is the default (1 = G54), not the system selected for the last cut. Only clearing a G92 in force brings the
-  // offset `ofs` shows up to date here; without one it stays as captured before (bench 201, 450.08, 2026-12-31).
-  board.gm.endOffset = board.gm.g92Enabled ? null : workOffset(board);
+  // gco is the default (1 = G54), not the system selected for the last cut. The offset `ofs` shows is not captured
+  // here: it stays the last cut's, unless a queued offset command captures it later (bench 201, 450.08, 2026-12-31).
+  board.gm.endOffset = offsetQueued(board) ? null : workOffset(board);
   board.gm.coord = 53 + (board.settings.num('gco') || 1);
   board.gm.g92Enabled = false;
   board.gm.g92 = zeroVec();

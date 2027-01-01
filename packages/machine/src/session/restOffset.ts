@@ -1,6 +1,6 @@
 /**
  * The offset in force, proven at rest: machine minus work position. It holds the saved offset, the G92 and a tool
- * length, and it is right after the M30 of a job in G55, when `ofs` still prints that job's (schema offsetAddsUp).
+ * length, and it is right after a job's M30, when `ofs` still prints that job's (schema offsetAddsUp).
  *
  * The proof is three reads in this order, `mpo`, `pos`, `mpo`, with the same machine position before and after the
  * work position, and nothing but reads written since the first. Then the `pos` read keeps that machine position
@@ -22,10 +22,13 @@ type Xyz = Readonly<Record<'x' | 'y' | 'z', number>>;
 /** These change neither an offset nor the position, and may be pressed while a file is being checked. */
 const OUTPUTS: ReadonlySet<MotionLineKind | undefined> = new Set(['spindle', 'spindleOff', 'coolant', 'coolantOff']);
 
+/** Nor do these: the status reports, the heartbeat, line mode and the job's run-time values. Connect writes them too. */
+const LINK: ReadonlySet<string | undefined> = new Set(['configureReports', 'lineMode', 'jobRuntime']);
+
 /** A read is the one line written with neither a motion line's mark nor an intent (reducers/writing.ts). */
 function ownLine(effect: SessionEffect): boolean {
   if (effect.kind !== 'writeLine' || (effect.motion === undefined && effect.intent === undefined)) return false;
-  return !OUTPUTS.has(motionLineKind(effect.line));
+  return !LINK.has(effect.intent) && !OUTPUTS.has(motionLineKind(effect.line));
 }
 
 const samePlace = (a: ReadValue, b: ReadValue): boolean => a.status === 0 && b.status === 0 && JSON.stringify(a.value) === JSON.stringify(b.value);
