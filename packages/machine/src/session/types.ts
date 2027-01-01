@@ -323,7 +323,7 @@ export interface JobReportSummary extends ToolReport, ZeroReport {
   readonly blocked: boolean;
   readonly counts: Readonly<Record<'block' | 'warn' | 'change' | 'info', number>>;
   /** The first blocking findings, in plain words with their file line. */
-  readonly blocks: readonly { readonly line: number; readonly message: string }[];
+  readonly blocks: readonly { readonly line: number; readonly message: string; readonly rule?: 'inhibited-axis' }[];
   readonly splits: number;
   readonly longestMoveSeconds: number;
   readonly endState: { readonly spindle: 'off' | 'cw' | 'ccw'; readonly mist: boolean; readonly flood: boolean };

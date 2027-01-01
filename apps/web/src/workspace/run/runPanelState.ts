@@ -243,8 +243,14 @@ function position({ s, result }: Session, { zero, established }: Facts) {
 }
 
 /** What the board keeps from one job to the next. */
-function boardHolds({ s }: Session) {
-  return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing };
+function boardHolds({ s, ui }: Session, report: Facts['report']) {
+  const reasons = ui.active ? undefined : s?.positionCount.inhibitedReasons;
+  // The file check can have found the same risk on every move. Keep its line and count, once.
+  const onFile = report?.blocks[0]?.rule === 'inhibited-axis';
+  const modeBlock = reasons?.length ? {
+    onFile, summary: reasons.map(r => r.cause).join(' '), moreAboutModes: reasons.map(r => r.until).join(' '),
+  } : null;
+  return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing, modeBlock };
 }
 
 function checklist(session: Session, facts: Facts) {
@@ -267,7 +273,7 @@ function checklist(session: Session, facts: Facts) {
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after (zeroLead.ts).
     travel: report === null ? null : (travelAskOf(session, help, where.zero) ?? { kind: 'fits' }),
-    ...boardHolds(session),
+    ...boardHolds(session, report),
     feeds: advisorSummary.value,
     unknownTool: session.result && missingCutter(session.result),
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],

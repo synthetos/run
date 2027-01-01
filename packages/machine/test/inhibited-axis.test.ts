@@ -81,6 +81,7 @@ describe('while an axis is inhibited away from 0', () => {
   it('a file does not start', async () => {
     const h = await inhibited();
     await load(h, 'G21 G90\nG1 X5 F600\nM30');
+    expect(h.session.snapshot.job?.report?.blocks[0]?.rule).toBe('inhibited-axis');
     expect(h.session.startJob([], confirmFor(h)).allowed).toBe(false);
     await h.run(3000);
     expect(motor(h, A)).toBeCloseTo(5, 3);
@@ -143,9 +144,11 @@ describe('after an axis was inhibited', () => {
     await write(h, 'xam', 2);
     await write(h, 'xam', 1);
     expect(h.session.request(JOG_Y).allowed).toBe(false);
+    expect(h.session.snapshot.positionCount.inhibitedReasons).toHaveLength(1);
     expect(h.session.request({ intent: 'home', axes: ['x'] })).toEqual({ allowed: true });
     expect(await runUntil(h, () => h.session.state.notices.homedAxes?.includes('x') === true, 60_000)).toBe(true);
     await h.run(500);
+    expect(h.session.snapshot.positionCount.inhibitedReasons).toBeUndefined();
     expect(h.session.request(JOG_Y)).toEqual({ allowed: true });
   });
 
@@ -243,4 +246,23 @@ it('Z is no different', async () => {
   await typed(h, 'G1 Z0.5 F100');
   await write(h, 'zam', 2);
   expect(h.session.request(JOG)).toMatchObject(refusal('Z is inhibited (zam=2) and it reads 0.5. Motion stays blocked until Z reads 0.'));
+});
+
+it('reports every Start refusal and retires each one with its cause', async () => {
+  const h = await board();
+  await typed(h, 'G1 X5 A5 F500');
+  await write(h, 'xam', 2);
+  await write(h, 'aam', 2);
+  await write(h, 'xam', 1);
+  const reasons = () => h.session.snapshot.positionCount.inhibitedReasons?.map(r => r.cause + ' ' + r.until) ?? [];
+  expect(reasons()).toEqual([
+    'The motor of X may not be where its position says. Motion stays blocked until X is re-homed or its position is set.',
+    AWAY,
+  ]);
+  await done(h, { intent: 'setMachinePosition', axes: ['x'] });
+  expect(reasons()).toEqual([AWAY]);
+  await write(h, 'aam', 1);
+  expect(reasons()).toEqual([LEFT]);
+  await done(h, SET_A);
+  expect(reasons()).toEqual([]);
 });

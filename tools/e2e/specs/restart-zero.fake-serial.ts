@@ -19,7 +19,7 @@ const again = (page: Page) => page.locator('[data-job-panel="zero"] [data-place=
 const zeroButton = (page: Page, name: string) => page.getByRole('button', { name: `Set ${name} work zero here`, exact: true });
 
 async function shot(page: Page, name: string): Promise<void> {
-  if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  if (SHOTS !== undefined) await page.screenshot({ animations: 'disabled', path: `${SHOTS}/${name}.png` });
 }
 
 async function rest(worker: Worker): Promise<void> {
@@ -29,10 +29,10 @@ async function rest(worker: Worker): Promise<void> {
   }, { timeout: 15_000 }).toEqual(['IDLE_UNHOMED', null]);
 }
 
-async function openFile(page: Page, worker: Worker, text = SQUARE): Promise<void> {
+async function openFile(page: Page, worker: Worker, text = SQUARE, phase = 'ready'): Promise<void> {
   await step(page, 'file').click();
   await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'square.nc', mimeType: 'text/plain', buffer: Buffer.from(text) });
-  await expect.poll(async () => (await session(worker) as unknown as { job: { phase: string } | null }).job?.phase, { timeout: 15_000 }).toBe('ready');
+  await expect.poll(async () => (await session(worker) as unknown as { job: { phase: string } | null }).job?.phase, { timeout: 15_000 }).toBe(phase);
 }
 
 /** The board restarts away from its zero; the person acknowledges that and sets the position by hand. */
@@ -157,4 +157,76 @@ test('a reload of the page forgets no zero that is still to be set', async ({ pa
   await step(page, 'run').click();
   await expect(zeroRow(page)).toContainText(ALL);
   await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
+});
+
+async function inhibitedBoard(page: Page): Promise<Worker> {
+  const worker = await machineWorker(page);
+  await openPoweredBoard(worker, ['{"gc":"G28.3 X5 Y3"}', '{"xam":2}', '{"yam":2}']);
+  await expect.poll(async () => (await session(worker)).reports.phase, { timeout: 15_000 }).toBe('done');
+  return worker;
+}
+
+test.describe('inhibited axes at Start', () => {
+  test.use({ hasTouch: true });
+  test('each motor appears once and leaves the Board modes row when its position is set', async ({ page }) => {
+    test.setTimeout(90_000);
+    const worker = await inhibitedBoard(page);
+    // The controller now reads Standard again. Only the worker remembers the risk.
+    await worker.evaluate(() => {
+      type Device = { settings: { setRam(key: string, value: number): void } };
+      const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__: { devices: Device[] } };
+      const board = scope.__RUN_FAKE_SERIAL__.devices.at(-1)!;
+      board.settings.setRam('xam', 1);
+      board.settings.setRam('yam', 1);
+    });
+    expect(await request(worker, { v: 3, kind: 'read', tokens: ['x', 'y'] })).toMatchObject({ ok: true });
+    await expect.poll(() => session(worker)).toMatchObject({
+      positionCount: { inhibitedReasons: [{ cause: expect.stringContaining('motor of X') }, { cause: expect.stringContaining('motor of Y') }] },
+    });
+    await openFile(page, worker);
+    await step(page, 'run').tap();
+    const modes = page.locator('[data-ready-item="modes"]');
+    const start = page.locator('[data-action="start-job"]');
+    await expect(modes).toHaveAttribute('data-mark', 'blocked');
+    for (const [width, height] of [[1280, 700], [768, 1024], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const colorScheme of ['dark', 'light'] as const) {
+        await page.emulateMedia({ colorScheme });
+        await expect(start).toBeDisabled();
+        await expect(modes).toHaveText(/motor of X.*motor of Y/);
+        await shot(page, `inhibited-${width}-${colorScheme}`);
+        await expect(modes).toBeInViewport({ ratio: 1 });
+        await expect(start).toBeInViewport({ ratio: 1 });
+        if (width === 390 && colorScheme === 'light') {
+          const summary = modes.locator('summary');
+          await summary.tap();
+          await expect(modes.locator('details')).toHaveJSProperty('open', true);
+          await expect(modes).toContainText(/until X is re-homed.*until Y is re-homed/);
+          await expect(start).toBeInViewport({ ratio: 1 });
+          await summary.tap();
+        }
+      }
+    }
+    for (const axis of ['x', 'y'] as const) {
+      expect(await motion(worker, { op: 'setPosition', axes: [axis] })).toMatchObject({ ok: true });
+      await rest(worker);
+      await expect(modes).not.toContainText('motor of ' + axis.toUpperCase());
+      await expect(modes).toHaveAttribute('data-mark', axis === 'x' ? 'blocked' : 'done');
+    }
+  });
+});
+
+test('inhibited axes at file check appear in one refusal and clear after setting position', async ({ page }) => {
+  const worker = await inhibitedBoard(page);
+  await openFile(page, worker, SQUARE, 'blocked');
+  await step(page, 'run').click();
+  const ready = page.locator('[data-job=ready]');
+  await expect(ready.locator('.mark-blocked')).toHaveCount(1);
+  await expect(ready).toContainText(/X is inhibited.*Y is inhibited/);
+  await shot(page, 'inhibited-file');
+  await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
+  expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y'] })).toMatchObject({ ok: true });
+  await rest(worker);
+  await expect(ready.locator('[data-ready-item="modes"]')).toHaveAttribute('data-mark', 'done');
+  await expect(ready).not.toContainText('inhibited');
 });

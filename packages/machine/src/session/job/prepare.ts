@@ -14,11 +14,13 @@ function freezeDeep<T>(value: T): T {
 
 function* summary(result: SanitizeResult, k: number): Generator<void, JobReportSummary> {
   const counts = { block: 0, warn: 0, change: 0, info: 0 };
-  const blocks: { line: number; message: string }[] = [];
+  const blocks: JobReportSummary['blocks'][number][] = [];
   for (const e of result.report.entries) {
     yield;
     counts[e.severity]++;
-    if (e.severity === 'block' && blocks.length < 8) blocks.push({ line: e.line, message: e.message });
+    if (e.severity === 'block' && blocks.length < 8) blocks.push({
+      line: e.line, message: e.message, ...(e.rule === 'inhibited-axis' ? { rule: 'inhibited-axis' } : {}),
+    });
   }
   const speeds = new Set<number>();
   const toolChanges: number[] = [];

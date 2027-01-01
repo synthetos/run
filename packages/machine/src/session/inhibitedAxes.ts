@@ -82,11 +82,16 @@ export function unsureMotors(s: SessionState): readonly Axis[] {
   return AXES.filter((axis) => away(s, axis) || leftOpen(s, axis));
 }
 
-function awayText(s: SessionState, axis: Axis): string {
+export interface MotorReason {
+  readonly cause: string;
+  readonly until: string;
+}
+
+function awayText(s: SessionState, axis: Axis): MotorReason {
   const name = axis.toUpperCase();
   const at = s.live.mpo[axis];
   const where = at === undefined ? 'its position is not known' : `it reads ${String(Number(at.toFixed(3)))}`;
-  return `${name} is inhibited (${axis}am=2) and ${where}. Motion stays blocked until ${name} reads 0.`;
+  return { cause: `${name} is inhibited (${axis}am=2) and ${where}.`, until: `Motion stays blocked until ${name} reads 0.` };
 }
 
 /** Where Run has the way out: no button sets the position of A. */
@@ -104,8 +109,20 @@ function wayOut(axis: Axis): string {
 export function inhibitedBlock(s: SessionState, { except = [], inJob = false }: { readonly except?: readonly string[]; readonly inJob?: boolean } = {}): InhibitedBlock | null {
   const axis = unsureMotors(s).find((a) => !except.includes(a) && !(inJob && away(s, a)));
   if (axis === undefined) return null;
+  const { cause, until } = motorReason(s, axis);
+  return { reason: cause + ' ' + until, remedy: wayOut(axis) };
+}
+
+function motorReason(s: SessionState, axis: Axis): MotorReason {
   const name = axis.toUpperCase();
-  const reason = away(s, axis) ? awayText(s, axis)
-    : `The motor of ${name} may not be where its position says. Motion stays blocked until ${name} is re-homed or its position is set.`;
-  return { reason, remedy: wayOut(axis) };
+  if (away(s, axis)) return awayText(s, axis);
+  return {
+    cause: `The motor of ${name} may not be where its position says.`,
+    until: `Motion stays blocked until ${name} is re-homed or its position is set.`,
+  };
+}
+
+/** Every axis that would block a new job, with the same words as the first refusal. */
+export function inhibitedReasons(s: SessionState): readonly MotorReason[] {
+  return unsureMotors(s).map(axis => motorReason(s, axis));
 }

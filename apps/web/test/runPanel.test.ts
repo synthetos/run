@@ -458,3 +458,27 @@ it.each(['motion', 'busy', 'STALE', 'NEEDS_REVIEW', 'UNKNOWN', 'ORPHANED_MOTION'
   expect(render(true)).toEqual([]);
   expect(render(false)).toMatchObject([{ op: 'load' }]);
 });
+
+it('replaces the Board modes pass with the current worker reasons, once each, even when ticked', () => {
+  const x = { cause: 'X is inhibited (xam=2) and it reads 5.', until: 'Motion stays blocked until X reads 0.' };
+  const a = { cause: 'The motor of A may not be where its position says.', until: 'Motion stays blocked until A is re-homed or its position is set.' };
+  const s = snapshot('IDLE_HOMED', 'plain');
+  for (const reasons of [[x, a], [a], []]) {
+    const state = { ...s, positionCount: { ...s.positionCount, inhibitedReasons: reasons } };
+    const node = root(panel('IDLE_HOMED', 'plain', true, { s: state })());
+    expect(one(node, byAttr('data-ready-item', 'modes')).props['data-mark']).toBe(reasons.length ? 'blocked' : 'done');
+    expect(!!one(node, byAttr('data-action', 'start-job')).props['disabled']).toBe(reasons.length > 0);
+    for (const reason of [x, a]) {
+      for (const sentence of [reason.cause, reason.until]) expect(text(node).split(sentence).length - 1).toBe(reasons.includes(reason) ? 1 : 0);
+    }
+  }
+});
+
+it('keeps an unrelated file refusal alongside a blocked motor', () => {
+  const s = snapshot('IDLE_HOMED', 'blocked');
+  const reason = { cause: 'X is inhibited (xam=2) and it reads 5.', until: 'Motion stays blocked until X reads 0.' };
+  const state = { ...s, positionCount: { ...s.positionCount, inhibitedReasons: [reason] } };
+  const node = root(panel('IDLE_HOMED', 'blocked', false, { s: state })());
+  expect(text(node)).toContain('Line 2: unsupported command');
+  expect(text(node)).toContain(reason.cause);
+});

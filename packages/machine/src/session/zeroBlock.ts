@@ -7,6 +7,7 @@
  */
 import type { UsedZeros } from '@synthetos/safety';
 import type { OpenZeros, ZeroAxis } from './liveState.ts';
+import { inhibitedReasons } from './inhibitedAxes.ts';
 import { activeSystem } from './motion/model.ts';
 import { SYSTEMS, ZERO_AXES } from './openZeros.ts';
 import type { JogAxis, JobReportSummary, SessionState } from './types.ts';
@@ -63,11 +64,18 @@ export interface CountView {
   readonly zeros: OpenZeros;
   /** What keeps the loaded file from starting. */
   readonly start: ZeroBlock | null;
+  /** Current Start refusals, distinct from the history below. */
+  readonly inhibitedReasons?: ReturnType<typeof inhibitedReasons>;
   /** The axes that were inhibited since their position was last established (inhibitedAxes.ts); absent without one. */
   readonly inhibited?: readonly string[];
 }
 
 export function countView(s: SessionState): CountView {
   const { check, zeros, inhibited } = s.positionCount;
-  return { trusted: check === undefined, zeros, start: startBlock(s, s.job?.report), ...(inhibited?.length ? { inhibited } : {}) };
+  const reasons = inhibitedReasons(s);
+  return {
+    trusted: check === undefined, zeros, start: startBlock(s, s.job?.report),
+    ...(inhibited?.length ? { inhibited } : {}),
+    ...(reasons.length ? { inhibitedReasons: reasons } : {}),
+  };
 }
