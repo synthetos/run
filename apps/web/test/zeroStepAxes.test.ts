@@ -117,13 +117,18 @@ it('a size typed on the Stock step never saves the board’s corner', async () =
   expect(stockCorner(activeJob.peek()!.setup.stock)).toEqual(typed);
 });
 
-it('the Check step judges the stock where the board’s zero puts it', async () => {
+it('only Zero flags a cut past the stock and follows the adopted board zero', async () => {
   const open = currentFile.peek()!;
   const checks = () => renderToString(h(CheckCard, { result: open.preview!, onView: () => {}, travel: null }));
   // The board cuts at `point`, away from the typed corner.
-  expect(checks()).toContain('Go to Zero');
+  const steps = () => stepValues({ state: { status: 'ready', fileName: open.name, result: open.preview } } as never, null, 'file').steps;
+  expect(steps()[2]).toMatchObject({ value: 'Cut past the edge', state: 'needs' });
+  expect(steps()[3]?.value).not.toBe('Review findings');
+  expect(checks()).not.toContain('The cut goes');
+  expect(checks()).not.toContain('Go to Zero');
   await setZero('x', 51);
   await setZero('y', 52);
   expect(checks()).not.toContain('Go to Zero');
+  expect(steps()[2]?.value).not.toBe('Cut past the edge');
   expect(stockWarning(activeJob.peek())).not.toBeNull();
 });
