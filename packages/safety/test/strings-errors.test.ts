@@ -95,6 +95,7 @@ const VALID: Record<string, Params> = {
   c40Body: { why: 'the travel limits of Z were not read' },
   c41Title: { axis: 'X' },
   c41Body: { axis: 'X', line: 2, reach: 200, limit: 150, unit: 'mm', more: 0 },
+  c41SelectFirst: { system: 'G54' },
   c42Tick: { tool: 'T1, 6 mm end mill' },
   c31: { board: 'X 0', plan: 'X 1' },
   c32: { speeds: 'S12000' },

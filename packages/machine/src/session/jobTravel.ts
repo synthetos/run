@@ -75,7 +75,7 @@ const cannot = (why: string): { readonly refusal: string } => ({ refusal: `The w
 
 /** The file moves the zero of `system` itself, after the change and before the next cut. */
 function zeroMoved({ line, by }: ZeroLost, system: number): { readonly refusal: string } {
-  const what = { shift: 'sets the G92 offset', tool: 'changes the tool length', offset: `sets the G${53 + system} offset` }[by];
+  const what = { shift: 'changes the G92 offset', tool: 'changes the tool length', offset: `sets the G${53 + system} offset` }[by];
   return cannot(`line ${line} of the file ${what} after the tool change`);
 }
 

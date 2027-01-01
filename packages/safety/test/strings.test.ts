@@ -18,7 +18,7 @@
 import { describe, expect, it } from 'vitest';
 import * as S from '../src/strings.ts';
 import { OLD_S_MD, SAFETY_MD, confirmationRows, quotedSegments, warningBlocks } from './safetyDoc.ts';
-import type { Case, Doc, Sub } from './stringCase.ts';
+import { bareWord, type Case, type Doc, type Sub } from './stringCase.ts';
 
 // One untyped case list keeps the table readable; each `c()` call is checked
 // against its own example type.
@@ -28,11 +28,6 @@ function c<E>(spec: Case<E>): void {
 }
 const none = (): readonly Sub[] => [];
 const noExamples = [undefined, undefined] as const;
-
-/** A bare placeholder word, such as `N` or `T`, not part of a longer word. */
-function bareWord(token: string): RegExp {
-  return new RegExp(`(?<![\\p{L}\\p{N}_])${token}(?![\\p{L}\\p{N}_])`, 'gu');
-}
 
 /** The document text with each placeholder replaced; every placeholder must occur. */
 function substitute(textInDoc: string, subs: readonly Sub[]): string {
@@ -529,6 +524,9 @@ c({
   subs: (e) => [['<Axis>', e.axis], ['<n>', String(e.line)], ['<value>', String(e.reach)], ['<limit>', String(e.limit)], ['<unit>', e.unit], ['[ Other lines go past too.]', e.more === 0 ? '' : ' Other lines go past too.']],
 });
 fixedC('S', 'C41', 'c41ZeroFirst', S.c41ZeroFirst, 3);
+c({
+  doc: 'S', id: 'C41', segment: 4, exports: ['c41SelectFirst'], examples: [{ system: 'G54' }, { system: 'G59' }], render: S.c41SelectFirst, subs: (e) => [['G54', e.system]],
+});
 c({
   doc: 'S', id: 'C42', segment: 0, exports: ['c42Tick'],
   examples: [{ tool: 'T1, 3.175 mm 2-flute up-cut' }, { tool: 'T12, 6 mm end mill' }],
