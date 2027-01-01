@@ -266,7 +266,11 @@ describe('T-S105: the ways out of UNKNOWN', () => {
   });
 
   it('"I\'ve checked the machine" clears UNKNOWN; the base follows the homing state', async () => {
-    const h = await connected({}, { unknown: true });
+    const h = harness('en', { device: { start: 'ready' }, session: { manifest: EN_APPROVED, release: PHASE_2_RELEASE } });
+    // An axis that still reads as homed: the board did not restart.
+    model(h).setHomed(['x']);
+    void h.session.connect(PORT, { unknown: true });
+    await h.run(3000);
     expect(req(h, { intent: 'positionVerify' })).toEqual({ allowed: true });
     expect(h.session.snapshot.overlays).toEqual([]);
     expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');

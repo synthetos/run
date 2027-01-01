@@ -6,6 +6,7 @@ import {
   type TimerId,
   type Transition
 } from '../types.ts';
+import { doubtCount } from '../positionCount.ts';
 import { endCheckAnswer } from './checkAnswer.ts';
 
 export class Tx {
@@ -51,11 +52,12 @@ export class Tx {
   requirePositionCheck(): void {
     this.addOverlay('UNKNOWN');
     this.set({ notices: { ...this.s.notices, positionCheckRequired: true } });
+    doubtCount(this);
   }
 
   /** A reset or a fault seen on this link: its check is its own, so the reload may not end it (reloadCheck.ts). */
   requireOwnPositionCheck(): void {
-    this.set({ previousBoards: undefined, settledBoards: undefined, reloadFlags: undefined });
+    this.set({ previousBoards: undefined, settledBoards: undefined });
     this.requirePositionCheck();
   }
 

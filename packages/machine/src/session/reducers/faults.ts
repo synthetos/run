@@ -9,6 +9,7 @@ import { ackStage, clearStopNotice, stopRemedy } from '../stopNotice.ts';
 import { fullStopAfter, stopGoesOn, stopLeftOpen } from '../faultStop.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
+import { faultAcknowledged } from '../positionCount.ts';
 import {
   type FaultCause,
   type FaultKind
@@ -82,11 +83,13 @@ export function onVerifyAnswer(t: Tx, message: { token: string; value: number | 
   // Verified twice: the fault is acknowledged. Identify the board again from `{sr:null}`; the position is not trusted.
   clearQueue(t, deps);
   clearStopNotice(t);
+  const cause = t.s.fault?.cause;
   t.set({ fault: null, ackVerify: null, base: 'IDENTIFYING' });
   t.removeOverlay('FAULT');
   t.removeOverlay('READ_ONLY');
   t.removeOverlay('ORPHANED_MOTION');
   t.requireOwnPositionCheck();
+  faultAcknowledged(t, cause);
   startProbe(t, 0, undefined);
 }
 

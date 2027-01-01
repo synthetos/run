@@ -129,6 +129,7 @@ function readBackChange(t: MotionTx, ctx: MotionCtx, at: number): void {
     const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
     readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
       ...receipt, settingWorkZero: change === 'setZero', settingTemporary: change === 'tempOffset',
+      ...(change === 'setZero' ? { zeroed: ctx.axes as readonly JogAxis[] } : {}),
       ...(ctx.changeUnanswered ? { expected: CHANGE_SHOWS[change](ctx) } : {}),
     });
   }

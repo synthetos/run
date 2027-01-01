@@ -8,6 +8,7 @@ import {
   homeLine,
   setPositionLine
 } from '../motionLines.ts';
+import { settleCount, zerosKnown } from '../positionCount.ts';
 import { sessionSettings } from '../settingWrite.ts';
 import type { FollowUp, JogAxis, SessionIntent, SessionState } from '../types.ts';
 import { type MotionTx, type PollContext } from './contract.ts';
@@ -64,6 +65,9 @@ function unverified(): Decision {
 
 export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
   if (s.live.interruptedHome || s.live.interruptedJob) return unverified();
+  // A board that restarted counts from 0 again: then the answer is no reason to trust the position. Without motion
+  // nothing is trusted by it, and nothing else could end the question.
+  if (motionCapable(s, t.config) && s.positionCount.check !== undefined) return unverified();
   // positionVerify (the reducer passes nothing else here). The user has checked the machine: UNKNOWN clears.
   // Without motion (a read-only release or board) the base stays CONNECTED_UNKNOWN; nothing moves either way.
   const overlays = s.overlays.filter((o) => o !== 'UNKNOWN');
@@ -100,10 +104,16 @@ function recordHomeFailure(t: MotionTx, at: number): boolean {
 export function onPositionRead(t: MotionTx, then: Exclude<FollowUp, 'typedCheck' | 'lift'>, at: number): void {
   const s = t.s;
   if (then === 'homed' && recordHomeFailure(t, at)) return;
-  if (then === 'homed' && s.motion?.axes) noteHomed(t, s.motion.axes);
+  if (then === 'homed' && s.motion?.axes) {
+    noteHomed(t, s.motion.axes);
+    zerosKnown(t, s.motion.axes);
+  }
   const homed = verifiedHome(t, then, at);
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
-  if (homed) settleCutJob(t);
+  if (homed) {
+    settleCutJob(t);
+    settleCount(t);
+  }
   // Distinguish a manual origin from a switch homing even if both report home 1.
   if (homed) t.set({ notices: { ...t.s.notices, positionSettled: true, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
   if (then === 'homed') finishSearch(t, at);

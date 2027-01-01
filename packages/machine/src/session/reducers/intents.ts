@@ -4,6 +4,7 @@ import { goBeforeReads } from '../afterJobReads.ts';
 import { waitsForReads, type ReadsRunning } from '../connectionReads.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import { offActsAtOnce } from '../offAtStop.ts';
+import { carryCount } from '../positionCount.ts';
 import {
   type SessionIntent
 } from '../types.ts';
@@ -74,7 +75,7 @@ function onIntentConnect(t: Tx, message: Omit<IntentMessage, 'request'> & { requ
   const epoch = t.s.epoch + 1;
   // A loss this session saw itself keeps its own check: only a reload can be decided by the board (reloadCheck.ts).
   const { previousBoards, settledBoards } = request.unknown === true && !t.s.unknownOnNextConnect ? request : {};
-  t.s = { ...initialState(), epoch, previousBoards, settledBoards, unknownOnNextConnect: t.s.unknownOnNextConnect === true || request.unknown || t.s.unknownOnNextConnect, timerSeq: t.s.timerSeq, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
+  t.s = { ...initialState(), epoch, previousBoards, settledBoards, unknownOnNextConnect: t.s.unknownOnNextConnect === true || request.unknown || t.s.unknownOnNextConnect, timerSeq: t.s.timerSeq, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED, positionCount: carryCount(t.s.positionCount) };
   t.set({ ...(request.interruptedHomes ? { interruptedHomes: request.interruptedHomes } : {}), ...(request.interruptedJobs ? { interruptedJobs: request.interruptedJobs } : {}), base: 'PORT_REQUEST', port: request.port, expectedDeviceId: request.expectedDeviceId });
   t.emit({ kind: 'acquireTransport', epoch, port: request.port });
   t.decide(intent, matrix);

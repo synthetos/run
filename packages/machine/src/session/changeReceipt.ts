@@ -1,5 +1,6 @@
 import { reportedOffsets, TRAVEL_AXES } from '@synthetos/schema';
 import { changeShown } from './changeShown.ts';
+import { zerosKnown } from './positionCount.ts';
 import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
 
 type Tx = { s: SessionState; set(values: Partial<SessionState>): void };
@@ -68,6 +69,7 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
   const change: Change = { kind: 'done', text: receiptText(batch, answers), at: read.at,
     ...(batch.settingWorkZero ? { workZero: verifiedPoint(answers['ofs'] as ReadValue) } : {}) };
   t.set({ changeAnswers: {}, values: { ...t.s.values, ...answers }, notices: { ...t.s.notices, change } });
+  if (batch.zeroed !== undefined) zerosKnown(t, batch.zeroed);
   recheckOffsets(t);
   return true;
 }

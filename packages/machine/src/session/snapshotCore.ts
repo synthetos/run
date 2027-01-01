@@ -12,6 +12,7 @@ import { startBlocks } from './spindleGuard.ts';
  */
 import { missingSwitchAxes, rotaryAvailable } from './homedAxes.ts';
 import { boardModesText } from './boardModes.ts';
+import { countView } from './positionCount.ts';
 import { OVERLAYS, type Overlay } from '@synthetos/safety';
 import { PROBE_STEPS, type FooterRev } from '@synthetos/protocol';
 import type { TransportInfo } from '../transport.ts';
@@ -157,6 +158,8 @@ export interface SessionSnapshot {
    * (boardModes.ts), and in plain words for the job card ("Absolute, mm").
    */
   readonly boardModes: SessionState['boardModes'] & { readonly text: string };
+  /** Whether the board's count is the one Run trusted, and the axes whose saved zeros are from before a restart. */
+  readonly positionCount: ReturnType<typeof countView>;
 }
 
 /** Longest job message or event text a snapshot carries (the warnings they quote are longer than a board string). */
@@ -245,6 +248,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
     rtLeaves: state.rtLeaves,
     probeZ: projections.probe(state),
     boardModes: { ...state.boardModes, text: boardModesText(state.boardModes) },
+    positionCount: countView(state.positionCount),
   });
 }
 

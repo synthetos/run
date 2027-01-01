@@ -10,9 +10,12 @@ import { runZeroCheck, setupPlan } from './zeroPlan.ts';
 /** `saved` is the plan stored for the file. A zero set on the board in Run goes before it. */
 export function boardZeroCheck(s: JobUi['snapshot'], saved: ZeroPoint | null) {
   const setup = plannedJob(activeJob.value);
-  const plan = setup !== activeJob.value ? null : saved;
+  // After a restart the board's saved zeros keep their numbers and stand somewhere else: no plan is matched by them
+  // until they are set again or homed by switches (packages/machine positionCount.ts).
+  const moved = s !== null && s.positionCount.zeros.length > 0;
+  const plan = setup !== activeJob.value || moved ? null : saved;
   const board = boardZero(s);
-  const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
+  const established = s !== null && !moved && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
   const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
   return { board, established, sp, zero: runZeroCheck(board, plan, sp, established) };
 }

@@ -12,6 +12,7 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
 import { PORT, session } from './jobFlow.ts';
+import { openPoweredBoard } from './poweredBoard.ts';
 
 async function connect(page: Page, options: { readonly board?: Record<string, unknown>; readonly unknown?: boolean; readonly level?: 'simple' | 'advanced' } = {}): Promise<Worker> {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -23,7 +24,9 @@ async function connect(page: Page, options: { readonly board?: Record<string, un
       scope.__RUN_FAKE_SERIAL__.next = o;
     }, options.board);
   }
-  expect(await request(worker, { v: 3, kind: 'open', port: PORT, ...(options.unknown === true ? { previousSessionEnded: true } : {}) })).toMatchObject({ ok: true });
+  // X still homed: a board that did not restart, so "Position is right" is an answer.
+  if (options.unknown === true && options.board === undefined) await openPoweredBoard(worker, [], { homed: ['x'] }, true);
+  else expect(await request(worker, { v: 3, kind: 'open', port: PORT, ...(options.unknown === true ? { previousSessionEnded: true } : {}) })).toMatchObject({ ok: true });
   if (options.level === 'advanced') await page.locator('[data-action="ui-level-advanced"]').click();
   // A read-only board configures no reports: wait for the classification instead.
   await expect.poll(async () => { const s = await session(worker); return s.reports.phase === 'done' || s.overlays.includes('READ_ONLY'); }, { timeout: 10_000 }).toBe(true);

@@ -1,5 +1,6 @@
 import type { Banner, JsonValue, ProbeKey, Response } from '@synthetos/protocol';
 import type { Intent } from '@synthetos/safety';
+import type { JogAxis } from './jogFeed.ts';
 import type { LiveState } from './liveState.ts';
 
 /** A value read by a request, with the footer status it came with. */
@@ -76,6 +77,8 @@ export interface ChangeReceipt {
   /** Only when the change itself got no answer: it is done only if the read-back shows this. Null: no read can. */
   readonly expected?: ChangeExpectation | null;
   readonly settingWorkZero?: boolean;
+  /** The axes a work zero was set for. */
+  readonly zeroed?: readonly JogAxis[];
   readonly settingTemporary?: boolean;
   readonly temporaryBefore?: ReadValue | undefined;
   readonly pending: ChangeNotice;

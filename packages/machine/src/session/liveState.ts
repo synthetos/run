@@ -101,12 +101,29 @@ export interface InterruptedRecords {
 
 export type SettledBoards = readonly (readonly [marked: string, settled: string])[];
 
+/** What is known of the board's position count (positionCount.ts). */
+export interface PositionCount {
+  /** The board, and its running time in seconds as read at `at` on connection `epoch`. */
+  readonly id?: string | undefined;
+  readonly up?: number | undefined;
+  readonly at?: number;
+  readonly epoch?: number;
+  /** The machine position as last verified at rest on this connection, until the next move. */
+  readonly rest?: LiveState['mpo'] | undefined;
+  /** `pending`: a position check began and the count is not proven yet; `refused`: it is not, or cannot be. */
+  readonly check?: 'pending' | 'refused' | undefined;
+  /** The axes whose saved work zeros are from before a restart. */
+  readonly zeros: readonly ('x' | 'y' | 'z')[];
+}
+
 /** What the session keeps for one connection. */
 export interface ConnectionMemory extends InterruptedRecords {
   /** The person's choice for the lift after Stop job (stopLift/chance.ts). Without one there is no lift. */
   readonly liftSetting?: LiftSetting | undefined;
-  /** The homing reads of the first READING pass, until the reload check is decided. */
-  readonly reloadFlags?: { readonly home?: unknown; readonly hom?: unknown } | undefined;
+  /** The homing reads of the last READING pass, for the reload check and the position count. */
+  readonly homingFlags?: { readonly home?: unknown; readonly hom?: unknown } | undefined;
+  /** Whether the board's position count is unbroken since Run last trusted it (positionCount.ts). */
+  readonly positionCount: PositionCount;
   /** Stop job or Spindle off came while the board was identified or read: the rest of the stop follows, once (stopWish.ts). */
   readonly stopWanted?: boolean;
   /** This connection has sent a job line: from now on an answer that holds only `n` is one of its own (answers.ts). */

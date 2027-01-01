@@ -67,6 +67,7 @@ export function snap(extra: Record<string, unknown> = {}): Snapshot {
     live: { stat: 1, hold: 0, vel: 0, qr: 32, home: 1, pos: {}, mpo: {} },
     values: { ofs: { value: { x: 10, y: 20, z: -5 }, status: 0, at: 0 } },
     notices: { adviseEstop: false },
+    positionCount: { trusted: true, zeros: [] },
     motion: null,
     reports: { phase: 'done', heartbeatMs: 1000, changes: [], detail: null },
     rxm: { restore: 0, memoryKnown: true, pending: false, leftAsFound: false, current: 0, changed: null, detail: null, busy: false },

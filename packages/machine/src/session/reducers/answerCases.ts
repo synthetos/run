@@ -104,8 +104,8 @@ export function onAnswerNormalize(t: Tx, message: AnswerMessage, deps: ReducerDe
 export function onAnswerReading(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
   const { e, r, value } = message;
   const { withNumber, finishReading } = deps;
-  if (t.s.previousBoards && r.footer.status === 0 && (e.token === 'home' || e.token === 'hom')) {
-    t.set({ reloadFlags: { ...t.s.reloadFlags, [e.token]: value } });
+  if (r.footer.status === 0 && (e.token === 'home' || e.token === 'hom')) {
+    t.set({ homingFlags: { ...t.s.homingFlags, [e.token]: value } });
   }
 
   if (r.footer.status === 0 && typeof value === 'number' && Number.isFinite(value)) {
