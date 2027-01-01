@@ -80,6 +80,32 @@ it.each([
   expect(html).toContain('Probe Z');
 });
 
+/** What the session says of the open file after a restart: these systems (1 = G54) are to be zeroed again. */
+function restarted(systems: readonly number[]) {
+  const axes = ['x', 'y', 'z'];
+  const text = 'The board restarted. Set X, Y and Z zero in G54 again.';
+  const zeros = Object.fromEntries(systems.map((n) => [n, { x: 'restart', y: 'restart', z: 'restart' }]));
+  return { job: { hash: currentFile.value?.preview?.hash }, positionCount: { trusted: true, zeros, start: { text, systems, axes } } };
+}
+
+it.each([
+  ['the other system is open: it comes first', [1], true],
+  ['both are open: the board\'s own is set first', [1, 2], false],
+] as const)('a file with two systems after a restart, %s', (_name, systems, first) => {
+  open('G55\nG0 X0 Y0\nG1 X5 F600\nG54');
+  expect(currentFile.value?.preview?.cutSystems?.systems).toEqual(['G55', 'G54']);
+  const { html, off, zeros } = panels(restarted(systems));
+  expect(off).toEqual(first ? zeros : []);
+  expect(html.includes('>Select G54 first<')).toBe(first);
+  if (first) expect(html).toMatch(/data-action="zero-select"[^>]*title="The board restarted\. Set X, Y and Z zero in G54 again\."/);
+  expect(/class="[^"]*primary[^"]*"[^>]*aria-label="Set X, Y and Z work zero here"/.test(html)).toBe(!first);
+});
+
+it('an open zero in the board\'s system goes before the system the file cuts in, and the words stay for that file only', () => {
+  expect(panels(restarted([2])).html).not.toContain('Select G54 first');
+  expect(panels({ ...restarted([2]), job: { hash: 'another file' } }).html).toMatch(/title="The file cuts in G54\. The board is in G55\."/);
+});
+
 it('a probe under way, or its plate still on, keeps its own row', () => {
   for (const probeZ of [probeSnap({ step: 'touch', plateOut: true }), probeSnap({ step: 'closed', plateOut: true })]) {
     expect(panels({ probeZ }).html).not.toContain('data-action="zero-select"');
