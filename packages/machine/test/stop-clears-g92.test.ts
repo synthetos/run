@@ -116,26 +116,55 @@ it('a refused G92.1 leaves a good stop, and the G92 is still shown', async () =>
   expect(g92(h)).not.toMatchObject(NONE);
 });
 
-it('Run again works at the first press that is let through, on the saved zero, and the file is checked again once', async () => {
-  const h = await cutting(['G0 X2 Y2', SHIFT]);
-  let checks = 0;
+/** Presses Start every ms until it is let through, and returns that moment. */
+async function startAgain(h: Harness): Promise<number> {
+  expect(await runUntil(h, () => h.session.startJob([], confirmFor(h)).allowed, 2000, 1)).toBe(true);
+  return h.clock.now();
+}
+
+// Start goes before the other reads after a job (start-after-job.test.ts), so the check that counts is its own (R3).
+it.each(['G54', 'G55'])('Run again in %s works at the first press that is let through: the file is checked again once, on the zero read after it', async (system) => {
+  const h = await cutting([system, 'G0 X2 Y2', SHIFT]);
+  const checks: JobPhase[] = [];
   let phase = h.session.state.job?.phase;
   h.session.subscribe(() => {
     const now = h.session.state.job?.phase;
-    if (now === 'loading' && phase !== 'loading') checks += 1;
+    if (now !== phase && (now === 'loading' || now === 'checking')) checks.push(now);
     phase = now;
   });
   await press(h, STOP, 0);
   const from = writes(h).length;
-  const started = await runUntil(h, () => h.session.startJob([], confirmFor(h)).allowed, 2000, 1);
-  expect(started).toBe(true);
-  expect(checks).toBe(1);
+  const started = await startAgain(h);
+  expect(writes(h).slice(from)).toContain('G92.1');
   await h.run(3000);
+  expect(h.session.state.job?.phase).toBe('running');
+  expect(checks).toEqual(['checking']);
+  const used = h.session.state.job?.startValues as Record<string, { readonly value: unknown; readonly at: number }>;
+  for (const token of ['coor', 'ofs', 'g92', 'g54', 'g55']) expect(used[token]?.at, token).toBeGreaterThan(started);
+  expect(used['g92']?.value).toMatchObject(NONE);
+  expect(used['ofs']?.value).toMatchObject(SAVED);
   const sent = writes(h).slice(from);
   expect(sent.indexOf('G92.1')).toBeGreaterThan(sent.indexOf('M9'));
-  expect(sent.findIndex((line) => line.startsWith('N1 '))).toBeGreaterThan(sent.indexOf('G92.1'));
-  expect(h.session.state.job?.phase).toBe('running');
+  expect(sent.findIndex((line) => line.startsWith('N1 '))).toBeGreaterThan(sent.lastIndexOf('{"ofs":null}'));
 });
+
+it('a file that fitted only under the G92 does not run again once it is off, at whatever moment Start is pressed', async () => {
+  for (let later = 0; later <= 600; later += 40) {
+    // Zero is at X50 while the G92 from before the job is on: X-40 fits. Without it, it is past the end of the travel.
+    const h = await cutting(['G0 X-40'], ['G92 X-50']);
+    expect(confirmFor(h).travel).toBeNull();
+    const stale = confirmFor(h);
+    await press(h, STOP, 0);
+    await runUntil(h, () => h.session.snapshot.startReads === null && h.session.state.motion === null && h.session.state.base.startsWith('IDLE_'), 2000, 1);
+    await h.run(later);
+    const from = writes(h).length;
+    h.session.startJob([], stale);
+    await h.run(3000);
+    expect(writes(h).slice(from).filter((line) => line.startsWith('N')), `${later} ms`).toEqual([]);
+    expect(h.session.state.job?.phase, `${later} ms`).not.toBe('running');
+    expect(confirmFor(h).travel, `${later} ms`).toContain('X');
+  }
+}, 60_000);
 
 it('at a tool change Stop job takes the G92 of the file off too', async () => {
   const h = await cutting(['G0 X2 Y2', SHIFT, 'T2 M6'], [], 'toolChange');
