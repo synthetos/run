@@ -7,6 +7,7 @@ import { trySend, type Candidate, type LocalOwner, type Pc, type RoomSocket, typ
 
 type Resources = { state:RoomState; sockets:RoomSockets; deps:RoomDeps; rooms:PendantNamespace };
 const denied = () => new Response(null,{status:403});
+const absent = (pair:boolean) => pair ? denied() : new Response(null,{status:404});
 
 function forbidden(request:Request) {
   return request.headers.has('x-account') || request.headers.has('x-phone');
@@ -25,8 +26,9 @@ export class LocalAdmission {
     const pc=sockets.pc();
     const owner=pc?.attachment.local;
     const now=deps.now();
-    if(!pc || !owner || owner.room!==room || owner.pair!==pair ||
-      !sameHash(hash,pc.attachment.joinHash) || now>=pc.attachment.expiresAt) return denied();
+    // Absence costs no phone opening. A pairing offer still fails closed.
+    if(!pc || now>=pc.attachment.expiresAt) return absent(pair);
+    if(!owner || owner.room!==room || owner.pair!==pair || !sameHash(hash,pc.attachment.joinHash)) return denied();
     if(pair && pc.attachment.joins) {
       if(now>=pc.attachment.pairedUntil!) return denied();
       trySend(pc.ws,'scanned-twice');

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 import { PendantRoom } from '../src/pendantRoom.ts';
 import { route } from '../src/routes.ts';
@@ -31,9 +32,14 @@ it('four viewers behind one address can reconnect after ten minutes and still se
     };
     return {open,id:'v2:s:local:'+room};
   }));
+  // Set PENDANT_RETRY_PROBE to the app's tool/room_retry.dart for the joint run.
+  const absent=(await links[0]!.open('phone')).status;
+  const probe=process.env['PENDANT_RETRY_PROBE'];
+  if(probe) execFileSync('dart',[probe,String(absent)],{timeout:10000});
+  expect(absent).toBe(404);
   // Two seconds per attempt is deliberately faster than sustained backoff.
   for(let count=0;count<300;count++,now+=2){
-    for(const link of links)expect((await link.open('phone')).status).toBe(403);
+    for(const link of links)expect((await link.open('phone')).status).toBe(404);
   }
   for(const link of links){
     expect((await link.open('pc')).ok).toBe(true);

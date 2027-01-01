@@ -76,9 +76,14 @@ type V2Target = NonNullable<ReturnType<typeof v2.parsePendantPath>>;
 
 async function localPhone(request:Request, context:V2Config, target:V2Target) {
   const {config,rooms,now}=context;
+  if (!await withinLimit(request,config,target.kind==='session'?'local-s':'local-p',now)) return new Response(null,{status:429});
+  return forwardLocalPhone(request,rooms,target);
+}
+
+// Shared with the loopback test after its own origin and transport checks.
+export async function forwardLocalPhone(request:Request, rooms:PendantNamespace, target:V2Target) {
   const segment=target.kind==='pair'?'p':'s';
   const deny=()=>new Response(null,{status:403});
-  if (!await withinLimit(request,config,segment==='s'?'local-s':'local-p',now)) return new Response(null,{status:429});
   const url=new URL(request.url);
   if(url.search || url.hash || ['origin','authorization','cookie'].some(name=>request.headers.has(name))) return deny();
   const token=v2.offeredToken(request.headers.get('sec-websocket-protocol'),v2.LOCAL_PROTOCOL);
@@ -88,7 +93,7 @@ async function localPhone(request:Request, context:V2Config, target:V2Target) {
   const headers={upgrade:'websocket','x-room':room,'x-pendant-token':hash};
   const inner=new Request(new URL('/'+segment+'/phone',url),{headers});
   const response=await rooms.get(rooms.idFromName('v2:'+segment+':'+room)).fetch(inner);
-  return response.status===404 ? deny() : response;
+  return segment==='p' && response.status===404 ? deny() : response;
 }
 
 async function identify(request: Request, context: V2Config, target: V2Target) {

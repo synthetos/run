@@ -223,3 +223,13 @@ it('never admits a replacement on the departed phone’s in-flight charge',async
   expect(h.pc.sent.at(-1)).toBe('peer-joined');
   expect(h.phone().closed).toBeNull();
 });
+
+it('only absent watch hosts answer 404, including a lease past its deadline', async()=>{
+  const watch=await open();
+  expect((await watch.claim((await joinPair(88)).hash)).status).toBe(403);
+  watch.at(watch.state.alarm!);
+  expect((await watch.claim()).status).toBe(404);
+  const pairing=await open(true);
+  pairing.at(120000);
+  expect((await pairing.claim()).status).toBe(403);
+});

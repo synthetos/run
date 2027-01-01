@@ -1,7 +1,7 @@
 // Local workerd fixture only. Synthetic account, real v2 rooms and ledger.
 import { joinHashOf, roomFor } from '../src/pendantProtocol.ts';
 import { LOCAL_PROTOCOL, PENDANT_PROTOCOL, offeredToken, parsePendantPath } from '../src/pendantProtocolV2.ts';
-import type { PendantNamespace } from '../src/pendantRoute.ts';
+import { forwardLocalPhone, type PendantNamespace } from '../src/pendantRoute.ts';
 export { PendantRoom } from '../src/pendantRoom.ts';
 
 function localUpgrade(request:Request,url:URL,phone:boolean) {
@@ -21,6 +21,7 @@ export default {
     const token = offeredToken(request.headers.get('sec-websocket-protocol'), local ? LOCAL_PROTOCOL : PENDANT_PROTOCOL);
     const deny = () => new Response(null,{status:403});
     if (!target || !token || !localUpgrade(request,url,target.side==='phone')) return deny();
+    if(local && target.side==='phone') return forwardLocalPhone(request,env.PENDANT_ROOMS,target);
     const hash = target.side === 'phone' ? await joinHashOf(token) : token;
     if (!hash || await roomFor(hash) !== target.room) return deny();
     const rooms = env.PENDANT_ROOMS;
