@@ -4,7 +4,7 @@
  */
 import { expect, it } from 'vitest';
 import { droView } from '../src/index.ts';
-import { LOST_MS, boardIn, expectIdle, gcode, lostRead } from './droppedPressHarness.ts';
+import { LOST_MS, boardIn, expectIdle, gcode, loseOne, lostRead } from './droppedPressHarness.ts';
 import { runUntil } from './jobHarness.ts';
 
 const NO_ANSWER = 'Not sent: the board did not answer in time.';
@@ -83,4 +83,42 @@ it('while Set zero waits, the position is not known, and its last numbers are ke
   expect(await runUntil(h, () => h.session.snapshot.motion === null, LOST_MS, 5)).toBe(true);
   expect(await runUntil(h, () => x()?.machine === 0, 500, 5)).toBe(true);
   expect(x()).not.toHaveProperty('last');
+  // Sent: the old numbers are gone as soon as the line is out, before its answer.
+  h.session.request(setZero);
+  expect(await runUntil(h, () => gcode(h).length > 0, 2000, 1)).toBe(true);
+  expect(h.session.snapshot.motion).not.toBeNull();
+  expect(x()).toMatchObject({ machine: null, work: null });
+  expect(x()).not.toHaveProperty('last');
+});
+
+it('numbers that were not known before the press do not come back while it waits (NS-2)', async () => {
+  const h = await board();
+  const x = () => droView(h.session.snapshot, h.clock.now()).axes.find((a) => a.axis === 'x');
+  const position = loseOne(h, (line) => line === '{"mpo":null}');
+  expect(h.session.request({ intent: 'selectCoordSystem', system: 2 })).toEqual({ allowed: true });
+  expect(await runUntil(h, () => position.lost && h.session.snapshot.motion === null, 5000, 5)).toBe(true);
+  expect(x()).toMatchObject({ machine: null, work: null });
+  expect(h.session.request(setZero)).toEqual({ allowed: true });
+  expect(h.session.snapshot.motion).toMatchObject({ waiting: true });
+  expect(x()).toMatchObject({ machine: null, work: null });
+  expect(x()).not.toHaveProperty('last');
+});
+
+it.each([
+  ['Spindle off', { intent: 'spindleOffNow' }],
+  ['Stop job', { intent: 'stopJob' }],
+  ['Pause', { intent: 'feedhold' }],
+] as const)('the notice of a Set zero that was not sent goes when %s is pressed (NS-1)', async (_, press) => {
+  const h = await board();
+  await lostRead(h);
+  h.session.request(setZero);
+  await h.run(LOST_MS + 10_000);
+  expect(h.session.snapshot.notices.change).toMatchObject({ unsent: true });
+  // Letting go of a jog button is no press.
+  h.session.request({ intent: 'feedhold', release: true });
+  expect(h.session.snapshot.notices.change).toMatchObject({ unsent: true });
+  expect(h.session.request(press)).toEqual({ allowed: true });
+  expect(h.session.snapshot.notices.change).toBeUndefined();
+  await h.run(10_000);
+  expect(h.session.snapshot.notices.change).toBeUndefined();
 });

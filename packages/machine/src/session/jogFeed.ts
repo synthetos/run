@@ -17,6 +17,8 @@ export interface JogContext {
   readonly outputsUnconfirmed?: true;
   /** `change`: its line was written and got no answer. */
   readonly changeUnanswered?: true;
+  /** `change`: the position was known when it was pressed. */
+  readonly positionKnown?: true;
 }
 
 export type JogIntent =

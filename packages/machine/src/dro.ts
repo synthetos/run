@@ -150,7 +150,7 @@ function axisRows(s: SessionSnapshot, mpo: SessionSnapshot['live']['mpo'] | null
     const sample = Object.freeze({ machine: mpo?.[axis] ?? null, work: s.live.pos[axis] ?? null });
     return Object.freeze({
       axis,
-      ...(missing.includes(axis) ? { machine: null, work: null, ...(s.motion?.waiting ? { last: sample } : {}) } : sample),
+      ...(missing.includes(axis) ? { machine: null, work: null, ...(s.motion?.lastKnown ? { last: sample } : {}) } : sample),
       homed: hom === null ? null : hom[axis] === 1 && s.notices.homedAxes?.some(a => a === axis) === true,
     });
   });

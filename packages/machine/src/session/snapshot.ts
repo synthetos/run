@@ -20,9 +20,10 @@ export type SessionSnapshot = import('./snapshotCore.ts').SessionSnapshot & {
 export const snapshotOf = (state: SessionState, config?: SessionConfig) => {
   const fullStop = !!config && motionStopApplies(state, config, 'stopJob');
   const core = project(state, { job: jobView, probe: probeView });
+  const lastKnown = state.motion?.positionKnown ? { lastKnown: true as const } : {};
   return Object.freeze({
     ...core,
-    ...(core.motion !== null && pressWaits(state) ? { motion: Object.freeze({ ...core.motion, waiting: true as const }) } : {}),
+    ...(core.motion !== null && pressWaits(state) ? { motion: Object.freeze({ ...core.motion, waiting: true as const, ...lastKnown }) } : {}),
     overrides: overrideView(state),
     connectionReads: connectionReads(state),
     ...(state.live.interruptedHome ? { interruptedRest: interruptedRest(state) } : {}),
