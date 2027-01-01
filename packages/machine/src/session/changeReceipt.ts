@@ -1,5 +1,8 @@
 import { reportedOffsets, TRAVEL_AXES } from '@synthetos/schema';
 import { changeShown } from './changeShown.ts';
+import type { LoadTicket } from './job/loadTicket.ts';
+import { workZeroSet } from './positionCount.ts';
+import { loadCheck } from './restOffset.ts';
 import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
 import { noteWorkZero } from './workZeros.ts';
 
@@ -25,12 +28,17 @@ function valid(token: string, read: ReadValue): boolean {
   return ['x', 'y', 'z'].every(axis => Number.isFinite((v as Record<string, unknown>)[axis]));
 }
 
-export function failReadback(t: Tx, e: PendingRead, at: number): false {
-  if (e.receipt && e.receipt.pending === t.s.notices.change && e.receipt.epoch === t.s.epoch) {
-    const change: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
-    t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
-  }
+export function failReadback(t: Tx, e: PendingRead, at: number, text?: string): false {
+  if (e.receipt) failReceipt(t, e.receipt, at, text);
   return false;
+}
+
+/** The change is not verified. An open file was checked with offsets that may be old: all its reads are taken again. */
+export function failReceipt(t: Tx, receipt: ChangeReceipt, at: number, text = 'Position not verified.'): void {
+  if (receipt.pending !== t.s.notices.change || receipt.epoch !== t.s.epoch) return;
+  const change: Change = { unverified: true, kind: 'failed', text, at };
+  t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
+  checkAgain(t, undefined);
 }
 
 /** The rest of the read-back never comes: a change still waiting for it is not verified. */
@@ -51,6 +59,11 @@ function receiptText(batch: ChangeReceipt, answers: Readonly<Record<string, Read
   return same ? 'G92 was sent. Its value is 0, so nothing shifted.' : 'G92 was sent. Its value is 0.';
 }
 
+/** The whole read-back came and does not hold the change. Only for a selection does it show that the board never took it. */
+function notShown(expected: ChangeReceipt['expected']): string | undefined {
+  return expected?.token === 'coor' ? `G${String(53 + expected.value)} was not selected. Press again.` : undefined;
+}
+
 /** Publish groups together only after the last successful answer. */
 export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean {
   const batch = e.receipt;
@@ -63,11 +76,12 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
     t.set({ changeAnswers: answers });
     return ['mpo', 'hom', 'pos', 'coor'].includes(e.token);
   }
-  if (batch.expected !== undefined && !changeShown(batch.expected, answers)) return failReadback(t, e, read.at);
+  if (batch.expected !== undefined && !changeShown(batch.expected, answers)) return failReadback(t, e, read.at, notShown(batch.expected));
   // Capture the verified offset before any later report or external change.
   const change: Change = { kind: 'done', text: receiptText(batch, answers), at: read.at,
     ...(batch.settingWorkZero ? { workZero: verifiedPoint(answers['ofs'] as ReadValue) } : {}) };
   t.set({ changeAnswers: {}, values: { ...t.s.values, ...answers }, notices: { ...t.s.notices, change } });
+  if (batch.zeroed) workZeroSet(t, batch.zeroed);
   if (batch.settingWorkZero) noteWorkZero(t, batch.settingWorkZero, answers['ofs'] as ReadValue);
   recheckOffsets(t);
   return true;
@@ -79,19 +93,19 @@ function recheckOffsets(t: Tx) {
   // A tool stop belongs to Resume's own recheck, never to this path: it learns that the zero was read back.
   const job = t.s.job;
   if (!job) return;
+  if (job.phase === 'toolChange') t.set({ job: { ...job, toolChange: { ...job.toolChange!, zeroRead: true } } });
+  const refresh = job.phase !== 'ready' && job.phase !== 'blocked' && !job.axisReadings;
+  checkAgain(t, refresh ? undefined : loadCheck(t.s, job.source));
+}
+
+/** An open file that does not run is checked again. Without a ticket every prep read comes first (jobOffsets.ts). */
+function checkAgain(t: Tx, check: LoadTicket | undefined): void {
+  const job = t.s.job;
+  if (!job) return;
   const { phase } = job;
-  if (phase === 'toolChange') t.set({ job: { ...job, toolChange: { ...job.toolChange!, zeroRead: true } } });
   const ended = phase === 'done' || phase === 'stopped' || phase === 'failed';
-  if (phase === 'ready' || phase === 'blocked' || ended) {
-    const refresh = ended && !job.axisReadings;
-    t.set({
-      job: {
-        ...job, phase: 'loading', report: ended ? job.report : null,
-        previousEnd: ended ? phase : undefined,
-        check: refresh ? undefined : { purpose: 'load', epoch: t.s.epoch, source: job.source },
-      },
-    });
-  }
+  if (phase !== 'ready' && phase !== 'blocked' && !ended) return;
+  t.set({ job: { ...job, phase: 'loading', report: ended ? job.report : null, previousEnd: ended ? phase : undefined, check } });
 }
 
 // valid() has already checked all three coordinates. Leave other axes out of the plan.

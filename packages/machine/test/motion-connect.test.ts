@@ -20,7 +20,8 @@ describe('connect in a motion session', () => {
 
 describe('connect in a motion session', () => {
   it('after a reconnect (UNKNOWN) motion waits for "I\'ve checked the machine"; in Phase 1 it only clears UNKNOWN', () => {
-    const d = connected({}, { unknown: true });
+    // X still reads as homed: the board did not restart.
+    const d = connected({ hom: '{"r":{"hom":{"x":1,"y":0,"z":0}},"f":[3,0,10]}' }, { unknown: true });
     expect(d.state.base).toBe('CONNECTED_UNKNOWN');
     expect(d.state.overlays).toEqual(['UNKNOWN']);
     expect(req(d, { intent: 'positionVerify' }).allowed).toBe(true);

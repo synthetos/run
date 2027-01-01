@@ -27,6 +27,9 @@ export const STOP_TEXT = Object.freeze({
   resumed: 'Resumed',
 });
 
+/** `pausedIdle` without its second half: a change went out before the Pause, and no read-back has shown yet what it did. */
+export const PAUSED_AT_REST = 'Paused: the machine was idle';
+
 /** Shared by interrupted homing and failed fault acknowledgement. */
 export const BOARD_NOT_STOPPED = 'The board has not stopped.';
 /** The same after a refused fault acknowledgement, when the board is in a completed hold with a queue. */

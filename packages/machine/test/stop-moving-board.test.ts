@@ -47,8 +47,8 @@ const OFF = { spindle: 'off', reported: 0, base: 'CONNECTED_UNKNOWN' };
 
 // `asked` is a Connect in the middle of a line: the speed does not change, and all questions are answered.
 it.each([
-  [3, 400, 'asked'], [3, 1800, 'stopped'], [3, 2045, 'stopped'], [3, 2350, 'stopped'],
-  [4, 400, 'asked'], [4, 1310, 'stopped'], [4, 1345, 'stopped'], [4, 1800, 'stopped'], [4, 2045, 'stopped'], [4, 2350, 'stopped'],
+  [3, 400, 'asked'], [3, 1755, 'stopped'], [3, 1995, 'stopped'], [3, 2250, 'stopped'],
+  [4, 400, 'asked'], [4, 1230, 'stopped'], [4, 1260, 'stopped'], [4, 1755, 'stopped'], [4, 1995, 'stopped'], [4, 2250, 'stopped'],
 ])('jv %i, connected %i ms after the cut (the questions are %s): one Stop job turns the spindle off', async (jv, after, questions) => {
   const { toM5, stoppedAsking, fault, end } = await stopAfterCut(after, jv);
   expect({ stoppedAsking, fault, end }).toEqual({ stoppedAsking: questions === 'stopped', fault: undefined, end: { ...OFF, overlays: ['UNKNOWN'] } });
@@ -56,7 +56,7 @@ it.each([
 }, 20_000);
 
 // At jv 3 a late answer to a line of the cut job can hold nothing at all: the unexpected response of §4.4.
-it.each([1310, 1345])('jv 3, connected %i ms after the cut, with a late answer to a job line: the FAULT stays, the spindle goes off', async after => {
+it.each([1230, 1260])('jv 3, connected %i ms after the cut, with a late answer to a job line: the FAULT stays, the spindle goes off', async after => {
   const { toM5, fault, end } = await stopAfterCut(after, 3);
   expect({ fault, end }).toEqual({ fault: 'unexpectedResponse', end: { ...OFF, overlays: ['FAULT', 'UNKNOWN'] } });
   expect(toM5).toBeLessThan(1500);

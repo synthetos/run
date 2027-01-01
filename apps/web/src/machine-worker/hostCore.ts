@@ -33,7 +33,7 @@
  */
 import { coordinates, workerJobRun } from './pendant/jobRun.ts';
 import { hostAccess } from './hostAccess.ts';
-import { update } from './hostFlash.ts';
+import { restoreOver, update } from './hostFlash.ts';
 import { openReply, missingPort, denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
 import type { SessionExecutor } from '@synthetos/machine';
 import type { HostRole } from './hostRole.ts';
@@ -51,6 +51,7 @@ import { HomeRecords } from './homeRecords.ts';
 import { JobRecords } from './jobRecords.ts';
 import { JobStart } from './jobStart.ts';
 import { flashAttachment } from './transcriptRpc.ts';
+import { ZeroRecords } from './zeroRecords.ts';
 
 export { denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
 export { realClock, workerPlatform };
@@ -90,6 +91,7 @@ export class MachineWorkerCore {
   readonly #coordinates = coordinates();
   readonly #homes = new HomeRecords();
   readonly #jobs = new JobRecords();
+  readonly #zeros: ZeroRecords;
   readonly #start: JobStart;
   readonly #source: TransportSource;
   readonly #clock: SessionClock;
@@ -132,7 +134,8 @@ export class MachineWorkerCore {
     this.#release = release;
     this.#approval = approval;
     this.#clock = clock;
-    this.#start = new JobStart(this.#jobs, clock);
+    this.#zeros = new ZeroRecords(undefined, clock);
+    this.#start =new JobStart(this.#jobs, clock);
     this.#platform = platform;
     // The connect-time report configuration can persist settings without a page request.
     const canConfigure = () => !this.#observer && release.reports === true;
@@ -160,6 +163,7 @@ export class MachineWorkerCore {
       enabled: release.flash === true,
       authorizeBegin: begin => role.flashReason({ op: 'begin', ...begin }),
       onChange: () => {
+        if (restoreOver(this.#flash)) this.#session.restoreEnded();
         this.flashListener?.();
         this.#schedule();
       },
@@ -174,7 +178,7 @@ export class MachineWorkerCore {
     // Push-driven state (SAFETY §4.2 as amended 2026-11-02): nothing here polls the board. The session reads the
     // full state once at connect, sets the status report list it needs, turns on the heartbeat, and from then on
     // the snapshot follows pushed reports.
-    this.#session.subscribe(snapshot => { this.#coordinates(snapshot); this.#homes.observe(this.#session.state); this.#jobs.observe(this.#session.state); this.#schedule(); });
+    this.#session.subscribe(snapshot => { this.#coordinates(snapshot); this.#homes.observe(this.#session.state); this.#jobs.observe(this.#session.state); this.#zeros.observe(this.#session.state); this.#schedule(); });
   }
 
   /** The release this worker enforces (tests). */
@@ -269,10 +273,11 @@ export class MachineWorkerCore {
       const prepared = this.#prepared;
       const refusalReason = this.#confirmSelection(request, prepared);
       if (refusalReason !== null) return refusalReason;
-      let interruptedHomes, interruptedJobs;
+      let interruptedHomes, interruptedJobs, zeroRecords;
       try {
         interruptedHomes = await this.#homes.load();
         interruptedJobs = await this.#jobs.load();
+        zeroRecords = await this.#zeros.load();
         const raw = this.#approved?.transport ?? await this.#source.request(request.port);
         this.#approved = null;
         if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
@@ -286,7 +291,7 @@ export class MachineWorkerCore {
       await this.#loadApprovals();
       if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
       if (this.#approved !== null) this.#approved = { ...this.#approved, expires: this.#clock.now() + PREPARATION_MS };
-      const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded, previousBoards: request.previousBoards, settledBoards: request.settledBoards, interruptedHomes, interruptedJobs });
+      const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded, previousBoards: request.previousBoards, settledBoards: request.settledBoards, interruptedHomes, interruptedJobs, zeroRecords });
       if (this.#approved === prepared) this.#approved = null;
       return openReply(outcome);
     } finally { this.#opening = false; }

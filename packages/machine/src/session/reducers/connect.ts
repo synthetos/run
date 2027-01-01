@@ -7,6 +7,7 @@ import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import {
   type ProbeProgress
 } from '../types.ts';
+import { carryCount, countBroken, lastLook, updated } from '../positionCount.ts';
 import type { ReducerDeps } from './deps.ts';
 import { clearQueue, endPresses } from './dropQueue.ts';
 import { endSecondTry, trying } from './secondTry.ts';
@@ -17,8 +18,9 @@ import type { Tx } from './transaction.ts';
 /** Back to NOT_CONNECTED on a new epoch (late events of the old link are ignored). */
 export function resetToNotConnected(t: Tx, unknownOnNextConnect: boolean | 'update', deps: ReducerDeps): void {
   const { initialState, features } = deps;
+  lastLook(t);
   t.cancelAll();
-  t.s = { ...initialState(), epoch: t.s.epoch + 1, unknownOnNextConnect, timerSeq: t.s.timerSeq, notices: { adviseEstop: false }, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
+  t.s = { ...initialState(), epoch: t.s.epoch + 1, unknownOnNextConnect, timerSeq: t.s.timerSeq, notices: { adviseEstop: false }, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED, positionCount: carryCount(t.s.positionCount) };
 }
 
 // --- Link events ----------------------------------------------------------
@@ -28,7 +30,8 @@ export function onOpened(t: Tx, deps: ReducerDeps): void {
   t.set({ base: 'IDENTIFYING', link: { heartbeatMs: null, silenceMs: timings.livenessIdleMs + timings.staleAfterMs } });
   if (t.s.unknownOnNextConnect) {
     t.requirePositionCheck();
-    if (t.s.unknownOnNextConnect !== 'update') t.set({ notices: { ...t.s.notices, previousLiveSession: true } });
+    if (t.s.unknownOnNextConnect === 'update') updated(t);
+    else t.set({ notices: { ...t.s.notices, previousLiveSession: true } });
     t.set({ unknownOnNextConnect: false });
   }
   startProbe(t, 0, undefined);
@@ -44,6 +47,7 @@ export function startProbe(t: Tx, message: { restarts: number; banner: Banner | 
     dialect: null,
     identity: null,
     ready: false,
+    positionCount: { ...t.s.positionCount, look: undefined },
     footerRev: undefined,
     queue: [{ token: 'sr', purpose: 'splice' }],
     reports: REPORTS_IDLE,
@@ -53,6 +57,7 @@ export function startProbe(t: Tx, message: { restarts: number; banner: Banner | 
 
 export function onLinkLost(t: Tx, at: number, deps: ReducerDeps): void {
   const { interruptSettingWrite, features } = deps;
+  lastLook(t);
   interruptSettingWrite(t, 'the connection was lost');
   features.onJobLinkLost?.(t, at);
   features.abandonLoad?.(t, at, 'the connection was lost');
@@ -67,9 +72,30 @@ export function onLinkLost(t: Tx, at: number, deps: ReducerDeps): void {
   t.emit({ kind: 'close', epoch: t.s.epoch });
 }
 
+/**
+ * SAFETY H19, T-S10: the board reset after it was ready. FAULT, then UNKNOWN. A job is over (H72). The reset also ended
+ * whatever motion was queued or held: ORPHANED_MOTION is over (its documented exit, §3). Its position count began again.
+ */
+function resetAfterReady(t: Tx, message: { detail: string; at: number; }, deps: ReducerDeps): void {
+  const { detail, at } = message;
+  const { features, enterFault } = deps;
+  t.removeOverlay('ORPHANED_MOTION');
+  features.onJobReset?.(t, at);
+  features.abandonLoad?.(t, at, 'the controller reset');
+  enterFault(t, 'bannerAfterReady', 'integrity', detail, at);
+  t.requireOwnPositionCheck();
+  countBroken(t);
+}
+
+/** The restart shows in what the board says, not in a banner: that line was lost (positionCount.ts). */
+export function onSilentReset(t: Tx, at: number, deps: ReducerDeps): void {
+  deps.interruptSettingWrite(t, 'the board reset');
+  resetAfterReady(t, { detail: 'the board restarted: its position count began again', at }, deps);
+}
+
 export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: ReducerDeps): void {
   const { banner, at } = message;
-  const { interruptSettingWrite, features, enterFault } = deps;
+  const { interruptSettingWrite } = deps;
   t.set({ dwellWait: null, checkAnswerOwed: false }); // a board reset cancels its dwell timer, and drops a waiting `S`
   dropStopWish(t);
   interruptSettingWrite(t, 'the board reset');
@@ -79,13 +105,7 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   retireAlarmNotices(t);
   t.set({ xoff: false, enqOutstanding: false });
   if (t.s.ready) {
-    // SAFETY H19, T-S10: any banner after Ready means the board reset. FAULT, then UNKNOWN. A job is over (H72).
-    // The reset also ended whatever motion was queued or held: ORPHANED_MOTION is over (its documented exit, §3).
-    t.removeOverlay('ORPHANED_MOTION');
-    features.onJobReset?.(t, at);
-    features.abandonLoad?.(t, at, 'the controller reset');
-    enterFault(t, 'bannerAfterReady', 'integrity', `the board printed a boot banner (${banner.shape}) after it was ready: it reset`, at);
-    t.requireOwnPositionCheck();
+    resetAfterReady(t, { detail: `the board printed a boot banner (${banner.shape}) after it was ready: it reset`, at }, deps);
     return;
   }
   // Not ready means IDENTIFYING with a probe running (ready is cleared only when a probe starts).

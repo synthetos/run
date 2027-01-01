@@ -1,6 +1,6 @@
 import { w40 } from '@synthetos/safety';
 import { ACTIVE_PHASES, failJob, jobActive, patchJob } from '../jobState.ts';
-import { beginHold } from '../motion.ts';
+import { beginHold, clearUnsent } from '../motion.ts';
 import { type JobLayerTx } from './contract.ts';
 import { owedMove } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -10,6 +10,7 @@ import { jobsCapable } from './shared.ts';
 export function onJobStop(t: JobLayerTx, at: number): boolean {
   const j = t.s.job;
   if (j === null || !ACTIVE_PHASES.has(j.phase) || !jobsCapable(t.s, t.config)) return false;
+  clearUnsent(t);
   if (j.phase === 'checking') {
     // The check is over: its reads are dropped (R3), and the start-modes line if it has not gone out yet (OD-19). A
     // line-mode write is let finish (the EEPROM stall). The spindle may be on from before Start, so the full stop runs.

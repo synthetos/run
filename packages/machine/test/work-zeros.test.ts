@@ -52,8 +52,10 @@ it('a reset ends them for good', async () => {
   expect(zeros(h)).toBeUndefined();
   h.session.request({ intent: 'ackFault' });
   await h.run(5000);
-  expect(h.session.request({ intent: 'positionVerify' }).allowed).toBe(true);
+  // After a restart only homing or Set position ends the question (positionCount.ts).
+  expect(h.session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }).allowed).toBe(true);
   await h.run(5000);
+  expect(h.session.snapshot.overlays).toEqual([]);
   expect(zeros(h)).toBeUndefined();
 });
 

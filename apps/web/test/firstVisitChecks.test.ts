@@ -139,7 +139,7 @@ it('T8 deletion withdraws the pass, and a pass requires this file’s completed 
     expect(verdict(ready)).not.toContain('File check passed');
     const step = (report: boolean, current: 'run' | 'zero') => stepValues(
       { state: { status: 'ready', result } } as never,
-      { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', job: report ? ready : { ...ready, report: null } } } } } } as never,
+      { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', positionCount: { start: null }, job: report ? ready : { ...ready, report: null } } } } } } as never,
       current).steps[3];
     expect(step(true, 'zero')?.state).toBe('done');
     expect(step(false, 'run')?.state).toBe('todo');

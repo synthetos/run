@@ -56,7 +56,7 @@ export function onMotionIntent(t: MotionTx, request: SessionIntent, at: number):
       return onResume(t, at, s);
     }
     default: {
-      return onPositionVerify(t, s);
+      return onPositionVerify(t, s, request.intent === 'positionVerify' && request.forRestore === true);
     }
   }
 }

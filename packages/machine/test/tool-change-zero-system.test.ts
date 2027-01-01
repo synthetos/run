@@ -2,6 +2,7 @@
  * Z zero at a tool change goes to the coordinate system the file next cuts or moves Z in, not to the one active at the
  * stop (SAFETY H74). The session against the edge-next model: what counts is where the next cut goes on the machine.
  */
+import { PAUSED_AT_REST, STOP_TEXT } from '@synthetos/safety';
 import { describe, expect, it } from 'vitest';
 import { onJobResume, type JobLayerTx } from '../src/session/job.ts';
 import { noteZeroed, toolZeroView, zeroRefusal } from '../src/session/toolZero.ts';
@@ -212,6 +213,10 @@ describe('Pause while the zero is under way (TZ-1)', () => {
     expect(h.session.request({ intent: 'feedhold' })).toEqual({ allowed: true });
     await h.run(8000);
     expect(h.session.state).toMatchObject({ motion: null, job: { phase: 'toolChange' } });
+    // TW-1: the zero may have gone out. At once its Pause is the session's own; later the board is at rest already.
+    const said = h.session.state.notices.motion?.text;
+    expect(said).not.toBe(STOP_TEXT.pausedIdle);
+    if (wait === 0) expect(said).toBe(PAUSED_AT_REST);
     return h;
   }
   const MOMENTS = ['G54', 'G55'].flatMap((system) => [0, 1, 3, 8, 15, 25, 40, 80, 150, 250].map((wait) => ({ system, wait })));
@@ -236,6 +241,21 @@ describe('Pause while the zero is under way (TZ-1)', () => {
     await h.run(3000);
     expect(await lowestCut(h)).toBeCloseTo(-6, 0);
   });
+});
+
+it.each([{ intent: 'stopJob' }, { intent: 'spindleOffNow' }] as const)('$intent while the zero is under way: the job ends, and the zero is read back after the stop', async (stop) => {
+  const h = await atChange(file(...CUT('G55')));
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+  await h.run(3);
+  const from = writes(h).length;
+  expect(h.session.request(stop)).toEqual({ allowed: true });
+  await h.run(12_000);
+  const sent = writes(h).slice(from);
+  expect(sent[0]).toBe('!');
+  expect(sent.indexOf('M5')).toBeGreaterThan(0);
+  expect(sent.indexOf('{"g55":null}')).toBeGreaterThan(sent.indexOf('M9'));
+  expect(h.session.state.notices.change).toMatchObject({ kind: 'done' });
+  expect(h.session.state).toMatchObject({ motion: null, queue: [], overlays: [], job: { phase: 'stopped' } });
 });
 
 it('only a zero at a tool change is noted', async () => {

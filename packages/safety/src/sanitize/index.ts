@@ -10,6 +10,9 @@ export type {
   LineMotion,
   LineOrigin,
   MotionModel,
+  OffsetsAtChange,
+  ZeroLost,
+  ZeroSetByFile,
   ReportEntry,
   RotaryAxis,
   RotaryAxisConfig,
@@ -23,6 +26,7 @@ export type {
   SplitRecord,
   StartState,
   ToolChange,
+  UsedZeros,
   Wcs,
 } from './types.ts';
 // The firmware arc model, shared with the gcode interpreter so the preview draws the arc the sanitiser checked (T-S1).

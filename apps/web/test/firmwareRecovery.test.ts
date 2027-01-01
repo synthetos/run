@@ -147,8 +147,9 @@ it('open-page restore confirmation does not verify position for a later workspac
   expect(workspace.session.snapshot.identity?.id).toBe(id);
   expect(workspace.session.snapshot.overlays).toContain('UNKNOWN');
   expect(await callHost(workspace, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 100 } })).toMatchObject({ ok: false });
-  expect(await callHost(workspace, { v: 3, kind: 'motion', command: { op: 'positionVerify' } })).toMatchObject({ ok: true });
-  expect(workspace.session.snapshot.overlays).not.toContain('UNKNOWN');
+  expect(await callHost(workspace, { v: 3, kind: 'motion', command: { op: 'positionVerify' } })).toMatchObject({ ok: false });
+  // The update restarted the board and this page never saw its count: only homing or Set position ends the question.
+  expect(workspace.session.snapshot.overlays).toContain('UNKNOWN');
   expect(await callHost(workspace, { v: 3, kind: 'close' })).toMatchObject({ ok: true });
 });
 
