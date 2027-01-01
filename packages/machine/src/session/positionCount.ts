@@ -41,6 +41,8 @@ const ALLOWANCE = Object.freeze({ seconds: 3, share: 0.01 });
 const WRAP_S = 2 ** 32 / 1024;
 /** A count this close to 0 before a restart is as good as unbroken, mm. */
 const NEAR_ZERO = 0.1;
+/** The axes whose position is verified at rest (`xyzAt`). */
+const XYZ = ['x', 'y', 'z'] as const;
 
 const patch = (t: CountTx, change: Partial<PositionCount>): void => t.set({ positionCount: { ...t.s.positionCount, ...change } });
 
@@ -204,7 +206,7 @@ export function heartbeatRestarted(t: CountTx, value: unknown, at: number): bool
 }
 
 function atZero(mpo: LiveState['mpo']): boolean {
-  return ZERO_AXES.every((axis) => mpo[axis] === 0);
+  return XYZ.every((axis) => mpo[axis] === 0);
 }
 
 /** After each line of the board. True when the verified position at rest is suddenly 0, 0, 0 without a move. */
@@ -216,7 +218,7 @@ export function jumpedToZero(t: CountTx): boolean {
   }
   const { mpo, xyzAt } = t.s.live;
   if (xyzAt === undefined || mpo === rest) return false;
-  if (rest !== undefined && atZero(mpo) && ZERO_AXES.some((axis) => Math.abs(rest[axis] as number) > NEAR_ZERO)) return true;
+  if (rest !== undefined && atZero(mpo) && XYZ.some((axis) => Math.abs(rest[axis] as number) > NEAR_ZERO)) return true;
   patch(t, { rest: mpo });
   return false;
 }

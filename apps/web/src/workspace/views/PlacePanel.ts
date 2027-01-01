@@ -11,7 +11,7 @@ import { fileZeroOf } from '../fileZeroOf.ts';
 import { POINT_NAMES } from '../placeFit.ts';
 import { axesText } from '../motion.ts';
 import { zeroTooHighText } from '../run/zeroTooHigh.ts';
-import type { ZeroBlock } from '../zeroAgain.ts';
+import { nextAxes, type ZeroBlock } from '../zeroAgain.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
 
 type Edit = (change: (job: Job) => Job) => boolean | void;
@@ -50,15 +50,21 @@ function setAxes(job: Job) {
 }
 
 /** The rows in Position whose Zero is to be pressed: XYZ for all three, else each axis of its own. */
-function rowsText({ axes }: ZeroBlock) {
+function rowsText(axes: ReturnType<typeof nextAxes>) {
   return axes.length === 3 ? 'XYZ row' : axesText(axes) + (axes.length === 1 ? ' row' : ' rows');
 }
 
-/** What to do with the tool, naming the button in Position by its picture. */
-function jogLine(job: Job, rows = 'XYZ row') {
+/** Set again what the file needs: where the tool stands first, then the turn of A. */
+function againLine(job: Job, again: ZeroBlock) {
+  const axes = nextAxes(again);
+  return pressLine(axes.includes('a') ? 'Turn A to its zero, then press ' : actLine(job), rowsText(axes));
+}
+
+/** What to do with the machine, naming the button in Position by its picture. */
+function pressLine(act: string, rows = 'XYZ row') {
   return h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
     h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })),
-    h('span', null, actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ` on the ${rows} in Position.`));
+    h('span', null, act, h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ` on the ${rows} in Position.`));
 }
 
 /** Zero is on the board: here, while the tool still stands at it. */
@@ -72,9 +78,9 @@ function setLine(onMachine: boolean) {
 /** The line that says what to do about zero, or that it is done. */
 function zeroLine(job: Job, onMachine: boolean, { tooHigh, again }: Pick<PlaceProps, 'tooHigh' | 'again'>) {
   // Every other line about the zero is about the one the board had before.
-  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), jogLine(job, rowsText(again))];
+  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), againLine(job, again)];
   if (tooHigh) return h('p', { class: 'zero-act', ...(onMachine ? { 'data-place': 'machine-zero' } : {}) }, zeroTooHighText());
-  return onMachine || zeroPress.value !== null ? setLine(onMachine) : jogLine(job);
+  return onMachine || zeroPress.value !== null ? setLine(onMachine) : pressLine(actLine(job));
 }
 
 function plannedIssue(job: Job, { onMachine, live, cut, zero }: ReturnType<typeof placementCut>, issue: ReturnType<typeof zeroProblem>) {

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { ZeroRecord } from '@synthetos/machine';
-import { acknowledged, count, done, ID, open, setPosition, setZero } from '../../../packages/machine/test/restartHarness.ts';
+import { acknowledged, count, done, ID, open, openButG54, setPosition, setZero } from '../../../packages/machine/test/restartHarness.ts';
 import type { Harness } from '../../../packages/machine/test/sessionHarness.ts';
 import { boardOn, power, tab, type Tab } from '../../../packages/machine/test/tabs.ts';
 import { ZeroRecords } from '../src/machine-worker/zeroRecords.ts';
@@ -100,7 +100,7 @@ describe('the record of another tab', () => {
     await setZero(a);
     await a.close();
     await b.open();
-    expect(count(b).zeros).toEqual(open('restart', undefined, [2, 3, 4, 5, 6]));
+    expect(count(b).zeros).toEqual(openButG54('restart'));
     expect(await b.start()).toEqual(TAKEN);
   });
 

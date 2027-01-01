@@ -35,7 +35,7 @@ it.each([[{}], [reloaded]])('in an alarm only a reset is left, and the question 
 
 const bytes = new TextEncoder().encode('G21 G90 G17\nG0 Z5\nG0 X0 Y0\nG1 Z-1 F200\nG1 X40 F900\nG0 Z5\nM30\n');
 const result = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
-type Axis = 'x' | 'y' | 'z';
+type Axis = 'x' | 'y' | 'z' | 'a';
 const XYZ = ['x', 'y', 'z'] as const;
 const WORDS = 'The board restarted. Set X, Y and Z zero again.';
 
@@ -117,6 +117,12 @@ describe('the Zero step', () => {
     expect(all(el, byAttr('data-place', 'machine-zero'))).toEqual([]);
   });
 
+  it('names A last, and the turn of A instead of the tool', () => {
+    expect(text(one(card(block([...XYZ, 'a'])), byAttr('class', 'zero-act')))).toContain('then press  on the XYZ row in Position.');
+    expect(text(one(card(block(['z', 'a'])), byAttr('class', 'zero-act')))).toContain('then press  on the Z row in Position.');
+    expect(text(one(card(block(['a'])), byAttr('class', 'zero-act')))).toBe('Turn A to its zero, then press  on the A row in Position.');
+  });
+
   it('is as before without an open zero', () => {
     expect(all(card(null), byAttr('data-place', 'zero-again'))).toEqual([]);
   });
@@ -180,6 +186,22 @@ describe('the buttons', () => {
     expect(blue(html(opened(XYZ, at)))).toEqual(['X, Y and Z']);
     expect(blue(html(opened(['x', 'z'], at)))).toEqual(['X', 'Z']);
     expect(blue(html(opened([], at)))).toEqual([]);
+  });
+
+  it('A has a row while the open file waits for its zero, and is blue after X, Y and Z', () => {
+    jobStep.value = 'zero';
+    const set = 'Set A work zero here';
+    expect(button(html(opened(XYZ, at)), set)).toBe('');
+    const all = html(opened([...XYZ, 'a'], at));
+    expect(blue(all)).toEqual(['X, Y and Z']);
+    expect(button(all, set)).not.toContain('primary');
+    expect(blue(html(opened(['x', 'y', 'a'], at)))).toEqual(['X', 'Y']);
+    const last = html(opened(['a'], at));
+    expect(button(last, set)).toContain('primary');
+    expect(button(last, 'Go to A zero')).toMatch(/Set A zero again first\..*disabled/);
+    expect(button(last, 'Go to X, Y and Z zero')).not.toContain('again first');
+    expect(button(html(opened([], at)), set)).toBe('');
+    expect(openAxes(opened(['a']))).toEqual([]);
   });
 
   it('none is blue while the board is in another system: a zero would go there', () => {

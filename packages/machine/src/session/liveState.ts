@@ -188,7 +188,7 @@ export interface ConnectionMemory extends InterruptedRecords {
 /** Spindle off and coolant off. */
 export type OffLine = 'M5' | 'M9';
 
-export type ZeroAxis = 'x' | 'y' | 'z';
+export type ZeroAxis = 'x' | 'y' | 'z' | 'a';
 export type WorkZeros = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, number>>>>>;
 
 export interface ConnectionNotices {

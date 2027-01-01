@@ -19,9 +19,12 @@ export type MachineConnectOptions = NonNullable<Parameters<Harness['session']['c
 export interface Board { readonly h: Harness; readonly mute: (on: boolean) => void }
 
 /** These axes of each system (all six without a list) are open for this cause. */
-export function open(cause: 'restart' | 'doubt', axes: readonly string[] = ['x', 'y', 'z'], systems: readonly number[] = [1, 2, 3, 4, 5, 6]): OpenZeros {
+export function open(cause: 'restart' | 'doubt', axes: readonly string[] = ['x', 'y', 'z', 'a'], systems: readonly number[] = [1, 2, 3, 4, 5, 6]): OpenZeros {
   return Object.fromEntries(systems.map((system) => [system, Object.fromEntries(axes.map((axis) => [axis, cause]))]));
 }
+
+/** The same once X, Y and Z were set again in G54. */
+export const openButG54 = (cause: 'restart' | 'doubt'): OpenZeros => ({ ...open(cause), ...open(cause, ['a'], [1]) });
 
 interface BoardOptions { readonly homed?: readonly ('x' | 'y' | 'z')[]; readonly eeprom?: Readonly<Record<string, number>> }
 
@@ -89,4 +92,4 @@ export async function done(h: Harness, request: Parameters<Harness['session']['r
 }
 
 export const setPosition = (h: Harness): Promise<void> => done(h, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] });
-export const setZero = (h: Harness, axes: readonly ('x' | 'y' | 'z')[] = ['x', 'y', 'z']): Promise<void> => done(h, { intent: 'setWorkZero', axes });
+export const setZero = (h: Harness, axes: readonly ('x' | 'y' | 'z' | 'a')[] = ['x', 'y', 'z']): Promise<void> => done(h, { intent: 'setWorkZero', axes });

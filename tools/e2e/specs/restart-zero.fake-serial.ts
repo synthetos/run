@@ -29,9 +29,9 @@ async function rest(worker: Worker): Promise<void> {
   }, { timeout: 15_000 }).toEqual(['IDLE_UNHOMED', null]);
 }
 
-async function openFile(page: Page, worker: Worker): Promise<void> {
+async function openFile(page: Page, worker: Worker, file = SQUARE): Promise<void> {
   await step(page, 'file').click();
-  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'square.nc', mimeType: 'text/plain', buffer: Buffer.from(SQUARE) });
+  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'square.nc', mimeType: 'text/plain', buffer: Buffer.from(file) });
   await expect.poll(async () => (await session(worker) as unknown as { job: { phase: string } | null }).job?.phase, { timeout: 15_000 }).toBe('ready');
 }
 
@@ -90,6 +90,31 @@ for (const level of ['simple', 'advanced'] as const) {
     await step(page, 'run').click();
     await expect(page.locator('[data-ready-item="file"]')).toHaveAttribute('data-mark', 'done');
     await expect(page.locator('.ready-item.mark-blocked')).toHaveCount(0);
+  });
+}
+
+for (const level of ['simple', 'advanced'] as const) {
+  test(`${level}: a file that moves A asks for its zero too, and Position has its row until then`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const worker = await restarted(page, level);
+    const row = page.locator('[data-position-axis=a]');
+    await expect(row).toHaveCount(0);
+    await openFile(page, worker, SQUARE.replace('G0 X0 Y0', 'G0 X0 Y0 A90'));
+    await step(page, 'zero').click();
+    await expect(again(page)).toHaveText('The board restarted. Set X, Y, Z and A zero again.');
+    await expect(row.locator('[data-position="work"]')).toHaveText(/\d\.\d{3}/);
+    await expect(zeroButton(page, 'A')).not.toHaveClass(/primary/);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+    await shot(page, `zero-xyza-${level}`);
+    await zeroButton(page, 'X, Y and Z').click();
+    await expect(again(page)).toHaveText('The board restarted. Set A zero again.');
+    await expect(zeroButton(page, 'A')).toHaveClass(/primary/);
+    const card = await page.locator('[data-job-panel="zero"]').evaluate((e) => e.scrollHeight - e.clientHeight);
+    expect(card).toBeLessThanOrEqual(0);
+    await shot(page, `zero-a-${level}`);
+    await zeroButton(page, 'A').click();
+    await expect(again(page)).toHaveCount(0);
+    await expect(row).toHaveCount(0);
   });
 }
 
