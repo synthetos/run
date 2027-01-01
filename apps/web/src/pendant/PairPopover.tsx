@@ -68,7 +68,7 @@ function List({state,owner}:{owner:string|null|undefined;state:Extract<PageState
       </li>;
     })}
     {!state.full && Array.from({length:4-state.rows.length},(_,i)=><li class="pair-space" aria-hidden="true" key={i+4}><Phone/></li>)}
-  </ul>{state.full && <p role="status">{w.full}</p>}</>;
+  </ul>{state.full && <p class="pair-capacity" role="status">{w.full}</p>}</>;
 }
 
 function Body(props:Props){
