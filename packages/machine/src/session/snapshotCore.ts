@@ -63,6 +63,8 @@ export interface JobView {
     readonly mist: boolean;
     readonly flood: boolean;
     readonly restartsSpindle: boolean;
+    /** The file turns the spindle on before the job stops again, also after a move: for the button alone. */
+    readonly spindleFollows?: true;
     /** The machine was moved since the job stopped (Resume returns at a safe height); null until that point is read. */
     readonly moved: boolean | null;
     /** Where Z zero goes, when not to the active system. */

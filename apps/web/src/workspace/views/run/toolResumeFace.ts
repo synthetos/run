@@ -25,7 +25,8 @@ function startsAt({ spindle, restartsSpindle, speed }: ToolChange): number | nul
 
 export function resumeFace(tc: ToolChange): ResumeFace {
   if (tc.restartsSpindle) return { label: c35(), spindleRestart: false, off: null };
-  if (tc.spindle === 'off') return { label: 'Resume', spindleRestart: false, off: null };
+  // The file can move first and turn it on then: that is after the press too.
+  if (tc.spindle === 'off') return { label: tc.spindleFollows === true ? c35() : 'Resume', spindleRestart: false, off: null };
   if (tc.speed === null) return { label: 'Resume', spindleRestart: false, off: 'The spindle was on, but its speed is not known.' };
   return { label: c35(), spindleRestart: true, off: null };
 }
