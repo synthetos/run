@@ -65,6 +65,7 @@ function Frame({ model, region, children }: { readonly model: WorkspaceModel | n
 function imageTitle(f: FirmwareHubView['firmware'][number]) {
   if (f.imageKind === 'incomplete') return 'Incomplete firmware copy';
   if (f.imageKind === 'unverified') return 'Unverified firmware copy';
+  if (f.program) return fbText(f.program.fb);
   return (f.imageKind === 'custom' ? 'Custom firmware ' : 'Firmware ') + fbText(f.fb);
 }
 
@@ -73,6 +74,7 @@ function imageDetails({ latest: f, ids }: BackupGroup, reason: string | null, re
   const icon = reason ? h('svg', { 'aria-hidden': true, width: 18, height: 18, viewBox: '0 0 18 18', stroke: 'currentColor', fill: 'none' },
     h('circle', { cx: 9, cy: 9, r: 8 }), h('path', { d: 'M3.5 3.5L14.5 14.5' })) : Icon('chip', 18);
   return h('div', { class: 'hub-row-main' }, icon, h('strong', null, imageTitle(f)),
+    f.program && h('small', null, `Matches ${fbText(f.program.fb)} through the end of the program · ${f.program.extra.toLocaleString('en-US')} extra ${f.program.extra === 1 ? 'byte' : 'bytes'}`),
     (reason ?? restriction) && h('small', null, reason ?? restriction),
     h('small', null, `${dateText(f.takenAt)} · board ${f.boardId === null ? 'unknown' : boardText(f.boardId)}`),
     uiLevel.value.value === 'advanced' && h('small', null, `${count}fv ${f.fv ?? '?'} · sha256 ${shortSha(f.sha256)} · ${Math.round(f.size / 1024)} KB`));

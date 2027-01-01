@@ -4,17 +4,16 @@ import { useState } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { activeJob } from '../../jobModel.ts';
 import { plannedJob } from '../../zeroAdoption.ts';
-import { jobStep, uiLevel } from '../../jobWorkflow.ts';
+import { uiLevel } from '../../jobWorkflow.ts';
 import { placementCut, stockWarning } from '../placementCut.ts';
 import { jobChecks, JobDetails } from '../run/fileDetails.tsx';
 import type { ToolColorView } from '../../../preview/useToolColors.ts';
 import { rgb } from '../../../preview/ToolLegend.tsx';
 import { MoreRow, moreOpen } from '../run/MoreRow.tsx';
-import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
 import { SideView } from './SideView.tsx';
 import { checkTime, feedStatus, spare } from './checkFacts.ts';
 
-type Props = { ranges?: import('../../spindleReadout.ts').SpindleRanges | null; job?: import('../../jobUi.ts').JobSnapshot | null; tools?: ToolColorView; result: PreviewResult; onView: (view: string) => void; travel: string | null };
+type Props = { snapshot?: import('../../jobUi.ts').JobUi['snapshot']; ranges?: import('../../spindleReadout.ts').SpindleRanges | null; job?: import('../../jobUi.ts').JobSnapshot | null; tools?: ToolColorView; result: PreviewResult; onView: (view: string) => void; travel: string | null };
 const pages = ['Summary','Operations','Details'] as const;
 const mm = (n: number) => Number(n.toFixed(2));
 
@@ -32,15 +31,11 @@ function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) 
 }
 
 type ToolColor = (n: number | null) => string;
-function Summary({ result, onView, color, job, ranges }: Props & {color: ToolColor}) {
-  const stock = stockWarning(plannedJob(activeJob.value));
-  // The finding's own row then has the way to Zero.
-  const tooHigh = zeroTooHighFor(job, result);
+function Summary({ snapshot=null, result, onView, color, job, ranges }: Props & {color: ToolColor}) {
   const active = ACTIVE_JOB_PHASES.has(job?.phase ?? '');
-  const rows = jobChecks(result, result.facts, stock, { job: job ?? null, ranges: ranges ?? null, onView: active ? undefined : onView });
+  const rows = jobChecks(result, result.facts, null, { snapshot, job: job ?? null, ranges: ranges ?? null, onView: active ? undefined : onView });
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>
-    {stock && !tooHigh && <button type="button" class="small" onClick={() => { jobStep.value = 'zero'; }}>Go to Zero</button>}
     <Geometry color={color} result={result}/>
     <div class="check-stat">Time <strong>{checkTime(result)}</strong></div>
     <ul class="job-checks">{rows.at(-1)}</ul>

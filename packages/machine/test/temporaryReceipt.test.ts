@@ -6,9 +6,9 @@ const xyz = { x: 0, y: 0, z: 0 };
 
 it('does not claim no shift without a matching, successful earlier G92 read', async () => {
   const s = await ready();
-  for (const prior of [{}, { g92: value(xyz, 1) }, { g92: value({ ...xyz, b: 4 }) }]) {
-    const { t } = tx({ ...s, values: prior });
-    const receipt = { ...beginReceipt(t, ['g92'], 'Set', 1), settingTemporary: true };
+  for (const temporaryBefore of [undefined, value(xyz, 1), value({ ...xyz, b: 4 })]) {
+    const { t } = tx(s);
+    const receipt = { ...beginReceipt(t, ['g92'], 'Set', 1), settingTemporary: true, temporaryBefore };
     acceptReadback(t, { receipt, purpose: 'request', token: 'g92' }, value(xyz));
     expect(t.s.notices.change?.text).toBe('G92 was sent. Its value is 0.');
   }

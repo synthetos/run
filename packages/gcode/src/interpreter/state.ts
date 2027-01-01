@@ -4,6 +4,7 @@ import {
   type SentLine,
   type Wcs
 } from '@synthetos/safety';
+import { NoteRecorder } from '../fileNotes.ts';
 import { CutRecorder } from '../cutSystems.ts';
 import { EventRecorder } from '../events.ts';
 import { FrameRecorder } from '../frames.ts';
@@ -27,6 +28,7 @@ export class InterpreterState {
   readonly frameTable!: FrameRecorder;
 
   /** The work systems its feed moves use (cutSystems.ts), filled as the lines are stepped. */
+  readonly notes = new NoteRecorder();
   readonly cuts = new CutRecorder();
 
   machine!: Pos;

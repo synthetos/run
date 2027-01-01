@@ -15,6 +15,9 @@ import { example, pictureState } from './picture/pictures.ts';
 
 export function OverviewTab({view}: {readonly view: LiveView | null}) {
   const snapshot = view && connected(view) ? snapshotOf(view) : null;
+  if (snapshot && ['OPENING','IDENTIFYING','READING'].includes(snapshot.base)) {
+    return <div class="configure-grid"><div class="viewer board-canvas" role="status">Reading the board…</div></div>;
+  }
   const state = snapshot ? pictureState(snapshot.classification?.dialectId ?? null, snapshot.identity ?? {}) : null;
   return <Overview key={snapshot ? [snapshot.epoch,state?.board?.id,state?.heading].join('/') : 'offline'} state={state} view={view}/>;
 }

@@ -17,7 +17,7 @@ export interface ParsedLine {
 
 const FIRST_CHARACTER_REJECTS = new Set(['$', '?', 'H', 'h', '{']);
 
-export function* parseJobLine(raw: string, lineNo: number, commentRule: CommentRule, add: AddFinding): Generator<void, ParsedLine | undefined> {
+export function* parseJobLine(raw: string, lineNo: number, { commentRule, name }: { commentRule: CommentRule; name: string }, add: AddFinding): Generator<void, ParsedLine | undefined> {
   const control = yield* firstControl(raw);
   if (control !== undefined) {
     add(lineNo, { severity: 'block', rule: 'control-byte', message: `the line contains control byte 0x${control.toString(16).padStart(2, '0')}` });
@@ -25,7 +25,7 @@ export function* parseJobLine(raw: string, lineNo: number, commentRule: CommentR
   }
   const comment = yield* commentSteps(raw, commentRule !== undefined);
   if (comment.kind === 'unclosed') {
-    add(lineNo, { severity: 'block', rule: 'unclosed-comment', message: 'an unclosed "(" comment: TinyG would drop the rest of the line' });
+    add(lineNo, { severity: 'block', rule: 'unclosed-comment', message: `an unclosed "(" comment: ${name} would drop the rest of the line` });
     return;
   }
   if (comment.kind === 'textAfterComment') {
@@ -50,13 +50,13 @@ export function* parseJobLine(raw: string, lineNo: number, commentRule: CommentR
     add(lineNo, { severity: 'change', rule: 'dropped-tape-marker', message: '"%" tape marker not sent' });
     return;
   }
-  return yield* parseWords(code, lineNo, add);
+  return yield* parseWords(code, lineNo, add, name);
 }
 
-function* parseWords(code: string, lineNo: number, add: AddFinding): Generator<void, ParsedLine | undefined> {
+function* parseWords(code: string, lineNo: number, add: AddFinding, name: string): Generator<void, ParsedLine | undefined> {
   const first = code.charAt(0);
   if (FIRST_CHARACTER_REJECTS.has(first)) {
-    add(lineNo, { severity: 'block', rule: 'first-character', message: controllerLineMessage(code) });
+    add(lineNo, { severity: 'block', rule: 'first-character', message: controllerLineMessage(code, name) });
     return;
   }
   const realtime = /[!~%]/.exec(code);
@@ -91,7 +91,7 @@ function* parseWords(code: string, lineNo: number, add: AddFinding): Generator<v
  * written with spaces inside its number (`G92 064`), which TinyG reads as one number (`G92064`) because
  * it ignores spaces. Says so in plain words; this is usually a line the post-processor broke.
  */
-export function* spacedCode(f: Finding, code: string, words: readonly Word[], lineNo: number): Generator<void, Finding> {
+export function* spacedCode(f: Finding, code: string, words: readonly Word[], { lineNo, name }: { lineNo: number; name: string }): Generator<void, Finding> {
   if (f.rule !== 'unsupported-code') return f;
   let index = 0;
   for (const w of words) {
@@ -103,7 +103,7 @@ export function* spacedCode(f: Finding, code: string, words: readonly Word[], li
     const canonical = canonicalCode(w);
     if (!f.message.startsWith(`${joined} `) && (canonical === undefined || !f.message.startsWith(`${canonical} `))) continue;
     const shown = written.replace(/[ \t]+/g, ' ').toUpperCase();
-    return { ...f, message: `'${shown}' reads as ${canonical ?? joined} because TinyG ignores spaces, and that isn't a valid command. This looks like a broken line from the post-processor. Check the file around line ${String(lineNo)}.` };
+    return { ...f, message: `'${shown}' reads as ${canonical ?? joined} because ${name} ignores spaces, and that isn't a valid command. This looks like a broken line from the post-processor. Check the file around line ${String(lineNo)}.` };
   }
   return f;
 }
