@@ -6,9 +6,9 @@ export type View = typeof startView;
 
 export function terminals(board: BoardPicture) {
   const [x,y,w,h] = board.outline;
-  const { pixelsPerMm, motorOffset, screwHeight } = board.model;
+  const { pixelsPerMm, motorOffset } = board.model;
   return board.connectors.flatMap(c => c.pins.map(pin => {
-    const at: Point = [(pin.x-x-w/2)/pixelsPerMm, screwHeight, (pin.y+(c.motor ? motorOffset : 0)-y-h/2)/pixelsPerMm];
+    const at: Point = [(pin.x-x-w/2)/pixelsPerMm, c.screwHeight, (pin.y+(c.motor ? motorOffset : 0)-y-h/2)/pixelsPerMm];
     return { ref:pin.ref, name:pin.name, group:c.id, at };
   }));
 }
@@ -30,7 +30,7 @@ export function project(view: View, [x,h,z]: Point): [number,number] {
 }
 
 export function pick(view: View, pins: ReturnType<typeof terminals>, [x,y]: [number,number]) {
-  let best = 22;
+  let best = 40;
   let ref: string | null = null;
   for (const pin of pins) {
     const [u,v] = project(view,pin.at);

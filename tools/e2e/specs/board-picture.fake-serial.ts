@@ -205,3 +205,43 @@ for (const exerciseMesh of [false,true]) test('turning the picture keeps the ter
   }
   await expect(page.locator('[data-pin="M2.1"]')).toHaveAttribute('aria-pressed','true');
 });
+
+for (const width of [1280,390]) test('power heads at low tilt and fallback clearance '+width,async({page})=>{
+  await page.addInitScript(()=>{
+    const original = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function(key:number) {
+      return key===this.RENDERER || key===0x9246 ? 'Test GPU' : original.call(this,key);
+    };
+  });
+  await connect(page);
+  await page.setViewportSize({width,height:width===390?844:800});
+  await page.locator('.bp-turn').click();
+  const canvas = page.locator('.bp-space canvas');
+  await expect(canvas).toBeFocused();
+  // Batch the keys so the software renderer needs only one frame at the target angle.
+  await canvas.evaluate(el=>{
+    for (let i=0;i<3;i++) el.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp'}));
+  });
+  const rect = (await canvas.boundingBox())!;
+  // Centre of each power screw on the rendered v8h, independent of the picking data.
+  const {project,startView} = await import('../../../apps/web/src/workspace/views/board/picture/scene3d.ts');
+  const view = {...startView,width:rect.width,height:rect.height,tilt:.59};
+  for (const [z,name] of [[550,'GND'],[627,'+Vmot']] as const) {
+    const [x,y] = project(view,[720/15.37,13.9,z/15.37]);
+    await page.mouse.move(rect.x+x,rect.y+y);
+    await expect(page.locator('.bp-space text')).toHaveText(name);
+    await page.mouse.click(rect.x+x,rect.y+y);
+    await page.mouse.move(1,1);
+    await expect(page.locator('.bp-space text')).toHaveText(name);
+  }
+  await page.mouse.click(rect.x+6,rect.y+rect.height-7);
+  await expect(page.locator('.bp-space text')).toHaveText('+Vmot');
+  await canvas.press('Shift');
+  await capture(page,'power-low');
+  await canvas.evaluate(el=>el.dispatchEvent(new Event('webglcontextlost')));
+  const notice = page.locator('.bp-unavailable');
+  await expect(notice).toBeVisible();
+  const face = (await page.locator('.bp-face').boundingBox())!;
+  expect((await notice.boundingBox())!.y).toBeGreaterThanOrEqual(face.y+face.height-1);
+  await capture(page,'unavailable');
+});

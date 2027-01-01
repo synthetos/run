@@ -9,6 +9,7 @@ export interface Terminal {
 }
 
 export interface Connector {
+  screwHeight: number;
   id: string;
   label: string;
   above: boolean;
@@ -36,6 +37,5 @@ export interface BoardPicture {
 export interface Model {
   pixelsPerMm: number;
   shift: [number, number, number];
-  screwHeight: number;
   motorOffset: number;
 }

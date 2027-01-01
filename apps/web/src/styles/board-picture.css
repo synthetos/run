@@ -58,4 +58,6 @@
 .bp-space canvas:active { cursor: grabbing; }
 .bp-space svg { pointer-events: none; }
 .bp-space text { stroke: var(--paper); stroke-width: 3px; paint-order: stroke; }
-.bp-space span, .bp-unavailable { position: absolute; inset: auto 10px 8px; text-align: center; color: var(--ink); background: var(--paper); z-index: 1; }
+.bp-space canvas:focus-visible { outline:2px solid var(--blue); outline-offset:-3px; }
+.bp-unavailable { order:1; flex:none; text-align:center; color:var(--ink); padding-top:5px; }
+.bp-space span { position: absolute; inset: auto 10px 8px; text-align: center; color: var(--ink); background: var(--paper); z-index: 1; }

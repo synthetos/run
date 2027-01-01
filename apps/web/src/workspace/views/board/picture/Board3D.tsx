@@ -26,6 +26,7 @@ function fit(canvas:HTMLCanvasElement) {
 export function Board3D({drawing,selected,select,fallback}: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [view,move] = useState(startView);
+  const [hover,point] = useState<string|null>(null);
   const [ready,setReady] = useState(false);
   const scene = useRef<ReturnType<typeof renderer> | null>(null);
   const pins = terminals(drawing);
@@ -44,7 +45,10 @@ export function Board3D({drawing,selected,select,fallback}: Props) {
       move(v=>({...v,...size}));
     });
     observer.observe(el);
-    camera(el,move,xy=>callbacks.current.select(pick(callbacks.current.view,terminals(drawing),xy)),signal);
+    camera(el,move,xy=>{
+      const ref = pick(callbacks.current.view,terminals(drawing),xy);
+      if (ref) callbacks.current.select(ref);
+    },signal);
     void boardMesh(drawing,signal).then(mesh=>{
       if (signal.aborted) return;
       scene.current = renderer(gl,drawing,mesh);
@@ -54,17 +58,20 @@ export function Board3D({drawing,selected,select,fallback}: Props) {
     return ()=>{request.abort();observer.disconnect();scene.current?.dispose();scene.current=null;};
   },[drawing]);
   useEffect(()=>{ if (ready && view.width && view.height) scene.current?.draw(view); },[ready,view]);
-  const pin = pins.find(p=>p.ref===selected);
+  const pin = pins.find(p=>p.ref===(hover ?? selected));
   const [x,y] = pin ? project(view,pin.at) : [0,0];
   return <div class="bp-face bp-space">
-    <canvas ref={canvas} tabIndex={0} aria-label={drawing.label+' in 3D. Arrow keys turn it.'}/>
+    <canvas ref={canvas} tabIndex={0}
+      onPointerMove={e=>point(e.buttons ? null : pick(view,pins,[e.offsetX,e.offsetY]))}
+      onPointerLeave={()=>point(null)} onPointerDown={()=>point(null)}
+      onKeyDown={()=>point(null)} onWheel={()=>point(null)} aria-label={drawing.label+' in 3D. Arrow keys turn it.'}/>
     {!ready && <span role="status">Loading the 3D board…</span>}
     {ready && pin && <svg aria-hidden="true">
       {pins.filter(p=>p.group===pin.group).map(p=>{
         const [cx,cy] = project(view,p.at);
         return <circle key={p.ref} cx={cx} cy={cy} r={p===pin?10:5} class="bp-mark"/>;
       })}
-      <text style={{fontSize:'15px'}} x={x} y={y-18}>{pin.name}</text>
+      <text style={{fontSize:'15px'}} x={Math.min(view.width-28,Math.max(28,x))} y={y<34?y+28:y-18}>{pin.name}</text>
     </svg>}
   </div>;
 }
