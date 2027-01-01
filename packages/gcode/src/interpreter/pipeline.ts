@@ -27,7 +27,10 @@ export function executeStep(ctx: InterpreterContext, { i, has, params, src, n, a
     ctx.flags[i] = (ctx.flags[i] as number) | LINE_FLAG.NOT_DRAWN;
     return;
   }
+  recordOffsets(ctx, has, axisWords);
+  ctx.notes.select(src, params.get('T'), has('M6') && ctx.job.manualToolChange);
   applyActions(ctx, { has, params, axisWords, src, n, i, letters });
+  if (line.barrier) ctx.notes.stop();
   recordPause(ctx, { codes, line, src, n, i });
   recordEnd(ctx, { codes, last, src, n });
   if (ctx.uncertain) ctx.flags[i] = (ctx.flags[i] as number) | LINE_FLAG.UNCERTAIN;
@@ -44,4 +47,9 @@ interface ExecuteStepInput {
   letters: Set<string>;
   line: SentLine;
   last: boolean
+}
+
+function recordOffsets(ctx: InterpreterContext, has: ExecuteStepInput['has'], words: ExecuteStepInput['axisWords']) {
+  if (has('G92.1') || has('G92.2') || has('G49')) ctx.notes.clearZ();
+  if (has('G92.3') || (words.has('Z') && (has('G92') || has('G43.1')))) ctx.notes.shiftedZ();
 }

@@ -90,6 +90,8 @@ export function setTemporaryOffset(ctx: ModelContext, { axisWords, units }: SetT
     const a = w.letter as Axis;
     const sc = offsetScale(ctx, a, units);
     const value = sc === null ? null : w.value * sc;
+    // Right after a tool change the offset comes from where the user jogged Z to, which is not in the file.
+    if (a === 'Z' && ctx._zJogged) ctx.machine.Z = null;
     const m = ctx.machine[a];
     const wo = ctx.wcs === null ? null : ctx.wcsOffsets[ctx.wcs][a];
     const t = ctx.toolOffset[a];

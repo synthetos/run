@@ -18,7 +18,8 @@
   min-height: 62px; padding: 0 14px; border-top: 1px solid var(--rule);
 }
 .job-work-panel :is(.job-step-actions, .ready-buttons) button { min-height: 36px; text-align: center; }
-.job-work-panel :is(.job-step-actions, .ready-buttons) button.primary {
+/* Next keeps its place and size while it is not blue. */
+.job-work-panel :is(.job-step-actions, .ready-buttons) button:is(.primary, [data-action="job-step-next"]) {
   margin-left: auto; min-height: 40px; min-width: min(164px, 65%);
   font: 600 14px/1.25 var(--sans);
 }

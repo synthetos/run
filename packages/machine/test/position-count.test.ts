@@ -1,5 +1,5 @@
 /** The position count on its own (positionCount.ts), and that no ordinary way to 0, 0, 0 reads as a restart. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mergedRecords, type SessionState } from '../src/index.ts';
 import {
   COUNT_TRUSTED, countFromFlags, doubtCount, heartbeatRestarted, lastLook, recallCount, restartedInSilence, runningTimeRead, setByHand, zeroRecord,
@@ -108,14 +108,19 @@ it('on the same connection a position other than 0, 0, 0 proves it, and less run
   expect(after(60, HOUR + 60, { check: 'refused' })).toEqual(UNPROVEN);
 });
 
-it('a silence: less running time is a restart; anything else settles the look and keeps the time', () => {
-  const silence = (up: unknown) => {
-    const t = tx({ ...SEEN, epoch: 2, look: true });
-    return [restartedInSilence(t, up, 60_000), t.s.positionCount.look, t.s.positionCount.up];
+it('a silence: less running time is a restart, more settles the look, and none is asked for once more', () => {
+  const silence = (up: unknown, look: true | 'again' = true) => {
+    const requireOwnPositionCheck = vi.fn();
+    const t = Object.assign(tx({ ...SEEN, epoch: 2, look }), { requireOwnPositionCheck });
+    const restarted = restartedInSilence(t, up, 60_000);
+    return [restarted, t.s.positionCount.look, t.s.positionCount.up, t.s.positionCount.zeros, requireOwnPositionCheck.mock.calls.length];
   };
-  expect(silence(5)).toEqual([true, true, HOUR]);
-  expect(silence(HOUR + 60)).toEqual([false, undefined, HOUR + 60]);
-  expect(silence(undefined)).toEqual([false, undefined, HOUR]);
+  expect(silence(5)).toEqual([true, true, HOUR, {}, 0]);
+  expect(silence(HOUR + 60)).toEqual([false, undefined, HOUR + 60, {}, 0]);
+  expect(silence(undefined)).toEqual([false, 'again', HOUR, {}, 0]);
+  expect(silence(5, 'again')).toEqual([true, 'again', HOUR, {}, 0]);
+  expect(silence(HOUR + 60, 'again')).toEqual([false, undefined, HOUR + 60, {}, 0]);
+  expect(silence(undefined, 'again')).toEqual([false, undefined, HOUR, open('doubt'), 1]);
 });
 
 it('a system that was not read can be any: Start and Go to zero are held by a zero that is open in one of them', () => {

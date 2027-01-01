@@ -5,8 +5,8 @@ import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts'
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState, RestoreEnded, ZeroReport } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
-import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, OfCycle, PendingRead, ProbeProgress, ReadValue, StopUnderFault } from './readTypes.ts';
-import type { ToolZeroState } from './toolZeroTypes.ts'; import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
+import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, OfCycle, PendingRead, PositionReads, ProbeProgress, ReadValue, StopUnderFault } from './readTypes.ts';
+import type { JobZero, ToolZeroState } from './toolZeroTypes.ts'; import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts'; import type { LiftContext, LiftSettingEvent, StopSource } from './stopLift/types.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
@@ -155,7 +155,7 @@ export interface ClassificationInfo {
  * Pause, Stop job or an alarm.
  */
 export interface TypedMoveNotice {
-  readonly kind: 'done' | 'refused' | 'confirm' | 'lowZ' | 'stopped';
+  readonly kind: 'done' | 'refused' | 'confirm' | 'lowZ' | 'stopped'; readonly unsent?: true;
   readonly line: string;
   readonly text: string;
   readonly at: number;
@@ -190,7 +190,7 @@ export interface SessionNotices extends FaultNotices, ConnectionNotices {
    * Phase 2 (SAFETY §4.4, §4.5b): the last motion result in plain words, decided from polled state only
    * ("Paused", "Stopped: queue cleared, spindle and coolant off", "Resumed", or why a move ended).
    */
-  readonly motion?: { readonly outputWarning?: true; readonly outputsPending?: true; readonly kind: 'paused' | 'stopped' | 'resumed' | 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
+  readonly motion?: { readonly unsent?: true; readonly outputWarning?: true; readonly outputsPending?: true; readonly kind: 'paused' | 'stopped' | 'resumed' | 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
   /**
    * How this link's machine position was last established, for the words only (first-time walk 2026-11-08, S2):
    * `homing` after a homing cycle read back with X, Y and Z homed, `hand` after a G28.3 (set machine position)
@@ -340,7 +340,7 @@ export interface JobReportSummary extends ToolReport, ZeroReport {
 
 export type LoadFinished = LoadResult<Pick<JobState, 'lines' | 'secondsFrom' | 'startModes'> & { report: NonNullable<JobState['report']> }>;
 
-export interface JobState extends LoadSource, JobLocationState, JobHold {
+export interface JobState extends LoadSource, JobLocationState, JobHold, JobZero {
   readonly phase: JobPhase;
   /** The sanitised lines, frozen (SAFETY §4.7 single source of truth). Empty until sanitised. */
   readonly lines: readonly SentLine[];
@@ -468,7 +468,7 @@ export type PolledValues = Readonly<Required<Pick<PollCycle, 'stat' | 'hold' | '
 export interface DwellWait { readonly durationMs: number; readonly until: number | null }
 
 /** The reducer's whole state. Plain, frozen data. */
-export interface SessionState extends ConnectionMemory {
+export interface SessionState extends ConnectionMemory, PositionReads {
   readonly rotary?: RotaryBinding;
   /** Accepted G4 durations not yet discharged by a conservative resting interval. */
   readonly dwellWait?: DwellWait | null;

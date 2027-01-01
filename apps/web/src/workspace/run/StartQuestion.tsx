@@ -17,7 +17,7 @@ import { Details } from './ChoiceModal.ts';
 import { tickText } from './runCopy.ts';
 import type { PanelState as RunState } from './runPanelState.ts';
 import { TravelModal } from './TravelModal.tsx';
-import { setWorkZeroFirst } from './zeroFirst.ts';
+import { selectSystemFirst, setWorkZeroFirst } from './zeroFirst.ts';
 
 /** `start`: Start itself (startJob.ts), with the travel finding that was answered, or null. */
 export type PanelState = RunState & { readonly start: (travel: string | null) => void };
@@ -77,7 +77,8 @@ export function startQuestion(panel: PanelState, onHome: () => void): ComponentC
     onZero: () => {
       setModal(null);
       // Wait for the dialog to release inert and restore its opener.
-      requestAnimationFrame(() => setWorkZeroFirst());
+      const system = ask.kind === 'past' ? ask.select : null;
+      requestAnimationFrame(() => system ? selectSystemFirst(system) : setWorkZeroFirst());
     },
     onStart: () => panel.start(ask.text),
     onCancel,

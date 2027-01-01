@@ -161,11 +161,22 @@ function zerosSince(s: SessionState, { verdict, up, at }: { readonly verdict: Ve
   return last && since === 'unknown' ? opened(zeros, ZERO_AXES, 'doubt') : zeros;
 }
 
-/** The answer after a silence on this connection. True when the board restarted in it; else nothing was lost. */
-export function restartedInSilence(t: CountTx, value: unknown, at: number): boolean {
+/**
+ * The answer after a silence on this connection. True when the board restarted in it. Every board that has a running
+ * time answers with it (450.07 to 450.09 runtime.c:193), so without one the line was damaged on the way: it is asked
+ * once more, and then the position is in doubt.
+ */
+export function restartedInSilence(t: CountTx & { requireOwnPositionCheck(): void }, value: unknown, at: number): boolean {
   const up = seconds(value);
+  const { look, zeros } = t.s.positionCount;
   if (byRunningTime(looked(t.s.positionCount), up, at) === 'restarted') return true;
-  patch(t, { look: undefined, ...(up === undefined ? {} : { up, at }) });
+  if (up !== undefined) patch(t, { look: undefined, up, at });
+  else if (look !== 'again') patch(t, { look: 'again' });
+  else {
+    patch(t, { look: undefined, zeros: opened(zeros, ZERO_AXES, 'doubt') });
+    if (t.s.base.startsWith('IDLE_')) t.set({ base: 'CONNECTED_UNKNOWN' });
+    t.requireOwnPositionCheck();
+  }
   return false;
 }
 

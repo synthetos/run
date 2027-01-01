@@ -17,6 +17,7 @@ export { EVENT, EVENT_FLAG, NO_EVENT_TOOL, EventRecorder, emptyTape, tapeBuffers
 export type { EventTape } from './events.ts';
 export { emptyFrames, nextG92Line, programToPath } from './frames.ts';
 export type { ProgramFrames } from './frames.ts';
+export { fileNotes, type FileNote, type FileFacts, type NoteBoard } from './fileNotes.ts';
 export type { CutSystems } from './cutSystems.ts';
 export { KIND, LINE_FLAG } from './types.ts';
 export type { Box, EndModal, Finding, FindingSeverity, InterpretOptions, JobAnalysis, JobStats, TimingModel } from './types.ts';

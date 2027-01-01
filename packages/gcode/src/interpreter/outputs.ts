@@ -65,6 +65,7 @@ export function recordEnd(ctx: InterpreterContext, { codes, last, src, n }: Reco
 
 /** M2/M30 (@cite EN canonical_machine.c:2174-2214): G92.1, default system, plane, units, G90, G80; outputs per dialect. */
 export function programEnd(ctx: InterpreterContext): void {
+  if (ctx.job.toolOffsetEndsWithProgram) ctx.tool = zero();
   ctx.g92 = { offsets: zero(), active: false };
   ctx.wcs = ctx.defaults.wcs;
   ctx.cuts.end();

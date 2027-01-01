@@ -174,6 +174,7 @@ export interface PreviewResult {
    * (gcode frames.ts): one entry per offset change. Independent of drawing detail.
    */
   readonly frameTable: ProgramFrames;
+  readonly fileNotes: import('@synthetos/gcode').FileFacts;
   /** Which work systems the file cuts in (gcode cutSystems.ts): the zero Run compares and names (workspace/cutZero.ts). */
   readonly cutSystems: CutSystems;
   /** The tool changes by file line and the first cut (gcode `toolChanges`): which tool the 3D marker shows. Display only. */
@@ -247,7 +248,7 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
   const optionalStop = request.optionalStop === true;
   const sanitized = sanitizeJob(text, dialect, { motion: OFFLINE_MOTION, start, optionalStop });
   onProgress?.({ phase: 'interpret' });
-  const analysis = interpretJob(sanitized, dialect, { start, optionalStop });
+  const analysis = interpretJob(sanitized, dialect, { start, optionalStop, assumedPosition: true });
   onProgress?.({ phase: 'pack' });
   const sourceLines = sentSourceLines(sanitized);
   const segments = previewSegments(analysis);
@@ -272,6 +273,7 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
       routineLines: shown.routineLines,
       sourceLines,
       frameTable: analysis.frameTable,
+      fileNotes: analysis.fileNotes,
       cutSystems: analysis.cutSystems,
       tools: unnamedChanges(toolChanges(sanitized.lines, analysis)),
       // Play preview needs them only where the file is drawn.

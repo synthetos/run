@@ -53,5 +53,5 @@ export function typedAlarmed(t: NoticeTx, ctx: MotionCtx, at: number): void {
 export function typedCheckTimedOut(t: NoticeTx, ctx: MotionCtx, at: number): void {
   /* c8 ignore next -- a typed motion always carries its line */
   if (ctx.typed === undefined) return;
-  typedNotice(t, { kind: 'refused', line: ctx.typed.line, text: TYPED_TEXT.noAnswer, at });
+  typedNotice(t, { kind: 'refused', unsent: true, line: ctx.typed.line, text: TYPED_TEXT.noAnswer, at });
 }

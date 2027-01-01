@@ -126,7 +126,7 @@ function boardRefusal(s: SessionState, j: JobState): Decision | null {
 }
 
 function startBusy(s: SessionState): boolean {
-  return s.positionCount.look === true || s.motion !== null || s.rxm.step !== null || s.queue.length > 0 || s.expected.some((e) => !e.late) || s.writing !== null;
+  return s.positionCount.look !== undefined || s.motion !== null || s.rxm.step !== null || s.queue.length > 0 || s.expected.some((e) => !e.late) || s.writing !== null;
 }
 
 function confirmStart(s: SessionState, j: JobState, confirm: Extract<SessionIntent, { intent: 'startJob' }>['confirm']): Decision | null {

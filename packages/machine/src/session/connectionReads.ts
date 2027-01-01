@@ -33,7 +33,7 @@ function firstRead(s: SessionState, token: string): boolean {
  */
 export function connectionReads(s: SessionState): ReadsRunning | null {
   if (s.reports.phase === 'seeding' || s.reports.phase === 'configuring') return 'setup';
-  if (s.positionCount.look === true) return 'read';
+  if (s.positionCount.look !== undefined) return 'read';
   const reads = s.queue.filter((q) => q.purpose === 'request' && !SHORT.has(q.token));
   if (reads.length === 0) return zeroUnread(s);
   return reads.some((q) => firstRead(s, q.token)) ? 'setup' : 'read';

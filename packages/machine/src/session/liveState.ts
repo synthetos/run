@@ -160,8 +160,8 @@ export interface PositionCount extends ZeroState {
   readonly rest?: LiveState['mpo'] | undefined;
   /** `pending`: a position check began and the count is not proven yet; `refused`: it is not, or cannot be. */
   readonly check?: 'pending' | 'refused' | undefined;
-  /** A silence has ended: the running time is read before anything starts (afterSilence.ts). */
-  readonly look?: true | undefined;
+  /** A silence has ended: the running time is read before anything starts (afterSilence.ts). `again`: refused once. */
+  readonly look?: true | 'again' | undefined;
 }
 
 /** What the session keeps for one connection. */

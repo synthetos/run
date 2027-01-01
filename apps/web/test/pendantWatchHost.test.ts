@@ -505,7 +505,8 @@ it.each([
   {local:true,offer:5,features:0},
   {local:true,offer:37,features:32},
   {local:false,offer:5,features:5},
-])('selects $features for offer $offer (computerApproved $local)',async({local,offer,features})=>{
+  {local:false,offer:37,features:37},
+])('selects $features for offer $offer (computerApproved $local), and the room grant only without control',async({local,offer,features})=>{
   const {owner,book,controller,held}=fixture();
   const pc=await generate(),mobile=await generate();
   await book.create(pc);
@@ -528,6 +529,10 @@ it.each([
     ws.onmessage!({data:'peer-joined'});
     expect(await client.read()).toMatchObject([{id:82,n:2}]);
     expect(page).toHaveBeenCalledTimes(local?0:1);
+    // A controlling phone gets its grants from the machine alone. The room's own would take jogging away again.
+    host.publish(await firstReport(0),0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(((await client.read())[0] as {id:number}).id).toBe(features & 1?71:68);
   }finally{host.close();controller.abort();await held;}
 });
 

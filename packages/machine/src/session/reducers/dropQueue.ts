@@ -6,7 +6,7 @@
  * press and of a tool change, and the closing lines of a Stop job; after a FAULT see `offsAfterFault`. While the board
  * is being identified nothing stays: only `!` may go to a board that is not classified.
  */
-import { endPendingChange } from '../changeReceipt.ts';
+import { endPendingChange, failReadback } from '../changeReceipt.ts';
 import { orphanStopAfter } from '../faultStop.ts';
 import { noteOffMissed, takeBackOutputs } from '../outputsDropped.ts';
 import type { FaultCause, PendingRead, SessionState } from '../types.ts';
@@ -55,7 +55,8 @@ export function endPresses(t: Tx, at: number): void {
 function tellOwners(t: Tx, dropped: readonly PendingRead[], why: { readonly missed: PendingRead; readonly at: number }, deps: ReducerDeps): void {
   const { missed, at } = why;
   settingsDropped(t, dropped, missed, deps);
-  if (dropped.some((q) => q.receipt !== undefined)) endPendingChange(t, at);
+  const unread = dropped.find((q) => q.receipt !== undefined);
+  if (unread !== undefined) failReadback(t, unread, at);
   deps.features.onPressDropped?.(t, dropped, missed, at);
 }
 

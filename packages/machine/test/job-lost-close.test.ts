@@ -59,7 +59,7 @@ it('permits disconnect after all closing answers are lost',async()=>{
 it('keeps the normal stop timing and bytes',async()=>{
   const {tail,at}=await stopped([]);
   expect(tail()).toEqual(['!','%',...closing]);
-  expect(at.map(t=>Math.round(t*1000))).toEqual([203833,207792,211792]);
+  expect(at.map(t=>Math.round(t*1000))).toEqual([203847,207806,211806]);
 });
 it.each(['M2','M30'])('normal %s ends without a separate closing sequence',async end=>{
   const h=await jobHarness();

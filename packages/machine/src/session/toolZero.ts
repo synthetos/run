@@ -1,11 +1,12 @@
 /**
  * Where Z zero goes at a manual tool change (SAFETY H74): to the coordinate system whose Z zero the file moves by up to
  * the next tool change, which need not be the one active at the stop. When the file uses more than one, one zero cannot
- * be right for all of them: refused at the press, with nothing changed.
+ * be right for all of them: refused at the press, with nothing changed. The same when the file sets Z itself after the
+ * change (the tool length, or the saved offset): the zero would hold only up to that line.
  *
  * This is the G-code rule, the same for every board. How a board writes and reports the offset: toolZeroBoard.ts.
  */
-import type { Wcs } from '@synthetos/safety';
+import type { Wcs, ZeroSetByFile } from '@synthetos/safety';
 import { activeSystem } from './motion/model.ts';
 import { offsetsSince, offsetToken, positionIn } from './toolZeroBoard.ts';
 import type { ToolZeroView } from './toolZeroTypes.ts';
@@ -27,12 +28,16 @@ export function zeroSystem(s: SessionState): number | null {
 /** Why Z cannot be zeroed at this tool change, or null. */
 export function zeroRefusal(s: SessionState): string | null {
   const systems = systemsAhead(s);
-  return systems.length < 2 ? null : `The file uses ${named(systems)} after this tool change, so Z can't be zeroed here.`;
+  if (systems.length > 1) return `The file uses ${named(systems)} after this tool change, so Z can't be zeroed here.`;
+  const setBy = changeAt(s)?.zSetBy;
+  return setBy === undefined ? null : setByFile(setBy);
 }
 
-function systemsAhead(s: SessionState): readonly Wcs[] {
-  return s.job?.phase === 'toolChange' ? s.job.toolChange?.zSystems ?? [] : [];
-}
+export const setByFile = ({ line, code }: ZeroSetByFile): string => `The file sets Z itself after this tool change (${code}, line ${line}), so Z can't be zeroed here.`;
+
+const changeAt = (s: SessionState): JobState['toolChange'] => (s.job?.phase === 'toolChange' ? s.job.toolChange : null);
+
+const systemsAhead = (s: SessionState): readonly Wcs[] => changeAt(s)?.zSystems ?? [];
 
 /** The offsets the page needs to show the position in a system that is not active; read once the card is there. */
 export function toolZeroReads(s: SessionState): readonly string[] {

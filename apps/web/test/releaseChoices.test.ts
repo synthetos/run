@@ -68,3 +68,15 @@ it('omits releases below the catalog minimum from the public update and wizard p
   expect(html).toContain('Update to 450.07');
   expect(html).toContain('Other versions');
 });
+
+it('keeps the installation refusal available by mouse and touch when a file is open', async () => {
+  const item = {...row,sha256:'a'.repeat(64),unavailable:null};
+  const verdict = await verifyFirmwareReleases({format:'synthetos-run/github-releases@1',releases:[item]}, {environment:'staging',now:new Date()});
+  if (!verdict.ok) throw Error('bad fixture');
+  const blocked = 'Something else is in progress: a move, a job or a settings write.';
+  const html = renderToString(h(OtherVersions,{featured:null,current:450.11,minimum:null,rows:verdict.releases.boards[0]!.releases,
+    releases:{enabled:true,blocked} as Choices}));
+  expect(html).toContain('title="'+blocked+'"');
+  expect(html).toContain('class="fine fw-install-reason">'+blocked);
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>Install again/);
+});

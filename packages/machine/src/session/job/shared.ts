@@ -38,9 +38,12 @@ export function queue(t: JobLayerTx, entry: PendingRead): void {
 /**
  * A realtime byte of the job layer. The job's `~` is checked against `jobLine` (allowed in RUNNING): the base is
  * RUNNING again in the transition that asks for it, and the byte is written right after.
+ *
+ * Only `~` can release a dwell. A `!` starts none, and goes out at every poll until the pause is confirmed: restarting
+ * the dwell wait with it would keep the job pausing for ever. A hold that is taken restarts it by itself (dwell.ts).
  */
 export function writeRealtime(t: JobLayerTx, name: 'feedhold' | 'resume', intent: Intent): void {
-  restartDwellWait(t);
+  if (name === 'resume') restartDwellWait(t);
   const realtime = dialect(t.s).realtime;
   const byte = name === 'feedhold' ? realtime.feedhold.byte : realtime.resume.byte;
   t.set({ sent: { ...t.s.sent, realtime: t.s.sent.realtime + 1 } });
