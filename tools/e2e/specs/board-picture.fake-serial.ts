@@ -153,7 +153,7 @@ test('while identifying there is no guess at a picture',async ({page})=>{
     scope.__RUN_FAKE_SERIAL__.next={start:'boot',bootMs:10000};
   });
   expect(await request(worker,{v:3,kind:'open',port:PORT})).toMatchObject({ok:true});
-  await expect(page.locator('.bp-empty')).toContainText('Board version not read');
+  await expect(page.locator('.board-canvas[role=status]')).toHaveText('Reading the board…');
   await expect(page.locator('[data-pin]')).toHaveCount(0);
   for(const size of [desktop,mobile]) {
     await page.setViewportSize(size);
