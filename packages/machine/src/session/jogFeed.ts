@@ -1,3 +1,4 @@
+import type { Shifted } from './liveState.ts';
 import type { ReadValue } from './readTypes.ts';
 
 export type JogAxis = 'x' | 'y' | 'z' | 'a';
@@ -23,6 +24,12 @@ export interface JogContext {
   readonly positionKnown?: true;
   /** `change`: G92 as read before the press. A read answered while the change runs may already show the new one. */
   readonly temporaryBefore?: ReadValue | undefined;
+  /** `change`, a Set zero: `G92.1` goes before its line (clearFirst.ts). `done`: the board took it. */
+  readonly clearFirst?: 'due' | 'done';
+  /** `change`: the `G92.1` once a job was stopped. Nobody pressed it. */
+  readonly afterStop?: true;
+  /** `change`, a Set zero under a G92: what was kept before it, should the board not take it (shiftedZeros.ts). */
+  readonly before?: { readonly shifted: Shifted };
 }
 
 export type JogIntent =

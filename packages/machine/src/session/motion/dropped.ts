@@ -7,6 +7,7 @@
  * way a refused line ends it, so only its closing line goes out, once the board is at rest (SAFETY §4.5b).
  */
 import { TYPED_TEXT, typedNotice } from '../typedNotice.ts';
+import { zeroNotTaken } from '../positionCount.ts';
 import { NOT_VERIFIED } from '../remainingMove.ts';
 import { afterHold } from '../typedPieces.ts';
 import { PLAIN_UNSENT, unsentText, type UnsentWords } from '../unanswered.ts';
@@ -42,7 +43,7 @@ function endPress(t: MotionTx, dropped: readonly PendingRead[], missed: PendingR
   if (ctx.phase === 'hold' || ctx.phase === 'held') return heldBack(t, ctx, lost);
   if (lost.length > 0 && unsent(ctx, lost)) return endUnsent(t, ctx, at, unsentText(t.s, dropped, missed, wordsFor(ctx)));
   if (ctx.phase !== 'feed' && ctx.phase !== 'drain') return;
-  if (lost.length === 0 && goesOn(t, ctx, missed)) return;
+  if (goesOn(t, ctx, lost, missed)) return;
   setMotion(t, { steps: [], confirmed: 0, refusal: TYPED_TEXT.stopped });
   // Go to zero drains: the step it sent last may finish, and the closing line follows. A jog or a typed move is held,
   // as when the board refuses one of its pieces.
@@ -54,8 +55,10 @@ function wordsFor(ctx: MotionCtx): UnsentWords {
   return ctx.op === 'change' || ctx.op === 'home' ? PLAIN_UNSENT : TYPED_TEXT;
 }
 
-/** Nothing of the press was dropped. False when the unanswered line was one of its own and more of it would follow. */
-function goesOn(t: MotionTx, ctx: MotionCtx, missed: PendingRead): boolean {
+/** False when a line of the press was dropped, or the unanswered line was one of its own and more of it would follow. */
+function goesOn(t: MotionTx, ctx: MotionCtx, lost: readonly PendingRead[], missed: PendingRead): boolean {
+  // A zero dropped behind its G92.1 (clearFirst.ts): the read-back shows that it was not written.
+  if (lost.length > 0) return ctx.clearFirst !== undefined;
   if (!owns(missed)) return true;
   // lostTravel owns even the final travel line. A missed setup must
   // stop before travel. Only a change can be settled by its read-back.
@@ -94,6 +97,7 @@ function endUnsent(t: MotionTx, ctx: MotionCtx, at: number, text: string): void 
   t.cancel('motion');
   if (ctx.op === 'typed') return typedNotice(t, { kind: 'refused', unsent: true, line: (ctx.typed as TypedMoveCtx).line, text, at });
   if (ctx.op === 'jog' || ctx.op === 'goToZero') return unsentMessage(t, text, at);
+  zeroNotTaken(t, ctx.before);
   t.set({ notices: { ...t.s.notices, change: { kind: 'refused', unsent: true, text, at } } });
   if (ctx.op === 'home') readBack(t, ['hom', 'home']);
 }

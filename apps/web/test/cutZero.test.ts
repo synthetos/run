@@ -317,11 +317,19 @@ describe('a tool length of 2 mm kept from the last job (WZ-4)', () => {
   });
 });
 
-it('zeroed while a temporary offset was in force: after the M30 of a job nothing is compared (WZ-8)', async () => {
+it('zeroed while a temporary offset was in force: the zero takes it away, so the M30 of a job moves nothing', async () => {
   const r = await rig(G54);
   await r.ask({ intent: 'tempOffset', axes: ['x'] });
   await r.zero('x', 'y', 'z');
   expect(r.setHere()).toBe(true);
+  await r.run();
+  expect(r.setHere()).toBe(true);
+  expect(r.against(HERE)).toMatchObject({ state: 'match' });
+});
+
+it('a temporary offset set after the zero: after the M30 of a job nothing is compared (WZ-8)', async () => {
+  const r = await rig(G54);
+  await r.ask({ intent: 'tempOffset', axes: ['x'] });
   await r.run();
   // The M30 took the temporary offset away: X zero is at -3 again, and `ofs` still prints 50.
   expect(r.setHere()).toBe(false);

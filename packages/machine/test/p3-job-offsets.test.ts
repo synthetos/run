@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { probeHarness, BUILD_450_02, EN_450_02_APPROVED } from './probeHarness.ts';
 import { droView } from '../src/index.ts';
+import { loseOne } from './droppedPressHarness.ts';
 import { confirmFor, jobHarness, runUntil, start, writes } from './jobHarness.ts';
 
 describe('the work offsets after a job', () => {
@@ -30,6 +31,8 @@ describe('the work offsets after a job', () => {
 
   it('stopped: the G92 the board keeps after Stop job is read back, and the readout says so', async () => {
     const h = await jobHarness({ rxm: 0 });
+    // The board keeps it only when the G92.1 after the stop did not reach it.
+    loseOne(h, (line) => line === 'G92.1');
     const moves = Array.from({ length: 30 }, (_, i) => `G1 X${String(i % 2 === 0 ? 10 : 0)} F3000`);
     await start(h, ['G21 G90', 'G0 X5', 'G92 X0', ...moves, 'M30'].join('\n'));
     await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 8);
