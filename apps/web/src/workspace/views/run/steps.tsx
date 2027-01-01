@@ -14,6 +14,7 @@ import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
 import { jobStep, uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
+import { pressGuard } from '../../pressGuard.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
 import { fileSpeedRanges } from '../../run/boardSpeed.ts';
 import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
@@ -60,7 +61,7 @@ function zeroZ(block: ReturnType<typeof currentBlock>, onZeroZ: (() => void) | u
 
 /**
  * The fixed footer while a started job is active: Pause and Stop job. At a tool change on the Run step, where the stop
- * card asks C34, Resume… takes Start's old place to their right; they do not move (first walk, finding 9). `onRunStep`
+ * card is, Resume takes Start's old place to their right; they do not move (first walk, finding 9). `onRunStep`
  * is the model when the Run step is shown, else null.
  */
 function runningFooter(ui: JobUi, stops: StopHooks, onRunStep: WorkspaceModel | null): ComponentChild | null {
@@ -75,14 +76,14 @@ function RunningFooter({ job, stops, model }: {
   const send = model?.actions.value?.job;
   const paused = job.phase === 'programStop' || job.phase === 'breakpoint';
   useEffect(() => setNote(null), [job.phase, model]);
-  const tool = job.phase === 'toolChange' && job.toolChange !== null;
+  const tool = job.phase === 'toolChange' ? job.toolChange : null;
   return <>
     {paused && send && <p role="status" class="unavailable resume-reason">{note}</p>}
     <div class="job-step-actions">
       {jobControls(stops.onPause, stops.onStopJob)}
-      {tool && send && <ToolResumeButton />}
-      {paused && send && <button type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
-        onClick={() => void send({ op:'resume', skip:false, spindleRestart:false }).then(setNote)}>Resume</button>}
+      {tool && send && <ToolResumeButton tc={tool} send={send} />}
+      {paused && send && <button key="job-resume" type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
+        {...pressGuard(true, () => void send({ op:'resume', skip:false, spindleRestart:false }).then(setNote))}>Resume</button>}
     </div>
   </>;
 }
@@ -100,10 +101,10 @@ function useReceipt(ui: JobUi, result: PreviewResult | null) {
 /** The main button, at the right: after a whole run the next file, after a stop the same file again. */
 function receiptButtons(done: boolean, onAgain: () => void): ComponentChild {
   const again = h('button', { type: 'button', class: done ? 'small' : 'primary', 'data-action':'run-again', onClick: onAgain }, 'Run again');
-  const other = h('button', { type: 'button', class: done ? 'primary' : 'small', 'data-action':'open-another', onClick: () => {
+  const other = h('button', { type: 'button', key: 'open-another', class: done ? 'primary' : 'small', 'data-action':'open-another', ...pressGuard(true, () => {
     jobStep.value = 'file';
     document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
-  } }, 'Open another file');
+  }) }, 'Open another file');
   return done ? panelFooter('run', other, again) : panelFooter('run', again, other);
 }
 

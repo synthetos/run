@@ -32,7 +32,7 @@ exports[`W and C strings > render exactly as pinned 1`] = `
   "c32": "This job starts the spindle (S12000). It starts when that line runs, without another question. Hands clear of the cutter?",
   "c33": "Skip line 4 (G1 X300) and continue? The controller refused it, so it did not run. The job continues with the next line, which may not be what the file meant.",
   "c34": "Resume with T2? Run sends the tool change line 7, returns to where the job stopped at a safe height if you moved the machine, and continues the job.",
-  "c35": "The spindle was on before the tool change and the file does not start it again. Run starts it (M3 S12000) before the job continues. Hands clear?",
+  "c35": "Resume, spindle on",
   "c36": "The machine is not homed, so soft limits may not protect it. Start only if you have checked where every axis is and that the job fits. I've checked the machine.",
   "c3negative": "Axis X will move -0.25 mm at 300 mm/min (expected 200 motor steps). Hand on E-stop?",
   "c3zero": "Axis X will move 0 mm at 300 mm/min (expected 0 motor steps). Hand on E-stop?",

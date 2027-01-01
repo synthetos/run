@@ -2,7 +2,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
-import { PORT, session, startQuestion, zigzag } from './jobFlow.ts';
+import { PORT, session, settled, startQuestion, tickAndStart, zigzag } from './jobFlow.ts';
 
 /** Every write to the simulated board, as text (as motion.fake-serial.ts reads them). */
 function writes(worker: Worker): Promise<string[]> {
@@ -135,8 +135,7 @@ for (const key of ['Enter', 'Space']) {
     await expect(page.locator('[data-job="confirm-start"]')).toHaveCount(0);
     const start = page.locator('[data-action="start-job"]');
     // A disabled button takes no focus, and the key would go elsewhere.
-    await expect(start).toBeEnabled();
-    await start.focus();
+    await (await settled(start)).focus();
     await page.keyboard.press(key);
     await expect.poll(async () => (await session(worker)).job?.phase).toBe('running');
     await expect(page.locator('[data-safety="C30"]')).toHaveCount(0);
@@ -157,8 +156,7 @@ test('a matching work zero is named without C31 when the spindle requires confir
   await expect(page.locator('[data-job="confirm-start"]')).not.toContainText('the board\'s work zero');
   await expect(page.locator('[data-safety="C31"]')).toHaveCount(0);
   // C30 names the zero in plain words; the board's numbers are under Details, and there is no C31 there.
-  await page.locator('[data-job="confirm-start-box"]').check();
-  await page.locator('[data-action="start-job"]').click();
+  await tickAndStart(page);
   const { dialog, words, cancel } = startQuestion(page);
   await expect(words).toContainText('Work zero: the machine’s work zero (G54).');
   await expect(dialog.locator('[data-safety="W5"], [data-full="attestation"]')).toHaveCount(0);

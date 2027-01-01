@@ -1,7 +1,7 @@
 import type { Decision } from '@synthetos/safety';
 import { allowed } from '@synthetos/safety';
 import { goBeforeReads } from '../afterJobReads.ts';
-import { waitsForReads, type ReadsRunning } from '../connectionReads.ts';
+import { READS_REFUSAL, waitsForReads } from '../connectionReads.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import { offActsAtOnce } from '../offAtStop.ts';
 import { carryCount } from '../positionCount.ts';
@@ -11,12 +11,6 @@ import {
 import type { ReducerDeps } from './deps.ts';
 import { goOnAfterStop, noteStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
-
-const READS_REFUSAL: Readonly<Record<ReadsRunning, readonly [reason: string, remedy: string]>> = {
-  setup: ['The connection is still being set up.', 'Wait a moment.'],
-  read: ['Wait a moment.', ''],
-  silent: ['No status from the machine.', 'Wait for it to answer.'],
-};
 
 function startsMotionDuringLoad(request: SessionIntent): boolean {
   return request.intent === 'home' || request.intent === 'goToZero' || request.intent === 'jog' || request.intent === 'typedMove'

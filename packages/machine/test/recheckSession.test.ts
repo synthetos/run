@@ -94,6 +94,30 @@ it('carries confirmed spindle restart through changed-Z replay', async () => {
   expect(writes(h).slice(from).some(line => line.includes('M3 S12000'))).toBe(true);
 });
 
+it('a second Resume is refused during the check, on the way back and after it: the job goes on once', async () => {
+  const file = text.replace('G1 Z5', 'M3 S12000\nG1 Z5');
+  const { s, tasks, reply, h, from } = await parked('resume', file, true);
+  const again = () => s.request({ intent: 'resume', spindleRestart: true });
+  while (tasks.length) {
+    expect(again()).toMatchObject({ allowed: false, reason: 'Run is checking the file.' });
+    tasks.shift()!();
+  }
+  expect(await reply).toEqual({ allowed: true });
+  const phases = new Set<string | undefined>();
+  for (let ms = 0; ms < 1500; ms += 1) {
+    phases.add(s.state.job?.phase);
+    expect(again().allowed).toBe(false);
+    await h.run(1);
+  }
+  expect([...phases]).toEqual(['resuming', 'running']);
+  const sent = writes(h).slice(from);
+  expect(sent.filter((line) => line.endsWith('M6'))).toHaveLength(1);
+  expect(sent.filter((line) => /\bM3\b/.test(line))).toEqual(['M3 S12000']);
+  const numbers = jobLines(h, from).map((line) => line.split(' ')[0]);
+  expect(numbers.length).toBeGreaterThan(10);
+  expect(new Set(numbers).size).toBe(numbers.length);
+});
+
 for (const phase of ['start', 'resume'] as const) {
   it.each(['feedhold', 'stopJob'] as const)(`cancels ${phase} on %s even with the next slice posted`, async intent => {
     const { s, tasks, h, reply, from } = await parked(phase);

@@ -12,6 +12,7 @@ import { JOB_LIMITS } from './limits.ts';
 import { pauseJob } from './resume.ts';
 import { sendJobFlag } from './runtime.ts';
 import { dialect } from './shared.ts';
+import { isBreakpoint } from './spindleFollows.ts';
 
 /** Job lines still owed an answer (not late). */
 export function jobInFlight(s: SessionState): number {
@@ -24,13 +25,6 @@ export function jobInFlight(s: SessionState): number {
 export function slotRoom(s: SessionState): number {
   const free = s.job?.free;
   return free === null || free === undefined ? 0 : free - jobInFlight(s);
-}
-
-function isBreakpoint(j: JobState, index: number): boolean {
-  const line = j.lines[index] as SentLine;
-  if (!j.breakpoints.includes(line.sourceLine)) return false;
-  // Only at the first sent line of that file line (a split move is one file line).
-  return index === 0 || (j.lines[index - 1] as SentLine).sourceLine !== line.sourceLine;
 }
 
 /**

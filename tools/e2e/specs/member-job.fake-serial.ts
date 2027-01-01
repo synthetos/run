@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.ts';
 import { memberPage } from './memberFixture.ts';
-import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, press, session, start, zigzag } from './jobFlow.ts';
 
 test('a failed session read keeps progress and Pause, Resume and Stop usable', async ({ page }) => {
   const { failedRead, change } = await memberPage(page, 'light', true);
@@ -16,7 +16,7 @@ test('a failed session read keeps progress and Pause, Resume and Stop usable', a
   await expect.poll(count).toBeGreaterThan(before);
   await page.locator('.statebar .stop-button.pause').click();
   await expect.poll(() => phase(worker)).toBe('paused');
-  await card.locator('[data-machine-control=resume]').click();
+  await press(card.locator('[data-machine-control=resume]'));
   await expect.poll(() => phase(worker)).toBe('running');
   await change('alice');
   await page.locator('.statebar [data-action=stop-job]').click();

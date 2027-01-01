@@ -14,6 +14,7 @@ import { type JobLayerTx } from './contract.ts';
 import { stepAnsweredInPause } from './earlyHold.ts';
 import { feedLimitLine } from './runtime.ts';
 import { dataSettled, job, queue, startFailed } from './shared.ts';
+import { fileStartsAt } from './spindleFollows.ts';
 import { stopUnread } from '../stopPosition.ts';
 import { toolZeroReads } from '../toolZero.ts';
 import { readStopPosition } from './readStop.ts';
@@ -168,7 +169,7 @@ export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobStat
     // The job's units and distance mode, read at rest after every line of the job was answered and before M5, so
     // they are known when the card comes (modes.ts): the last pushed report may predate the job's last mode change.
     queueModeReads(t, 'toolChange');
-    patchJob(t, { toolChange: { index: stop.index, ...tc, at: null, units: undefined, dist: undefined, stoppedAt: at } });
+    patchJob(t, { toolChange: { index: stop.index, ...tc, spindleAt: fileStartsAt(j.lines, stop.index), at: null, units: undefined, dist: undefined, stoppedAt: at } });
     turnOff(t);
     jobEvent(t, at, 'toolchange', `Tool change at line ${line}${tc.tool === null ? '' : `: T${tc.tool}`}: sending M5 and M9.`, line);
     return;

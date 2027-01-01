@@ -5,7 +5,7 @@
  */
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, phase, session, start } from './jobFlow.ts';
+import { connect, phase, session, start, tickAndStart } from './jobFlow.ts';
 import { motion } from './machineWorker.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
@@ -164,8 +164,7 @@ test('a first part without a system, on a board without switches: the travel que
   await zero(page);
   await expect(card(page)).toContainText('Write G54 at the start of the file');
   await step(page, 'run').click();
-  await page.locator('[data-job="confirm-start-box"]').check();
-  await page.locator('[data-action="start-job"]').click();
+  await tickAndStart(page);
   await page.locator('[data-action="travel-zero"]').click();
   await expect(card(page)).toContainText('Write G54 at the start of the file');
 });

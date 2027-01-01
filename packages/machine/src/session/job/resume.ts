@@ -1,5 +1,4 @@
 import {
-  c35,
   type Decision,
   type Intent
 } from '@synthetos/safety';
@@ -237,11 +236,15 @@ function appendReturnSteps(steps: { line: string; intent: Intent }[], here: Sess
   return null;
 }
 
+/** A Resume that did not come from a button that says "spindle on" (C35). */
+const notConfirmed = (line: 'M3' | 'M4', rpm: number): string =>
+  `The spindle was on before the tool change and the file does not start it again. Run starts it (${line} S${rpm}) before the job continues. Hands clear?`;
+
 function appendSpindleSteps(steps: { line: string; intent: Intent }[], tc: NonNullable<JobState['toolChange']>, request: Extract<SessionIntent, { intent: 'resume' }>): Decision | null {
   const restart = tc.spindle !== 'off' && !tc.restartsSpindle;
   if (restart) {
     if (request.spindleRestart !== true || tc.speed === null) {
-      return deny(tc.speed === null ? 'The spindle was on, but its speed is not known.' : c35({ direction: tc.spindle === 'cw' ? 'M3' : 'M4', rpm: tc.speed }), tc.speed === null ? 'Stop the job and restart it from a line that sets the speed.' : 'Confirm the spindle restart.');
+      return deny(tc.speed === null ? 'The spindle was on, but its speed is not known.' : notConfirmed(tc.spindle === 'cw' ? 'M3' : 'M4', tc.speed), tc.speed === null ? 'Stop the job and restart it from a line that sets the speed.' : 'Confirm the spindle restart.');
     }
     steps.push({ line: spindleLine(tc.spindle as 'cw', tc.speed), intent: 'resume' });
   }

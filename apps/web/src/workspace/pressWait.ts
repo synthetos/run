@@ -22,6 +22,19 @@ export function pressWait(s: Snapshot | null | undefined): string | null {
   return readsWait(s) ?? (s?.job?.phase === 'loading' ? CHECKING_FILE : null);
 }
 
+/** What Start waits for: also the rest of the open file's zero, and a change that is still being checked. */
+export const startReads = (s: Snapshot | null | undefined): keyof typeof WAITS | null => s?.startReads ?? s?.connectionReads ?? null;
+
+/** While the reports stay away the session refuses Start too. */
+export function startWait(s: Snapshot | null | undefined): string | null {
+  const reads = startReads(s);
+  if (reads !== null) return WAITS[reads];
+  return s?.overlays.includes('STALE') ? POSITION_STALE : pressWait(s);
+}
+
+/** The reason as a line beside Start, only when the wait does not end by itself. */
+export const startLine = (why: string | null): string | null => (why === POSITION_STALE ? why : null);
+
 /** The connection's reads alone: Spindle on and coolant on stay available while a file is checked. */
 export function readsWait(s: Snapshot | null | undefined): string | null {
   return s?.connectionReads ? WAITS[s.connectionReads] : null;

@@ -85,6 +85,13 @@
 .tool-steps li svg { display:inline-block; margin-left:6px; vertical-align:-3px; color:var(--ok); }
 .job-work-panel .tool-change .job-controls { display:flex; gap:8px; justify-content:space-between; align-items:center; }
 .job-work-panel .tool-change .job-controls .primary { margin-left:auto; min-height:40px; min-width:128px; }
+/* Resume stays focusable while it is off, so it is not `disabled`; it looks the same. */
+button.primary[data-action="tool-resume"][aria-disabled="true"] {
+  cursor:not-allowed; border-color:transparent; background:color-mix(in srgb, var(--blue) 22%, var(--sheet));
+  color:color-mix(in srgb, var(--blue) 70%, var(--ink));
+}
+/* The tool's name is part of its heading, and a long one wraps with it. */
+.tool-change h2 :is(.context-help, .help-trigger.help-words) { display:inline; white-space:normal; text-align:left; }
 .job-work-panel .tool-safety { margin-top:8px; }
 @container job-status (min-width: 760px) {
   .job-status-grid { grid-template-areas:"head operation operation" "resume resume resume" "wells wells wells" "bar bar bar" "facts facts controls" "msg msg msg"; }
