@@ -36,3 +36,23 @@ test('Check leads with the first blocked line and offers the picker instead of R
   await other.click();
   await (await picker).setFiles([]);
 });
+
+test('a long refused source line wraps inside Check', async ({page})=>{
+  const line='G999 X123.456 Y12.3456 Z-123.456 I123.456 J123.456 K123.456 F123.456';
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-job-step="file"]').click();
+  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({
+    name:'long.nc',mimeType:'text/plain',buffer:Buffer.from('G21 G90\n'+line+'\nM30\n'),
+  });
+  await expect(page.locator('[data-preview="file-name"]')).toHaveText('long.nc');
+  await page.locator('[data-job-step="check"]').click();
+  const code=page.locator('.blocked-file code');
+  await expect(code).toHaveText(line);
+  for(const [width,height] of [[1280,700],[390,844]] as const){
+    await page.setViewportSize({width,height});
+    expect(await code.evaluate(el=>el.scrollWidth<=el.clientWidth && el.clientHeight>46)).toBe(true);
+    const dir=process.env['RUN_VIEW_SHOTS'];
+    if(dir)await page.screenshot({path:dir+'/long-'+width+'.png',animations:'disabled'});
+  }
+});

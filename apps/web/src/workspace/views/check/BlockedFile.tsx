@@ -1,4 +1,6 @@
 /** @jsxImportSource preact */
+import { MoreArrow } from '../run/MoreRow.tsx';
+import { LaterBlocks } from './LaterBlocks.tsx';
 import { useState } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { lineText } from '../../../gcode-worker/lines.ts';
@@ -6,8 +8,7 @@ import { goToSourceLine } from '../../analysisState.ts';
 import { num } from '../../status.ts';
 
 export function blockedFile(result: PreviewResult | null) {
-  const host = typeof location === 'undefined' ? '' : location.hostname;
-  return result?.summary.blocked && ['staging.run.synthetos.com', 'localhost', '127.0.0.1', '[::1]'].includes(host);
+  return result?.summary.blocked === true;
 }
 
 export function BlockedFile({ result }: { result: PreviewResult }) {
@@ -35,10 +36,8 @@ function OtherFindings({ blocks, line }: { blocks: NonNullable<PreviewResult['su
   const count = later ? new Set(blocks.slice(1).map(f => f.line)).size : remaining;
   return <>
       <button type="button" class="link" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? '⌃' : '⌄'} More · {num(count)} {later ? (count === 1 ? 'line after it' : 'lines after it') : (count === 1 ? 'finding' : 'findings')}
+        <MoreArrow/> More · {num(count)} {later ? (count === 1 ? 'line after it' : 'lines after it') : (count === 1 ? 'finding' : 'findings')}
       </button>
-      {open && blocks.slice(1).map(f => f.line > 0
-        ? <button type="button" class="link" onClick={() => goToSourceLine(f.line, f, true)}>Line {f.line} · {f.message}</button>
-        : <p>{f.message}</p>)}
+      {open && <LaterBlocks blocks={blocks}/>}
   </>;
 }

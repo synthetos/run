@@ -17,6 +17,11 @@ interface Props {
   readonly children?: ComponentChildren;
 }
 
+export function MoreArrow() {
+  return h('svg', { viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': true },
+        h('path', { d: 'M2 5l5 5 5-5', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }));
+}
+
 export function MoreRow({ step, label, onOpen, changed = 0, children }: Props): ComponentChild {
   const choice = choices.get(step);
   const open = choice?.value.value ?? false;
@@ -26,8 +31,7 @@ export function MoreRow({ step, label, onOpen, changed = 0, children }: Props): 
       if (!open) onOpen?.(e.currentTarget);
       choice?.set(!open);
     } },
-      h('svg', { viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': true },
-        h('path', { d: 'M2 5l5 5 5-5', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 })),
+      h(MoreArrow, null),
       open ? 'Fewer' : 'More · ' + label,
       changed > 0 ? h('span', null, changed + ' changed') : null),
     h('div', { id, hidden: !open }, children));

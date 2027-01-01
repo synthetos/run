@@ -95,9 +95,12 @@
 
 .blocked-file { display:grid; gap:12px; font-size:13px; overflow-wrap:anywhere; }
 .blocked-file strong { color:var(--danger); font-size:18px; }
-.blocked-file code { white-space:pre-wrap; font:600 15px var(--mono); padding:12px; border:1px solid var(--rule); border-left:3px solid var(--danger); border-radius:4px; }
+.blocked-file code { background:transparent; white-space:pre-wrap; font:600 15px var(--mono); padding:12px; border:1px solid var(--rule); border-left:3px solid var(--danger); border-radius:4px; }
 .blocked-file p { margin:0; }
 .job-work-panel .blocked-file .link { justify-content:flex-start; padding-inline:0; white-space:normal; text-align:left; height:auto; }
-@media (max-width:650px) { .blocked-file button { min-height:44px; } }
-.blocked-file code { background:transparent; }
-@media (max-width:650px) { .blocked-file .small { justify-self:start; } }
+.blocked-file button[aria-expanded] { display:flex; align-items:center; gap:6px; }
+.blocked-file button[aria-expanded=true] svg { transform:rotate(180deg); }
+@media (max-width:650px) {
+  .blocked-file button { min-height:44px; }
+  .blocked-file .small { justify-self:start; }
+}
