@@ -211,6 +211,7 @@ export const TINYG_440: Dialect = deepFreeze<Dialect>({
     // it changes jerk at parse time as on EN, PN §9.3; PN lists it as n/a for TG, which this source corrects).
     job: {
       g53UnderG91: 'distance', toolOffsetEndsWithProgram: false,
+      controllerName: 'TinyG',
       manualToolChange: false, storedReturn: 'all',
       codes: [
         'G0', 'G1', 'G2', 'G3', 'G4', 'G10', 'G17', 'G18', 'G19', 'G20', 'G21', 'G28', 'G28.1', 'G30', 'G30.1',

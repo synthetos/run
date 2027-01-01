@@ -28,3 +28,8 @@ it.each([true, false])('resets the tool offset only if the board does (%s)', too
   resetProgram(ctx);
   expect(ctx.totalOffset('Z')).toBe(toolOffsetEndsWithProgram ? 0 : 4);
 });
+
+it('uses the selected controller name in a repair', () => {
+  const { entries } = run('$H', board({ controllerName: 'Test board' })).report;
+  expect(entries[0]?.message).toContain('a Test board post-processor');
+});

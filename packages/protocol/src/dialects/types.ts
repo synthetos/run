@@ -343,6 +343,8 @@ export interface DialectGcode {
  * only this data: it has no `if (dialect)` branches (RUN_PLAN §5.1 rule 4).
  */
 export interface DialectJobGcode {
+  /** Short name used in file findings. */
+  readonly controllerName: string;
   /** Whether the host stops for a manual tool change at M6. */
   readonly manualToolChange: boolean;
   /** G53 under G91. Distance interpretation is refused. Leave job null until verified. */

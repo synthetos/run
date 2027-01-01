@@ -100,7 +100,7 @@ export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialec
   for (const raw of physicalLines(lines)) {
     yield;
     if (raw === undefined) continue;
-    const line = yield* parseJobLine(raw, ++lineNo, commentRule, add);
+    const line = yield* parseJobLine(raw, ++lineNo, { commentRule, name: job.controllerName }, add);
     if (line !== undefined) yield* plan.append(line);
   }
 

@@ -50,7 +50,7 @@ export class JobPlan {
     const analysis = yield* analyzeLine(model, words);
     for (const f of analysis.findings) {
       yield;
-      add(lineNo, yield* spacedCode(f, code, words, lineNo));
+      add(lineNo, yield* spacedCode(f, code, words, { lineNo, name: this.#job.controllerName }));
     }
     if (!analysis.ok) return;
     if (analysis.extent !== null) extents.push({ line: lineNo, extent: analysis.extent });
@@ -188,7 +188,7 @@ export class JobPlan {
       if (c.origin === 'split') {
         add(c.sourceLine, { severity: 'block', rule: 'split-impossible', message: `a sub-segment of this move would be longer than ${max} bytes` });
       } else {
-        add(c.sourceLine, { severity: 'block', rule: 'too-long', message: `longer than ${max} bytes with its line number: TinyG would reject or truncate it` });
+        add(c.sourceLine, { severity: 'block', rule: 'too-long', message: `longer than ${max} bytes with its line number: ${this.#job.controllerName} would reject or truncate it` });
       }
       let kept = 0;
       for (const item of candidates) {
