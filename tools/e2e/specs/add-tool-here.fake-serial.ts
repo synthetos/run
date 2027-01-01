@@ -67,3 +67,27 @@ for (const origin of ['check','analyze']) {
     await pictures('saved');
   });
 }
+
+import { MACHINE_WORKER_PATH, request } from './machineWorker.ts';
+import { PORT, session } from './jobFlow.ts';
+
+for (const origin of ['check','analyze']) {
+  test(`unfinished tool from ${origin} survives connecting and disconnecting`,async({page})=>{
+    const started=page.waitForEvent('worker',{predicate:w=>MACHINE_WORKER_PATH.test(new URL(w.url()).pathname)});
+    await loadFile(page);
+    const worker=await started;
+    await page.locator(origin==='check'?'[data-job-step=check]':'[data-region=rail] [data-view=analyze]').click();
+    await page.locator('[data-action=add-here]:visible').click();
+    const number=page.locator('[data-tool-field=number]');
+    await number.fill('7');
+    expect(await request(worker,{v:3,kind:'open',port:PORT})).toMatchObject({ok:true});
+    await expect.poll(async()=>(await session(worker)).reports.phase).toBe('done');
+    await expect(number).toHaveValue('7');
+    expect(await request(worker,{v:3,kind:'close'})).toMatchObject({ok:true});
+    await expect.poll(async()=>(await session(worker)).base).toBe('NOT_CONNECTED');
+    await expect(page.locator('[data-action=add-here]').first()).toBeAttached();
+    await expect(number).toHaveValue('7');
+    await page.locator('[data-action=save-tool]').click();
+    await expect(page.locator(origin==='check'?'[data-check=spindle-tool]':'[data-advisor-field=tool]')).toHaveValue('7');
+  });
+}
