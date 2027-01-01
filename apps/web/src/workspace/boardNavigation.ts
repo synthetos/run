@@ -1,3 +1,4 @@
+import { confirming, reviewOpen } from './settings/reviewState.ts';
 import { uiLevel } from './jobWorkflow.ts';
 import { signal } from '@preact/signals';
 
@@ -11,6 +12,7 @@ export const requestedPart = signal<string | null>(null);
 /** Table-only links borrow Advanced for this visit without changing the saved level. */
 export function openBoard(tab: BoardTab, part?: string): void {
   const simple = uiLevel.value.value === 'simple';
+  if (simple && part && !confirming.peek()) reviewOpen.value = false;
   requestedPart.value = simple ? part ?? null : null;
   visitTables.value = simple && !part && !['setup','overview','firmware','backups'].includes(tab);
   boardTab.value = simple && part ? 'setup' : tab;

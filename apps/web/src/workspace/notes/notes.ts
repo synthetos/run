@@ -13,7 +13,7 @@ import { dismissed } from './Dismissable.tsx';
 export type NoteLink =
   | { readonly kind: 'line'; readonly line: number; readonly label?: string }
   | { readonly kind: 'step'; readonly step: string; readonly label: string }
-  | { readonly kind: 'board'; readonly tab: BoardTab; readonly label: string }
+  | { readonly kind: 'board'; readonly tab: BoardTab; readonly part?: string; readonly label: string }
   | { readonly kind: 'view'; readonly view: string; readonly label: string }
   /** A named action a view registers while it is mounted (noteActions.ts), such as opening the Home controls. */
   | { readonly kind: 'action'; readonly action: string; readonly label: string };

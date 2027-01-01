@@ -70,12 +70,19 @@ test('a homing cycle with X, Y and Z switches is "Homed" in green', async ({ pag
   await expect(tag).toHaveAttribute('data-homed-by', 'homing');
 });
 
-test('with no homing switch set, Home says why in words and "Set up homing" opens Board → Axes (C17)', async ({ page }) => {
+test('with no homing switch set, Home says why in words and "Set up homing" opens Setup’s switch places (C17)', async ({ page }) => {
   await connectSimple(page);
   // Why is a note (Notes tab, owner 2026-11-09); "Set up homing" stays where Home is.
   await expect(page.locator('[data-note="homing-off"]')).toContainText('Home is off. No axis has a homing switch and search speed set on this board.');
   const why = page.locator('[data-home="off-reason"]');
   await why.locator('[data-action="homing-setup"]').click();
   await expect(page.locator('[data-screen="board"]')).toBeVisible();
-  await expect(page.locator('[data-board-tab="axes"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-board-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.locator('.bs-panel')).toContainText('Where is the switch?');
+    await expect(page.locator('.bs-ends button[aria-label="X min"]')).toBeVisible();
+  }
+  await page.locator('.bs-ends button[aria-label="X min"]').click();
+  await expect(page.locator('.bs-panel')).toContainText('Homing');
 });

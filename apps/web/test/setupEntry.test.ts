@@ -28,15 +28,20 @@ it('Simple offers Setup, Firmware and Backups and counts all drafts including ta
   expect(tabs()).toContain('setup');
 });
 
-it('a homing speeds link opens the Axes table for one visit without changing Simple',()=>{
+it('Set up homing opens the switch places in Simple and the Axes table in Advanced',()=>{
   const button = one(root(h(HomingOffNote, {})), byAttr('data-action', 'homing-setup'));
   (button.props['onClick'] as () => void)();
   expect(viewRequest.value).toBe('board');
   expect(uiLevel.value.value).toBe('simple');
+  expect(boardTab.value).toBe('setup');
+  expect(requestedPart.value).toBe('switch');
+  expect(tabs()).toContain('setup');
+  uiLevel.set('advanced');
+  (button.props['onClick'] as () => void)();
+  expect(requestedPart.value).toBeNull();
   expect(boardTab.value).toBe('axes');
   expect(tabs()).toContain('axes');
-  visitTables.value=false;
-  expect(tabs()).toContain('setup');
+  expect(visitTables.value).toBe(false);
 });
 
 it('a motor link requests the part only in Simple',()=>{

@@ -29,7 +29,7 @@ function follow(link: NoteLink, ctx: DockContext): void {
       jobStep.value = link.step as JobStep;
       return;
     case 'board':
-      openBoard(link.tab);
+      openBoard(link.tab, link.part);
       viewRequest.value = 'board';
       return;
     case 'view':

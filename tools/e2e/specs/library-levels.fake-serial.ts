@@ -74,8 +74,8 @@ test('guided settings stage only, survive level changes, and reach the existing 
   await page.locator('[data-action="ui-level-simple"]').click();
   await expect(feed).toHaveValue(String(next));
   await screen.locator('[data-action="machine-review-settings"]').click();
-  await expect(page.locator('#board-pane-settings')).toBeVisible();
-  await expect(page.locator('[data-region="pending-changes"] [data-pending-key="xfr"]')).toBeVisible();
+  await expect(page.locator('#board-pane-setup')).toBeVisible();
+  await expect(page.locator('[data-region="pending-review"] [data-pending-key="xfr"]')).toBeVisible();
   await page.locator('[data-action="apply-settings"]').click();
   await expect(page.locator('[data-dialog="apply-confirm"] [data-c5]')).toBeVisible();
   // Review and the C5 dialog still write nothing until it is confirmed.
@@ -83,6 +83,10 @@ test('guided settings stage only, survive level changes, and reach the existing 
   await page.locator('[data-action="cancel-apply"]').click();
   await page.locator('[data-region="rail"] [data-view="library"]').click();
   await page.locator('[data-action="ui-level-advanced"]').click();
+  await screen.locator('[data-action="machine-review-settings"]').click();
+  await expect(page.locator('#board-pane-settings')).toBeVisible();
+  await expect(page.locator('[data-region="pending-changes"] [data-pending-key="xfr"]')).toBeVisible();
+  await page.locator('[data-region="rail"] [data-view="library"]').click();
   await screen.locator('[data-action="machine-backups"]').click();
   await expect(page.locator('#board-pane-backups')).toBeVisible();
   await page.locator('[data-region="rail"] [data-view="library"]').click();
@@ -147,4 +151,17 @@ test('settings that differ from the reference raise no banner at connect (OD-17)
   await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-board-tab="settings"]').click();
   await expect(page.locator('[data-settings="drift"]')).toBeVisible();
+});
+
+test('Simple and Board each end a table-only visit without changing the saved level', async ({ page }) => {
+  await page.goto('/');
+  for (const control of ['[data-action="ui-level-simple"]', '[data-region="rail"] [data-view="board"]']) {
+    await page.locator('[data-region="rail"] [data-view="library"]').click();
+    await page.locator('[data-screen="library"] [data-tab="settings"]').click();
+    await page.locator('[data-action="machine-review-settings"]').click();
+    await expect(page.locator('#board-pane-settings')).toBeVisible();
+    await page.locator(control).click();
+    await expect(page.locator('#board-pane-setup')).toBeVisible();
+    await expect(page.locator('[data-action="ui-level-simple"]')).toHaveAttribute('aria-pressed', 'true');
+  }
 });

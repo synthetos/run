@@ -249,7 +249,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
   const rail = (v: (typeof VIEWS)[number]): ComponentChild =>
     h(
       'button',
-      { type: 'button', key: v.id, class: v.bottom === true ? 'rail-bottom' : undefined, 'data-view': v.id, 'aria-current': current === v.id ? 'page' : undefined, onClick: () => { focusShortcut.request(''); setCurrent(v.id); } },
+      { type: 'button', key: v.id, class: v.bottom === true ? 'rail-bottom' : undefined, 'data-view': v.id, 'aria-current': current === v.id ? 'page' : undefined, onClick: () => { focusShortcut.request(''); if (v.id === 'board') visitTables.value = false; setCurrent(v.id); } },
       Icon(v.icon, 21),
       h('span', null, v.label),
     );
