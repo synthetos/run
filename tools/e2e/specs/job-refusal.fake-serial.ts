@@ -1,7 +1,7 @@
 import { request } from './machineWorker.ts';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, open, phase, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, press, settled, start, zigzag } from './jobFlow.ts';
 
 const board = { build:{fb:450.07,fv:0.97,hv:8,layout:10003}, eeprom:{__layout:10003,p1csh:12000} };
 const screens = [[1280,800],[1280,700],[760,1024],[390,844]] as const;
@@ -60,7 +60,7 @@ for (const [word,stop] of [['M0','programStop'],['T2 M6','toolChange'],['','brea
   }
   // A real feed override occupies the controller when Resume is pressed.
   if(stop==='toolChange'){
-    await resume.click();
+    await press(resume);
     await page.locator('[data-safety=C34] [data-action=motion-confirm]').click();
   } else {
     await panel.evaluate(el=>{
@@ -86,7 +86,7 @@ test('Start stays in place behind a screen lock refusal',async({page})=>{
   await open(page,zigzag(10));
   const button=page.locator('[data-action=start-job]');
   const tick=page.locator('[data-job=confirm-start-box]');
-  if(await tick.count()) await tick.check();
+  if(await tick.count()) await (await settled(tick)).check();
   const before=[];
   for(const [width,height] of screens){
     await page.setViewportSize({width,height});

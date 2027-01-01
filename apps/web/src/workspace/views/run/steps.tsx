@@ -13,6 +13,7 @@ import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
 import { jobStep, uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
+import { pressGuard } from '../../pressGuard.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
 import { fileSpeedRanges } from '../../run/boardSpeed.ts';
 import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
@@ -68,8 +69,8 @@ function RunningFooter({ job, stops, model }: {
     <div class="job-step-actions">
       {jobControls(stops.onPause, stops.onStopJob)}
       {tool && send && <ToolResumeButton />}
-      {paused && send && <button type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
-        onClick={() => void send({ op:'resume', skip:false, spindleRestart:false }).then(setNote)}>Resume</button>}
+      {paused && send && <button key="job-resume" type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
+        {...pressGuard(true, () => void send({ op:'resume', skip:false, spindleRestart:false }).then(setNote))}>Resume</button>}
     </div>
   </>;
 }
@@ -87,10 +88,10 @@ function useReceipt(ui: JobUi, result: PreviewResult | null) {
 /** The main button, at the right: after a whole run the next file, after a stop the same file again. */
 function receiptButtons(done: boolean, onAgain: () => void): ComponentChild {
   const again = h('button', { type: 'button', class: done ? 'small' : 'primary', 'data-action':'run-again', onClick: onAgain }, 'Run again');
-  const other = h('button', { type: 'button', class: done ? 'primary' : 'small', 'data-action':'open-another', onClick: () => {
+  const other = h('button', { type: 'button', key: 'open-another', class: done ? 'primary' : 'small', 'data-action':'open-another', ...pressGuard(true, () => {
     jobStep.value = 'file';
     document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
-  } }, 'Open another file');
+  }) }, 'Open another file');
   return done ? panelFooter('run', other, again) : panelFooter('run', again, other);
 }
 

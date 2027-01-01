@@ -12,6 +12,7 @@ import { panelFooter } from '../views/run/PanelShell.tsx';
 import { missingCutter, openMissingTool } from '../views/check/verdict.ts';
 import { jobStep } from '../jobWorkflow.ts';
 import { ReadyList } from './ReadyList.tsx';
+import { pressGuard } from '../pressGuard.ts';
 import { refusedBody } from './runCopy.ts';
 import { askUnknownAgain } from '../unknownModal.ts';
 import { ChoiceModal } from './ChoiceModal.ts';
@@ -110,10 +111,12 @@ function footer(panel: PanelState, begin: Actions['begin']): ComponentChild {
         'button',
         {
           type: 'button',
+          key: 'start-job',
           class: 'primary start-job',
           'data-action': 'start-job',
           'data-machine-control': 'start',
-          ...(canStart ? { onClick: begin } : { disabled: true }),
+          ...pressGuard(canStart, begin),
+          ...(canStart ? {} : { disabled: true, onClick: undefined }),
           title: canStart || starting ? 'Start the job' : pressWaits ?? (ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.'),
         },
         'Start job',

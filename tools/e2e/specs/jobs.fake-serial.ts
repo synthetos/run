@@ -17,7 +17,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { motion, request } from './machineWorker.ts';
-import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, press, session, start, zigzag } from './jobFlow.ts';
 import { pressResume } from './resumeJob.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
@@ -203,7 +203,7 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('PROGRAM_PAUSED');
   await expect(card.locator('[data-job="tool-moved"]')).toContainText('Yes');
   const from = (await writes(worker)).length;
-  await page.locator('.job-work-panel > .job-step-actions [data-action="tool-resume"]').click();
+  await press(page.locator('.job-work-panel > .job-step-actions [data-action="tool-resume"]'));
   await expect(page.locator('[data-safety="C34"]')).toBeVisible();
   await page.locator('[data-job="confirm-restart"]').check();
   await page.locator('[data-safety="C34"] [data-action="motion-confirm"]').click();
@@ -234,7 +234,7 @@ test('at a tool change Resume… is in the fixed footer, in view at 700 px, and 
   await resume.evaluate(el => { el.style.display = 'none'; });
   expect(await boxes()).toEqual(withResume);
   await resume.evaluate(el => { el.style.display = ''; });
-  await resume.click();
+  await press(resume);
   await expect(page.locator('[data-safety="C34"]')).toBeVisible();
   await page.locator('[data-safety="C34"] [data-action="motion-confirm"]').click();
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');

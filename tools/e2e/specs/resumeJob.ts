@@ -1,13 +1,13 @@
 /** Resume from a stop of a job, as a person does it: press again when Run says the board is still answering. */
 import type { Locator, Worker } from '@playwright/test';
 import { expect } from './fixtures.ts';
-import { phase, session } from './jobFlow.ts';
+import { phase, press, session } from './jobFlow.ts';
 
 export async function pressResume(worker: Worker, card: Locator): Promise<void> {
   const from = await phase(worker);
   const resume = card.locator('[data-machine-control="resume"]');
   const answering = card.getByText('The controller is still answering.');
-  await resume.click();
+  await press(resume);
   await expect.poll(async () => await phase(worker) !== from || await answering.isVisible(), { timeout: 10_000 }).toBe(true);
   if (await phase(worker) !== from) return;
   // resume.ts refuses Resume during a routine read. Press once more, after the last override reply (sse).

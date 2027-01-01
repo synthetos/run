@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures.ts';
+import { tickAndStart } from './jobFlow.ts';
 import { connect, next, open, step } from './wizardPage.ts';
 import type { Page } from '@playwright/test';
 
@@ -39,8 +40,7 @@ for (const theme of ['light', 'dark'] as const) {
     });
     await expect(page.locator('[data-region=firmware-offer]')).toHaveCount(0);
     await page.locator('[data-job-step=run]').click();
-    await page.locator('[data-job=confirm-start-box]').check();
-    await page.locator('[data-action=start-job]').click();
+    await tickAndStart(page);
     await page.locator('[data-action=travel-zero]').press('Enter');
     await expect(page.locator('[data-safety=C41]')).toHaveCount(0);
     const position = page.locator('[data-region=position]');
@@ -101,8 +101,7 @@ test('Done opens File and the demo keeps its declared zero through Check and Run
   await page.locator('[data-job-step=check]').click();
   await expect(page.locator('[data-job-step=zero]')).toContainText('front left · top');
   await page.locator('[data-job-step=run]').click();
-  await page.locator('[data-job=confirm-start-box]').check();
-  await page.locator('[data-action=start-job]').click();
+  await tickAndStart(page);
   await expect(page.locator('[data-action=travel-zero]')).toBeVisible();
   await expect(page.locator('[data-safety=C41]').first()).toContainText("Your work zero isn't where you planned it.");
   // The main button stands on the right, Cancel on the left; Start anyway is there but does not lead.

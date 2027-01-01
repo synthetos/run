@@ -5,10 +5,11 @@
  */
 import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
+import { pressGuard } from '../../pressGuard.ts';
 
 /** Resume… was pressed and C34 is open. */
 export const toolResumeAsked = signal(false);
 
 export function ToolResumeButton(): ComponentChild {
-  return h('button', { type: 'button', class: 'small primary', 'data-machine-control': 'resume', 'data-action': 'tool-resume', onClick: () => { toolResumeAsked.value = true; } }, 'Resume…');
+  return h('button', { type: 'button', key: 'tool-resume', class: 'small primary', 'data-machine-control': 'resume', 'data-action': 'tool-resume', ...pressGuard(true, () => { toolResumeAsked.value = true; }) }, 'Resume…');
 }
