@@ -21,6 +21,7 @@ import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
 import { pressWait } from '../pressWait.ts';
 import { setUpWithoutSwitches } from '../setupHoming.ts';
+import { toolIn } from './toolIn.ts';
 import { travelHelp, type TravelHelp } from './travelHelp.ts';
 import { zeroTooHigh } from './zeroTooHigh.ts';
 import { missingCutter } from '../views/check/verdict.ts';
@@ -51,8 +52,8 @@ function travelAskOf(view: Session['view'], job: JobSnapshot | null, help: (axis
   return { kind: 'unchecked', why: f.text, text: f.text };
 }
 
-type Modal = null | 'travel' | 'start' | { readonly home: Asking } | { readonly refused: string };
-
+/** `start`: the one question Start asks. `again`: the same, after the check at Start found another travel. */
+type Modal = null | 'start' | 'again' | { readonly home: Asking } | { readonly refused: string };
 
 function useSession(parts: PreviewParts, model: WorkspaceModel | null) {
   const { state } = parts;
@@ -66,7 +67,8 @@ function useSession(parts: PreviewParts, model: WorkspaceModel | null) {
   const key = useMemo(() => (result === null || state.fileName === null ? null : fileKey(state.fileName, result.bytes, result.hash)), [result, state.fileName]);
   const [ticked, setTicked] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
-  const [travelOk, setTravelOk] = useState<string | null>(null);
+  // The start that was sent, with the travel finding it answered, until its check is over.
+  const [sent, setSent] = useState<{ readonly travel: string | null } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [planTick, setPlanTick] = useState(0);
   const [starting, showStarting] = useState(false);
@@ -82,7 +84,7 @@ function useSession(parts: PreviewParts, model: WorkspaceModel | null) {
   const s = ui.snapshot;
   const idle = s !== null && (s.base === 'IDLE_HOMED' || s.base === 'IDLE_UNHOMED');
   return { model, state, result, view, ui, send, motion, text, hash, key, ticked, setTicked, modal, setModal,
-    travelOk, setTravelOk, note, setNote, planTick, setPlanTick, starting, startLock, setStarting, job, s, idle };
+    sent, setSent, note, setNote, planTick, setPlanTick, starting, startLock, setStarting, job, s, idle };
 }
 
 type Session = ReturnType<typeof useSession>;
@@ -153,14 +155,15 @@ function useFileReview(session: Session) {
 function useSessionEffects(session: Session, fingerprint: string) {
   useIdleUnload(session);
   useFileReview(session);
-  const { job, setTicked, setTravelOk, starting, setStarting, setModal } = session;
+  const { job, setTicked, starting, setStarting, setModal } = session;
   // A new file, or a new travel finding, starts with nothing confirmed (review S3: a new finding needs a new answer).
   const travelText = job?.report?.travel?.confirm?.text ?? null;
-  useLayoutEffect(() => setTicked(false), [fingerprint, jobEnded(session)]);
+  // So does a new connection: the bit in the spindle (C42) is confirmed for one connection.
+  useLayoutEffect(() => setTicked(false), [fingerprint, jobEnded(session), session.s?.epoch]);
   useLayoutEffect(() => {
-    setTravelOk(null);
-    if (session.modal === 'start' || session.modal === 'travel') setModal(null);
-  }, [travelText, fingerprint]);
+    if (session.modal === 'start' || session.modal === 'again') setModal(null);
+    // Also when a job begins: one from another tab would end under a question nobody asked again.
+  }, [travelText, fingerprint, session.ui.active]);
   // After Start: a job that failed before streaming (startFailed in the session) is said in the modal.
   useEffect(() => {
     if (!starting) return;
@@ -172,7 +175,6 @@ function useSessionEffects(session: Session, fingerprint: string) {
       setModal({ refused: job.message });
     } else setStarting(false);
   }, [starting, job?.phase, job?.startedAt, job?.endedAt, job?.message]);
-  return travelText;
 }
 
 function waitText({ s, idle, ui }: Session, block: ReturnType<typeof currentBlock>) {
@@ -258,6 +260,7 @@ function checklist(session: Session, facts: Facts) {
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],
     spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(session) },
     toolMismatch: firstMismatch === undefined ? null : { number: firstMismatch.number, summary: mismatchSummary(mismatches) ?? '' },
+    toolIn: toolIn({ report, s: session.s, tools: runTools.value, mismatches }),
   };
   return readyModel(input);
 }
@@ -286,17 +289,18 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const profile = bound && machineStore.value.value.find(m => m.id === bound.id);
   const fingerprint = startFingerprint({ profile, file: session.key, job: plannedJob(activeJob.value), board: facts.board, each: facts.cut.each,
     tools, report: facts.report, zero: facts.zero, tick: ready.tick });
-  const travelText = useSessionEffects(session, fingerprint);
+  useSessionEffects(session, fingerprint);
   const { ticked, modal } = session;
   const { report, zero } = facts;
   const startsSpindle = report?.startsSpindle === true;
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
   const pressWaits = pressWait(session.s);
+  const mayStart = liveMachine(session) && pressWaits === null && !ready.blocked && (ready.tick.length === 0 || ticked);
   // A Start that waits for the screen lock (startJob.ts) ends when this no longer holds, so never past an unread board.
-  const eligible = liveMachine(session) && pressWaits === null && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  const eligible = mayStart && modal === null;
   const canStart = !session.starting && eligible;
   const note = session.note ?? syncNote();
-  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, fingerprint, eligible, canStart, pressWaits };
+  return { ...session, ...facts, note, tools, machine: bound ?? null, model, ready, startsSpindle, zeroDone, fingerprint, mayStart, eligible, canStart, pressWaits };
 }
 
 export type PanelState = ReturnType<typeof useRunPanelState>;

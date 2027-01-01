@@ -18,23 +18,7 @@
 import { describe, expect, it } from 'vitest';
 import * as S from '../src/strings.ts';
 import { OLD_S_MD, SAFETY_MD, confirmationRows, quotedSegments, warningBlocks } from './safetyDoc.ts';
-
-type Doc = 'S' | 'OLD-S';
-type Sub = readonly [token: string, value: string];
-
-interface Case<E> {
-  /** Which document holds the text, and the W/C id of its entry there. */
-  readonly doc: Doc;
-  readonly id: string;
-  /** Index of the quoted string within that entry. */
-  readonly segment: number;
-  /** The strings.ts export(s) this case exercises. */
-  readonly exports: readonly (keyof typeof S)[];
-  readonly examples: readonly [E, E];
-  readonly render: (example: E) => string;
-  /** Placeholder → value, applied in order. */
-  readonly subs: (example: E) => readonly Sub[];
-}
+import type { Case, Doc, Sub } from './stringCase.ts';
 
 // One untyped case list keeps the table readable; each `c()` call is checked
 // against its own example type.
@@ -545,6 +529,17 @@ c({
   subs: (e) => [['<Axis>', e.axis], ['<n>', String(e.line)], ['<value>', String(e.reach)], ['<limit>', String(e.limit)], ['<unit>', e.unit], ['[ Other lines go past too.]', e.more === 0 ? '' : ' Other lines go past too.']],
 });
 fixedC('S', 'C41', 'c41ZeroFirst', S.c41ZeroFirst, 3);
+c({
+  doc: 'S', id: 'C42', segment: 0, exports: ['c42Tick'],
+  examples: [{ tool: 'T1, 3.175 mm 2-flute up-cut' }, { tool: 'T12, 6 mm end mill' }],
+  render: S.c42Tick,
+  subs: (e) => [['<tool>', e.tool]],
+});
+// The row's own example.
+c({
+  doc: 'S', id: 'C42', segment: 1, exports: ['c42Tick'],
+  examples: noExamples, render: () => S.c42Tick({ tool: 'T1, 3.175 mm 2-flute up-cut' }), subs: none,
+});
 c({
   doc: 'S', id: 'C39', segment: 0, exports: ['c39'],
   examples: [

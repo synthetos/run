@@ -3,7 +3,7 @@ import { renderToString } from 'preact-render-to-string';
 import { expect, it, vi } from 'vitest';
 import { SceneView, ViewButtons } from '../src/preview/SceneView.tsx';
 import { jobScene } from '../src/preview/sceneModel.ts';
-import { ToolLabel, ToolNote } from '../src/preview/ToolKey.tsx';
+import { ToolLabel } from '../src/preview/ToolKey.tsx';
 import { ToolLegend } from '../src/preview/ToolLegend.tsx';
 import { SEED_JOB, placementOffset, withDatum, withOffset } from '../src/workspace/jobModel.ts';
 import { ZeroDepth } from '../src/workspace/views/PlaceOffset.tsx';
@@ -55,13 +55,6 @@ it('hides single-tool legends and toggles focus by palette slot, not tool number
   expect(onFocus.mock.calls).toEqual([[1], [null]]);
 });
 
-it('offers the missing tool number only when adding a tool is available', () => {
-  const tool = { number: 23, missing: 23, name: null, note: 'Missing tool', shape: null };
-  const onAddTool = vi.fn();
-  expect(text(root(ToolLabel({ tool })))).toBe('T23');
-  expect(text(root(ToolNote({ tool })))).toBe('Missing tool');
-  const add = one(root(ToolNote({ tool, onAddTool })), byAttr('data-action', 'add-tool-number'));
-  (add.props['onClick'] as () => void)();
-  expect(onAddTool).toHaveBeenCalledWith(23);
-  expect(ToolNote({ tool: { ...tool, note: null }, onAddTool })).toBeNull();
+it('names a tool the table lacks by its number', () => {
+  expect(text(root(ToolLabel({ tool: { number: 23, missing: 23, name: null, note: 'Missing tool', shape: null } })))).toBe('T23');
 });

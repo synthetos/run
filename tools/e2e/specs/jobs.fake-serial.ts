@@ -114,7 +114,10 @@ test('a file streams to completion from the stepper; Start is enabled only when 
   expect(w.filter((x) => x.startsWith('{"rxm":')).slice(0, 4)).toEqual(['{"rxm":null}\n', '{"rxm":null}\n', '{"rxm":1}\n', '{"rxm":null}\n']);
   expect(w.filter((x) => x.startsWith('N'))).toHaveLength((await session(worker)).job?.total as number);
   expect(w).toContain('{"rxm":0}\n');
-  await expect(page.locator('[data-job="message"]')).toContainText('Job finished');
+  // The finished card says it in facts (DoneCard.tsx); the job's own sentence is on Live job.
+  await expect(page.locator('[data-job="status"][data-phase="done"] [data-job="phase"]')).toHaveText('Finished');
+  await expect(page.locator('[data-job="message"]')).toHaveCount(0);
+  await expect(page.locator('[data-live="events"]')).toContainText('Job finished');
   await page.locator('[data-job-step="file"]').click(); // Close job sits with the file at step 1.
   await page.locator('[data-action="job-close"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
@@ -294,7 +297,7 @@ test('a breakpoint stops the job before its line with the queue drained; Resume 
   await expect(page.locator('.preview-row[data-line="9"]')).toHaveAttribute('data-breakpoint', 'true');
   await start(page);
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('breakpoint');
-  await expect(page.locator('[data-job="breakpoint"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · line 9');
+  await expect(page.locator('[data-job="breakpoint"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · before line 9');
   expect((await writes(worker)).filter((w) => w.startsWith('N')).at(-1)).toMatch(/^N8 /);
   await pressResume(worker, page.locator('[data-job="breakpoint"]'));
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
@@ -403,19 +406,56 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
     await expect(line).toBeVisible();
     expect(await line.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
   }
-  const again = await page.locator('[data-action="run-again"]').boundingBox();
+  // Stop and M30 both read the offsets again, and a stopped file is then checked again by itself (jobOffsets.ts):
+  // the phase is "loading" until that check is done. Run again itself only changes the page.
+  await expect.poll(async () => {
+    const s = await session(worker) as unknown as { values: Record<string, { at: number }>; job: { endedAt: number; phase: string } };
+    return (s.values['g59']?.at ?? 0) > s.job.endedAt && s.job.phase;
+  }).toBe(ending);
+  // The main button keeps its corner: the next file after a whole run, the same file after a stop, then Start.
+  const main = page.locator(`[data-action="${ending === 'done' ? 'open-another' : 'run-again'}"]`);
+  await expect(main).toHaveClass(/primary/);
+  await expect(page.locator('.ready-buttons button.primary')).toHaveCount(1);
+  const corner = async (l: typeof main) => { const b = (await l.boundingBox())!; return [Math.round(b.x + b.width), Math.round(b.y + b.height)]; };
+  const before = await corner(main);
   await page.locator('[data-action="run-again"]').click();
   expect(await phase(worker)).toBe(ending);
   await expect(page.locator('[data-action="start-job"]')).toBeVisible();
-  expect(await page.locator('[data-action="start-job"]').boundingBox()).toEqual(again);
-  // Stop and M30 both trigger an offset refresh. Start is refused while those reads are owed.
-  await expect.poll(async () => {
-    const s = await session(worker) as unknown as { values: Record<string, { at: number }>; job: { endedAt: number } };
-    return (s.values['g59']?.at ?? 0) > s.job.endedAt;
-  }).toBe(true);
+  expect(await corner(page.locator('[data-action="start-job"]'))).toEqual(before);
   await expect(page.locator('[data-strip="wake"]')).toHaveText('Wake lock: ON');
   await start(page);
   await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
+});
+
+test('Run again pressed while the stopped file is still being checked: Start waits for the check, then runs it', async ({ page }) => {
+  test.setTimeout(90_000);
+  const worker = await connect(page);
+  // Long enough that the check is still running when the button is pressed.
+  await open(page, zigzag(20_000), 'long.nc');
+  await start(page);
+  await expect.poll(() => phase(worker)).toBe('running');
+  // Pressed in the page as soon as the button is there: the check is over before a click from outside lands.
+  const seen = page.evaluate(() => new Promise<string[]>((resolve) => {
+    const states: string[] = [];
+    const look = (): void => {
+      document.querySelector<HTMLElement>('[data-action="run-again"]')?.click();
+      const start = document.querySelector<HTMLButtonElement>('[data-action="start-job"]');
+      const mark = document.querySelector('[data-ready-item="file"]')?.getAttribute('data-mark');
+      if (start === null || mark == null) return;
+      const now = `${mark} ${start.disabled ? 'off' : 'on'}`;
+      if (states.at(-1) !== now) states.push(now);
+      if (mark !== 'done' || !states.includes('waiting off')) return;
+      watch.disconnect();
+      resolve(states);
+    };
+    const watch = new MutationObserver(look);
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+  }));
+  expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
+  // The offsets are read first, then the file is checked again. Start is never on meanwhile, nor without a new tick.
+  expect(await seen).toEqual(['done off', 'waiting off', 'done off']);
+  await start(page);
+  await expect.poll(() => phase(worker)).toBe('running');
 });
 
 test('Stop outside X replaces the original Y warning before the first restart', async ({ page }) => {

@@ -13,3 +13,9 @@ export function stopLineFailed(t: MotionTx, { intent, line }: PendingRead, at: n
   message(t, 'failed', OUTPUTS_MAY_BE_ON, at);
   stopUnconfirmed(t);
 }
+
+/** The M5 or M9 of a Spindle off with no stop around it got no answer: the same is not known, and it says the same. */
+export function offLineMissed(t: MotionTx, { intent }: PendingRead, at: number): void {
+  if (intent !== 'spindleOffNow') return;
+  t.set({ notices: { ...t.s.notices, adviseEstop: true, motion: { kind: 'failed', text: OUTPUTS_MAY_BE_ON, at, outputsPending: true } } });
+}

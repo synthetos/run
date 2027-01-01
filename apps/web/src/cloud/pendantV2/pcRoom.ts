@@ -2,11 +2,12 @@ import { digest, type Bytes } from './crypto.ts';
 import { RoomRetry, type Notify } from './roomRetry.ts';
 import { PeerGrants, type GrantSink, type Limits } from './peerGrants.ts';
 
-const protocol = 'run-pendant.v2';
+
 const label = new TextEncoder().encode('run-pendant room');
 const token = (bytes: Bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 
 type Events = GrantSink & {
+  candidate?:(message:string,send:(answer:string)=>void)=>void;
   notice(value: 'peer-joined' | 'join-refused'): void;
   frame(bytes: Bytes): void;
   /** Only this relay path ended. A live direct session remains independent. */
@@ -46,7 +47,7 @@ export class PcRoom {
     const offer = token(hash);
     hash.fill(0);
     if (generation !== this.#generation) return;
-    const url = new URL('/api/pendant/s/' + id + '/pc', location.origin);
+    const url = new URL((this.#events.candidate?'/api/pendant/local/s/':'/api/pendant/s/') + id + '/pc', location.origin);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     let opening: Promise<void> | undefined;
     this.#retry.start(notify => {
@@ -135,6 +136,7 @@ export class PcRoom {
   }
 
   #dial(url: string, offer: string, notify: Notify) {
+    const protocol=this.#events.candidate?'run-pendant.local.v2':'run-pendant.v2';
     const ws = new WebSocket(url, [protocol, offer]);
     ws.binaryType = 'arraybuffer';
     let retired = false;
@@ -160,7 +162,9 @@ export class PcRoom {
     ws.onclose = ws.onerror = finish;
     ws.onmessage = ({ data }) => {
       if (retired || this.#ws !== ws) return;
-      if (data === 'peer-signed-out') this.#grants.signedOut();
+      if (this.#events.candidate && typeof data==='string' && /^(candidate|left):[a-z0-9-]{1,36}$/.test(data)) {
+        this.#events.candidate(data,answer=>{if(!retired && this.#ws===ws) ws.send(answer);});
+      } else if (data === 'peer-signed-out') this.#grants.signedOut();
       else if (data === 'peer-joined' || data === 'join-refused') {
         if (data === 'peer-joined') this.#grants.joined();
         this.#events.notice(data);

@@ -2,7 +2,9 @@
  * The firmware update cards (workspace/views/firmware/): offer, progress, done, cancelled, other versions. Shared by
  * Board → Firmware (through workspace.css) and the open update page (entries/update.ts), so both show the same cards.
  */
-.fw-column { width: min(720px, 100%); margin: 16px auto 0; min-height: 0; overflow: auto; padding-bottom: 20px; }
+/* The scroll padding: scrolling goes by whole pixels, so an item brought to the edge can lose a part of one. This also
+   leaves room for its focus ring. */
+.fw-column { width: min(720px, 100%); margin: 16px auto 0; min-height: 0; overflow: auto; padding-bottom: 20px; scroll-padding-block: 4px; }
 .fw-stack:empty { display: none; }
 .fw-sheet, .fw-options, .fw-stack > .insp { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; }
 .fw-body { padding: 20px 26px; overflow-wrap: anywhere; }

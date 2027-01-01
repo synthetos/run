@@ -1,7 +1,9 @@
 import { mapStat } from '@synthetos/protocol';
+import { STOP_TEXT } from '@synthetos/safety';
 import { ACTIVE_PHASES, jobEvent, patchJob, stopLocation } from '../jobState.ts';
 import { MOTION_LIMITS, atRestPolled, beginHold, completedPoll, heldPolled, requestPoll } from '../motion.ts';
 import type { JobState, PolledValues, SessionState } from '../types.ts';
+import { boardStopPoll } from './boardStop.ts';
 import { type JobDeps, type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { stopReached } from './outputs.ts';
@@ -50,6 +52,7 @@ export function onJobPoll(t: JobLayerTx, at: number): void {
     }
     default:
       // running: the planner gauge's `qr` is now known, and a fresh f[2] came with the poll answers.
+      boardStopPoll(t, p, at);
       return;
   }
 }
@@ -89,6 +92,7 @@ export function onJobTimer(t: JobLayerTx, deps: JobDeps, at: number): void {
 }
 
 function pollDrain(t: JobLayerTx, p: PolledValues, at: number): void {
+  if (boardStopPoll(t, p, at)) return;
   const s = t.s;
   const j = job(s);
   const confirm = (ok: boolean): number => (ok ? j.confirmed + 1 : 0);
@@ -117,7 +121,7 @@ function pollPause(t: JobLayerTx, p: PolledValues, at: number): void {
     // `!` is dropped while no cycle runs yet (a line still parsing): send it again once a cycle has started.
     if (p.hold === 0 && !atRestPolled(s, p)) writeRealtime(t, 'feedhold', 'feedhold');
     if (j.pauseAt !== null && at - j.pauseAt > JOB_LIMITS.pauseNoAnswerMs && s.notices.motion?.kind !== 'failed') {
-      t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: 'Pause not confirmed. Use your E-stop if it’s still moving.', at } } });
+      t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: STOP_TEXT.pauseNoAnswer, at } } });
     }
     requestPoll(t);
     return;

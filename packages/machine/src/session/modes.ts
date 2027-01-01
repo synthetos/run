@@ -22,6 +22,7 @@
  */
 import { isReadAllowed } from '@synthetos/schema';
 import { noteModeRead } from './boardModes.ts';
+import { added } from './stopFirst.ts';
 import type { ModesOwner, PendingRead, SessionState } from './types.ts';
 
 /** The reads, in order: units, then distance mode. */
@@ -37,7 +38,7 @@ export function queueModeReads(t: ModesTx, owner: ModesOwner): void {
   const dialect = t.s.dialect;
   if (dialect === null) return;
   const reads: PendingRead[] = MODE_TOKENS.filter((token) => isReadAllowed(dialect.id, token)).map((token) => ({ token, purpose: 'modes', modesFor: owner }));
-  t.set({ queue: [...t.s.queue, ...reads] });
+  t.set({ queue: added(t.s, reads) });
 }
 
 /** A mode read was answered: `value` is the answer when its status was 0, else undefined (refused or damaged). */

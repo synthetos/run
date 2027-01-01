@@ -99,7 +99,7 @@ it('orders home, general, tool and skipped-line notes with their actions', async
   expect(notes).toMatchObject([
     { title: 'Machine position not trusted.', detail: UNTRUSTED_NOTE, link: { action: 'show-home' } },
     { title: 'Check.', body: 'First. Next.' },
-    { title: 'T7 isn’t in your tool table.', link: { view: 'tools' } },
+    { title: 'T7 isn’t in your tool table.', link: { action: 'add-tool-number' } },
     { id: 'carve/0', body: 'First cut' },
     { id: 'carve/1', body: 'Last cut' },
   ]);

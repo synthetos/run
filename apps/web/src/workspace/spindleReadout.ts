@@ -191,18 +191,21 @@ export interface SpindleRanges { readonly cw: SpindleRange; readonly ccw: Spindl
 
 /** The configured PWM ranges, never measured speeds. Do not guess the other direction. */
 export function spindleRanges(view: LiveView | null, snapshot: Snapshot | undefined): SpindleRanges | null {
+  const cw = spindleRange(view, snapshot, 'cw');
+  const ccw = spindleRange(view, snapshot, 'ccw');
+  return cw && ccw ? { cw, ccw } : null;
+}
+
+/** One direction's range, whether or not the other one is set on the board. */
+export function spindleRange(view: LiveView | null, snapshot: Snapshot | undefined, direction: keyof SpindleRanges): SpindleRange | null {
   if (!snapshot || snapshot.overlays.some(o => o === 'STALE' || o === 'LOST')) return null;
   if (!view || view.apply.kind === 'writing' || ['reading', 'idle', 'incomplete'].includes(view.readout.phase.kind)) return null;
   const { settings } = view.readout;
-  const range = (prefix: string) => {
-    const lo = settings[prefix + 'sl'];
-    const hi = settings[prefix + 'sh'];
-    if (typeof lo !== 'number' || typeof hi !== 'number' || !(hi > 0 && lo >= 0 && lo <= hi)) return null;
-    return { low: lo, high: hi };
-  };
-  const cw = range('p1c');
-  const ccw = range('p1w');
-  return cw && ccw ? { cw, ccw } : null;
+  const prefix = direction === 'cw' ? 'p1c' : 'p1w';
+  const lo = settings[prefix + 'sl'];
+  const hi = settings[prefix + 'sh'];
+  if (typeof lo !== 'number' || typeof hi !== 'number' || !(hi > 0 && lo >= 0 && lo <= hi)) return null;
+  return { low: lo, high: hi };
 }
 
 /** Where the speed field starts: 10000 rpm, moved inside the board's CW range once it is read. */

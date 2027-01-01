@@ -168,6 +168,7 @@ describe('the edges of the check', () => {
     expect(h.session.snapshot.job?.report?.travel?.confirm?.past).toMatchObject({ axis: 'X', reach: 160 });
     expect(h.session.snapshot.job?.message).toContain('X would reach machine 160 mm');
     const receipt = h.session.snapshot.job?.message;
+    await runUntil(h, () => h.session.snapshot.connectionReads === null);
     expect(h.session.request({ intent: 'jog', axes: { x: -1 }, distanceMm: 60, feed: 3000 }).allowed).toBe(true);
     expect(await runUntil(h, () => h.session.state.motion === null && h.session.state.live.xyzAt !== undefined, 20_000)).toBe(true);
     expect(h.session.request({ intent: 'setWorkZero', axes: ['x'] }).allowed).toBe(true);
@@ -175,6 +176,12 @@ describe('the edges of the check', () => {
     expect(h.session.snapshot.job).toMatchObject({ phase: 'failed', message: receipt, report: { travel: { confirm: null } } });
   });
 });
+
+/** The Z zero at the change was written to this system (1 is G54). */
+function zeroedIn(s: SessionState, system: number): SessionState {
+  const job = s.job as NonNullable<SessionState['job']>;
+  return { ...s, job: { ...job, toolChange: { ...(job.toolChange as NonNullable<typeof job.toolChange>), zeroed: system, zeroRead: true } } };
+}
 
 describe('Resume after a Z re-zero at a tool change', () => {
   const TC = 'G21 G90\nG1 Z10 F600\nT1 M6\nG1 Z1\nM30';
@@ -190,7 +197,7 @@ describe('Resume after a Z re-zero at a tool change', () => {
   function rezeroed(s: SessionState, z: number): JobLayerTx {
     const at = (s.job?.toolChange?.stoppedAt ?? 0) + 1;
     const g54 = { value: { ...(s.values['g54']?.value as object), z }, status: 0, at };
-    const state = homed({ ...s, values: { ...s.values, g54, ofs: { ...g54 } } });
+    const state = zeroedIn(homed({ ...s, values: { ...s.values, g54, ofs: { ...g54 } } }), 1);
     const t: JobLayerTx = { s: state, config: CONFIG, set: (patch) => (t.s = { ...t.s, ...patch }), emit: () => {}, arm: () => {}, cancel: () => {} };
     return t;
   }
@@ -270,8 +277,8 @@ describe('Resume after a Z re-zero at a tool change', () => {
       return d.allowed ? 'allowed' : (d as { reason: string }).reason;
     };
     const job = (t: JobLayerTx) => t.s.job as NonNullable<SessionState['job']>;
-    expect(variant((t) => (t.s = { ...t.s, live: { ...t.s.live, coor: undefined } as never }))).toContain('the active coordinate system is not known');
     expect(variant((t) => (t.s = { ...t.s, job: { ...job(t), startValues: undefined } as never }))).toContain('the active coordinate system is not known');
+    expect(variant((t) => (t.s = zeroedIn(t.s, 2)))).toContain('the file uses G54 after it');
     // Only G92 read again (not the active system's offset): not exact, refused.
     expect(variant((t) => (t.s = { ...t.s, values: { ...t.s.values, g54: { ...(s.values['g54'] as NonNullable<SessionState['values'][string]>) } } }))).toContain('the G54 offset was not read again after the change');
     expect(variant((t) => (t.s = { ...t.s, values: { ...t.s.values, g54: { value: { x: 0 }, status: 0, at: 1e12 } } }))).toContain('the G54 Z offset was not read');
@@ -305,7 +312,7 @@ describe('M1: the Resume re-check replays from the values read at Start', () => 
   function rezeroOn(s: SessionState, token: string, z: number): JobLayerTx {
     const at = (s.job?.toolChange?.stoppedAt ?? 0) + 1;
     const g = { value: { ...(s.values[token]?.value as object), z }, status: 0, at };
-    const state = homed({ ...s, values: { ...s.values, [token]: g, ofs: { value: { ...(s.values['ofs']?.value as object), z }, status: 0, at } } });
+    const state = zeroedIn(homed({ ...s, values: { ...s.values, [token]: g, ofs: { value: { ...(s.values['ofs']?.value as object), z }, status: 0, at } } }), Number(token.slice(1)) - 53);
     const t: JobLayerTx = { s: state, config: CONFIG, set: (patch) => (t.s = { ...t.s, ...patch }), emit: () => {}, arm: () => {}, cancel: () => {} };
     return t;
   }

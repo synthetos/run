@@ -27,7 +27,16 @@ export function jogBlocked(s: Snapshot | null | undefined, axes: Readonly<Partia
   return atToolChange(s) && axes.a !== undefined ? TC_JOG_A_REASON : null;
 }
 
+type ToolZero = NonNullable<NonNullable<NonNullable<Snapshot['job']>['toolChange']>['zero']>;
+
+/** At a tool change: the system Z zero goes to and the position in it, when that is not the active one; or null. */
+export function toolZero(s: Snapshot | null | undefined): (ToolZero & { readonly system: string }) | null {
+  const zero = atToolChange(s) ? s?.job?.toolChange?.zero ?? null : null;
+  return zero === null || zero.system === null ? null : { ...zero, system: zero.system };
+}
+
 /** Why Set zero on `axes` is not offered now, or null. */
 export function zeroBlocked(s: Snapshot | null | undefined, axes: readonly MotionAxis[]): string | null {
-  return atToolChange(s) && !(axes.length === 1 && axes[0] === 'z') ? TC_ZERO_REASON : null;
+  if (!atToolChange(s)) return null;
+  return axes.length === 1 && axes[0] === 'z' ? s?.job?.toolChange?.zero?.refusal ?? null : TC_ZERO_REASON;
 }

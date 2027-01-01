@@ -39,6 +39,8 @@ export interface MachineStripProps {
   readonly gatedDisconnect?: boolean;
   readonly status: StripStatus;
   readonly stop: StopBarView | null;
+  /** A program stop's own warning (W17) can be read on the job card right now (ProgramStopWarning.tsx). */
+  readonly stopWarningShown?: boolean;
   readonly previousSession: boolean;
   readonly onPause?: () => void;
   readonly onStopJob?: () => void;
@@ -57,18 +59,28 @@ export interface MachineStripProps {
 // What Stop job does (stopJobText.ts, shared with the Safety view so the two never disagree).
 export { STOP_JOB_PHASE1, STOP_JOB_PHASE2 };
 
-function holdBand({ gatedDisconnect, onResume, stopsOnly }: Pick<MachineStripProps, 'gatedDisconnect' | 'onResume' | 'stopsOnly'>, off: boolean): ComponentChild {
+type ResumeProps = Pick<MachineStripProps, 'gatedDisconnect' | 'onResume' | 'stopsOnly'>;
+
+function resumeButton({ gatedDisconnect, onResume, stopsOnly }: ResumeProps): ComponentChild {
+  return onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', disabled: stopsOnly, title: gatedDisconnect ? 'Signed out' : stopsOnly ? 'Close setup to resume' : undefined, 'data-machine-control': 'resume', onClick: onResume }, 'Resume');
+}
+
+function holdBand(props: ResumeProps, { outputsOff: off = false, programStop = false, onlyHolds = false }: StopBarView): ComponentChild {
+  // The program's own stop, warned of on its card or with the outputs proved off (heldView): only Resume; the state is
+  // the strip's title.
+  if (programStop) return h('div', { class: 'state-meta state-band', 'data-state': 'held', 'data-stop': 'program' }, resumeButton(props));
+  const note = onlyHolds ? null : h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`);
   return h(
     'div',
     { class: 'state-meta state-band', 'data-state': 'held', ...(off ? { role: 'status' } : { 'data-safety': 'W30', role: 'alert' }) },
-    off ? h('strong', { class: 'band-text' }, STOP_TEXT.paused) : h('span', { class: 'band-text' }, h('strong', null, w30()), h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`)),
-    onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', disabled: stopsOnly, title: gatedDisconnect ? 'Signed out' : stopsOnly ? 'Close setup to resume' : undefined, 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
+    off ? h('strong', { class: 'band-text' }, STOP_TEXT.paused) : h('span', { class: 'band-text' }, h('strong', null, w30()), note),
+    resumeButton(props),
   );
 }
 
 function band(props: MachineStripProps): ComponentChild {
   const { status, stop: view, previousSession, stopsOnly } = props;
-  if (view?.band === 'held') return holdBand(props, view.outputsOff === true);
+  if (view?.band === 'held') return holdBand(props, view);
   if (view?.band === 'pausing') {
     return h('div', { class: 'state-meta state-band', 'data-state': 'pausing', role: 'status' }, h('span', { class: 'band-text' }, h('strong', null, STOP_TEXT.pausing)));
   }
@@ -185,7 +197,17 @@ function connectionArea({ connection, connect, stopsOnly, gatedDisconnect }: Mac
   );
 }
 
-function stopDisplay({ status, stop, motion = false }: MachineStripProps) {
+/**
+ * A program stop is a hold like any other (W30 with W10, SAFETY §4.4 step 5) unless both outputs are proved off or the
+ * job card's own warning (W17) is in sight.
+ */
+function heldView({ stop, stopWarningShown = false }: MachineStripProps): StopBarView | null {
+  return stop?.programStop !== true || stop.outputsOff === true || stopWarningShown ? stop : { ...stop, programStop: false };
+}
+
+function stopDisplay(props: MachineStripProps) {
+  const { status, motion = false } = props;
+  const stop = heldView(props);
   // A retry may change the Pause band, never urgent stop advice or the space for readouts.
   // A job can also report an unanswered Pause directly, without a FAULT overlay.
   const priority = status.stopPriority === true;

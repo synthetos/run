@@ -22,10 +22,23 @@ export function unitsAndPlane(ctx: InterpreterContext, { has, src, n }: UnitsAnd
   }
 }
 
-export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords }: OffsetsAndModesInput): void {
+function toolLength(ctx: InterpreterContext, axisWords: ReadonlyMap<Axis, number>, src: number): void {
+  for (const [a, v] of axisWords) {
+    if (ROTARY.has(a)) continue;
+    const value = v * unitScale(ctx);
+    if (value !== ctx.tool[a]) ctx.cuts.shifted('G43.1', src);
+    ctx.tool[a] = value;
+    ctx.cuts.set('tool');
+  }
+}
 
-  if (has('G49')) ctx.tool = zero();
-  if (has('G43.1')) for (const [a, v] of axisWords) if (!ROTARY.has(a)) ctx.tool[a] = v * unitScale(ctx);
+export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords, src }: OffsetsAndModesInput): void {
+
+  if (has('G49')) {
+    ctx.tool = zero();
+    ctx.cuts.clear('tool');
+  }
+  if (has('G43.1')) toolLength(ctx, axisWords, src);
   for (const w of WCS_CODES) {
     if (!has(w)) continue;
     ctx.wcs = w;
@@ -45,7 +58,9 @@ export function feedAndWords(ctx: InterpreterContext, { params, codes }: FeedAnd
 
   const f = params.get('F');
   if (f !== undefined) ctx.feed = f * unitScale(ctx);
-  ctx.events.words(codes, params.get('S'), params.get('T'));
+  // With optional stop off the firmware does nothing at an M1: the tool does not slow down there.
+  const skipped = ctx.options.optionalStop !== true && codes.includes('M1');
+  ctx.events.words(skipped ? codes.filter((c) => c !== 'M1') : codes, params.get('S'), params.get('T'));
 }
 
 interface UnitsAndPlaneInput {
@@ -55,6 +70,7 @@ interface UnitsAndPlaneInput {
 }
 
 interface OffsetsAndModesInput {
+  src: number;
   has: (c: string) => boolean;
   axisWords: Map<Axis, number>
 }

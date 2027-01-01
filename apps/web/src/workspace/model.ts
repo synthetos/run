@@ -26,6 +26,7 @@ import type { PlannedChange } from '@synthetos/schema';
 import type { ReadoutPhase } from '../live/readout.ts';
 import type { AxisModeView } from '../machine-ui/AxisModes.ts';
 import type { TranscriptStatus } from '../machine-ui/TranscriptSave.tsx';
+import type { LiftSetting } from '../machine-worker/liftMessage.ts';
 import type { JobCommand, MotionCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 
 /** One live sample for the Live job tab, taken from a status report the window received. */
@@ -153,6 +154,8 @@ export interface LiveActions {
   readonly cancel: () => void;
   readonly ackFault?: () => Promise<string | null>;
   readonly bindRotary?: (epoch: number, board: string | null) => void;
+  /** The choice for the lift after Stop job (safeZChoice.ts). */
+  readonly bindLift?: (setting: Omit<LiftSetting, 'sequence'>) => void;
   readonly disconnect: () => void;
   readonly reconnectLost?: () => void;
   readonly saveTranscript: () => void;
@@ -202,6 +205,8 @@ export const INITIAL_LIVE_VIEW: LiveView = Object.freeze({
 
 export interface WorkspaceModel {
   readonly jobStarting: Signal<boolean>;
+  /** A start is on its way, or its question is asked again (startJob.ts): that it did not start is not said yet. */
+  readonly startAsking: Signal<boolean>;
   readonly deferredFirmware: Signal<{ boardId: string; epoch: number; fb: number } | null>;
   readonly zeroMove: Signal<{ epoch: number; height: number | null; accepted: string | null } | null>;
   readonly live: Signal<LiveView>;
@@ -209,7 +214,7 @@ export interface WorkspaceModel {
 }
 
 export function createWorkspaceModel(): WorkspaceModel {
-  return { jobStarting: signal(false), live: signal(INITIAL_LIVE_VIEW), actions: signal(null), zeroMove: signal(null), deferredFirmware: signal(null) };
+  return { jobStarting: signal(false), startAsking: signal(false), live: signal(INITIAL_LIVE_VIEW), actions: signal(null), zeroMove: signal(null), deferredFirmware: signal(null) };
 }
 
 /** The session snapshot of a live view, or null. */

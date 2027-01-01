@@ -4,13 +4,14 @@ import type { LiveState } from './liveState.ts';
 
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
+  readonly feedCheck?: { readonly at: number };
   readonly travelUnit?: number;
   readonly value: JsonValue | null;
   readonly status: number;
   readonly at: number;
 }
 
-export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
+export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; /** Nothing of the press was written. It goes with the next press. */ readonly unsent?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
 
 /** Why a read is in flight. */
 /** `liveness`: the watchdog's proof-of-life GET where ENQ is not available (SAFETY §4.2). */
@@ -61,8 +62,8 @@ export type ReadPurpose =
 /** Who a `modes` read is for: a jog, go to zero or Stop job (`motion`), the probe, or a job's tool change. */
 export type ModesOwner = 'motion' | 'probe' | 'toolChange';
 
-/** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). */
-export type FollowUp = 'homed' | 'positionSet' | 'typedCheck';
+/** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). `lift`: on every read of the lift after Stop job. */
+export type FollowUp = 'homed' | 'positionSet' | 'typedCheck' | 'lift';
 
 /** What the read-back must hold: `value` in `token`, for a group on each of `axes` (absent: on all it has). */
 export interface ChangeExpectation {
@@ -84,10 +85,22 @@ export interface ChangeReceipt {
   readonly epoch: number;
 }
 
-export interface PendingRead {
+/** Which poll cycle a read or a record belongs to (none: not a read of a cycle). Answers of two cycles never make up one. */
+export interface OfCycle {
+  readonly cycle?: number | undefined;
+}
+
+export interface PendingRead extends OfCycle {
+  /** Local proof that this mfo request was queued after the last override answer or job end. */
+  readonly feedCheck?: { readonly at: number };
+  /** One of the reads after a job (jobOffsets.ts): a press goes before it (afterJobReads.ts). */
+  readonly afterJob?: true;
   /** Shared only by a jog and its first piece, including while a stop awaits the answer. */
   readonly firstJogPiece?: object;
+  /** Queue time, only on travel lines belonging to a phone hold. */
+  readonly phonePieceAt?: number;
   /** Capacity only, never evidence of rest. */
+  readonly phoneCapacity?: true;
   readonly jogStart?: true;
   readonly jogTravel?: boolean;
   /** Local identity retained when a queued output-off line becomes the active write. */
@@ -118,6 +131,10 @@ export interface PendingRead {
 /** Progress of the capability probe (PN §2.3). */
 export interface ProbeProgress {
   readonly motionReported?: true;
+  /** Reports of motion stopped the questions; after a Stop job they go on once the hold is reported (stopWish.ts). */
+  readonly stoppedByMotion?: true;
+  /** They go on: Stop job was pressed and the board reported the hold. */
+  readonly askAfterStop?: true;
   /** Index into `PROBE_STEPS` of the next GET to send. */
   readonly next: number;
   readonly answers: readonly (readonly [ProbeKey, Response])[];
@@ -144,6 +161,11 @@ export interface FaultNotices {
   readonly probeNoContact?: number | null;
 }
 
+/** A full stop that runs under the FAULT of a changed footer: that footer, which the answers of the stop carry (faultStop.ts). */
+export interface StopUnderFault {
+  readonly footer?: Response['footer']['rev'];
+}
+
 /** An answer the board still owes, oldest first (the board answers lines in order). */
 export interface Expected extends PendingRead {
   /**
@@ -154,4 +176,15 @@ export interface Expected extends PendingRead {
   readonly late: boolean;
   /** A late G-code line: complete polls at rest since, in a row. The second one drops it as lost (owedLines.ts). */
   readonly restPolls?: number;
+  /** When it was written (a job line has none: it has no answer timer). */
+  readonly writtenAt?: number;
+  /** The next read of a Stop job may go out before this one is answered (stopReads.ts). Its answer still counts. */
+  readonly passed?: true;
+  /** A timed-out move or closing line which needs a verified stop barrier. */
+  readonly stopBarrier?: true;
+}
+
+export interface MotionRecovery {
+  /** Only a confirmed flush can retire a missing travel answer. Never report success. */
+  readonly lostAnswer?: true;
 }

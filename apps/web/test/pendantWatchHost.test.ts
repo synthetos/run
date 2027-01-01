@@ -1,3 +1,4 @@
+import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
 import {accepts} from '../src/cloud/pendantV2/peerGrants.ts';
 import {relayStops} from '../src/pendant-worker/relayStops.ts';
 import {MachineStopService} from '../src/machine-worker/stopService.ts';
@@ -29,7 +30,10 @@ class Socket {
   onopen?:()=>void;
   onclose?:()=>void;
   onmessage?:(e:{data:string|ArrayBuffer})=>void;
-  constructor(url:string){
+  path:string;
+  constructor(url:string,offers:string[]=['run-pendant.v2']){
+    this.protocol=offers[0]!;
+    this.path=new URL(url).pathname;
     this.room=new URL(url).pathname.split('/').at(-2)!;
     sockets.push(this);
     dialed.resolve();
@@ -48,12 +52,16 @@ class Socket {
 }
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();sockets.length=0;});
 
-async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes,features=0){
+async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes,
+  {features=0,offer=features,candidate}:{features?:number;offer?:number;candidate?:string}={}){
   socket.onopen!();
   const noise=await start({pc:false,mode:'session',room:socket.room,local,remote,kind:2});
-  const first=await noise.write(new Uint8Array([2,2,2,0,features,0,0,0]));
+  const first=await noise.write(new Uint8Array([2,2,2,0,offer,0,0,0]));
   socket.onmessage!({data:first.buffer});
-  const selection=await noise.read(await socket.read());
+  const reply=await socket.read();
+  const prefix=new TextEncoder().encode('reply:'+candidate+':');
+  if(candidate) expect(reply.slice(0,prefix.length)).toEqual(prefix);
+  const selection=await noise.read(candidate?reply.slice(prefix.length):reply);
   expect(selection[4]).toBe(features);
   const keys=await noise.finish();
   const tx=new Sender((await aes(keys.sendKey)).seal);
@@ -214,7 +222,7 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     expect((await book.load(Date.now()))?.peers).toEqual([]);
   }finally{host.close();controller.abort();await held;}
 });
-it('delivers a confirmed relay Stop to the same session as the page',async()=>{
+it('repeats restricted grants on rejoin and delivers a relay Stop to the page session',async()=>{
   const h=await runningBoard();
   await h.run(500);
   const stops=new MachineStopService({session:h.session,instance:'local',channel:null,locks:null});
@@ -232,7 +240,7 @@ it('delivers a confirmed relay Stop to the same session as the page',async()=>{
     await host.restore(await book.load(Date.now()));
     const client=await phone(sockets[0]!,mobile,pc.pub);
     expect(await client.read()).toMatchObject([{id:82}]);
-    for(const data of ['peer-joined','peer-signed-out']){
+    for(const data of ['peer-joined','peer-signed-out','peer-joined']){
       sockets[0]!.onmessage!({data});
       expect(await client.read()).toMatchObject([{id:68,caps:7,capX:0,capY:0,capZ:0,
         stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0}]);
@@ -288,7 +296,7 @@ it.each([1,2,3])('sends end %i once and only to a session that saw the job',asyn
     expect(await report(second,sample)).toMatchObject([{id:71},{id:72},{id:65,jobRun:1}]);
   }finally{host.close();controller.abort();await held;}
 });
-it('negotiates Direct only and keeps the confirmed session after losing its relay',async()=>{
+it.each([4,36])('keeps Direct after losing the relay with features %i',async features=>{
   const {owner,book,controller,held}=fixture();
   const pc=await generate(),mobile=await generate();
   await book.create(pc);
@@ -305,7 +313,7 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
   try{
     await host.restore(await book.load(Date.now()));
     const socket=sockets[0]!;
-    const phoneSide=await phone(socket,mobile,pc.pub,4);
+    const phoneSide=await phone(socket,mobile,pc.pub,{features});
     expect(await phoneSide.read()).toMatchObject([{id:82}]);
     const rt=new Socket('https://run.example/rt');
     sockets.pop();
@@ -317,7 +325,7 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
     expect(await phoneSide.read()).toMatchObject([{id:84,kind:1,negotiation:1}]);
     await phoneSide.write({id:37,negotiation:1,kind:2,part:0,parts:1,text:'v=0\r\n',length:5});
     page.onmessage!({data:{pairOk:true}} as MessageEvent);
-    const ctx={axes:7,features:4,channel:'rt' as const};
+    const ctx={axes:7,features,channel:'rt' as const};
     async function keep(probe:number){
       const bytes=await phoneSide.tx.send({...ctx,from:'phone'},[{id:1,probe,tickSeq:0,challenge:[0,0]}]);
       if(typeof bytes==='string') throw Error(bytes);
@@ -347,6 +355,61 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
     expect(h.session.snapshot.job?.phase).toBe('paused');
     expect((await book.load(Date.now()))?.peers[0]?.n).toBe(2);
   }finally{host.close();controller.abort();await held;port1.close();port2.close();}
+});
+
+it('requires both peer-joined and a real Keep(0) exchange, then revokes on sign-out',async()=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const page={postMessage:vi.fn(),close(){}} as unknown as MessagePort;
+  const post=vi.fn();
+  const port={postMessage:post} as unknown as MessagePort;
+  const route=relayStops(port);
+  route.enable(()=>page,true);
+  const host=watchHost(owner,()=>{},()=>{},route);
+  try{
+    await host.restore(await book.load(Date.now()));
+    const socket=sockets[0]!;
+    const client=await phone(socket,mobile,pc.pub,{features:5});
+    expect(await client.read()).toMatchObject([{id:82}]);
+    const rt=new Socket('https://run.example/rt'),cmd=new Socket('https://run.example/cmd');
+    const channels=[rt,cmd,new Socket('https://run.example/bulk')].map((s,i)=>Object.assign(s,{
+      label:['rt','cmd','bulk'][i],readyState:'open',ordered:i!==0,maxRetransmits:i===0?0:null,maxPacketLifeTime:null,
+    }));
+    page.onmessage!({data:{channels}} as MessageEvent);
+    page.onmessage!({data:{pairOk:true}} as MessageEvent);
+    const ctx={axes:7,features:5,channel:'rt' as const};
+    const keep=await client.tx.send({...ctx,from:'phone'},[{id:1,probe:7,tickSeq:0,challenge:[0,0]}]);
+    if(typeof keep==='string') throw Error(keep);
+    rt.onmessage!({data:keep.buffer});
+    const find=(kind:string)=>post.mock.calls.map(([m])=>m).reverse().find(m=>m.kind===kind);
+    await vi.waitFor(()=>expect(find('records')).toBeDefined());
+    const {session,pathGen}=find('records');
+    const tick={id:64,probe:7,tickSeq:1,challenge:[1,2]};
+    const bytes=pack({...ctx,from:'pc'},[tick]);
+    port.onmessage!({data:{kind:'send',session,pathGen,channel:'rt',class:'state',bytes}} as MessageEvent);
+    await client.rx.receive({...ctx,from:'pc'},1,await rt.read());
+    expect(find('admission')).toMatchObject({allowed:false});
+    const command={...ctx,channel:'cmd' as const};
+    const grant={id:68,gen:73,caps:23,capX:432000,capY:0,capZ:0,maxHold:30,stepMax:10000,wheelSteps:0,armIdle:300,holdMs:250};
+    port.onmessage!({data:{kind:'send',session,class:'command',channel:'cmd',bytes:pack({...command,from:'pc'},[{...grant,gen:72}])}} as MessageEvent);
+    socket.onmessage!({data:'peer-joined'});
+    expect(find('admission')).toMatchObject({allowed:true});
+    port.onmessage!({data:{kind:'send',session,class:'command',channel:'cmd',bytes:pack({...command,from:'pc'},[grant])}} as MessageEvent);
+    await client.rx.receive({...command,from:'pc'},1,await cmd.read());
+    expect(client.rows()).toEqual([grant]);
+    const arm={id:16,cmdId:1,machine:42,grantGen:73,tickSeq:1,challenge:[1,2]};
+    const data=await client.tx.send({...command,from:'phone'},[arm]);
+    if(typeof data==='string') throw Error(data);
+    cmd.onmessage!({data:data.buffer});
+    await vi.waitFor(()=>expect(find('records').channel).toBe('cmd'));
+    expect(unpack({...command,from:'phone'},find('records').bytes)).toEqual([arm]);
+    socket.onmessage!({data:'peer-signed-out'});
+    socket.onmessage!({data:'peer-joined'});
+    expect(find('admission')).toMatchObject({allowed:false});
+  }finally{host.close();controller.abort();await held;}
 });
 
 it('repeats stop grants once after the first machine on pairing, reconnect and phone reopen',async()=>{
@@ -385,4 +448,107 @@ it('repeats stop grants once after the first machine on pairing, reconnect and p
     host.close();controller.abort();await held;
     port1.close();port2.close();
   }
+});
+
+it('confirms the current candidate once after hello and waits for the room before saving',async()=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const p=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2,computerApproved:true},Date.now());
+  await book.confirm(p.id,Date.now());
+  const host=watchHost(owner,()=>{});
+  try{
+    await host.restore(await book.load(Date.now()));
+    const ws=sockets[0]!;
+    expect(ws.protocol).toBe('run-pendant.local.v2');
+    expect(ws.path).toContain('/local/s/');
+    ws.onopen!();
+    ws.onmessage!({data:'candidate:one'});
+    ws.onmessage!({data:'left:one'});
+    ws.onmessage!({data:'candidate:two'});
+    const client=await phone(ws,mobile,pc.pub,{candidate:'two'});
+    expect(await ws.read()).toBe('confirm:two');
+    expect((await book.load(Date.now()))!.peers[0]!.n).toBe(1);
+    ws.onmessage!({data:'peer-joined'});
+    expect(await client.read()).toMatchObject([{id:82,n:2}]);
+    expect((await book.load(Date.now()))!.peers[0]!.n).toBe(2);
+  }finally{host.close();controller.abort();await held;}
+});
+
+it('keeps an existing login phone watching beside a new computer-approved pairing',async()=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  const host=watchHost(owner,()=>{});
+  try{
+    await book.create(pc);
+    for(const local of [false,true]){
+      const pub=local?(await generate()).pub:mobile.pub;
+      const p=await book.pair({pub,h:new Uint8Array(32),name:'phone',kind:2,
+        ...(local?{computerApproved:true as const}:{})},Date.now());
+      await book.confirm(p.id,Date.now());
+    }
+    await host.restore(await book.load(Date.now()));
+    const socket=sockets.find(s=>s.protocol==='run-pendant.v2')!;
+    expect(socket.path).toMatch(/^\/api\/pendant\/s\//);
+    expect(sockets.some(s=>s.protocol==='run-pendant.local.v2')).toBe(true);
+    const client=await phone(socket,mobile,pc.pub);
+    expect(await client.read()).toMatchObject([{id:82,n:2}]);
+    socket.onmessage!({data:'peer-joined'});
+    expect(await client.read()).toMatchObject([{id:68,caps:1}]);
+    host.publish(await firstReport(0),0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await client.read()).toMatchObject([{id:71},{id:72},{id:65,state:3}]);
+  }finally{host.close();controller.abort();await held;}
+});
+
+it.each([
+  {local:true,offer:5,features:0},
+  {local:true,offer:37,features:32},
+  {local:false,offer:5,features:5},
+])('selects $features for offer $offer (computerApproved $local)',async({local,offer,features})=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2,
+    ...(local?{computerApproved:true as const}:{})},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const page=vi.fn(()=>({postMessage:vi.fn(),close(){}} as unknown as MessagePort));
+  const route=relayStops({postMessage:vi.fn()} as unknown as MessagePort);
+  route.enable(page,true);
+  const host=watchHost(owner,()=>{},()=>{},route);
+  try{
+    await host.restore(await book.load(Date.now()));
+    const ws=sockets[0]!;
+    if(local){
+      ws.onopen!();
+      ws.onmessage!({data:'candidate:one'});
+    }
+    const client=await phone(ws,mobile,pc.pub,{offer,features,...(local?{candidate:'one'}:{})});
+    if(local) expect(await ws.read()).toBe('confirm:one');
+    ws.onmessage!({data:'peer-joined'});
+    expect(await client.read()).toMatchObject([{id:82,n:2}]);
+    expect(page).toHaveBeenCalledTimes(local?0:1);
+  }finally{host.close();controller.abort();await held;}
+});
+
+it.each([0,32])('only a viewer offering stop detail gets the companion, features %i',async features=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const host=watchHost(owner,()=>{},()=>{throw Error('packing');});
+  try{
+    await host.restore(await book.load(Date.now()));
+    const sample=await firstReport(0);
+    const client=await phone(sockets[0]!,mobile,pc.pub,{features});
+    await client.read();
+    const report={...sample,status:{...sample.status,state:4},stopKind:{kind:2,tool:12}};
+    host.publish(report,0);
+    await vi.advanceTimersByTimeAsync(100);
+    const rows=await client.read();
+    expect(rows.at(-1)).toMatchObject({id:65,state:4});
+    if(features) expect(rows.at(-2)).toEqual({id:74,statusSeq:(rows.at(-1) as {seq:number}).seq,kind:2,tool:12});
+    else expect(rows).toMatchObject([{id:71},{id:72},{id:65}]);
+  }finally{host.close();controller.abort();await held;}
 });

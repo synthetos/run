@@ -1,7 +1,9 @@
+import { stopText, unanswered } from './stopNotice.ts';
 import { DEFAULT_K } from '@synthetos/safety';
 import { forecastStartModes, startModesText } from './jobModes.ts';
 import { cap, capLong, type JobView } from './snapshotCore.ts';
 import { movedFromStop } from './stopPosition.ts';
+import { toolZeroView } from './toolZero.ts';
 import type { SessionState, JobState } from './types.ts';
 
 export function jobView(state: SessionState, job: JobState): JobView {
@@ -36,9 +38,9 @@ export function jobView(state: SessionState, job: JobState): JobView {
     ...motionEstimates(job, exec, running),
     stop: job.stop === null ? null : { kind: job.stop.kind, line: fileLine(job.stop.index) as number },
     refused: job.refused === null ? null : { line: fileLine(job.refused.index) as number, status: job.refused.status, text: cap(job.refused.text) },
-    toolChange: tc === null ? null : { line: fileLine(tc.index) as number, tool: tc.tool, spindle: tc.spindle, speed: tc.speed, mist: tc.mist, flood: tc.flood, restartsSpindle: tc.restartsSpindle, moved },
+    toolChange: tc === null ? null : { line: fileLine(tc.index) as number, tool: tc.tool, spindle: tc.spindle, speed: tc.speed, mist: tc.mist, flood: tc.flood, restartsSpindle: tc.restartsSpindle, moved, zero: toolZeroView(state) },
     retryCheck: job.retryCheck === true,
-    message: job.message === null ? null : capLong(job.message),
+    message: job.message === null ? null : capLong(jobMessage(state, job.message)),
     events: job.events.map((e) => ({ ...e, text: capLong(e.text) })),
     breakpoints: job.breakpoints,
     queuedBreakpoints: active ? job.breakpoints.filter((b) => queuedLines.has(b) && b !== fileLine(job.passed ?? -1)) : [],
@@ -51,6 +53,11 @@ export function jobView(state: SessionState, job: JobState): JobView {
     stopping: job.stopping,
     startModes: startModesText(forecastStartModes(state, job.startModes?.needs ?? [])),
   };
+}
+
+function jobMessage(state: SessionState, message: string) {
+  return message === unanswered && state.motion?.outputsUnconfirmed && state.notices.motion?.outputWarning
+    ? state.notices.motion.text : stopText(state, message);
 }
 
 function motionEstimates(job: JobState, exec: number | null, running: boolean) {

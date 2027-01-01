@@ -4,6 +4,7 @@ import { restartDwellWait } from '../dwell.ts';
 import {
   CLEAR_LINE
 } from '../motionLines.ts';
+import { added } from '../stopFirst.ts';
 import type { ChangeKind, FollowUp, JogAxis, MotionCtx, PendingRead, SessionBase, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { ALLOWED, MOTION_LIMITS, POLL_TOKENS } from './limits.ts';
@@ -13,7 +14,7 @@ export function queueLine(t: MotionTx, line: string, intent: Intent, own: Pick<P
   // Built here, from the grammar's own builders; the write gate checks the exact bytes again.
   const token = line === CLEAR_LINE ? 'clear' : 'gc';
   const entry: PendingRead = { token, purpose: 'motion', line, intent, ...own, ...(intent === 'spindleOffNow' ? { offWrite: {} } : {}) };
-  t.set({ queue: [...t.s.queue, entry] });
+  t.set({ queue: added(t.s, [entry], intent === 'spindleOffNow') });
 }
 
 /** A typed move's line (H91, typedMove.ts): queued like every motion line; the write gate admits only that exact line. */
@@ -45,9 +46,15 @@ export function readBack(t: MotionTx, tokens: readonly string[], then?: FollowUp
 /** Asks for one poll cycle unless one is already waiting or owed. */
 export function requestPoll(t: MotionTx): void {
   const s = t.s;
-  const pending = s.queue.some((q) => q.purpose === 'poll') || s.writing?.purpose === 'poll' || s.expected.some((e) => e.purpose === 'poll' && !e.late);
+  const pending = s.queue.some((q) => q.purpose === 'poll') || s.writing?.purpose === 'poll' || s.expected.some((e) => e.purpose === 'poll' && !e.late && !e.passed);
   if (pending) return;
-  t.set({ queue: [...s.queue, ...POLL_TOKENS.map((token) => ({ token, purpose: 'poll' as const }))] });
+  const cycle = s.sent.lines; // a line goes out between any two cycles
+  t.set({ queue: added(s, POLL_TOKENS.map((token) => ({ token, purpose: 'poll' as const, cycle }))) });
+}
+
+/** Drops the reads of a next cycle that a stop asked for past a slow one (stopReads.ts): what follows is newer. */
+export function dropPolls(t: MotionTx): void {
+  t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'poll' || !POLL_TOKENS.includes(q.token)) });
 }
 
 export function tick(t: MotionTx, at?: number): void {
@@ -60,11 +67,20 @@ export function setMotion(t: MotionTx, patch: Partial<MotionCtx>): void {
   t.set({ motion: { ...(t.s.motion as MotionCtx), ...patch } });
 }
 
+type NoticeTx = { s: SessionState; set(patch: Partial<SessionState>): void };
+
+/** "Not sent" is about the last press only: the next one takes it away. Any other result of a change stays. */
+export function clearUnsent(t: NoticeTx): void {
+  const { change, ...rest } = t.s.notices;
+  if (change?.unsent) t.set({ notices: rest });
+}
+
 /**
  * The last motion result ("Stopped: queue cleared…", "Jog stopped…") goes when the next action starts (first-time
  * walk C25): a jog, a go to zero, a homing, a change or a job. Words only.
  */
-export function clearMotionNotice(t: { s: SessionState; set(patch: Partial<SessionState>): void }): void {
+export function clearMotionNotice(t: NoticeTx): void {
+  clearUnsent(t);
   if (t.s.notices.motion === undefined) return;
   const { motion: _done, ...rest } = t.s.notices;
   t.set({ notices: rest });
@@ -84,7 +100,8 @@ export function newCtx(s: SessionState, op: MotionCtx['op']): MotionCtx {
  */
 export function startChange(t: MotionTx, ...[change, line, intent, axes = []]: [change: ChangeKind, line: string, intent: Intent, axes?: readonly JogAxis[]]): Decision {
   const retried = change === 'setZero' || change === 'selectCoord' ? { line, attempts: 1, retryAt: null } : {};
-  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, ...retried } });
+  const known = t.s.live.xyzAt === undefined ? {} : { positionKnown: true as const };
+  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, ...retried, ...known } });
   clearMotionNotice(t);
   queueLine(t, line, intent);
   requestPoll(t);

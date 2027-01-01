@@ -1,5 +1,6 @@
+import type { onMotionTimeout } from './lostTravel.ts';
 import type { onAlarmRestoreAnswered } from '../alarmRestore.ts';
-import type { abandonLoad, maybeRestoreLineMode, onFeedLimit, onJobAnswer, onJobBreakpoints, onJobFault, onJobLinkLost, onJobMotionAnswer, onJobMotionTimeout, onJobPause, onJobPoll, onJobPrepAnswer, onJobReset, onJobResume, onJobRuntimeAnswer, onJobStop, onJobTimer, onLineModeAnswer, onLineModeMemory, onLoadJob, onStartJob, pumpJob, rxmLine } from '../job.ts';
+import type { abandonLoad, maybeRestoreLineMode, onFeedLimit, onJobAnswer, onJobBreakpoints, onJobFault, onJobLinkLost, onJobMotionAnswer, onJobPause, onJobPoll, onJobPrepAnswer, onJobReset, onJobResume, onJobRuntimeAnswer, onJobStop, onJobTimer, onLineModeAnswer, onLineModeMemory, onLoadJob, onStartJob, pumpJob, rxmLine } from '../job.ts';
 import type { maybeRereadOffsets } from '../jobOffsets.ts';
 import type { jobActive, patchJob } from '../jobState.ts';
 import type { POLL_TOKENS, abandonMotion, checkAlarm, completedPoll, idleBase, motionCapable, onFollowUp, onMotionAnswer, onMotionIntent, onMotionReport, onMotionStop, onMotionTimer, onPollDone } from '../motion.ts';
@@ -35,7 +36,7 @@ export interface ReducerFeatures {
   readonly onJobFault?: typeof onJobFault;
   readonly onJobLinkLost?: typeof onJobLinkLost;
   readonly onJobMotionAnswer?: typeof onJobMotionAnswer;
-  readonly onJobMotionTimeout?: typeof onJobMotionTimeout;
+  readonly onMotionTimeout?: typeof onMotionTimeout;
   readonly onJobPause?: typeof onJobPause;
   readonly onJobPoll?: typeof onJobPoll;
   readonly onJobPrepAnswer?: typeof onJobPrepAnswer;

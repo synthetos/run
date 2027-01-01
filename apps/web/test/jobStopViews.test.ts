@@ -1,7 +1,7 @@
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { stripStatus } from '../src/workspace/status.ts';
-import { w37 } from '@synthetos/safety';
+import { w12, w37 } from '@synthetos/safety';
 import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { toolStore } from '../src/workspace/library.ts';
 import { view } from './jobFixtures.ts';
@@ -151,4 +151,15 @@ it('keeps the executing tool and operation during a pause, even if the board rea
     expect(stop).toContain('None reported');
     expect(stop).toContain('5: T1 M6');
   } finally { currentFile.value = saved; }
+});
+
+it('shows the output warning alongside the job remedy after a lost closing answer', () => {
+  const detail = 'The machine did not answer a command. Press Stop job, then acknowledge the fault.';
+  const warning = "The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
+  const s = snap({ overlays: ['FAULT'], fault: { cause: 'stopNotConfirmed', detail },
+    job: job({ phase: 'stopped', startedAt: 1, endedAt: 2, message: detail }),
+    notices: { adviseEstop: true, motion: { kind: 'failed', outputWarning: true, text: warning } }, outputsMayBeOn: warning });
+  expect(stripStatus(view(s), null)).toMatchObject({ stopPriority: true, text: warning });
+  expect(renderToString(h(JobStatus, { model: liveModel(s).model }))).toContain(detail);
+  expect(stripStatus(view(snap({ ...s, fault: { ...s.fault, detail: w12() } })), null).text).toBe(w12());
 });

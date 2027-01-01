@@ -7,6 +7,8 @@ export interface PendantOwner {
 }
 
 export interface JogContext {
+  readonly repeatPhoneStop?: number | undefined;
+  readonly phoneRefusal?: 'slowBoard' | 'late';
   readonly jogOwner?: PendantOwner | 'page';
   readonly jog: JogFeed | null;
   /** Shared only by a jog and its first piece, including while a stop awaits the answer. */
@@ -15,6 +17,8 @@ export interface JogContext {
   readonly outputsUnconfirmed?: true;
   /** `change`: its line was written and got no answer. */
   readonly changeUnanswered?: true;
+  /** `change`: the position was known when it was pressed. */
+  readonly positionKnown?: true;
 }
 
 export type JogIntent =
@@ -33,6 +37,7 @@ export function sameOwner(a: JogFeed['owner'], b: JogFeed['owner']): boolean {
 
 /** A jog being fed (SAFETY §4.5b, H50). */
 export interface JogFeed {
+  readonly phone?: { readonly percent: number; readonly count: number; readonly fullAt: number; readonly due: number; readonly end: number };
   readonly bounds: readonly { axis: JogAxis; start: number; delta: number; edge: number | null }[];
   readonly sent: number;
   readonly owner: PendantOwner | string | undefined;

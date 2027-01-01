@@ -6,6 +6,7 @@ import {
 import type { ReducerDeps } from './deps.ts';
 import { clearQueue } from './dropQueue.ts';
 import type { Tx } from './transaction.ts';
+import { armAnswer } from './writing.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function onGarbled(t: Tx, at: number, deps: ReducerDeps): void {
@@ -22,7 +23,7 @@ export function onGarbled(t: Tx, at: number, deps: ReducerDeps): void {
   // The answer in flight arrived damaged.
   const entry = owed[index] as Expected;
   consumeOwed(t, owed, index, isDataEntry(entry));
-  t.cancel('answer');
+  armAnswer(t, at, deps);
   if (onGarbledFamily1(t, { entry, at }, deps)) return;
   onGarbledFamily2(t, { entry, at }, deps);
 }
@@ -43,6 +44,7 @@ function onGarbledSplice(t: Tx, _message: GarbledMessage, deps: ReducerDeps): vo
   t.emit({ kind: 'log', text: 'probe: the answer to the first line ({sr:null}) arrived damaged: it cannot show the line was read as a status request, and a leftover partial line in the board\'s buffer may have joined it and run → ORPHANED_MOTION' });
   t.addOverlay('ORPHANED_MOTION');
   clearQueue(t, deps);
+  t.set({ secondTry: 'never' });
   return;
 
 }

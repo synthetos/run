@@ -26,6 +26,8 @@ export function jobFlagSupported(s: SessionState): boolean {
 /** The first firmware build with the N66 fix (firmware maintainer, 2026-11-05: tag 450.02, edge-next a7489b79). */
 export const FEED_ACCOUNTING_MIN_FB = 450.02;
 
+export { PHONE_MOTION_MIN_FB, phoneMotionBuild } from '../motion/phoneMotionBuild.ts';
+
 /** True when the board's build has the N66 fix (fb 450.02 or later, compared in hundredths). */
 export function feedAccountingSafe(s: SessionState): boolean {
   const fb = s.identity?.fb;
@@ -42,6 +44,17 @@ export function sendJobFlag(t: JobLayerTx, on: 0 | 1): void {
   if (!jobFlagSupported(t.s) || t.s.job?.jobFlag === on) return;
   queue(t, { token: 'rt', purpose: 'jobRuntime', line: jobFlagLine(on) });
   patchJob(t, { jobFlag: on });
+}
+
+/**
+ * A job stopped at rest needs no `%`, which would have cleared the board's flag. Its own off line is not allowed while
+ * the job stops, so it goes out once the machine is idle. Returns true when it was queued.
+ */
+export function clearFlagAfterStop(t: JobLayerTx): boolean {
+  const { job, base, overlays } = t.s;
+  if (job?.phase !== 'stopped' || job.jobFlag !== 1 || overlays.length > 0 || !base.startsWith('IDLE_')) return false;
+  sendJobFlag(t, 0);
+  return true;
 }
 
 /** A job `rt` line was answered: a refusal is recorded, never acted on (the job runs without it). */

@@ -1,3 +1,4 @@
+import { stopNotices, stopText } from './stopNotice.ts';
 import { startBlocks } from './spindleGuard.ts';
 /**
  * What the UI sees of a session (ROADMAP P1-02; OLD-TP §4.2 `snapshot`):
@@ -16,6 +17,7 @@ import { PROBE_STEPS, type FooterRev } from '@synthetos/protocol';
 import type { TransportInfo } from '../transport.ts';
 import type { PortSelector } from '../transport.ts';
 import type { ProbeSnapshot } from './probe/types.ts';
+import type { ToolZeroView } from './toolZeroTypes.ts';
 import type { ClassificationInfo, FaultInfo, Identity, JobEvent, JobPhase, JobReportSummary, JobState, LinkWindow, LiveState, ReadValue, ReportChange, RxmState, SessionBase, SessionNotices, SessionState, SettingWriteState, BootEntryState } from './types.ts';
 
 /** What the page sees of a job (SAFETY §4.4a). The sanitised lines never leave the worker. */
@@ -61,6 +63,8 @@ export interface JobView {
     readonly restartsSpindle: boolean;
     /** The machine was moved since the job stopped (Resume returns at a safe height); null until that point is read. */
     readonly moved: boolean | null;
+    /** Where Z zero goes, when not to the active system. */
+    readonly zero?: ToolZeroView | null;
   } | null;
   /** Only an interrupted idle review may be submitted again automatically. */
   readonly retryCheck?: boolean;
@@ -107,6 +111,8 @@ export interface SessionSnapshot {
   readonly canStopOrphan?: boolean;
   /** Stop job ends the moves and turns the outputs off. False: only `!` goes out. */
   readonly fullStop?: boolean;
+  /** Moves of an earlier page may still run: the reads under way have yet to judge it. A Disconnect now is not clean. */
+  readonly motionUnjudged?: true;
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
   readonly missingSwitchAxes?: readonly ('x' | 'y' | 'z' | 'a')[] | null;
@@ -130,10 +136,11 @@ export interface SessionSnapshot {
   readonly bootEntry: BootEntryState | null;
   /**
    * Phase 2 (SAFETY §4.5b): the motion in progress, or null. `hold` is true for a press-and-hold jog;
-   * `held` once a Pause of it is confirmed by polled reads (Resume is offered then). `outputsUnconfirmed`: a stop whose
-   * M5 or M9 failed; `notices.motion` says so while the stop goes on.
+   * `held` once a Pause of it is confirmed by polled reads (Resume is offered then); `waiting` while nothing of it
+   * has been written yet, and then `lastKnown` when the position was known at the press. `outputsUnconfirmed`: a stop
+   * whose M5 or M9 failed; `notices.motion` says so while the stop goes on.
    */
-  readonly motion: { readonly op: 'jog' | 'goToZero' | 'home' | 'change' | 'typed' | 'stop'; readonly phase: string; readonly hold: boolean; readonly held: boolean; readonly stopping: boolean; readonly outputsUnconfirmed?: true } | null;
+  readonly motion: { readonly op: 'jog' | 'goToZero' | 'home' | 'change' | 'typed' | 'stop'; readonly phase: string; readonly hold: boolean; readonly held: boolean; readonly stopping: boolean; readonly waiting?: true; readonly lastKnown?: true; readonly outputsUnconfirmed?: true } | null;
   /**
    * The connect-time read and status-report configuration (amendment 2026-11-02, H64): its phase, the heartbeat in
    * force, and every reporting setting run changed (and saved) on this board (W35, W36).
@@ -214,10 +221,10 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
     live: positionView(state),
     spindleBlocks: startBlocks(state),
     values: state.values,
-    fault: state.fault === null ? null : { ...state.fault, detail: cap(state.fault.detail) },
+    fault: state.fault === null ? null : { ...state.fault, detail: cap(stopText(state, state.fault.detail)) },
     ackVerifying: state.ackVerify !== null,
     blocked: state.blocked === null ? null : { expected: cap(state.blocked.expected), reported: state.blocked.reported === null ? null : cap(state.blocked.reported) },
-    notices: state.notices,
+    notices: stopNotices(state),
     xoff: state.xoff,
     lastAckAt: state.lastAckAt ?? null,
     stale: state.stale === null || !overlays.includes('STALE') ? null : { silentForMs: state.stale.silentForMs },

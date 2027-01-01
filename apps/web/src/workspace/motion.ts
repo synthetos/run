@@ -13,15 +13,17 @@
  * Pure apart from the timers `JogController` is given. The page sees the session only through the worker
  * RPC (T-S39).
  */
-import { RESET_AFTER_INTERRUPTED_HOME, w6CutJobStrip } from '@synthetos/safety';
+import { RESET_AND_RECONNECT, w6CutJobStrip } from '@synthetos/safety';
 import { switchHomed } from './switchEvidence.ts';
 import { probeBusy } from './operationState.ts';
 import { reportedOffsets, type TravelAxis, homingAxes, type HomingAxisConfig, type SettingValue } from '@synthetos/schema';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { LiveView } from './model.ts';
+import { stillWait } from './pressWait.ts';
 import { unconfirmedMotion } from '../report/notice.ts';
 import { selectedMachine } from './library.ts';
 import { readOnlyPhrase } from './readOnlyState.ts';
+import { toolZero } from './toolChangeControls.ts';
 
 /** A control's refusal on a read-only board, in a few words (owner 2026-11-18, 149: no run-on reasons). */
 const readOnlyRefusal = (s: SnapshotMessage['snapshot']): string => `Read only: ${readOnlyPhrase(s)}.`;
@@ -104,12 +106,15 @@ function activityRefusal(s: Snapshot): string | null {
   return idleRefusal(s);
 }
 
+/** `text` says what moves; a press that moves nothing (yet) only says to wait. */
+const waitOr = (s: Snapshot, text: string): string => stillWait(s.motion) ?? text;
+
 function idleRefusal(s: Snapshot): string | null {
   if (s.base === 'ALARM') return 'The controller is in alarm. Clear the alarm first.';
   if (s.base === 'HELD') return 'Paused. Resume, or use Stop job.';
   if (s.base === 'STOPPING_JOB') return 'Stopping.';
-  if (s.base === 'HOMING') return 'Homing. Pause or Stop job ends it.';
-  if (s.base === 'JOGGING' || (s.motion ?? null) !== null) return 'A move is running.';
+  if (s.base === 'HOMING') return waitOr(s, 'Homing. Pause or Stop job ends it.');
+  if (s.base === 'JOGGING' || (s.motion ?? null) !== null) return waitOr(s, 'A move is running.');
   if (s.base !== 'IDLE_UNHOMED' && s.base !== 'IDLE_HOMED') return 'Only available while the machine is idle.';
   return null;
 }
@@ -327,13 +332,12 @@ export function homingView(view: LiveView | null, settings: Readonly<Record<stri
 function homeRefusal(s: Snapshot | null, flag: boolean): string | null {
   if (s === null) return 'Connect a machine to home it.';
   if (!flag) return 'Motion control is not enabled in this build.';
-  if (s.base === 'HOMING') return 'Homing. Pause or Stop job ends it.';
-  if (s.live.interruptedHome && s.interruptedRest !== true) return RESET_AFTER_INTERRUPTED_HOME;
+  if (s.base === 'HOMING') return waitOr(s, 'Homing. Pause or Stop job ends it.');
+  if (s.live.interruptedHome && s.interruptedRest !== true) return RESET_AND_RECONNECT;
   if (s.classification?.mode !== 'full' || s.overlays.includes('READ_ONLY')) return readOnlyRefusal(s);
   if (s.overlays.some((o) => o !== 'UNKNOWN')) return why(s, flag) ?? 'Not available now.';
   if (!['IDLE_UNHOMED', 'IDLE_HOMED', 'CONNECTED_UNKNOWN'].includes(s.base)) return why(s, flag) ?? 'Only available while the machine is idle.';
-  if ((s.motion ?? null) !== null) return 'A move is running.';
-  return null;
+  return s.motion ? waitOr(s, 'A move is running.') : null;
 }
 
 /** `G54`..`G59` for the active system (`coor` 1..6), or null. */
@@ -366,9 +370,10 @@ export interface OffsetsView {
   readonly total: Readonly<Partial<Record<MotionAxis, number>>> | null;
 }
 
-/** The active offsets as the board reported them (each change is read back once). */
+/** The active offsets as the board reported them (each change is read back once). At a tool change: where Z zero goes. */
 export function offsetsView(view: LiveView | null): OffsetsView {
   const sys = activeSystem(view);
+  const zero = toolZero(snapshotOf(view));
   const read = snapshotOf(view)?.values['g92'];
   const temporary = read?.status === 0 ? reportedOffsets(read.value) : null;
   return Object.freeze({
@@ -377,5 +382,6 @@ export function offsetsView(view: LiveView | null): OffsetsView {
     temporary: temporary?.axes ?? null,
     temporaryInForce: temporary?.active ?? false,
     total: group(view, 'ofs'),
+    ...(zero === null ? {} : { system: zero.system, saved: zero.offset, total: null }),
   });
 }

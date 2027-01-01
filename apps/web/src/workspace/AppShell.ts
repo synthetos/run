@@ -31,6 +31,7 @@ import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
 import { useRotaryProfile } from './rotaryProfile.ts';
 import { useJobLock } from './useJobLock.ts';
+import { useSafeZ } from './useSafeZ.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
@@ -61,8 +62,9 @@ import { jobViewShown, uiLevel } from './jobWorkflow.ts';
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
 import { JobView } from './views/JobView.ts';
+import { stopWarningShown } from './views/run/ProgramStopWarning.tsx';
 import { noticeAction } from './controlBlock.ts';
-import { eventNotice, type EventNotice } from '../report/notice.ts';
+import { eventNotice, noticeKey, shownNotice, type EventNotice } from '../report/notice.ts';
 import { ReportDialog } from '../report/ReportDialog.tsx';
 import { openReport } from '../report/state.ts';
 import { ReviewExits } from './reviewExits.ts';
@@ -103,6 +105,7 @@ function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly ga
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   useJobLock(view);
   useRotaryProfile(props.model?.actions.value, view.message?.snapshot);
+  useSafeZ(props.model?.actions.value, view.message?.snapshot);
   const resume = resumeAction(props.model);
   const status = retired.value ? stripStatus(view, null) : stripStatus(view, stripMachine.value.name, stripMachine.value.coolant);
   const actions = props.model?.actions.value ?? null;
@@ -137,7 +140,7 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   const snapshot = view?.message?.snapshot ?? null;
   const role = props.role?.value ?? null;
   const live = props.liveTab?.value === true && !view?.message?.observer;
-  const notice = eventNotice(snapshot, historyLine(view));
+  const reported = eventNotice(snapshot, historyLine(view));
   const [seen, setSeen] = useState<string | null>(null);
   // "Don't show this again" for an informational notice, per kind, in this browser (owner, 2026-11-04).
   const [hidden, setHidden] = useState<readonly string[]>([]);
@@ -150,7 +153,12 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
     setHidden(next);
     writeStored('notice-hidden', next);
   };
-  const noticeKey = notice === null ? null : `${notice.kind}:${notice.title}:${notice.detail}`;
+  const key = noticeKey(reported);
+  const notice = shownNotice(reported, { seen, hidden });
+  // OK on "may still be on" counts for that stop: when the next one fails too, the same words come again.
+  useLayoutEffect(() => {
+    if (reported?.outputs && key !== seen) setSeen(null);
+  }, [key]);
   // Owner, 2026-11-04 (OD-16): messages that ask for action are one modal below the strip, not full-width bars.
   // The strip and Pause and Stop job stay uncovered; the modal hides itself when it has nothing to say.
   const modal = () => h(
@@ -165,7 +173,7 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
       // After a reconnect: one question, in the Job view where motion happens (unknownModal.ts). Elsewhere (a firmware
       // update's reconnect in Board → Firmware) the strip says "Position not verified" and the question waits for Job.
       props.view === 'job' ? h(UnknownModal, { model: props.model ?? null }) : null,
-      notice === null || noticeKey === seen || hidden.includes(notice.kind)
+      notice === null
         ? null
         : h(
             'div',
@@ -173,7 +181,7 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
             h('span', { class: 'event-icon', 'aria-hidden': 'true' }, Icon('hazard', 16)),
             h('p', null, h('strong', null, notice.title), ' ', notice.detail),
             h('div', { class: 'notice-actions' }, h('button', { type: 'button', class: 'small', 'data-action': 'report-event', onClick: () => openReport({ origin: 'notice', event: notice.event }) }, Icon('flag', 14), 'Report this'), h('label', { class: 'check notice-hide' }, h('input', { type: 'checkbox', 'data-action': 'hide-notice', onChange: (e: Event) => { if ((e.currentTarget as HTMLInputElement).checked) hide(notice.kind); } }), ' Don’t show this again'),
-              faultAction(notice.kind, props.model, () => setSeen(noticeKey)), h('button', { type: 'button', class: 'small primary', 'data-action': 'dismiss-notice', onClick: () => setSeen(noticeKey) }, 'OK')),
+              faultAction(notice.kind, props.model, () => setSeen(key)), h('button', { type: 'button', class: 'small primary', 'data-action': 'dismiss-notice', onClick: () => setSeen(key) }, 'OK')),
           ),
       releasedBanner(role, live, props),
     ),
@@ -296,6 +304,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
 function stripControls(props: AppShellProps, view: LiveView, resume: ReturnType<typeof resumeAction>) {
   return {
     stop: props.stop?.value ?? null,
+    stopWarningShown: stopWarningShown.value,
     previousSession: props.previousSession?.value === true,
     ...(props.onPause === undefined ? {} : { onPause: props.onPause }),
     ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }),

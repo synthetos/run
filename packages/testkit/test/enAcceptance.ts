@@ -165,6 +165,18 @@ export function programPause(): void {
   expect(sim.device.snapshot().hold).toBe(0);
 }
 
+/** Bench 201, 2026-12-31 (m1/table.md, O-2): held at N43 M1 the board still reported line 42, the last move's. */
+export function programPauseLine(): void {
+  const sim = enSim();
+  for (const line of ['N7 G1 X5 F600', 'N8 M0', 'N9 G1 X10']) sim.host.sendLine(line);
+  sim.clock.advance(1500);
+  expect(sim.device.snapshot().hold).toBe(6);
+  expect(get(sim, 'line')).toBe(7);
+  sim.host.send('~');
+  sim.clock.advance(200);
+  expect(get(sim, 'line')).toBe(9);
+}
+
 export function bufferedProgramEnd(): void {
   const sim = enSim();
   for (let i = 1; i <= 22; i++) sim.host.sendLine(`G1 X${i * 10} F600`);

@@ -8,10 +8,11 @@
  */
 import { endPendingChange } from '../changeReceipt.ts';
 import { orphanStopAfter } from '../faultStop.ts';
-import { takeBackOutputs } from '../outputsDropped.ts';
+import { noteOffMissed, takeBackOutputs } from '../outputsDropped.ts';
 import type { FaultCause, PendingRead, SessionState } from '../types.ts';
 import { unanswered } from '../unanswered.ts';
 import type { ReducerDeps } from './deps.ts';
+import { flagUnsent } from './flagUnsent.ts';
 import type { Tx } from './transaction.ts';
 
 function ofStop(entry: PendingRead): boolean {
@@ -27,7 +28,11 @@ export function dropQueue(t: Tx, missed: PendingRead, at: number, deps: ReducerD
 
 /** A press line was held back as it was to be written: its press ends as when it had been dropped from the queue. */
 export function lineHeldBack(t: Tx, line: PendingRead, at: number, deps: ReducerDeps): void {
+  // Stop job was pressed just before these were to be written.
+  if (line.purpose === 'jobRuntime') return flagUnsent(t, [line], deps);
+  if (line.purpose === 'lineMode') return deps.features.onLineModeAnswer?.(t, null, at);
   if (line.purpose !== 'motion') return;
+  noteOffMissed(t, [line]);
   if (ofStop(line)) return deps.features.onPressDropped?.(t, [], line, at);
   const rest = t.s.queue.filter((q) => q.purpose === 'motion' && !ofStop(q));
   t.set({ queue: t.s.queue.filter((q) => !rest.includes(q)) });

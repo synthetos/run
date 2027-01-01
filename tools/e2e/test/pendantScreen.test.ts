@@ -37,7 +37,7 @@ function stops(pc:Pc,board:Board,machine:number){
     await pc.send({id:66,opId,phase:1,applied:0});
     const result=await written;
     reply(result);
-    await pc.send({id:66,opId,phase:result===true?2:result==='not-needed'?5:4,applied:fallback?2:1});
+    await pc.send({id:66,opId,phase:result?2:4,applied:fallback?2:1});
     expect(fallback).toBe(false);
     pending=opId;
   }

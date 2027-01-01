@@ -31,3 +31,31 @@ it('an analysis that never ran knows nothing', () => {
   const { sanitized } = analyse('G21 G90\nG1 X1 F100\n', TINYG_440, { start: start() });
   expect(interpretJob(sanitized, TINYG_EN, { start: start() }).cutSystems).toEqual({ systems: [], known: false });
 });
+
+it.each<[string, string[], object]>([
+  ['moves its zero with G92', ['G92 Z10'], { known: false }],
+  ['takes up the stored G92 with a G92 without axes', ['G92'], { known: false }],
+  ['takes up the stored G92 with G92.3', ['G92.3'], { known: false }],
+  ['sets a tool length', ['G43.1 Z4'], { known: false }],
+  ['moves only a rotary axis', ['G92 A0'], { known: true }],
+  ['sets a tool length for a rotary axis only', ['G43.1 A4'], { known: true }],
+  ['takes the board\'s G92 away', ['G92.1'], { known: true, clears: true }],
+  ['suspends the board\'s G92', ['G92.2'], { known: true, clears: true }],
+  ['takes the board\'s tool length away', ['G49'], { known: true, clears: true }],
+  ['takes its own G92 away', ['G92 Z10', 'G92.1'], { known: true, clears: true }],
+  ['takes its own tool length away', ['G43.1 Z5', 'G49'], { known: true, clears: true }],
+  ['suspends its G92 and takes it up again', ['G92 Z10', 'G92.2', 'G92.3'], { known: false }],
+  ['suspends its G92, and a rotary G92 takes it up again', ['G92 Z10', 'G92.2', 'G92 A0'], { known: false }],
+])('a file that %s before the cut', (_name, lines, expected) => {
+  const { shift: _shift, ...before } = cuts('G54', ...lines, 'G1 Z-1 F100');
+  expect(before).toEqual({ systems: ['G54'], ...expected });
+  const { shift: _later, ...after } = cuts('G54', 'G1 Z-1 F100', ...lines);
+  expect(after).toEqual({ systems: ['G54'], known: true });
+});
+
+it('records the first actual frame change with its source line', () => {
+  expect(cuts('G54', 'G92 Z0').shift).toBeUndefined();
+  expect(cuts('G54', 'G92 Z10', 'G92.1').shift).toEqual({ code: 'G92', line: 3 });
+  expect(cuts('G43.1 Z8').shift).toEqual({ code: 'G43.1', line: 2 });
+  expect(cuts('G92.1', 'G92.2', 'G92.3', 'G43.1 Z0', 'G49').shift).toBeUndefined();
+});

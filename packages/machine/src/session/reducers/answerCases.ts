@@ -10,6 +10,7 @@ import { noteModeLine } from '../boardModes.ts';
 import { observeDwellPoll } from '../dwell.ts';
 import { allSwitchHomed, noteHomingRead } from '../homedAxes.ts';
 import { onModesAnswer } from '../modes.ts';
+import { noteOffAnswer } from '../outputsDropped.ts';
 import { onPollAnswered } from '../owedLines.ts';
 import { takeStopPosition } from '../stopPosition.ts';
 import { JV_LINE } from '../reports.ts';
@@ -45,6 +46,7 @@ export function onAnswerSplice(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     t.emit({ kind: 'log', text: `probe: the first line was answered as G-code (no "sr" key, status ${r.footer.status}): a leftover partial line in the board's buffer joined it and may have run → ORPHANED_MOTION` });
     t.addOverlay('ORPHANED_MOTION');
     clearQueue(t, deps);
+    t.set({ secondTry: 'never' });
     return;
   }
   if (r.footer.status === 0) {
@@ -127,7 +129,8 @@ export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps
   if (message.e.token === 'mpo') positionAnswer(t, message, deps);
   const { e, r, at, value } = message;
 
-  t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });
+  const check = e.feedCheck ? { feedCheck: e.feedCheck } : {};
+  t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at, ...check } } });
   noteHomingRead(t, e.token, r.footer.status, value);
   if (t.s.base === 'IDLE_HOMED' && !allSwitchHomed(t.s)) t.set({ base: 'IDLE_UNHOMED' });
   // The last answer the tool-change card waits for, after those to M5 and M9.
@@ -158,7 +161,7 @@ export function onAnswerPoll(t: Tx, message: AnswerMessage, deps: ReducerDeps): 
 
   const ok = r.footer.status === 0 && typeof value === 'number' && Number.isFinite(value);
   if (ok) t.set({ live: withNumber(t, t.s.live, e.token, value) });
-  if (e.jogStart) {
+  if (e.jogStart || e.phoneCapacity) {
     features.onPollDone?.(t, message.at, ok ? value as number : -1);
     return;
   }
@@ -172,8 +175,11 @@ function recordPoll(t: Tx, message: AnswerMessage, deps: ReducerDeps, ok: boolea
   // added only when answered with status 0; a rejected answer fails the whole cycle. The motion and job layers
   // confirm from this record, never from the live view, and it is dropped once the cycle has been judged.
   if ((features.POLL_TOKENS ?? []).includes(e.token)) {
-    const cycle = e.token === features.POLL_TOKENS?.[0] || t.s.polled === null ? { failed: false } : t.s.polled;
-    t.set({ polled: ok ? { ...cycle, [e.token]: value as number } : { ...cycle, failed: true } });
+    // Nor does it go on with the record of an earlier cycle whose last reads were lost, when its own first one is too.
+    const { polled } = t.s;
+    const began = polled !== null && e.token !== features.POLL_TOKENS?.[0] && polled.cycle === e.cycle;
+    const record = began ? polled : { failed: false, cycle: e.cycle };
+    t.set({ polled: ok ? { ...record, [e.token]: value as number } : { ...record, failed: true } });
   }
   noteHomingRead(t, e.token, r.footer.status, value); // S1: a home of 0 forgets the axes homed here
   if (e.token === 'home' && (t.s.base === 'IDLE_HOMED' || t.s.base === 'IDLE_UNHOMED')) t.set({ base: features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });
@@ -186,6 +192,7 @@ export function onAnswerMotion(t: Tx, message: AnswerMessage, deps: ReducerDeps)
 
   noteModeLine(t, e.line, r.footer.status);
   if (e.line === 'M5' && r.footer.status === 0) afterManualOff(t);
+  noteOffAnswer(t, e, r.footer.status);
   // OD-19 (S1): the G90 after a Clear alarm, on its own intent, whatever motion started meanwhile.
   if (e.intent === 'alarmRestore') {
     features.onAlarmRestoreAnswered?.(t, e.line, r.footer.status, at);

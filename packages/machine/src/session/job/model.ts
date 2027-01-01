@@ -9,6 +9,7 @@ import {
   type StartState,
   type Wcs
 } from '@synthetos/safety';
+import { isReadAllowed } from '@synthetos/schema';
 import { sessionSettings } from '../settingWrite.ts';
 import type { Axis, SessionState } from '../types.ts';
 import { dialect, numberOf } from './shared.ts';
@@ -125,9 +126,18 @@ export function liveMotion(s: SessionState): MotionModel {
   return { ceilingSeconds: CEILING_SECONDS.default, k: DEFAULT_K, maxVelocity, feedrateMax, rotary, linear };
 }
 
+/**
+ * Whether M1 stops this board (`os`), from the prep reads. A refused or damaged answer counts as on: Run then
+ * waits at the M1 itself, which is safe either way (without an answer the job does not start). Where it cannot be
+ * read M1 is never a stop.
+ */
+export function optionalStopOn(s: SessionState): boolean {
+  return isReadAllowed(dialect(s).id, 'os') && scalar(s, 'os') !== 0;
+}
+
 /** Sanitises the pending text with the live board's values (SAFETY §4.7). `start`: a typed move's, with the feed in effect (typedTravel.ts). Pure. */
 export function sanitizeLive(s: SessionState, text: string, c22: boolean, start: StartState = liveStart(s)): SanitizeResult {
-  return sanitizeJob(text, dialect(s), { motion: liveMotion(s), start, c22 });
+  return sanitizeJob(text, dialect(s), { motion: liveMotion(s), start, c22, optionalStop: optionalStopOn(s) });
 }
 
 function liveToolOffset(ofs: AxisValues | undefined, coord: AxisValues | undefined, g92: AxisValues | undefined): AxisValues | undefined {
