@@ -16,6 +16,7 @@ import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { PanelShell } from '../src/workspace/views/run/PanelShell.tsx';
 import { stepValues } from '../src/workspace/views/run/stepValues.ts';
 import { askedAxes, goWaits, openAxes, showZeroAgain, zeroAgain, zeroNext } from '../src/workspace/zeroAgain.ts';
+import { PRESS_HERE, type ZeroAsk } from '../src/workspace/zeroCard.ts';
 import { job, liveModel, snap, view } from './jobFixtures.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
@@ -110,9 +111,10 @@ describe('the Run list', () => {
 });
 
 describe('the Zero step', () => {
-  const card = (again: ReturnType<typeof block> | null, tooHigh = false): El => {
+  const card = (again: ReturnType<typeof block> | null, tooHigh = false, press: ZeroAsk['press'] = 'here'): El => {
     let el: El | undefined;
-    renderToString(h(() => { el = root(h(PlacePanel, { job: SEED_JOB, edit: () => {}, advanced: false, travel: null, tooHigh, again })); return null; }, null));
+    const ask = { ...PRESS_HERE, press };
+    renderToString(h(() => { el = root(h(PlacePanel, { job: SEED_JOB, edit: () => {}, advanced: false, travel: null, tooHigh, again, ask })); return null; }, null));
     return el!;
   };
 
@@ -129,6 +131,12 @@ describe('the Zero step', () => {
     const last = card(block(['a'], 'The board restarted. Set A zero again.'));
     expect(text(one(last, byAttr('data-place', 'zero-again')))).toBe('The board restarted. Set A zero again.');
     expect(all(last, byAttr('class', 'zero-act'))).toEqual([]);
+  });
+
+  it.each([[XYZ], [['a']]] as const)('while the zero buttons wait for the position, %j: the card names Check… first', (axes) => {
+    const el = card(block(axes), false, 'check');
+    expect(text(one(el, byAttr('class', 'zero-act')))).toBe('Press Check… in Position first.');
+    expect(all(card(block(axes), false, 'elsewhere'), byAttr('class', 'zero-act'))).toEqual([]);
   });
 
   it('is as before without an open zero', () => {
