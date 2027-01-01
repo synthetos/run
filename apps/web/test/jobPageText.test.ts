@@ -58,7 +58,7 @@ describe('guided Job step states', () => {
   });
 
   it('keeps a checked file ticked away from Run and does not tick a finding after a job', () => {
-    const model = { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', job: {
+    const model = { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', positionCount: { start: null }, job: {
       phase: 'ready', hash: 'sample', report: { blocked: false },
     } } } } } } as never;
     expect(stepValues(preview(), model, 'stock').steps[3]).toMatchObject({ value: 'File checked', state: 'done' });
