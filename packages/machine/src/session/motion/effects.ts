@@ -46,9 +46,15 @@ export function readBack(t: MotionTx, tokens: readonly string[], then?: FollowUp
 /** Asks for one poll cycle unless one is already waiting or owed. */
 export function requestPoll(t: MotionTx): void {
   const s = t.s;
-  const pending = s.queue.some((q) => q.purpose === 'poll') || s.writing?.purpose === 'poll' || s.expected.some((e) => e.purpose === 'poll' && !e.late);
+  const pending = s.queue.some((q) => q.purpose === 'poll') || s.writing?.purpose === 'poll' || s.expected.some((e) => e.purpose === 'poll' && !e.late && !e.passed);
   if (pending) return;
-  t.set({ queue: added(s, POLL_TOKENS.map((token) => ({ token, purpose: 'poll' as const }))) });
+  const cycle = s.sent.lines; // a line goes out between any two cycles
+  t.set({ queue: added(s, POLL_TOKENS.map((token) => ({ token, purpose: 'poll' as const, cycle }))) });
+}
+
+/** Drops the reads of a next cycle that a stop asked for past a slow one (stopReads.ts): what follows is newer. */
+export function dropPolls(t: MotionTx): void {
+  t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'poll' || !POLL_TOKENS.includes(q.token)) });
 }
 
 export function tick(t: MotionTx, at?: number): void {

@@ -18,6 +18,7 @@ import { PROBE_STEPS, type FooterRev } from '@synthetos/protocol';
 import type { TransportInfo } from '../transport.ts';
 import type { PortSelector } from '../transport.ts';
 import type { ProbeSnapshot } from './probe/types.ts';
+import type { ToolZeroView } from './toolZeroTypes.ts';
 import type { ClassificationInfo, FaultInfo, Identity, JobEvent, JobPhase, JobReportSummary, JobState, LinkWindow, LiveState, ReadValue, ReportChange, RxmState, SessionBase, SessionNotices, SessionState, SettingWriteState, BootEntryState } from './types.ts';
 
 /** What the page sees of a job (SAFETY §4.4a). The sanitised lines never leave the worker. */
@@ -63,6 +64,8 @@ export interface JobView {
     readonly restartsSpindle: boolean;
     /** The machine was moved since the job stopped (Resume returns at a safe height); null until that point is read. */
     readonly moved: boolean | null;
+    /** Where Z zero goes, when not to the active system. */
+    readonly zero?: ToolZeroView | null;
   } | null;
   /** Only an interrupted idle review may be submitted again automatically. */
   readonly retryCheck?: boolean;
