@@ -1,4 +1,5 @@
 import { failReadback } from '../changeReceipt.ts';
+import { noteOffMissed } from '../outputsDropped.ts';
 import { onAnswerMissed } from '../owedLines.ts';
 import {
   MAX_PROBE_RESTARTS,
@@ -75,6 +76,7 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   if (index < 0) return;
   const missed = t.s.expected[index] as Expected;
   if (missed.receipt) failReadback(t, missed, at);
+  noteOffMissed(t, [missed]);
   // A single transport timer covers both phone pieces. By this timeout the
   // travel deadline has passed. Neither lost reply may strand the stop polls.
   t.set({ expected: t.s.expected.map((e, i) =>

@@ -3,6 +3,8 @@
 .check-card .seg button { flex:1; }
 .check-card .job-checks { margin:0; padding:0; list-style:none; }
 .check-card [data-check="verdict"] { font-size:16px; font-weight:600; white-space:normal; min-height:30px; }
+.check-card .check-pick { display:block; margin:0 0 8px 24px; }
+.check-pick select { width:auto; max-width:100%; }
 .check-card [data-check="stock"] { color:var(--warn); }
 .check-side { display:block; width:min(320px,100%); margin:6px auto; color:var(--muted); --stock-fill:color-mix(in srgb,var(--tan) 22%,var(--sheet)); }
 .check-side text { font:11.5px var(--sans); fill:var(--muted); }

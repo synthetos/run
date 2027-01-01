@@ -35,6 +35,21 @@ export interface EventNotice {
   readonly title: string;
   readonly detail: string;
   readonly event: ReportEvent;
+  /** The spindle and coolant may still be on: "Don't show this again" is not offered and not followed (MW-3). */
+  readonly outputs?: true;
+}
+
+/** What the person did with the messages: the one they pressed OK on, and the kinds not to show again in this browser. */
+export interface NoticeChoices {
+  readonly seen: string | null;
+  readonly hidden: readonly string[];
+}
+
+export const noticeKey = (n: EventNotice | null): string | null => (n === null ? null : `${n.kind}:${n.title}:${n.detail}`);
+
+/** The notice that stands in the window. */
+export function shownNotice(n: EventNotice | null, { seen, hidden }: NoticeChoices): EventNotice | null {
+  return n === null || noticeKey(n) === seen || (!n.outputs && hidden.includes(n.kind)) ? null : n;
 }
 
 const ALARM_CLASSES = new Set(['alarm', 'shutdown', 'panic', 'softAlarm', 'interlock']);
@@ -107,6 +122,7 @@ function faultNotice(s: Pick<SessionSnapshot, 'fault' | 'outputsMayBeOn'>, conte
     title: unexpected ? 'Unexpected response.' : 'Fault.',
     detail: withOutputs(unexpected ? UNEXPECTED_REPLY : detail, s.outputsMayBeOn),
     event: { code: `FAULT ${cause}`, message: CAUSE_TEXT[cause] === undefined ? raw : `${CAUSE_TEXT[cause]} (${raw})`, ...context },
+    ...(s.outputsMayBeOn === undefined ? {} : { outputs: true as const }),
   };
 }
 

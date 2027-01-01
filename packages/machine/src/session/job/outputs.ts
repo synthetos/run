@@ -7,7 +7,7 @@ import { jobEvent, patchJob } from '../jobState.ts';
 import { queueModeReads } from '../modes.ts';
 import { idleBase } from '../motion.ts';
 import { motionLineKind } from '../motionLines.ts';
-import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
+import { noteOffMissed, noteOffTaken, OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import type { JobReportSummary, JobState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { stepAnsweredInPause } from './earlyHold.ts';
@@ -111,6 +111,7 @@ function outputsOffFailed(t: JobLayerTx, at: number, why: string): void {
   const line = j.lines[(j.toolChange as NonNullable<JobState['toolChange']>).index]?.sourceLine ?? 0;
   const text = `The job ended at the tool change at line ${line}: ${why}. ${OUTPUTS_MAY_BE_ON}`;
   t.cancel('job');
+  noteOffMissed(t, t.s.queue); // an M9 behind a lost M5 is not sent any more
   t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'motion'), base: idleBase(t.s), notices: { ...t.s.notices, adviseEstop: true } });
   patchJob(t, { phase: 'failed', message: text, endedAt: at, toolChange: null, stop: null });
   jobEvent(t, at, 'error', text);
@@ -124,25 +125,31 @@ function changeReady(t: JobLayerTx, at: number): void {
   jobEvent(t, at, 'toolchange', `Spindle and coolant off (M5 and M9 answered). Tool change at line ${j.lines[tc.index]?.sourceLine ?? 0}${tc.tool === null ? '' : `: T${tc.tool}`}.`, j.lines[tc.index]?.sourceLine);
 }
 
+function endReached(t: JobLayerTx, j: JobState, at: number): void {
+  if (j.feedLimit !== null) {
+    queue(t, { token: 'rt', purpose: 'jobRuntime', line: feedLimitLine(0) });
+    if (t.s.rtLeaves.includes('fg')) queue(t, { token: 'rt', purpose: 'jobRuntime', line: '{"rt":{"fg":0}}' });
+  }
+  // A job is sanitised before it can start, so its report exists.
+  const end = (j.report as JobReportSummary).endState;
+  const spindleOff = end.spindle === 'off';
+  const coolantOff = !end.mist && !end.flood;
+  const outputs = spindleOff && coolantOff ? 'spindle and coolant commanded off' : `spindle ${spindleOff ? 'off' : 'ON'}, coolant ${coolantOff ? 'off' : 'ON'} (commanded)`;
+  // Every line of the job was answered, its own off lines too.
+  if (spindleOff) noteOffTaken(t, ['M5']);
+  if (coolantOff) noteOffTaken(t, ['M9']);
+  // No line count: the job card counts the file's lines, and this count (lines sent to the board) differs from it.
+  const text = `Job finished: ${outputs}.`;
+  t.set({ base: idleBase(t.s) });
+  patchJob(t, { phase: 'done', message: text, endedAt: at, stop: null });
+  jobEvent(t, at, 'info', text);
+}
+
 export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobState['stop']>): void {
   const s = t.s;
   const j = job(s);
   t.cancel('job');
-  if (stop.kind === 'end') {
-    if (j.feedLimit !== null) {
-      queue(t, { token: 'rt', purpose: 'jobRuntime', line: feedLimitLine(0) });
-      if (t.s.rtLeaves.includes('fg')) queue(t, { token: 'rt', purpose: 'jobRuntime', line: '{"rt":{"fg":0}}' });
-    }
-    // A job is sanitised before it can start, so its report exists.
-    const end = (j.report as JobReportSummary).endState;
-    const outputs = end.spindle === 'off' && !end.mist && !end.flood ? 'spindle and coolant commanded off' : `spindle ${end.spindle === 'off' ? 'off' : 'ON'}, coolant ${end.mist || end.flood ? 'ON' : 'off'} (commanded)`;
-    // No line count: the job card counts the file's lines, and this count (lines sent to the board) differs from it.
-    const text = `Job finished: ${outputs}.`;
-    t.set({ base: idleBase(s) });
-    patchJob(t, { phase: 'done', message: text, endedAt: at, stop: null });
-    jobEvent(t, at, 'info', text);
-    return;
-  }
+  if (stop.kind === 'end') return endReached(t, j, at);
   const line = (j.lines[stop.index] as SentLine).sourceLine;
   t.set({ base: 'PROGRAM_PAUSED' });
   if (stop.kind === 'toolChange') {

@@ -16,16 +16,23 @@ test('a stop that could not turn the spindle off says so in the message window',
     const { ports } = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { hostWrite(bytes: Uint8Array): void } }[] } }).__RUN_FAKE_SERIAL__;
     const endpoint = ports.at(-1)!.endpoint;
     const send = endpoint.hostWrite.bind(endpoint);
-    let lost = false;
+    let lost = 0;
     endpoint.hostWrite = (bytes) => {
-      if (!lost && new TextDecoder().decode(bytes).trim() === 'M5') lost = true;
+      if (lost < 2 && new TextDecoder().decode(bytes).trim() === 'M5') lost++;
       else send(bytes);
     };
   });
   const stop = page.locator('.statebar').getByRole('button', { name: 'Stop job' });
   await stop.click();
   const notice = page.locator('[data-event-notice="fault"] p');
-  await expect(notice).toHaveText(`Fault. ${MAY_BE_ON} The machine did not answer a command. Press Stop job, then acknowledge the fault.`, { timeout: 15_000 });
+  const words = `Fault. ${MAY_BE_ON} The machine did not answer a command. Press Stop job, then acknowledge the fault.`;
+  await expect(notice).toHaveText(words, { timeout: 15_000 });
+  // OK closes it; the next stop fails as well, so it comes again. It cannot be turned off for good (MW-3).
+  await expect(page.locator('[data-action="hide-notice"]')).toHaveCount(0);
+  await page.locator('[data-action="dismiss-notice"]').click();
+  await expect(notice).toHaveCount(0);
+  await stop.click();
+  await expect(notice).toHaveText(words, { timeout: 15_000 });
   for (const [width, height] of [[1280, 800], [390, 844]] as const) {
     await page.setViewportSize({ width, height });
     await expect(notice).toBeInViewport({ ratio: 1 });
@@ -36,4 +43,6 @@ test('a stop that could not turn the spindle off says so in the message window',
   }
   await stop.click();
   await expect(notice).toHaveText('Fault. The machine did not answer a command. Acknowledge the fault.', { timeout: 15_000 });
+  // With both off it is a message like any other again.
+  await expect(page.locator('[data-action="hide-notice"]')).toHaveCount(1);
 });

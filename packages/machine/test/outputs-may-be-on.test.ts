@@ -1,41 +1,62 @@
-/** While Run has no answer that the spindle and coolant are off, the snapshot carries the sentence that says so (W-2). */
+/** While the board owes an M5 or M9 of Run's, the snapshot carries the sentence that says so (W-2, MW-1, MW-2). */
 import { expect, it } from 'vitest';
 import { snapshotOf, type SessionState } from '../src/index.ts';
-import { noteOffTaken, OUTPUTS_MAY_BE_ON } from '../src/session/outputsDropped.ts';
-import { jobHarness, start } from './jobHarness.ts';
-import { connected } from './motionHarness.ts';
+import { noteOffAnswer, noteOffMissed, noteOffTaken, OUTPUTS_MAY_BE_ON, oweOff } from '../src/session/outputsDropped.ts';
+import type { PendingRead } from '../src/session/types.ts';
+import { answers, connected } from './motionHarness.ts';
 
-const idle = connected().state;
-const words = (patch: Partial<SessionState>) => snapshotOf({ ...idle, ...patch }).outputsMayBeOn;
-const said = (text: string) => ({ notices: { ...idle.notices, motion: { kind: 'failed' as const, text, at: 10 } } });
+const recorder = () => ({ s: connected().state, set(patch: Partial<SessionState>) { this.s = { ...this.s, ...patch }; } });
+const line = (text: string, intent: string): PendingRead => ({ token: 'gc', purpose: 'motion', line: text, intent }) as PendingRead;
+const words = (t: { s: SessionState }) => snapshotOf(t.s).outputsMayBeOn;
 
-it('a stop that missed one says so, until the board has taken both M5 and M9 since', () => {
-  const missed = said(OUTPUTS_MAY_BE_ON);
-  expect(words({})).toBeUndefined();
-  expect(words(said('Stopped.'))).toBeUndefined();
-  expect(words(missed)).toBe(OUTPUTS_MAY_BE_ON);
-  for (const offTaken of [{ M5: 11 }, { M9: 11 }, { M5: 11, M9: 10 }, { M5: 10, M9: 11 }]) expect(words({ ...missed, offTaken })).toBe(OUTPUTS_MAY_BE_ON);
-  expect(words({ ...missed, offTaken: { M5: 11, M9: 11 } })).toBeUndefined();
+it('each of the two is owed on its own, until the board takes that one', () => {
+  const t = recorder();
+  expect(words(t)).toBeUndefined();
+  noteOffMissed(t, [line('M9', 'stopJob')]);
+  noteOffAnswer(t, line('M5', 'stopJob'), 0);
+  expect(words(t)).toBe(OUTPUTS_MAY_BE_ON);
+  noteOffAnswer(t, line('M5', 'spindleOffNow'), 100);
+  noteOffAnswer(t, line('M9', 'spindleOffNow'), 0);
+  expect(t.s.offOwed).toEqual(['M5']);
+  noteOffTaken(t, ['M5', 'M9']);
+  expect(words(t)).toBeUndefined();
 });
 
-it('a job that ended at a tool change says so too, and a stop that goes on', async () => {
-  const h = await jobHarness({ rxm: 1 });
-  await start(h, 'G21 G90\nG1 X1 F600\nM30');
-  const job = { ...h.session.state.job!, message: `The job ended. ${OUTPUTS_MAY_BE_ON}` };
-  const off = { offTaken: { M5: 11, M9: 11 } };
-  expect(words({ job })).toBe(OUTPUTS_MAY_BE_ON);
-  expect(words({ job: { ...job, endedAt: null }, ...off })).toBeUndefined();
-  expect(words({ job: { ...job, endedAt: 11 }, ...off })).toBe(OUTPUTS_MAY_BE_ON);
-  expect(words({ job: { ...job, message: null } })).toBeUndefined();
+it('only an M5 or M9 that Run wrote to turn them off can be owed', () => {
+  const t = recorder();
+  noteOffMissed(t, [line('G90', 'stopJob'), line('M5', 'typed'), { token: 'sr', purpose: 'poll' } as PendingRead]);
+  noteOffAnswer(t, line('G90', 'stopJob'), 100);
+  noteOffTaken(t, ['M5']);
+  expect(t.s.offOwed).toBeUndefined();
 });
 
-it('only an M5 or M9 that the board took counts', () => {
-  const t = { s: idle, set(patch: Partial<SessionState>) { this.s = { ...this.s, ...patch }; } };
-  noteOffTaken(t, 'M5', 100, 1);
-  noteOffTaken(t, 'G90', 0, 2);
-  noteOffTaken(t, undefined, 0, 3);
-  expect(t.s.offTaken).toBeUndefined();
-  noteOffTaken(t, 'M5', 0, 4);
-  noteOffTaken(t, 'M9', 0, 5);
-  expect(t.s.offTaken).toEqual({ M5: 4, M9: 5 });
+const UNEXPECTED = '{"r":{"bogus":1},"f":[3,0,10]}';
+
+it('a fault before the stop has sent them: both are owed', () => {
+  const d = connected();
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  d.line(UNEXPECTED);
+  expect(d.state.overlays).toContain('FAULT');
+  expect(d.state.offOwed).toEqual(['M5', 'M9']);
+});
+
+it('a fault while the stop closes: only what the board has not taken yet', () => {
+  const d = connected();
+  d.intent({ intent: 'stopJob' });
+  for (let i = 0; i < 40 && d.state.writing?.line !== 'M9'; i++) {
+    d.answer(answers(), () => d.state.writing?.line === 'M9');
+    if (d.writing === undefined) d.fire('motion');
+  }
+  expect(d.state.writing?.line).toBe('M9');
+  d.line(UNEXPECTED);
+  expect(d.state.offOwed).toEqual(['M9']);
+});
+
+it('no message speaks for it: another one in its place changes nothing', () => {
+  const t = recorder();
+  oweOff(t);
+  t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: 'The machine did not answer a command.', at: 1 } } });
+  expect(words(t)).toBe(OUTPUTS_MAY_BE_ON);
+  t.set({ offOwed: [], notices: { ...t.s.notices, motion: { kind: 'failed', text: OUTPUTS_MAY_BE_ON, at: 1 } } });
+  expect(words(t)).toBeUndefined();
 });

@@ -11,7 +11,7 @@ describe('TinyG v8 pins', () => {
   it('lists every connector pin of the board definition with its own label, plus four terminals per motor', () => {
     const board = tinygV8();
     expect(board).not.toBeNull();
-    const pins = v8Pins();
+    const pins = v8Pins(tinygV8());
     for (const c of board?.connectors ?? []) for (const p of c.pins) expect(pins.find((x) => x.ref === `${c.id}.${p.n}`)?.label).toBe(p.label);
     expect(pins.filter((p) => p.role === 'motor')).toHaveLength(16);
     const spin = pins.find((p) => p.signal === 'out.spindleEnable');
@@ -22,7 +22,7 @@ describe('TinyG v8 pins', () => {
   });
 
   it('the pin card names an input by its one name from the settings file (review finding 10)', () => {
-    const pin = v8Pins().find((p) => p.ref === 'J7.3')!;
+    const pin = v8Pins(tinygV8()).find((p) => p.ref === 'J7.3')!;
     const card = text(root(h(PinCard, { pin, view: boardView(), onClose: () => undefined })));
     expect(card).toContain('X min switch');
     expect(card).not.toContain('X minimum switch input');

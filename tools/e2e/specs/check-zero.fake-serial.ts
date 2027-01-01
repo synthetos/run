@@ -1,0 +1,153 @@
+/**
+ * First walk 2, findings 5, 7, 11 and 16: the tool is picked in the Check card (T0 is a file that names none), the
+ * Zero card shows the button as it looks and says when zero is set on a board that was never homed, and small stock
+ * keeps its numbers outside the drawing. With RUN_VIEW_SHOTS set, each state is captured at 1280 x 800.
+ */
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { machineWorker, motion, request } from './machineWorker.ts';
+import { ownTools } from './ownTools.ts';
+import { PORT, session } from './jobFlow.ts';
+
+const square = (tool: string, size: number) => ['G21 G90 G17', ...(tool ? [tool] : []), 'S10000 M3', 'G0 Z5', 'G0 X4 Y4', 'G1 Z-1 F200', `G1 X${size} F900`, `G1 Y${size}`, 'G1 X4', 'G1 Y4', 'G0 Z5', 'M5', 'M30'].join('\n');
+const step = (page: Page, id: string) => page.locator(`[data-job-step="${id}"]`);
+
+async function shots(page: Page, name: string): Promise<void> {
+  const dir = process.env['RUN_VIEW_SHOTS'];
+  if (!dir) return;
+  await page.mouse.move(1000, 600);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.evaluate(t => { document.documentElement.dataset['theme'] = t; }, theme);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: `${dir}/${name}-${theme}.png`, animations: 'disabled' });
+  }
+}
+
+async function openFile(page: Page, name: string, text: string): Promise<void> {
+  await step(page, 'file').click();
+  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  await expect(page.locator('[data-preview="file-name"]')).toHaveText(name);
+}
+
+async function board(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ownTools(page);
+  const worker = await machineWorker(page);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await expect.poll(async () => (await session(worker)).reports.phase, { timeout: 10_000 }).toBe('done');
+  return worker;
+}
+
+async function fits(page: Page, card: string): Promise<void> {
+  const spare = await page.locator(card).evaluate(el => el.closest('.job-panel-scroll')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+  expect(spare).toBeGreaterThanOrEqual(20);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+}
+
+for (const [name, tool, question] of [['unnamed', '', 'Which tool is in the spindle?'], ['t0', 'T0 M6', 'The file does not name a tool.']] as const) {
+  test(`Check asks for the tool and keeps the answer (${name})`, async ({ page }) => {
+    await board(page);
+    await openFile(page, name + '.nc', square(tool, 12));
+    await step(page, 'check').click();
+    const summary = page.locator('[data-preview="summary"]');
+    const verdict = summary.locator('[data-check="verdict"]');
+    await expect(verdict).toHaveText(question);
+    await expect(step(page, 'check')).toContainText('Tool size not known');
+    await expect(summary).not.toContainText('To spare');
+    await expect(summary).not.toContainText('T0');
+    await fits(page, '.check-card');
+    await shots(page, `check-${name}`);
+    const pick = summary.getByRole('combobox', { name: 'Tool in the spindle' });
+    await pick.selectOption('1');
+    await expect(verdict).toHaveText('Tool in the spindle');
+    await expect(pick).toHaveValue('1');
+    await expect(summary).toContainText('To spare');
+    await fits(page, '.check-card');
+    await shots(page, `check-${name}-picked`);
+    await step(page, 'run').click();
+    await expect(page.locator('.job-work-panel')).not.toContainText('Tool size not known');
+    await expect(step(page, 'check')).toHaveAttribute('data-state', 'done');
+    // The answer is still there on the way back.
+    await step(page, 'check').click();
+    await expect(pick).toHaveValue('1');
+  });
+}
+
+test('Zero says it is set on a board that was never homed, and stays done', async ({ page }) => {
+  const worker = await board(page);
+  await openFile(page, 'square.nc', square('T1 M6', 12));
+  await step(page, 'zero').click();
+  const card = page.locator('[data-job-panel="zero"]');
+  const key = card.getByRole('img', { name: 'Zero', exact: true });
+  await expect(key).toBeVisible();
+  const press = page.getByRole('button', { name: 'Set X, Y and Z work zero here', exact: true });
+  await expect(key.locator('path')).toHaveAttribute('d', (await press.locator('path').getAttribute('d'))!);
+  await shots(page, 'zero');
+  await press.click();
+  const line = card.locator('[data-place="machine-zero"]');
+  await expect(line).toHaveText('Work zero set here. X 0.000 · Y 0.000 · Z 0.000');
+  expect((await session(worker)).base).toBe('IDLE_UNHOMED');
+  await fits(page, '.zero-panel');
+  await shots(page, 'zero-set');
+  await step(page, 'check').click();
+  await expect(step(page, 'zero')).toHaveAttribute('data-state', 'done');
+  expect(await motion(worker, { op: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 1000 })).toMatchObject({ ok: true });
+  await step(page, 'zero').click();
+  await expect(line).toHaveText('Zero set on the board.');
+  await step(page, 'check').click();
+  await expect(step(page, 'zero')).toHaveAttribute('data-state', 'done');
+});
+
+test('Zero set in G55 does not tick the step of a file that cuts in G54', async ({ page }) => {
+  const worker = await board(page);
+  expect(await motion(worker, { op: 'selectCoord', system: 2 })).toMatchObject({ ok: true });
+  await openFile(page, 'g54.nc', square('G54 T1 M6', 12));
+  await step(page, 'zero').click();
+  const card = page.locator('[data-job-panel="zero"]');
+  const press = page.getByRole('button', { name: 'Set X, Y and Z work zero here', exact: true });
+  await expect(press).toBeEnabled();
+  await press.click();
+  await expect.poll(async () => (await session(worker) as unknown as { notices: { workZeros?: object } }).notices.workZeros).toMatchObject({ 2: { x: 0, y: 0, z: 0 } });
+  await expect(card.locator('.zero-act')).toContainText('Jog the tool to the blue point');
+  await step(page, 'check').click();
+  await expect(step(page, 'zero')).not.toHaveAttribute('data-state', 'done');
+});
+
+for (const [name, width, depth] of [['20x20', 20, 20], ['150x15', 150, 15]] as const) {
+  test(`small stock ${name} keeps every label outside the drawing and apart`, async ({ page }) => {
+    await board(page);
+    await openFile(page, 'small.nc', square('T1 M6', 12));
+    await step(page, 'stock').click();
+    const stock = page.locator('[data-job-panel="stock"]');
+    for (const [label, value] of [['Width', width], ['Depth', depth]] as const) {
+      const input = stock.getByLabel(label);
+      await input.fill(String(value));
+      await input.press('Tab');
+    }
+    await step(page, 'zero').click();
+    const map = page.locator('.zero-map');
+    await expect(map).toBeVisible();
+    for (const level of ['simple', 'advanced']) {
+      await page.locator(`[data-action="ui-level-${level}"]`).click();
+      const clash = await map.evaluate(svg => {
+        const box = (el: Element) => el.getBoundingClientRect();
+        const meet = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const texts = [...svg.querySelectorAll('text')];
+        const blank = box(svg.querySelector('.blank')!);
+        const out: string[] = [];
+        texts.forEach((t, i) => {
+          // The box of a line of text has room above its letters.
+          if (meet(new DOMRect(box(t).x, box(t).y + 4, box(t).width, box(t).height - 6), blank)) out.push(t.textContent + ' on the stock');
+          if (box(t).left < box(svg).left - 1 || box(t).right > box(svg).right + 1 || box(t).bottom > box(svg).bottom + 1) out.push(t.textContent + ' cut off');
+          for (const other of texts.slice(i + 1)) if (meet(box(t), box(other))) out.push(t.textContent + ' on ' + other.textContent);
+        });
+        return out;
+      });
+      expect(clash).toEqual([]);
+      await fits(page, '.zero-panel');
+      if (level === 'simple') await shots(page, `small-${name}`);
+    }
+  });
+}

@@ -7,7 +7,7 @@ import { w12 } from '@synthetos/safety';
 import { describe, expect, it } from 'vitest';
 import { jobHarness, runUntil, start, zigzag } from '../../../packages/machine/test/jobHarness.ts';
 import type { Harness } from '../../../packages/machine/test/sessionHarness.ts';
-import { eventNotice, UNEXPECTED_REPLY } from '../src/report/notice.ts';
+import { eventNotice, noticeKey, shownNotice, UNEXPECTED_REPLY } from '../src/report/notice.ts';
 
 const MAY_BE_ON = "The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
 const UNANSWERED = 'The machine did not answer a command.';
@@ -51,6 +51,36 @@ it('a second stop that fails as well: it still says so', async () => {
   expect(shown(h)).toContain(`Fault. ${MAY_BE_ON} `);
 });
 
+it('Stop job and then Spindle off both lose their M5: it says so all through the next stop, until the M5 is taken (MW-1)', async () => {
+  const h = await running();
+  lose(h, 'M5', 2);
+  await stop(h);
+  h.session.request({ intent: 'spindleOffNow' });
+  await h.run(3000);
+  let taken = false;
+  const send = h.endpoint.hostWrite.bind(h.endpoint);
+  h.endpoint.hostWrite = (bytes) => { taken ||= new TextDecoder().decode(bytes).trim() === 'M5'; send(bytes); };
+  expect(h.session.stopJob()).toEqual({ allowed: true });
+  for (let ms = 0; ms < 8000 && !taken; ms += 20) {
+    // Until the machine is seen at rest the strongest words stand there alone.
+    if (shown(h) !== `Fault. ${w12()}`) expect(shown(h), `${String(ms)} ms after the press`).toContain(MAY_BE_ON);
+    await h.run(20);
+  }
+  expect(taken).toBe(true);
+  await h.run(3000);
+  expect(shown(h)).not.toContain(MAY_BE_ON);
+});
+
+it('only the M9 of the stop is missing: Spindle off for the coolant alone settles it (MW-2)', async () => {
+  const h = await running();
+  lose(h, 'M9');
+  await stop(h);
+  expect(shown(h)).toContain(MAY_BE_ON);
+  h.session.request({ intent: 'spindleOffNow', outputs: 'coolant' });
+  await h.run(3000);
+  expect(shown(h)).not.toContain(MAY_BE_ON);
+});
+
 it('only the G90 of the stop unanswered: the outputs are off, and the window does not say otherwise', async () => {
   const h = await running();
   lose(h, 'G90');
@@ -78,6 +108,16 @@ describe('without a fault of its own', () => {
     expect(mayBeOn(h)).toBeUndefined();
   });
 
+  it('a job that ran to its end turned them off itself', async () => {
+    const h = await jobHarness({ rxm: 1 });
+    lose(h, 'M9');
+    await off(h);
+    expect(mayBeOn(h)).toBe(MAY_BE_ON);
+    await start(h, 'G21 G90\nM3 S1000\nG1 X1 F600\nM5\nM30');
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 20_000)).toBe(true);
+    expect(mayBeOn(h)).toBeUndefined();
+  });
+
   it.each(['M5', 'M9'])('a stop whose %s is refused, until Spindle off is taken', async (line) => {
     const h = await running();
     (h.device as TinyGEdgeNextModel).injectRefusal(new RegExp(`^${line}$`), 100, 1);
@@ -98,8 +138,24 @@ describe('without a fault of its own', () => {
   });
 });
 
+describe('"Don\'t show this again" (MW-3)', () => {
+  const fault = (mayBeOn: boolean) => eventNotice({ base: 'CONNECTED_UNKNOWN', overlays: ['FAULT'], live: {}, fault: { cause: 'stopNotConfirmed', kind: 'integrity', detail: 'x', at: 1 }, ...(mayBeOn && { outputsMayBeOn: MAY_BE_ON }) } as never);
+
+  it('ticked before: this message shows all the same, every other one stays hidden', () => {
+    const choices = { seen: null, hidden: ['fault'] };
+    expect(shownNotice(fault(true), choices)).toMatchObject({ outputs: true });
+    expect(shownNotice(fault(false), choices)).toBeNull();
+    expect(shownNotice(fault(false), { ...choices, hidden: [] })).not.toHaveProperty('outputs');
+  });
+
+  it('OK closes it', () => {
+    expect(shownNotice(fault(true), { seen: noticeKey(fault(true)), hidden: [] })).toBeNull();
+    expect(shownNotice(null, { seen: noticeKey(null), hidden: [] })).toBeNull();
+  });
+});
+
 it.each([
-  ['unexpectedResponse', 'x', `Unexpected response. ${MAY_BE_ON} ${UNEXPECTED_REPLY}`],
+  ['unexpectedResponse', 'x',`Unexpected response. ${MAY_BE_ON} ${UNEXPECTED_REPLY}`],
   // The strongest words stand alone, as in the strip: they say to use the E-stop already.
   ['stopNotConfirmed', w12(), `Fault. ${w12()}`],
 ])('another fault while they may be on: %s', (cause, detail, text) => {

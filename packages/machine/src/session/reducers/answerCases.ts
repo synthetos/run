@@ -10,7 +10,7 @@ import { noteModeLine } from '../boardModes.ts';
 import { observeDwellPoll } from '../dwell.ts';
 import { allSwitchHomed, noteHomingRead } from '../homedAxes.ts';
 import { onModesAnswer } from '../modes.ts';
-import { noteOffTaken } from '../outputsDropped.ts';
+import { noteOffAnswer } from '../outputsDropped.ts';
 import { onPollAnswered } from '../owedLines.ts';
 import { takeStopPosition } from '../stopPosition.ts';
 import { JV_LINE } from '../reports.ts';
@@ -189,7 +189,7 @@ export function onAnswerMotion(t: Tx, message: AnswerMessage, deps: ReducerDeps)
 
   noteModeLine(t, e.line, r.footer.status);
   if (e.line === 'M5' && r.footer.status === 0) afterManualOff(t);
-  noteOffTaken(t, e.line, r.footer.status, at);
+  noteOffAnswer(t, e, r.footer.status);
   // OD-19 (S1): the G90 after a Clear alarm, on its own intent, whatever motion started meanwhile.
   if (e.intent === 'alarmRestore') {
     features.onAlarmRestoreAnswered?.(t, e.line, r.footer.status, at);
