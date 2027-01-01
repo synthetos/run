@@ -101,7 +101,7 @@ export function newCtx(s: SessionState, op: MotionCtx['op']): MotionCtx {
 export function startChange(t: MotionTx, ...[change, line, intent, axes = []]: [change: ChangeKind, line: string, intent: Intent, axes?: readonly JogAxis[]]): Decision {
   const retried = change === 'setZero' || change === 'selectCoord' ? { line, attempts: 1, retryAt: null } : {};
   const known = t.s.live.xyzAt === undefined ? {} : { positionKnown: true as const };
-  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, ...retried, ...known } });
+  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, temporaryBefore: t.s.values['g92'], ...retried, ...known } });
   clearMotionNotice(t);
   queueLine(t, line, intent);
   requestPoll(t);
