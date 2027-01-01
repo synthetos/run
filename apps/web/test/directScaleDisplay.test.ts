@@ -41,3 +41,9 @@ it('uses all reversed scale values instead of unrelated drafts', () => {
   setDraft('1ma', 3);
   expect(stepsChange('1mi', boardView({ settings }), { '1mi': 16, '1tr': 1 })).toBe('Steps per mm: 800 → 3 200');
 });
+
+it('marks both rates estimated when travel changes under a rounded step angle', () => {
+  const view = boardView({settings:{...settings,'1sa':0.056,'1tr':1.25}});
+  setDraft('1tr',2);
+  expect(stepsChange('1tr',view)).toBe('Steps per mm: about 41 140 → about 25 710');
+});

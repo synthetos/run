@@ -139,6 +139,7 @@ export {
   categoryOf,
   changeRisk,
   isCommsKey,
+  isMotorAngle,
   orderWrites,
   planSettingsWrite,
   readBackMatches,

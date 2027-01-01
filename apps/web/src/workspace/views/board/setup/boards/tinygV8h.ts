@@ -25,6 +25,10 @@ export function v8Setup(defs: SettingsFile): SetupBoard | undefined {
   const contact = defs.probeContact?.token;
   return {
     id: 'tinyg-v8@8', power, modes, axisModes, shortNames, shortValues,
+    // TinyG stepper_config.c uses 360 * mi / (sa * tr). sa reads back to
+    // three places. stepper.c limits pulses to 90% of hardware.h FREQUENCY_DDA.
+    driver: { angles:[1.8,0.9,0.45], outsideAngles:[1.8,0.9], reference:8,
+      angleScale:1000, pulsesPerSecond:50000*0.9, limitSince:450.02 },
     motors: [motor(4,-32), motor(3,-10.6), motor(2,10.8), motor(1,32.4)],
     axes: [axis('X',0), axis('Y',1), axis('Z',2), axis('A',3,true)],
     inputs: inputs(defs), ...(contact && { probeContact: contact }),

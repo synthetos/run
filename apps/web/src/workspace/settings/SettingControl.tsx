@@ -17,7 +17,7 @@
  * erases a number while it is typed. Text that is no number changes nothing.
  */
 import { h, type ComponentChild } from 'preact';
-import { sameSetting, type SettingValue, type ValueDef } from '@synthetos/schema';
+import { isMotorAngle, sameSetting, type SettingValue, type ValueDef } from '@synthetos/schema';
 import { draftStore, setDraft } from '../boardFacts.ts';
 import type { LiveView } from '../model.ts';
 import { keypad } from '../views/fields/readNumber.ts';
@@ -58,7 +58,7 @@ export function controlKind(meta: SettingMeta, editable: boolean, inches: boolea
 }
 
 function pick(c: Ctx, v: number | null): boolean {
-  const same = c.dialect !== null && sameSetting(c.dialect, c.k, c.board, v);
+  const same = !isMotorAngle(c.k) && c.dialect !== null && sameSetting(c.dialect, c.k, c.board, v);
   setDraft(c.k, v === null || same ? null : v, 'hand');
   return same;
 }
@@ -132,7 +132,6 @@ function NumberField({ c }: { readonly c: Ctx }): ComponentChild {
     h('input', {
       ...numberInput({
         value: c.current,
-        // The board's own value is no change: it stands, at the board's precision.
         save: (n) => (pick(c, n) ? board : n),
         empty: () => {
           pick(c, null);

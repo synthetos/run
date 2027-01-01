@@ -18,7 +18,7 @@ import { connectHint } from '../../live/account.ts';
 import { boardSettingsFrom, isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
 import { connected, type LiveView } from '../model.ts';
 import { unknownApplies } from '../homing.ts';
-import { draftStore } from '../boardFacts.ts';
+import { draftSource, draftStore } from '../boardFacts.ts';
 import { unconfirmedMotion } from '../../report/notice.ts';
 
 export const SETTINGS_WRITES_UNAVAILABLE = 'Changing settings is not turned on for this origin.';
@@ -110,7 +110,7 @@ export function pendingPlan(view: LiveView | null): SettingsPlan | null {
   }
   return planSettingsWrite(
     dialect,
-    Object.entries(drafts).map(([key, value]) => ({ key, value })),
+    Object.entries(drafts).map(([key, value]) => ({ key, value, hand: draftSource(key, value) === 'hand' })),
     settings,
   );
 }

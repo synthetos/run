@@ -288,19 +288,26 @@ export interface PlannedChange {
 
 export type SettingsPlan = { readonly ok: true; readonly changes: readonly PlannedChange[] } | { readonly ok: false; readonly refused: readonly Issue[] };
 
+export function isMotorAngle(key: string): boolean {
+  return MOTOR.exec(key)?.[2] === 'sa';
+}
+
 export interface ProposedValue {
+  /** The user entered this value. A printed step angle cannot prove the stored float matches. */
+  readonly hand?: boolean;
   readonly key: string;
   readonly value: number;
 }
 
 /**
  * Screens and orders proposed values against the board. Values equal to the
- * board are dropped; any refusal refuses the whole plan (writePlan.ts).
+ * board are dropped except explicitly entered motor angles; any refusal refuses the whole plan (writePlan.ts).
  */
 export function planSettingsWrite(dialectId: string, proposed: readonly ProposedValue[], board: Readonly<Record<string, SettingValue>>): SettingsPlan {
   const schema = safeSchema(dialectId);
   if (schema === null) return { ok: false, refused: [{ key: '*', code: 'readOnlyDialect', message: `No settings schema for ${dialectId}: nothing is written.` }] };
-  const changed = proposed.filter((p) => !sameSetting(dialectId, p.key, p.value, board[p.key]));
+  const changed = proposed.filter((p) =>
+    (p.hand && isMotorAngle(p.key)) || !sameSetting(dialectId, p.key, p.value, board[p.key]));
   const screened = screenWritePlan(changed, schema, { base: board });
   if (!screened.ok) return { ok: false, refused: screened.refused };
   const changes = screened.writes.map((w): PlannedChange => {

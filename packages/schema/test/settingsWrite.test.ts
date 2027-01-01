@@ -170,6 +170,16 @@ describe('changeRisk', () => {
 });
 
 describe('planSettingsWrite', () => {
+  it('retains explicitly entered motor angles through normal screening without changing restore or read-back', () => {
+    const board = { ...BOARD, '1sa': 0.028 };
+    const angle = { key: '1sa', value: 0.028125 };
+    expect(readBackMatches('tinyg-en', angle.key, angle.value, board['1sa'])).toBe(true);
+    expect(planSettingsWrite('tinyg-en', [angle], board)).toEqual({ ok: true, changes: [] });
+    expect(planSettingsWrite('tinyg-en', [{ ...angle, hand: true }, { key: '1mi', value: 8, hand: true }], board))
+      .toMatchObject({ ok: true, changes: [{ key: '1sa', to: angle.value }] });
+    expect(planSettingsWrite('tinyg-en', [{ ...angle, hand: true, value: -1 }], board).ok).toBe(false);
+  });
+
   it('drops values equal to the board, screens the rest, orders them and describes each change', () => {
     const plan = planSettingsWrite('tinyg-en', [{ key: 'xvm', value: 16000 }, { key: 'xfr', value: 1500 }, { key: 'st', value: 1 }], BOARD);
     if (!plan.ok) throw new Error(JSON.stringify(plan.refused));

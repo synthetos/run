@@ -50,8 +50,8 @@ export function spindleSpeed(spindle: NonNullable<SetupBoard['spindle']>, read: 
 }
 
 // The page supplies its gated draft setter. This module has no access to the board or the store.
-export function applyPatch(read: Values, patch: Patch, setDraft: (key: string, value: number | null, source: 'hand') => void) {
+export function applyPatch(read: Values, patch: Patch, setDraft: (key: string, value: number | null, source: 'hand') => void, typedAngle?: string) {
   for (const [key,value] of Object.entries(patch)) {
-    setDraft(key, value === read[key] ? null : value, 'hand');
+    setDraft(key, key !== typedAngle && value === read[key] ? null : value, 'hand');
   }
 }
