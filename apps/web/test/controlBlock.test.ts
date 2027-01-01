@@ -28,7 +28,7 @@ function snap(extra: Record<string, unknown> = {}): Snapshot {
     live: { machineClass: 'programStop', stat: 3, hold: 0, vel: 0, home: 0, tool: 0, pos: {}, mpo: {} },
     values: {},
     notices: { adviseEstop: false },
-    positionCount: { trusted: true, zeros: [] },
+    positionCount: { trusted: true, zeros: {}, start: null },
     motion: null,
     job: null,
     ...extra,

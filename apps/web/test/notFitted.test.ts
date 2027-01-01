@@ -21,7 +21,7 @@ async function restore(r: Rig) {
   await r.readAll();
   const compare = () => r.call({ v: 3, kind: 'flash', command: { op: 'compare' } });
   expect(await compare()).toMatchObject({ ok: true });
-  expect(await r.call({ v: 3, kind: 'motion', command: { op: 'positionVerify' } })).toMatchObject({ ok: true });
+  expect(await r.call({ v: 3, kind: 'flash', command: { op: 'restorePositionVerify' } })).toMatchObject({ ok: true });
   for (const d of r.host.flash.postFlash?.differences ?? []) {
     const reply = await write(r, d.key, d.backup); expect(reply, JSON.stringify([d,reply])).toMatchObject({ ok: true });
     await r.until(() => r.host.session.snapshot.settingWrite?.phase === 'done');

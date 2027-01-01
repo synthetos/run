@@ -47,6 +47,7 @@ export function startProbe(t: Tx, message: { restarts: number; banner: Banner | 
     dialect: null,
     identity: null,
     ready: false,
+    positionCount: { ...t.s.positionCount, look: undefined },
     footerRev: undefined,
     queue: [{ token: 'sr', purpose: 'splice' }],
     reports: REPORTS_IDLE,

@@ -217,7 +217,7 @@ it('a G92 for a rotary axis only leaves the comparison as it is', async () => {
 function readings(coor: number, ofs: readonly [number, number, number], g92: readonly [number, number, number] | null, inch = false) {
   const group = ([x, y, z]: readonly [number, number, number], k = 1) => ({ status: 0, value: { x: Number((x / k).toFixed(3)), y: Number((y / k).toFixed(3)), z: Number((z / k).toFixed(3)) } });
   const k = inch ? 25.4 : 1;
-  return { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], positionCount: { trusted: true, zeros: [] }, values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
+  return { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], positionCount: { trusted: true, zeros: {}, start: null }, values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
 }
 const IN_G54 = { x: 3, y: 11, z: 0 };
 const IN_G55 = { x: -4.978, y: -6.606, z: 0 };

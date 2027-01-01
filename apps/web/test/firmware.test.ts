@@ -104,8 +104,10 @@ describe('Firmware update: EEPROM layout changes', () => {
     expect(await r.call({ v: 3, kind: 'settingWrite', guard: guard(r, 'xvm'), key: 'xvm', value: 1234 })).toMatchObject({ ok: false, code: 'denied' });
     expect(await r.call({ v: 3, kind: 'settingWrite', guard: guard(r, 'st'), key: 'st', value: 0 })).toMatchObject({ ok: false, code: 'denied' });
     // The restore: only the backup's values.
-    // The board reset: the position is untrusted (UNKNOWN) until the user confirms the machine; that moves nothing.
-    expect(await r.call({ v: 3, kind: 'motion', command: { op: 'positionVerify' } })).toMatchObject({ ok: true });
+    // The board reset: nothing says its position is right. "I've checked the machine" opens the settings only.
+    expect(await r.call({ v: 3, kind: 'motion', command: { op: 'positionVerify' } })).toMatchObject({ ok: false });
+    expect(await r.call({ v: 3, kind: 'flash', command: { op: 'restorePositionVerify' } })).toMatchObject({ ok: true });
+    expect(r.host.session.snapshot).toMatchObject({ base: 'CONNECTED_UNKNOWN', overlays: [] });
     for (const [key, value] of [['st', 1], ['zsn', 1]] as const) {
       const w = await r.call({ v: 3, kind: 'settingWrite', guard: guard(r, key), key, value });
       expect(w, key).toMatchObject({ ok: true });
@@ -131,6 +133,13 @@ describe('Firmware update: EEPROM layout changes', () => {
     expect(await r.call({ v: 3, kind: 'flash', command: { op: 'switchCheckDone' } })).toMatchObject({ ok: true });
     expect(r.host.flash.postFlash?.phase).toBe('clear');
     expect(r.host.flash.lockReason('motion')).toBeNull();
+    // Now the position is asked about, and it cannot be answered with "It hasn't moved".
+    expect(r.host.session.snapshot).toMatchObject({ overlays: ['UNKNOWN'], positionCount: { trusted: false } });
+    expect(await r.call({ v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } })).toMatchObject({ ok: false });
+    expect(await r.call({ v: 3, kind: 'motion', command: { op: 'positionVerify' } })).toMatchObject({ ok: false });
+    expect(await r.call({ v: 3, kind: 'motion', command: { op: 'setPosition', axes: ['x', 'y', 'z'] } })).toMatchObject({ ok: true });
+    await r.until(() => r.host.session.snapshot.overlays.length === 0, 10_000);
+    expect(r.host.session.snapshot.base).toBe('IDLE_UNHOMED');
     const snap = r.posted.filter((m): m is SnapshotMessage => m.kind === 'snapshot').at(-1);
     expect(snap?.flasher).toBe(true);
     expect(snap?.simulated).toBe(true);

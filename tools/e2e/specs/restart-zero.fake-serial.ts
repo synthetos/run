@@ -1,0 +1,108 @@
+/**
+ * After a restart of the board the saved zeros stand somewhere else (SAFETY §3, H19, H72): Start says which to set
+ * again and leads there, the Zero step says it too, Go to zero is off, a reload of the page forgets nothing, and each
+ * zero that is set takes its axis out of the sentence. RUN_SCREENSHOTS=1 writes the pictures to RUN_SHOT_DIR.
+ */
+import type { Page, Worker } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { machineWorker, motion, request } from './machineWorker.ts';
+import { PORT, session } from './jobFlow.ts';
+import { openPoweredBoard } from './poweredBoard.ts';
+
+const SQUARE = ['G21 G90 G17', 'G0 Z5', 'G0 X0 Y0', 'G1 Z-1 F200', 'G1 X20 F900', 'G1 Y20', 'G1 X0', 'G1 Y0', 'G0 Z5', 'M30'].join('\n');
+const ALL = 'The board restarted. Set X, Y and Z zero again.';
+const SHOTS = process.env['RUN_SCREENSHOTS'] === '1' ? process.env['RUN_SHOT_DIR'] : undefined;
+
+const step = (page: Page, id: string) => page.locator(`[data-job-step="${id}"]`);
+const zeroRow = (page: Page) => page.locator('[data-ready-item="zero"]');
+const again = (page: Page) => page.locator('[data-job-panel="zero"] [data-place="zero-again"]');
+const zeroButton = (page: Page, name: string) => page.getByRole('button', { name: `Set ${name} work zero here`, exact: true });
+
+async function shot(page: Page, name: string): Promise<void> {
+  if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
+
+async function rest(worker: Worker): Promise<void> {
+  await expect.poll(async () => {
+    const s = await session(worker) as unknown as { base: string; motion: unknown };
+    return [s.base, s.motion];
+  }, { timeout: 15_000 }).toEqual(['IDLE_UNHOMED', null]);
+}
+
+async function openFile(page: Page, worker: Worker): Promise<void> {
+  await step(page, 'file').click();
+  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'square.nc', mimeType: 'text/plain', buffer: Buffer.from(SQUARE) });
+  await expect.poll(async () => (await session(worker) as unknown as { job: { phase: string } | null }).job?.phase, { timeout: 15_000 }).toBe('ready');
+}
+
+/** The board restarts away from its zero; the person acknowledges that and sets the position by hand. */
+async function restarted(page: Page, level: 'simple' | 'advanced'): Promise<Worker> {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const worker = await machineWorker(page);
+  await openPoweredBoard(worker, []);
+  if (level === 'advanced') await page.locator('[data-action="ui-level-advanced"]').click();
+  await expect.poll(async () => (await session(worker)).reports.phase, { timeout: 15_000 }).toBe('done');
+  expect(await motion(worker, { op: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 1000 })).toMatchObject({ ok: true });
+  await rest(worker);
+  await worker.evaluate(() => {
+    const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__: { devices: { receive(byte: number, overrun: boolean): void }[] } };
+    scope.__RUN_FAKE_SERIAL__.devices.at(-1)?.receive(0x18, false);
+  });
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Acknowledge fault' }).click({ timeout: 20_000 });
+  await expect(page.locator('[data-region="unknown-exits"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-action="unknown-verify"]')).toHaveCount(0);
+  await page.locator('[data-action="unknown-later"]').click();
+  expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y', 'z'] })).toMatchObject({ ok: true });
+  await rest(worker);
+  return worker;
+}
+
+for (const level of ['simple', 'advanced'] as const) {
+  test(`${level}: Start names the zeros and leads to them, and each one set again leaves the sentence`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const worker = await restarted(page, level);
+    await openFile(page, worker);
+
+    await step(page, 'run').click();
+    await expect(zeroRow(page)).toHaveAttribute('data-mark', 'blocked');
+    await expect(zeroRow(page)).toContainText(ALL);
+    await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Go to X, Y and Z zero', exact: true })).toBeDisabled();
+    await shot(page, `start-${level}`);
+    await zeroRow(page).getByRole('button', { name: 'Go to Zero', exact: true }).click();
+
+    await expect(again(page)).toHaveText(ALL);
+    await expect(step(page, 'zero')).toHaveAttribute('data-state', 'blocked');
+    await expect(zeroButton(page, 'X, Y and Z')).toHaveClass(/primary/);
+    await expect(zeroButton(page, 'Z')).not.toHaveClass(/primary/);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+    const card = await page.locator('[data-job-panel="zero"]').evaluate((e) => e.scrollHeight - e.clientHeight);
+    expect(card).toBeLessThanOrEqual(0);
+    await shot(page, `zero-${level}`);
+
+    await zeroButton(page, 'Z').click();
+    await expect(again(page)).toHaveText('The board restarted. Set X and Y zero again.');
+    await expect(zeroButton(page, 'X')).toHaveClass(/primary/);
+    await expect(zeroButton(page, 'X, Y and Z')).not.toHaveClass(/primary/);
+    await shot(page, `zero-xy-${level}`);
+    await zeroButton(page, 'X, Y and Z').click();
+    await expect(again(page)).toHaveCount(0);
+    await step(page, 'run').click();
+    await expect(page.locator('[data-ready-item="file"]')).toHaveAttribute('data-mark', 'done');
+    await expect(page.locator('.ready-item.mark-blocked')).toHaveCount(0);
+  });
+}
+
+test('a reload of the page forgets no zero that is still to be set', async ({ page }) => {
+  test.setTimeout(90_000);
+  const first = await restarted(page, 'simple');
+  await expect.poll(async () => Object.keys((await session(first) as unknown as { positionCount: { zeros: object } }).positionCount.zeros)).toHaveLength(6);
+  expect(await request(first, { v: 3, kind: 'close' })).toMatchObject({ ok: true });
+  const worker = await machineWorker(page);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await expect.poll(async () => (await session(worker)).reports.phase, { timeout: 15_000 }).toBe('done');
+  await openFile(page, worker);
+  await step(page, 'run').click();
+  await expect(zeroRow(page)).toContainText(ALL);
+  await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
+});

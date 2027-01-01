@@ -11,12 +11,14 @@ import { observeDwellPoll } from '../dwell.ts';
 import { allSwitchHomed, noteHomingRead } from '../homedAxes.ts';
 import { onModesAnswer } from '../modes.ts';
 import { onPollAnswered } from '../owedLines.ts';
+import { restartedInSilence } from '../positionCount.ts';
 import { takeStopPosition } from '../stopPosition.ts';
 import { JV_LINE } from '../reports.ts';
 import {
   type PendingRead,
   type ProbeProgress
 } from '../types.ts';
+import { onSilentReset } from './connect.ts';
 import type { ReducerDeps } from './deps.ts';
 import { clearQueue } from './dropQueue.ts';
 import type { Tx } from './transaction.ts';
@@ -147,8 +149,12 @@ export function onAnswerVerify(t: Tx, message: AnswerMessage, deps: ReducerDeps)
 
 export function onAnswerLiveness(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
   const { e, r, value } = message;
-  const { withNumber } = deps;
+  const { withNumber, isObject } = deps;
 
+  if (e.token === 'rt') {
+    if (restartedInSilence(t, r.footer.status === 0 && isObject(value) ? value['up'] : undefined, message.at)) onSilentReset(t, message.at, deps);
+    return;
+  }
   // The answer itself is the proof of life (already recorded on receipt); keep the value it carries.
   if (r.footer.status === 0 && typeof value === 'number') t.set({ live: withNumber(t, t.s.live, e.token, value) });
   return;

@@ -341,6 +341,14 @@ export interface SanitizeResult {
   readonly report: SanitizeReport;
   /** OD-24: where each moving line of the file takes the machine (machine coordinates), in file order (extent.ts). */
   readonly extents: readonly LineExtent[];
+  /** The work zeros the file takes its places from (usedZeros.ts). */
+  readonly zeros: readonly UsedZeros[];
+}
+
+/** `system` null: the one the board was in, which was not read. */
+export interface UsedZeros {
+  readonly system: Wcs | null;
+  readonly axes: readonly ('X' | 'Y' | 'Z')[];
 }
 
 /** One moving file line's box in machine coordinates (mm on X/Y/Z, degrees on A/B/C); null axes are not known. */

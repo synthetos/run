@@ -9,7 +9,9 @@ import { Icon } from '../icons.ts';
 import { boardAxes, zeroPress } from '../zeroAdoption.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
 import { POINT_NAMES } from '../placeFit.ts';
+import { axesText } from '../motion.ts';
 import { zeroTooHighText } from '../run/zeroTooHigh.ts';
+import type { ZeroBlock } from '../zeroAgain.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
 
 type Edit = (change: (job: Job) => Job) => boolean | void;
@@ -47,11 +49,16 @@ function setAxes(job: Job) {
   return h('p', { class: 'fine', 'data-place': 'set-axes' }, 'Set on the board: ' + axes.join(' and ').replace(/\b[xyz]\b/g, a => a.toUpperCase()) + '.');
 }
 
+/** The rows in Position whose Zero is to be pressed: XYZ for all three, else each axis of its own. */
+function rowsText({ axes }: ZeroBlock) {
+  return axes.length === 3 ? 'XYZ row' : axesText(axes) + (axes.length === 1 ? ' row' : ' rows');
+}
+
 /** What to do with the tool, naming the button in Position by its picture. */
-function jogLine(job: Job) {
+function jogLine(job: Job, rows = 'XYZ row') {
   return h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
     h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })),
-    h('span', null, actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ' on the XYZ row in Position.'));
+    h('span', null, actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ` on the ${rows} in Position.`));
 }
 
 /** Zero is on the board: here, while the tool still stands at it. */
@@ -63,7 +70,9 @@ function setLine(onMachine: boolean) {
 }
 
 /** The line that says what to do about zero, or that it is done. */
-function zeroLine(job: Job, onMachine: boolean, tooHigh: boolean) {
+function zeroLine(job: Job, onMachine: boolean, { tooHigh, again }: Pick<PlaceProps, 'tooHigh' | 'again'>) {
+  // Every other line about the zero is about the one the board had before.
+  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), jogLine(job, rowsText(again))];
   if (tooHigh) return h('p', { class: 'zero-act', ...(onMachine ? { 'data-place': 'machine-zero' } : {}) }, zeroTooHighText());
   return onMachine || zeroPress.value !== null ? setLine(onMachine) : jogLine(job);
 }
@@ -81,10 +90,12 @@ interface PlaceProps {
   readonly advanced: boolean;
   readonly travel: string | null;
   /** The file is blocked only because Z zero is too high: the card says what to do instead of where zero is. */
-  readonly tooHigh?: boolean;
+  readonly tooHigh?: boolean | undefined;
+  /** Zeros to set again before this file can start (zeroAgain.ts). */
+  readonly again?: ZeroBlock | null | undefined;
 }
 
-export function PlacePanel({ job, edit, advanced, travel, tooHigh = false }: PlaceProps): ComponentChild {
+export function PlacePanel({ job, edit, advanced, travel, tooHigh, again }: PlaceProps): ComponentChild {
   const placement = placementCut(job);
   const { file, onMachine, zero, preview, margins } = placement;
   const guess = fileZeroOf(file);
@@ -102,7 +113,7 @@ export function PlacePanel({ job, edit, advanced, travel, tooHigh = false }: Pla
         pick: corner => edit(j => withDatum(j, { ...j.placement.datum, corner })) })),
     !margins && h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).'),
     !onMachine && heightToggle(job, edit),
-    zeroLine(job, onMachine, tooHigh),
+    zeroLine(job, onMachine, { tooHigh, again }),
     !onMachine && setAxes(job),
     problem(issue, plannedIssue(job, placement, issue), edit),
     advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));

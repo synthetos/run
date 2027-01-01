@@ -11,6 +11,7 @@ import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine,
 import { OVERRIDE_TOKENS, type OverrideState } from '../overrides/model.ts';
 import { lineGivenUp, settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
+import { startBlock } from '../zeroBlock.ts';
 import { type JobLayerTx } from './contract.ts';
 import { owedMove, takeBackStep } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -73,6 +74,13 @@ function stillAnswering(t: JobLayerTx): boolean {
   return true;
 }
 
+/** What the board and its zeros say against going on now. */
+function boardRefusal(t: JobLayerTx, j: JobState, held: boolean): Decision | null {
+  if (owesAnswer(t.s, held) || stillAnswering(t) || t.s.positionCount.look === true) return deny('The controller is still answering.', 'Wait a moment.');
+  const zero = startBlock(t.s, j.report);
+  return zero === null ? null : deny(zero.text, 'Use Stop job to end the job.');
+}
+
 /** Resume a paused or stopped job (the matrix has allowed `resume`: HELD or PROGRAM_PAUSED, no overlay). */
 export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
   const s = t.s;
@@ -80,7 +88,8 @@ export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { int
   /* c8 ignore next -- the reducer calls this only for an active job */
   if (j === null) return deny('No job is paused.', 'Nothing to do.');
   const held = s.live.hold !== undefined && s.live.hold !== 0;
-  if (owesAnswer(s, held) || stillAnswering(t)) return deny('The controller is still answering.', 'Wait a moment.');
+  const refused = boardRefusal(t, j, held);
+  if (refused !== null) return refused;
   switch (j.phase) {
     case 'paused':
     case 'programStop':

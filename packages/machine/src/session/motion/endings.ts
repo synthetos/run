@@ -126,6 +126,7 @@ function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(axes)), at);
   readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
     ...receipt, settingTemporary: change === 'tempOffset',
+    ...(system === null ? {} : { zeroed: { system, axes } }),
     ...(system !== null && !elsewhere ? { settingWorkZero: { system, axes } } : {}),
     ...(ctx.changeUnanswered || zeroPaused(ctx) ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
   });

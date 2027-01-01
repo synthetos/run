@@ -3,7 +3,7 @@ import type { JobHold, ToolInConfirm, ToolReport } from './job/holdTypes.ts';
 import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
-import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
+import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState, RestoreEnded, ZeroReport } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, OfCycle, PendingRead, ProbeProgress, ReadValue, StopUnderFault } from './readTypes.ts';
 import type { ToolZeroState } from './toolZeroTypes.ts'; import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
@@ -319,7 +319,7 @@ export interface JobEvent {
 }
 
 /** What the sanitiser said, as the page shows it (the lines themselves never leave the worker). */
-export interface JobReportSummary extends ToolReport {
+export interface JobReportSummary extends ToolReport, ZeroReport {
   readonly blocked: boolean;
   readonly counts: Readonly<Record<'block' | 'warn' | 'change' | 'info', number>>;
   /** The first blocking findings, in plain words with their file line. */
@@ -685,7 +685,8 @@ export type SessionIntent =
   | { readonly intent: 'spindleOn'; readonly output: 'spindle'; readonly direction: 'cw' | 'ccw'; readonly rpm: number }
   | { readonly intent: 'spindleOn'; readonly output: 'mist' | 'flood' }
   | { readonly intent: 'clearAlarm' }
-  | { readonly intent: 'positionVerify' }
+  /** `forRestore`: "I've checked the machine" after an update. Settings can be written then, and nothing moves. */
+  | { readonly intent: 'positionVerify'; readonly forRestore?: true }
   /**
    * One typed G0/G1/G2/G3/G4 line (H91, owner 2026-11-09). `travel`: the travel finding the user confirmed with
    * "Move anyway", matched exactly against the session's own check (as C40 at Start).
@@ -771,7 +772,7 @@ export type SessionEvent =
   | { readonly type: 'driftDetected'; readonly epoch: number }
   /** The user kept the board's settings as this computer's reference (C23, writes nothing): NEEDS_REVIEW is resolved (OD-13 §5). */
   | { readonly type: 'driftResolved'; readonly epoch: number }
-  | ({ readonly type: 'rotary' } & RotaryBinding) | LiftSettingEvent
+  | ({ readonly type: 'rotary' } & RotaryBinding) | LiftSettingEvent | RestoreEnded
   /** Phase 3 (H77): the page's remembered line mode for this board (0 or 1), or null when it remembers none. */
   | { readonly type: 'lineModeMemory'; readonly epoch: number; readonly remembered: number | null };
 

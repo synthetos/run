@@ -34,7 +34,7 @@ export function resolveReload(t: Tx, resting: boolean, capable: boolean): void {
 function onlyReload(s: SessionState, prior: readonly string[]): string | null {
   const id = s.identity?.id;
   if (!id?.trim() || prior.length === 0 || !prior.every(p => !!p.trim())) return null;
-  const alone = s.notices.previousLiveSession === true && !s.live.interruptedHome && !s.live.interruptedJob &&
+  const alone = s.positionCount.check !== 'refused' && s.notices.previousLiveSession === true &&!s.live.interruptedHome && !s.live.interruptedJob &&
     s.overlays.length === 1 && s.overlays[0] === 'UNKNOWN';
   return alone ? id : null;
 }

@@ -10,7 +10,7 @@ import {
 } from '@synthetos/protocol';
 import { isReadAllowed } from '@synthetos/schema';
 import { recallCutJob } from '../cutJob.ts';
-import { countFromFlags } from '../positionCount.ts';
+import { countFromFlags, recallCount } from '../positionCount.ts';
 import { resolveReload } from './reloadCheck.ts';
 import { homeRecordKey } from '../homedAxes.ts';
 import { writeLineCapFor } from '../../writeShape.ts';
@@ -83,6 +83,7 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
     t.set({ base: 'BLOCKED', blocked: { expected: t.s.expectedDeviceId, reported: result.id ?? null } });
     return;
   }
+  recallCount(t);
   const interruptedHome = t.s.interruptedHomes?.get(homeRecordKey(identity));
   if (interruptedHome) {
     t.set({ live: { ...t.s.live, interruptedHome } });

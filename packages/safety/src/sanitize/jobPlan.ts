@@ -6,6 +6,7 @@ import type { Segment } from './geometry.ts';
 import { spacedCode, type AddFinding, type ParsedLine } from './jobInput.ts';
 import { canonicalCode, lexLine, removeSteps, type Word } from './lex.ts';
 import type { LineExtent, LineMotion, LineOrigin, SanitizeOptions, SentLine, SplitRecord, ToolChange, Wcs } from './types.ts';
+import { ZeroUses } from './usedZeros.ts';
 
 /** A line on its way out, before numbering. */
 interface Candidate {
@@ -31,6 +32,7 @@ export class JobPlan {
   readonly model: JobModel;
   readonly extents: LineExtent[] = [];
   readonly splits: SplitRecord[] = [];
+  readonly zeros = new ZeroUses();
   readonly #candidates: Candidate[] = [];
   readonly #add: AddFinding;
   readonly #job: DialectJobGcode;
@@ -56,6 +58,7 @@ export class JobPlan {
     }
     if (!analysis.ok) return;
     if (analysis.extent !== null) extents.push({ line: lineNo, extent: analysis.extent });
+    this.zeros.add(analysis.zeros.system, analysis.zeros.axes);
 
     const { removals, barrier } = this.#stops(lineNo, analysis);
     if (analysis.toolChange && options.c14 === true) {

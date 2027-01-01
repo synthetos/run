@@ -90,6 +90,7 @@ export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialec
     return {
       lines: [],
       extents: [],
+      zeros: [],
       report: { dialect: dialect.id, blocked: true, entries, splits: [], longestMoveSeconds: 0, endState: { spindle: 'off', mist: false, flood: false } },
     };
   }
@@ -118,6 +119,7 @@ export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialec
   return {
     lines: sent,
     extents,
+    zeros: plan.zeros.all,
     report: {
       dialect: dialect.id,
       blocked,

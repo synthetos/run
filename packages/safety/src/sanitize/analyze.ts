@@ -28,10 +28,11 @@ import { flowFlags } from './analyze/flow.ts';
 import { initialize } from './analyze/initialize.ts';
 import { totalOffset } from './analyze/offsets.ts';
 import { outputsOn, updateOutputs } from './analyze/outputs.ts';
-import { candidateMotion, candidateUnits, checkToolWords, zeroOfZ } from './analyze/toolWords.ts';
+import { candidateMotion, candidateUnits, checkToolWords } from './analyze/toolWords.ts';
 import { collectWords } from './analyze/words.ts';
 import { type Word } from './lex.ts';
 import type { Axis, SanitizeOptions } from './types.ts';
+import { zeroAxes } from './usedZeros.ts';
 
 /** Analyses one line (comments and N words already removed) and advances the model. */
 export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generator<void, LineAnalysis> {
@@ -50,15 +51,15 @@ export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generat
   if (findings.some((f) => f.severity === 'block')) {
     // A rejected line is never sent, so it changes nothing: the rest of the file is analysed as it would
     // run without it, and its findings are not buried under consequences of this one.
-    return { findings, ok: false, motion: null, toolChange, programStop, optionalStop, programEnd, outputsOn, extent: null, zSystem: null };
+    return { findings, ok: false, motion: null, toolChange, programStop, optionalStop, programEnd, outputsOn, extent: null, zSystem: null, zeros: { system: null, axes: [] } };
   }
   commitModal(ctx, { units, distance, arcDistance, plane, motionMode, feed, toolSet, axisWords, toolCancel, wcs });
   const { motion } = yield* dispatchMotion(ctx, { action, axisWords, units, distance, params, findings, isLinearMove, codes, motionMode, g53, isArcMove, arcDistance, plane });
   updateOutputs(ctx, { S, T, has, programEnd });
 
   const ok = !findings.some((f) => f.severity === 'block');
-  const zSystem = zeroOfZ({ axisWords, isLinearMove, isArcMove, action, g53, distance, wcs, plane, arcDistance });
-  return { findings, ok, motion: ok ? chargeJointResidual(ctx, motion) : null, toolChange, programStop, optionalStop, programEnd, outputsOn, extent: ok && motion !== null ? ctx._extent : null, zSystem };
+  const fromZero = zeroAxes({ axisWords, isLinearMove, isArcMove, action, g53, distance, plane, arcDistance });
+  return { findings, ok, motion: ok ? chargeJointResidual(ctx, motion) : null, toolChange, programStop, optionalStop, programEnd, outputsOn, extent: ok && motion !== null ? ctx._extent : null, zSystem: fromZero.includes('Z') ? wcs : null, zeros: { system: wcs, axes: fromZero } };
 }
 
 export type { Finding, LineAnalysis } from './analyze/contract.ts';

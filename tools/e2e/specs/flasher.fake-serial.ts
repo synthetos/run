@@ -316,7 +316,10 @@ test('custom firmware: labelled unsigned, read-only after the update; trusted on
   await connect(page, worker, { trusted: [{ boardId, sha256, dialect, fb, fbs, name }] });
   await expect.poll(async () => (await status(worker)).session.classification?.approvalSource, { timeout: 15_000 }).toBe('trusted');
   expect((await status(worker)).session.overlays).not.toContain('READ_ONLY');
-  await expect(page.locator('[data-region="machine-strip"]')).toContainText('Custom firmware (trusted by you)');
+  // The update restarted the board: its position is asked about on every connection until it is set, and goes first.
+  await expect.poll(async () => (await status(worker)).session.overlays, { timeout: 15_000 }).toEqual(['UNKNOWN']);
+  expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y', 'z'] })).toMatchObject({ ok: true });
+  await expect(page.locator('[data-region="machine-strip"]')).toContainText('Custom firmware (trusted by you)', { timeout: 15_000 });
   await shot(page, 'custom-firmware-trusted-banner');
 });
 

@@ -18,6 +18,7 @@
 .zero-issue { color:var(--warn); }
 .zero-issue button, .zero-act svg { flex:none; }
 .zero-panel .zero-act { min-height:36px; }
+.zero-again { color:var(--danger); font-weight:600; }
 .zero-done svg { color:var(--ok); }
 .zero-done strong { font-weight:600; }
 .zero-key { display:inline-flex; vertical-align:-4px; padding:1px 3px; border:1px solid var(--field); border-radius:4px; background:var(--sheet); }

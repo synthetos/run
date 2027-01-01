@@ -1,4 +1,5 @@
 import type { MachineClass } from '@synthetos/protocol';
+import type { UsedZeros } from '@synthetos/safety';
 import type { LiftSetting } from './stopLift/types.ts';
 
 /** Live values from status reports and reads (the DRO and state band source). */
@@ -97,12 +98,36 @@ export interface InterruptedRecords {
   readonly previousBoards?: readonly string[] | undefined;
   /** Pairs of a board in `previousBoards` and a board settled since: for the second one, the first one's markers count as absent. */
   readonly settledBoards?: SettledBoards | undefined;
+  /** The saved work zeros that were still to be set again (openZeros.ts). */
+  readonly zeroRecords?: ReadonlyMap<string, ZeroRecord> | undefined;
 }
 
 export type SettledBoards = readonly (readonly [marked: string, settled: string])[];
 
+/** Something about a saved work zero, by system (1 = G54 .. 6 = G59) and axis. */
+export type ByZero<T> = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, T>>>>>;
+/**
+ * The saved work zeros that may stand somewhere else now, and why: the board restarted, or the position was in doubt
+ * and no restart was seen.
+ */
+export type OpenZeros = ByZero<'restart' | 'doubt'>;
+
+/** Kept per board: the open zeros, and those that were set while their axis was homed by its switch. */
+export interface ZeroRecord {
+  readonly zeros: OpenZeros;
+  readonly switchZeros: ByZero<true>;
+}
+
+/** The work zeros a checked file takes its places from: these must be right before Start (zeroBlock.ts). */
+export interface ZeroReport {
+  readonly zeros?: readonly UsedZeros[];
+}
+
+/** The restore after an update is over (positionVerify `forRestore`). */
+export interface RestoreEnded { readonly type: 'restoreEnded'; readonly epoch: number }
+
 /** What is known of the board's position count (positionCount.ts). */
-export interface PositionCount {
+export interface PositionCount extends ZeroRecord {
   /** The board, and its running time in seconds as read at `at` on connection `epoch`. */
   readonly id?: string | undefined;
   readonly up?: number | undefined;
@@ -112,11 +137,10 @@ export interface PositionCount {
   readonly rest?: LiveState['mpo'] | undefined;
   /** `pending`: a position check began and the count is not proven yet; `refused`: it is not, or cannot be. */
   readonly check?: 'pending' | 'refused' | undefined;
-  /** The axes whose saved work zeros are from before a restart. */
-  readonly zeros: readonly ('x' | 'y' | 'z')[];
-  /** The axes the board now counts from their switches, and those whose saved work zero was set against them. */
-  readonly frame: readonly ('x' | 'y' | 'z')[];
-  readonly switchZeros: readonly ('x' | 'y' | 'z')[];
+  /** A silence has ended: the running time is read before anything starts (afterSilence.ts). */
+  readonly look?: true | undefined;
+  /** The axes the board now counts from their switches. */
+  readonly frame: readonly ZeroAxis[];
 }
 
 /** What the session keeps for one connection. */

@@ -46,9 +46,12 @@ describe('firmware-only worker boundary', () => {
       expect(await ask(h, { kind: 'flash', command: { op: 'restorePositionVerify' } })).toMatchObject({ ok: false });
     }
     expect(acknowledge).not.toHaveBeenCalled();
-    post.mockReturnValue({ phase: 'restoreRequired', boardId: 'board', differences: [], switchesChanged: false, inputs: [], baselineKeys: 0 });
-    expect(await ask(h, { kind: 'flash', command: { op: 'restorePositionVerify' } })).toMatchObject({ ok: true });
-    expect(acknowledge).toHaveBeenCalledWith({ intent: 'positionVerify' });
+    // In the switch check "Not fitted" writes a setting.
+    for (const phase of ['switchCheck', 'restoreRequired'] as const) {
+      post.mockReturnValue({ phase, boardId: 'board', differences: [], switchesChanged: false, inputs: [], baselineKeys: 0 });
+      expect(await ask(h, { kind: 'flash', command: { op: 'restorePositionVerify' } })).toMatchObject({ ok: true });
+      expect(acknowledge).toHaveBeenLastCalledWith({ intent: 'positionVerify', forRestore: true });
+    }
     acknowledge.mockReturnValue({ allowed: false, reason: 'A fault is latched.', remedy: 'Check the board.', citation: 'test' });
     expect(await ask(h, { kind: 'flash', command: { op: 'restorePositionVerify' } })).toMatchObject({ ok: false, message: 'A fault is latched.' });
   });

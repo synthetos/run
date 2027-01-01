@@ -130,7 +130,7 @@ export function onRead(t: ProbeTx, token: string, value: JsonValue | undefined, 
     const system = r.system as number;
     const confirmed = r.stopped === null && zeroConfirmed(run(t).readback, system, plan);
     if (confirmed) {
-      workZeroSet(t, ['z']);
+      workZeroSet(t, { system, axes: ['z'] });
       noteWorkZero(t, { system, axes: ['z'] }, t.s.values['ofs'] as ReadValue);
     }
     restoreThen(t, confirmed ? { kind: 'contactZeroSet', zeroZ: plan.zeroZ, travelMm: travelMm(t, (r.report as NonNullable<ProbeRun['report']>).z) ?? 0, stopMm: plan.stopMm } : { kind: 'zeroUnconfirmed' }, at);

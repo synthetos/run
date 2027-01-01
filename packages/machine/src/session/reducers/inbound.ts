@@ -7,6 +7,7 @@ import {
   type JsonObject,
   type Inbound
 } from '@synthetos/protocol';
+import { lookAgain, silenceEnded } from '../afterSilence.ts';
 import { stationaryDisplay } from '../positionTime.ts';
 import { isSoftLimit, recordSoftLimit } from '../limitHit.ts';
 import { heartbeatRestarted, jumpedToZero } from '../positionCount.ts';
@@ -30,6 +31,7 @@ export function onInbound(t: Tx, message: { raw: Inbound; at: number; }, deps: R
   const previous = t.s.live;
   const rest = stationaryDisplay(t.s) ?{ lastRestAt: previous.lastRxAt as number } : {};
   t.set({ live: { ...previous, ...rest, lastRxAt: at }, liveness: null, stale: null });
+  if (t.s.overlays.includes('STALE')) silenceEnded(t);
   t.removeOverlay('STALE');
   if (t.s.timers.watchdog !== undefined) t.arm('watchdog', watchdogMs(t));
   const dialect = dialectOf(t.s);
@@ -38,6 +40,7 @@ export function onInbound(t: Tx, message: { raw: Inbound; at: number; }, deps: R
   if (discardBacklog(t, { event, at }, deps)) return;
   if (!onInboundFamily1(t, { event, at }, deps)) onInboundFamily2(t, { event, at }, deps);
   if (jumpedToZero(t)) onSilentReset(t, at, deps);
+  lookAgain(t);
 }
 
 export function bindInbound(deps: ReducerDeps): Pick<ReducerDeps, 'onInbound'> {

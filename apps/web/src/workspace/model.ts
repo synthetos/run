@@ -135,6 +135,8 @@ export interface FirmwareActions {
   readonly bootloaderHardware: (hv: number) => Promise<string | null>;
   readonly dismiss: () => Promise<void>;
   readonly restore: () => Promise<string | null>;
+  /** "I've checked the machine" after an update: settings may be written, the position stays unknown. */
+  readonly machineChecked: () => Promise<string | null>;
   readonly startSwitchCheck: () => void;
   readonly finishSwitchCheck: () => Promise<string | null>;
   readonly backupNow: () => Promise<string | null>;
