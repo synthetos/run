@@ -14,6 +14,13 @@ const change = (extra: object = {}) => ({ line: 10, tool: 7, spindle: 'off' as c
 const RUN_STARTS = { spindle: 'cw', speed: 16000 };
 const SPEED_UNKNOWN = 'The spindle was on, but its speed is not known.';
 
+/** The session answers when the test says so. */
+function later() {
+  let settle!: (note: string | null) => void;
+  const send = vi.fn(() => new Promise<string | null>((r) => { settle = r; }));
+  return { send, answer: (note: string) => settle(note) };
+}
+
 afterEach(() => { newToolStop(); vi.unstubAllGlobals(); });
 
 describe('the button says what one press does', () => {
@@ -25,7 +32,7 @@ describe('the button says what one press does', () => {
     ['the file turns it on again', { ...RUN_STARTS, restartsSpindle: true }, 'Resume, spindle on', false, null],
     ['the file turns it on, and the speed before is not known', { spindle: 'cw', restartsSpindle: true }, 'Resume, spindle on', false, null],
     ['the speed is not known', { spindle: 'cw' }, 'Resume', false, SPEED_UNKNOWN],
-  ] as const)('%s', async (_name, extra, label, spindleRestart, off) => {
+  ] as const)('%s', async (...[, extra, label, spindleRestart, off]) => {
     const tc = change(extra);
     expect(resumeFace(tc)).toEqual({ label, spindleRestart, off });
     const send = vi.fn(async () => null);
@@ -64,8 +71,7 @@ describe('one press sends one Resume', () => {
   const settle = async () => { for (let i = 0; i < 4; i += 1) await Promise.resolve(); };
 
   it('it is off until the session answered, and the card says why it was refused', async () => {
-    let answer!: (note: string | null) => void;
-    const send = vi.fn(() => new Promise<string | null>((r) => { answer = r; }));
+    const { send, answer } = later();
     button(send).onClick();
     expect(button(send)['aria-disabled']).toBe('true');
     button(send).onClick();
@@ -83,8 +89,8 @@ describe('one press sends one Resume', () => {
   });
 
   it('an answer for an earlier stop says nothing about this one', async () => {
-    let answer!: (note: string | null) => void;
-    button(() => new Promise((r) => { answer = r; })).onClick();
+    const { send, answer } = later();
+    button(send).onClick();
     newToolStop();
     answer('late');
     await settle();
@@ -101,8 +107,7 @@ describe('one press sends one Resume', () => {
 it('takes no press in its first second, and again not in the second after a refusal', async () => {
   let now = 0;
   vi.stubGlobal('performance', { now: () => now });
-  let answer!: (note: string) => void;
-  const send = vi.fn(() => new Promise<string | null>((r) => { answer = r; }));
+  const { send, answer } = later();
   const host = miniHost();
   const draw = () => act(() => { render(h(ToolResumeButton, { tc: change(), send }), host as unknown as Element); });
   const press = (at: number) => act(async () => {

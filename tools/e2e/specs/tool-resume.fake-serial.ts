@@ -42,12 +42,13 @@ const pressAsDrawn = (page: Page): Promise<number> => page.evaluate(() => new Pr
     el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
   };
+  const end = () => done(presses);
   const watch = new MutationObserver(() => {
     if (find() === null) return;
     watch.disconnect();
     once();
     for (const ms of [150, 400, 600, 900]) setTimeout(once, ms);
-    setTimeout(() => done(presses), 950);
+    setTimeout(end, 950);
   });
   watch.observe(document.body, { childList: true, subtree: true });
 }));
