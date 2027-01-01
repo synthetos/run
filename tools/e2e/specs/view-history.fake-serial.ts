@@ -25,11 +25,11 @@ test('Back stays on the same running job with Pause and Stop reachable', async (
 
 test('a restored Board view yields to the position check on the first connection', async ({page}) => {
   const { MACHINE_WORKER_PATH, request } = await import('./machineWorker.ts');
-  await page.goto('/#board');
+  const nextMachine = () => page.waitForEvent('worker', { predicate: w => MACHINE_WORKER_PATH.test(new URL(w.url()).pathname) });
+  // Board can be visible before Playwright reports its worker. Consume that event before listening for the reload.
+  await Promise.all([nextMachine(), page.goto('/#board')]);
   await expect(page.locator('[data-screen=board]')).toBeVisible();
-  const started = page.waitForEvent('worker', {predicate:w => MACHINE_WORKER_PATH.test(new URL(w.url()).pathname)});
-  await page.reload();
-  const worker = await started;
+  const [worker] = await Promise.all([nextMachine(), page.reload()]);
   await expect(page.locator('[data-screen=board]')).toBeVisible();
   const port = {usbVendorId:0x0403, usbProductId:0x6015, grantIndex:0};
   expect(await request(worker, {v:3,kind:'open',port,previousSessionEnded:true})).toMatchObject({ok:true});
