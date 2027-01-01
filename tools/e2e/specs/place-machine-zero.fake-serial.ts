@@ -55,7 +55,7 @@ async function placeJob(page: Page, program: string, switches = false) {
   const source = place.locator('[data-place="zero-source"]');
   await expect(source).toHaveCount(0);
   await page.getByRole('button', { name: 'Set X, Y and Z work zero here' }).click();
-  await expect(place.locator('[data-place="machine-zero"]')).toHaveText('Zero set on the board. The plan uses it.');
+  await expect(place.locator('[data-place="machine-zero"]')).toHaveText('Work zero set here. X 0.000 · Y 0.000 · Z 0.000');
   const from = (await writes(worker)).length;
   // No point on the stock to pick here, so no "Use …" suggestion.
   await expect(place.locator('[data-action="place-use-fit"]')).toHaveCount(0);

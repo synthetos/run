@@ -1,5 +1,5 @@
 import { missingCutter, reviewed } from '../check/verdict.ts';
-import { plannedJob } from '../../zeroAdoption.ts';
+import { plannedJob, zeroPress } from '../../zeroAdoption.ts';
 import { stockWarning, zeroOnBoard } from '../placementCut.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import type { PreviewParts } from '../../../preview/PreviewPanel.tsx';
@@ -70,11 +70,12 @@ function statedStock({ setup: { stock } }: Job, result: PreviewResult | null): b
     stated.width === stock.width && stated.depth === stock.depth && stated.thickness === stock.thickness;
 }
 
-/** Done only while Run's own list says the board's zero matches the plan. */
+/** Done while Run's own list says the board's zero matches the plan, or X, Y and Z were zeroed here in Run. */
 function zeroState(job: Job | null, result: PreviewResult | null, name: string | null, board: JobUi['snapshot']): Indicator['state'] {
   if (!result || !job) return 'todo';
   if (stockWarning(job) || zeroTooHighFor(board?.job, result)) return 'needs';
   if (board === null) return 'todo';
+  if (zeroPress.value !== null) return 'done';
   const saved = name === null ? null : loadPlan(fileKey(name, result.bytes, result.hash));
   return boardZeroCheck(board, saved, result.cutSystems).zero.state === 'match' ? 'done' : 'todo';
 }
