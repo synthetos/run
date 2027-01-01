@@ -47,7 +47,8 @@ async function resume(send: Send, spindleRestart: boolean): Promise<void> {
 export function ToolResumeButton({ tc, send }: { readonly tc: NonNullable<JobSnapshot['toolChange']>; readonly send: Send }): ComponentChild {
   const { label, spindleRestart, off } = resumeFace(tc);
   const ready = off === null && !toolResumeAnswer.value.sending;
-  const press = (): void => { if (ready) void resume(send, spindleRestart); };
+  // Asked again at the press: a second one can come before the page is drawn again.
+  const press = (): void => { if (off === null && !toolResumeAnswer.peek().sending) void resume(send, spindleRestart); };
   return h('button', {
     type: 'button', key: 'tool-resume', class: 'small primary', 'data-machine-control': 'resume', 'data-action': 'tool-resume',
     // Not `disabled`: the focus stays on it.

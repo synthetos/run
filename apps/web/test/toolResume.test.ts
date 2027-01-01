@@ -88,6 +88,14 @@ describe('one press sends one Resume', () => {
     expect(renderToString(h(JobStopCard, { model }))).not.toContain('The machine position is not known.');
   });
 
+  it('a second press before the page is drawn again sends nothing', () => {
+    const { send } = later();
+    const drawn = button(send);
+    drawn.onClick();
+    drawn.onClick();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it('an answer for an earlier stop says nothing about this one', async () => {
     const { send, answer } = later();
     button(send).onClick();
