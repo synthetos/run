@@ -31,6 +31,8 @@ export function executeBlock(board: EdgeState, g: GcodeInput): number {
   }
   applyModes(board, g);
   const status = runAction(board, g, hasAxes);
+  // cm_set_absolute_override(false) captures the offsets in force, also after a refused action (gcode_parser.c:723).
+  gm.endOffset = null;
   if (status !== 0) return status;
   finishBlock(board, g);
   return 0;

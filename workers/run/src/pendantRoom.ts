@@ -86,6 +86,10 @@ function sendable(code: number): boolean {
   return code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code);
 }
 
+function localClaim(request:Request,side:string) {
+  return /^\/[ps]\/phone$/.test(side) && request.headers.get('x-room')?.startsWith('local:');
+}
+
 export class PendantRoom {
   readonly #state: RoomState;
   readonly #deps: RoomDeps;
@@ -111,7 +115,10 @@ export class PendantRoom {
     const side = new URL(request.url).pathname;
     if (side === '/account') return updateLedger(this.#state, request, this.#deps.now(), this.#rooms);
     if (side === '/lease' && this.#v2) return new Response(null, { status: this.#v2.occupied() ? 204 : 410 });
-    if (this.#v2 && token && (side.startsWith('/s/') || side.startsWith('/p/'))) return this.#v2.fetch(request, token);
+    if (this.#v2 && token && (side.startsWith('/s/') || side.startsWith('/p/'))) {
+      if (localClaim(request,side)) return this.#v2.local.claim(request,side==='/p/phone',token);
+      return this.#v2.fetch(request, token);
+    }
     if (side !== '/pc' && side !== '/phone') return refuse(404);
     if (token === null || token === '') return refuse(400);
     return side === '/pc' ? this.#openPc(token) : this.#joinPhone(token);
@@ -120,8 +127,15 @@ export class PendantRoom {
   async webSocketMessage(ws: RoomSocket, message: string | ArrayBuffer): Promise<void> {
     const role = this.#sockets.roleOf(ws);
     if (role === null) return;
-    if (!this.#budget.take(ws, this.#deps.now())) return this.#end(CLOSE.tooFast, 'too many frames');
+    const allowed=this.#budget.take(ws,this.#deps.now());
     const verdict = frameVerdict(message);
+    const pc=this.#sockets.pc();
+    if(pc?.attachment.local && this.#v2){
+      const result=await this.#v2.local.handle(pc,ws,message,allowed && verdict!=='too-large');
+      if(result==='expired') return this.#end(CLOSE.expired,'expired');
+      if(result==='handled' || !this.#sockets.isLive(ws)) return;
+    }
+    if (!allowed) return this.#end(CLOSE.tooFast, 'too many frames');
     if (verdict === 'text') return this.#end(CLOSE.textFrame, 'text frame');
     if (verdict === 'too-large') return this.#end(CLOSE.tooLarge, 'frame too large');
     // One peer per side while MAX_PHONE_JOINS is 1. More watchers need the PC's frames addressed to one phone.
@@ -133,6 +147,8 @@ export class PendantRoom {
   async webSocketClose(ws: RoomSocket, code: number, reason: string, _wasClean: boolean): Promise<void> {
     // Only a live socket's close ends the room (first, while the runtime still lists it). A late close for a socket
     // the room already ended does nothing to the room. Either way the client's close is answered.
+    const left=this.#v2?.local.leave(ws);
+    if(left) return left;
     const signedOut = this.#sockets.isLive(ws) && this.#v2?.signedOut();
     const ended = this.#sockets.isLive(ws) && this.#sockets.closeAll(signedOut ? CLOSE.signedOut : CLOSE.peerLeft, 'peer left', ws);
     if (signedOut) tryClose(ws,CLOSE.signedOut,'signed out');
@@ -142,6 +158,8 @@ export class PendantRoom {
   }
 
   async webSocketError(ws: RoomSocket, _error: unknown): Promise<void> {
+    const left=this.#v2?.local.leave(ws);
+    if(left) return left;
     if (this.#sockets.isLive(ws)) await this.#end(this.#v2?.signedOut() ? CLOSE.signedOut : CLOSE.peerLeft, 'peer left', ws);
   }
 

@@ -27,12 +27,12 @@ export function applyActions(ctx: InterpreterContext, { has, params, axisWords, 
   } else if (has('G92')) {
     setTemporaryZero(ctx, axisWords, src);
   } else if (has('G92.1')) {
-    ctx.cuts.touch('G92.1', src, ctx.g92.active && Object.values(ctx.g92.offsets).some(Boolean));
-    ctx.g92 = { offsets: zero(), active: false };
+    toggleZero(ctx, 'G92.1', src);
+    ctx.g92.offsets = zero();
   } else if (has('G92.2')) {
-    toggleZero(ctx, false, src);
+    toggleZero(ctx, 'G92.2', src);
   } else if (has('G92.3')) {
-    toggleZero(ctx, true, src);
+    toggleZero(ctx, 'G92.3', src);
   } else if (has('G28') || has('G30')) {
     storedMove(ctx, has('G28') ? 'G28' : 'G30', axisWords, src, n, i);
   } else if (!has('G43.1')) {
@@ -40,6 +40,7 @@ export function applyActions(ctx: InterpreterContext, { has, params, axisWords, 
   }
 }
 
+/** G92: the axis words read as written here. Without axis words it takes up the stored offset, like G92.3. */
 function setTemporaryZero(ctx: InterpreterContext, axes: ReadonlyMap<Axis, number>, src: number): void {
   let changed = false;
   for (const [a, v] of axes) {
@@ -48,15 +49,18 @@ function setTemporaryZero(ctx: InterpreterContext, axes: ReadonlyMap<Axis, numbe
     if (Math.abs(ctx.g92.offsets[a] - before) > 1e-9) changed = true;
   }
   ctx.g92.active = true;
-  if (axes.size > 0) {
-    ctx.cuts.touch('G92', src, changed);
-    ctx.frameTable.g92(src);
-  }
+  if (changed) ctx.cuts.shifted('G92', src);
+  if (axes.size > 0) ctx.frameTable.g92(src);
+  if (axes.size > 0 && [...axes.keys()].every((a) => ROTARY.has(a))) ctx.cuts.rotaryG92();
+  else ctx.cuts.set('g92');
 }
 
-function toggleZero(ctx: InterpreterContext, active: boolean, src: number): void {
-  ctx.cuts.touch(active ? 'G92.3' : 'G92.2', src, ctx.g92.active !== active && Object.values(ctx.g92.offsets).some(Boolean));
+function toggleZero(ctx: InterpreterContext, code: 'G92.1' | 'G92.2' | 'G92.3', src: number): void {
+  const active = code === 'G92.3';
+  if (ctx.g92.active !== active && Object.values(ctx.g92.offsets).some(Boolean)) ctx.cuts.shifted(code, src);
   ctx.g92.active = active;
+  if (active) ctx.cuts.set('g92');
+  else ctx.cuts.clear('g92');
 }
 
 export function g10(ctx: InterpreterContext, ...[params, axisWords, src, n, i]: [params: ReadonlyMap<string, number>, axisWords: ReadonlyMap<Axis, number>, src: number, n: number, i: number]): void {

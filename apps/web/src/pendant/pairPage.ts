@@ -12,9 +12,9 @@ export type PairTicket={
   listen?:(subject:string,open:()=>void)=>()=>void;
 };
 export type PageState=
-  | {phase:'list';rows:{name:string;lastUsedAt:number;phone?:string}[];full:boolean;select:(index:number)=>void}
-  | {phase:'compare';kind:2|3;code:string;answer:(yes:boolean)=>void}
-  | {phase:'opening'|'pairing'|'notSaved'|'declined'|'expired'|'full'|'elsewhere'}
+  | {phase:'list';rows:{createdAt?:number;name:string;lastUsedAt:number;phone?:string}[];full:boolean;select:(index:number)=>void}
+  | {phase:'digits';name?:string;left:number;seconds:number;answer:(digits:string)=>void}
+  | {phase:'opening'|'pairing'|'notSaved'|'twice'|'wrong'|'expired'|'full'|'elsewhere'}
   | {phase:'qr';matrix:boolean[][];seconds:number}
   | {phase:'saved';names:string[]};
 
@@ -59,12 +59,12 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
   start();
   return {
     get ready(){return ready && !ended;},
-    pair(change:(state:PageState)=>void){
+    pair(change:(state:PageState)=>void,machineName?:string){
       cancel?.();
 
       if(!worker){change({phase:'notSaved'});return ()=>{};}
       const current=worker;
-      const request=requestPair(++ticket,current,change,data=>system(current,data));
+      const request=requestPair({ticket:++ticket,machineName},current,change,data=>system(current,data));
       failed=request.fail;
       cancel=request.stop;
       return cancel;
@@ -83,11 +83,12 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
   };
 }
 
-function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,system:(data:object)=>void){
+function requestPair({ticket,machineName}:{ticket:number;machineName:string|undefined},
+  worker:Worker,change:(state:PageState)=>void,system:(data:object)=>void){
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;
-  let declined=false;
+  let until=0,typing=0;
   let activeList=0;
   const stop=()=>{
     if(closed) return;
@@ -100,21 +101,22 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
     stop();
     change(state);
   };
-  const answer=(yes:boolean)=>{
+  const answer=(digits:string)=>{
     if(closed || !answering) return;
+    if(!/^[0-9]{6}$/.test(digits)) return;
     answering=false;
-    declined=!yes;
+    clearInterval(timer);
     change({phase:'pairing'});
-    worker.postMessage({ticket,answer:yes});
+    worker.postMessage({ticket,digits});
   };
   worker.onmessage=({data})=>{
     if(data?.restart || data?.ready) return system(data);
     if(closed || data?.ticket!==ticket) return;
     clearInterval(timer);
     answering=false;
-    if(declined) return finish({phase:'declined'});
+
     if(data.phase==='qr'){
-      const until=performance.now()+120000;
+      until=performance.now()+120000;
       const tick=()=>{
         const seconds=Math.ceil((until-performance.now())/1000);
         if(seconds<=0) return finish({phase:'expired'});
@@ -130,23 +132,31 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
         activeList=0;
         worker.postMessage({ticket,revision,index});
       }});
-    }else if(data.phase==='compare'){
-      if(![2,3].includes(data.kind)) return finish({phase:'notSaved'});
+    }else if(data.phase==='digits'){
       answering=true;
-      change({phase:'compare',kind:data.kind,code:data.code,answer});
-    }else if(data.phase==='pairing') change({phase:'pairing'});
-    else if(['saved','expired','declined','full','elsewhere'].includes(data.phase)) finish(data);
+      const tick=()=>{
+        const seconds=Math.ceil((typing-performance.now())/1000);
+        if(seconds<=0) return finish({phase:'expired'});
+        change({phase:'digits',name:data.name,left:data.left,seconds,answer});
+      };
+      timer=setInterval(tick,1000);
+      tick();
+    }else if(data.phase==='pairing'){
+      typing=Math.min(until,performance.now()+60000);
+      change({phase:'pairing'});
+    }
+    else if(['saved','expired','twice','wrong','full','elsewhere'].includes(data.phase)) finish(data);
     else finish({phase:'notSaved'});
   };
   change({phase:'opening'});
-  worker.postMessage({ticket,start:true});
-  return {stop,fail:()=>finish({phase:declined?'declined':'notSaved'})};
+  worker.postMessage({ticket,start:true,...(machineName?{machineName}:{})});
+  return {stop,fail:()=>finish({phase:'notSaved'})};
 }
 
 export function pairOnce(subject:string,spawn:()=>Worker,change:(state:PageState)=>void){
   const page=livePage(subject,spawn);
   page.pair(state=>{
-    if(['saved','expired','declined','full','notSaved','elsewhere'].includes(state.phase)) page.close();
+    if(['saved','expired','twice','wrong','full','notSaved','elsewhere'].includes(state.phase)) page.close();
     change(state);
   });
   return ()=>page.close();

@@ -50,6 +50,11 @@ export function forgetJobLines(t: JobTx): void {
   t.set({ expected: t.s.expected.map((e) => (e.purpose === 'job' ? { ...e, late: true } : e)) });
 }
 
+/** `%` was written: it clears the board's job flag (edge-next runtime.c, rt_job_end). */
+export function jobFlagFlushed(t: JobTx): void {
+  if (t.s.job?.jobFlag === 1) patchJob(t, { jobFlag: 0 });
+}
+
 export function stopLocation(job: JobState) {
   const n = job.reportedLine;
   return n == null ? null : { n, line: (job.lines[n - 1] as SentLine).sourceLine };

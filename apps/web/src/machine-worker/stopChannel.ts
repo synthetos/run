@@ -50,7 +50,7 @@ export interface StopAck {
   readonly id: string;
   /** The machine lock name of the answering worker. */
   readonly machine: string;
-  /** For Stop job, true means a byte was written, 'not-needed' means the preflight was cancelled before sending. Other actions acknowledge acceptance. */
+  /** For Stop job, true means a byte was written, 'not-needed' means the job a phone's press named was already over. Other actions acknowledge acceptance. */
   readonly accepted: boolean | 'not-needed';
 }
 

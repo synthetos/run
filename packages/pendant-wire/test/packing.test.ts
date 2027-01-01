@@ -7,8 +7,8 @@ const group = (ids: number[]) => ids.map(row);
 
 it('round trips each record, enforcing sender and canonical padding', () => {
   for (const {from,value,hex} of vectors.valid) {
-    const c = { ...ctx, from };
-    const input = value.id === 5 ? group([1,5]) : [value];
+    const c = { ...ctx, from, features: 37 };
+    const input = value.id === 5 ? group([1,5]) : value.id === 74 ? group([74,65]) : [value];
     const wire = pack(c,input);
     if (!wire) throw new Error(hex);
     expect(unpack(c,wire)).toEqual(input);
@@ -63,4 +63,15 @@ it('requires negotiated features', () => {
   expect(pack(watch,[{...row(4),action:2}])).toBeNull();
   expect(pack({...watch,from:'pc'},group([84]))).toBeNull();
   expect(pack({...watch,from:'pc'},group([65]))).not.toBeNull();
+});
+
+it('sends stop detail only before Status in a negotiated computer report', () => {
+  for (const channel of ['relay','rt'] as const) {
+    const pc = { ...ctx, from:'pc', channel };
+    expect(pack(pc,group([74,65]))).toBeNull();
+    const viewer = { ...pc, features:32 };
+    expect(pack(viewer,group([74,65]))).not.toBeNull();
+    for (const ids of [[74],[65,74],[74,71,65],[74,74,65]]) expect(pack(viewer,group(ids))).toBeNull();
+    expect(pack({...viewer,channel:'cmd'},group([74,65]))).toBeNull();
+  }
 });

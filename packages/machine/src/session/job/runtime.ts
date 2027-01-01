@@ -46,6 +46,17 @@ export function sendJobFlag(t: JobLayerTx, on: 0 | 1): void {
   patchJob(t, { jobFlag: on });
 }
 
+/**
+ * A job stopped at rest needs no `%`, which would have cleared the board's flag. Its own off line is not allowed while
+ * the job stops, so it goes out once the machine is idle. Returns true when it was queued.
+ */
+export function clearFlagAfterStop(t: JobLayerTx): boolean {
+  const { job, base, overlays } = t.s;
+  if (job?.phase !== 'stopped' || job.jobFlag !== 1 || overlays.length > 0 || !base.startsWith('IDLE_')) return false;
+  sendJobFlag(t, 0);
+  return true;
+}
+
 /** A job `rt` line was answered: a refusal is recorded, never acted on (the job runs without it). */
 export function onJobRuntimeAnswer(t: JobLayerTx, e: PendingRead, r: Response | null, at: number): void {
   const status = r === null ? -1 : r.footer.status;
