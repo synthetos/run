@@ -160,3 +160,7 @@
   .check-card .check-feeds { min-height:38px; }
   .check-card .check-side { margin-block:2px; }
 }
+
+@media (min-width: 1051px) and (max-height: 759px) {
+  .job-view .job-work-panel .job-panel-scroll:has([data-job-panel="stock"]:not([hidden])) { padding-bottom: 21px; }
+}
