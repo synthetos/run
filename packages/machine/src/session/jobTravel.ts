@@ -112,20 +112,26 @@ function* replayValues(s: SessionState, j: JobState, system: number): Generator<
   return { values: { ...start, ...(hom === undefined ? {} : { hom }) }, change: { line, system, offsets: { [token]: zeroed, g92 } as Values } };
 }
 
+/** Why the zero at the change says nothing about the next cuts, or null. */
+function zeroUnproven(tc: NonNullable<JobState['toolChange']>): { readonly refusal: string } | null {
+  // Refused at the press already (toolZero.ts); a cut in a system the new tool was not zeroed in never goes out.
+  const other = tc.zSystems?.find((code) => systemNumber(code) !== tc.zeroed);
+  if (other !== undefined) return cannot(`the file uses ${other} after it`);
+  return tc.zeroRead === true ? null : { refusal: 'Position not verified. Set Z zero again or stop the job.' };
+}
+
 /**
  * Resume at a tool change after a Z re-zero there (H74), also one whose read-back never came: the lines from
  * the tool change on are checked again (replayValues). Refused when the check cannot run exactly, when it blocks a
- * line (M2), when the file changes the G92 shift the zero was set with before a cut by that zero, when a limit or position is not read, when a move leaves the travel with the position known, and when
- * it leaves the travel with the position not known but C40 was not confirmed at Start (S1). Otherwise allowed, a
- * move past travel with C40 confirmed said in the job's events. Returns the refusal reason, the note to log, or neither.
+ * line (M2), when the file changes the G92 shift the zero was set with before a cut by that zero, when a limit or
+ * position is not read, when a move leaves the travel with the position known, and when it leaves the travel with the
+ * position not known but C40 was not confirmed at Start (S1). Otherwise allowed, a move past travel with C40 confirmed said in the job's events. Returns the refusal reason, the note to log, or neither.
  */
 export function* resumeTravel(s: SessionState, j: JobState, recheck: (state: SessionState, change: ZeroedChange) => Generator<void, SanitizeResult>): Generator<void, { readonly refusal: string | null; readonly note: string | null }> {
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
   if (tc.zeroed === undefined) return { refusal: null, note: null };
-  // Refused at the press already (toolZero.ts); a cut in a system the new tool was not zeroed in never goes out.
-  const other = tc.zSystems?.find((code) => systemNumber(code) !== tc.zeroed);
-  if (other !== undefined) return { ...cannot(`the file uses ${other} after it`), note: null };
-  if (tc.zeroRead !== true) return { refusal: 'Position not verified. Set Z zero again or stop the job.', note: null };
+  const unproven = zeroUnproven(tc);
+  if (unproven !== null) return { ...unproven, note: null };
   const replay = yield* replayValues(s, j, tc.zeroed);
   if ('refusal' in replay) return { refusal: replay.refusal, note: null };
   const state = { ...s, values: replay.values };
