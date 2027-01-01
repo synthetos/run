@@ -64,6 +64,25 @@ it('a file that fits stays ready; only reads go out for the check, and the next 
   expect(writes(h).slice(jog).filter((line) => line.includes('G91 G1'))).toHaveLength(1);
 });
 
+it.each([
+  ['a step', { distanceMm: 1 }],
+  ['a hold', { distanceMm: null, owner: 'workspace', holdId: 'one' }],
+])('%s pressed while that check runs is dropped: the page knows of the check as the homing ends, and nothing moves later', async (_label, press) => {
+  const h = await open(FITS);
+  expect(h.session.request({ intent: 'home', axes: ['z'] })).toEqual({ allowed: true });
+  expect(await runUntil(h, () => h.session.state.motion === null && h.session.state.notices.homedAxes?.includes('z') === true, 60_000, 1)).toBe(true);
+  // From the first moment without the homing the buttons have their reason: "Checking the file…".
+  expect(job(h)?.phase).toBe('loading');
+  const from = writes(h).length;
+  const jog = { intent: 'jog', axes: { z: -1 }, feed: 600, ...press } as Parameters<typeof h.session.request>[0];
+  expect(h.session.request(jog).allowed).toBe(false);
+  await h.run(3000);
+  expect(job(h)?.phase).toBe('ready');
+  expect(h.session.state.motion).toBeNull();
+  expect(h.session.state.notices.motion?.kind).not.toBe('refused');
+  expect(writes(h).slice(from).filter((line) => line.includes('G1'))).toEqual([]);
+});
+
 it('a homing without an open file asks for no check', async () => {
   const h = await open(null);
   expect(h.session.request({ intent: 'home', axes: ['z'] })).toEqual({ allowed: true });
