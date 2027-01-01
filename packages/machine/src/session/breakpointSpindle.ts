@@ -6,7 +6,7 @@ import type { SentLine } from '@synthetos/safety';
 import { WORD } from './fileModes.ts';
 import { motionLineKind, spindleLine } from './motionLines.ts';
 import type { BreakpointSpindle } from './job/holdTypes.ts';
-import type { SessionState } from './types.ts';
+import type { JobStopPoint, SessionState } from './types.ts';
 
 type Line = Pick<SentLine, 'body' | 'motion'>;
 interface Words {
@@ -65,7 +65,8 @@ export function breakpointSpindle(lines: readonly Line[], index: number): Breakp
 /** The job after a Spindle off: at a breakpoint the stop keeps what Resume has to start. */
 export function spindleTurnedOff(s: SessionState): SessionState['job'] {
   const j = s.job;
-  if (j?.phase !== 'breakpoint' || j.stop === null) return j;
-  const spindleOff = breakpointSpindle(j.lines, j.stop.index);
-  return spindleOff === undefined ? j : { ...j, stop: { ...j.stop, spindleOff } };
+  if (j?.phase !== 'breakpoint') return j;
+  const stop = j.stop as JobStopPoint;
+  const spindleOff = breakpointSpindle(j.lines, stop.index);
+  return spindleOff === undefined ? j : { ...j, stop: { ...stop, spindleOff } };
 }

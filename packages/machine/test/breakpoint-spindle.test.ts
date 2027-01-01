@@ -5,7 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionIntent } from '../src/index.ts';
 import { breakpointSpindle } from '../src/session/breakpointSpindle.ts';
+import { onJobResume } from '../src/session/job/resume.ts';
 import { jobHarness, runUntil, start, writes } from './jobHarness.ts';
+import { ready, tx, withJob } from './jobLayerHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
 const RESUME: SessionIntent = { intent: 'resume', spindleRestart: true };
@@ -144,6 +146,15 @@ it('an M0 follows before the next move: the spindle is on again there, as the fi
   expect(turns(h)).toBe('cw');
 });
 
+it('coolant switched off too: the spindle comes back, the coolant is left as the person set it', async () => {
+  const { h, from } = await off(['G21 G90', 'M3 S1000', 'M8', 'G1 X2 F600', 'G1 X20', 'G1 X0', 'M5', 'M9', 'M30'], 5);
+  expect(h.device.snapshot().coolant.flood).toBe(false);
+  expect(h.session.request(RESUME)).toEqual({ allowed: true });
+  expect(await runUntil(h, () => (h.session.state.live.vel ?? 0) > 0, 3000)).toBe(true);
+  expect(sent(h, from).slice(0, 2)).toEqual(['M3 S1000', 'G1 X20']);
+  expect(h.device.snapshot().coolant.flood).toBe(false);
+});
+
 it('Spindle on by hand at the breakpoint is refused, so the job stays the one that starts it', async () => {
   const { h } = await off(CUT, 4);
   expect(h.session.request({ intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 1000 })).toMatchObject({ allowed: false });
@@ -229,6 +240,14 @@ describe('the M3 goes wrong', () => {
     expect(await runUntil(h, () => h.session.request(RESUME).allowed, 5000, 100)).toBe(true);
     expect(await runUntil(h, () => phase(h) === 'done', 20_000)).toBe(true);
   });
+});
+
+it.each([[0, []], [4, ['resume']]])('the board reports hold %i after a Pause there: Resume lets it go before the M3', async (hold, releases) => {
+  const s = await ready();
+  const r = tx(withJob({ ...s, base: 'PROGRAM_PAUSED', live: { ...s.live, hold } }, { phase: 'breakpoint', next: 2, acked: 2, stop: { kind: 'breakpoint', index: 2, spindleOff: { spindle: 'cw', speed: 1000, restartsSpindle: false } } }));
+  expect(onJobResume(r.t, { intent: 'resume', spindleRestart: true }, 0)).toEqual({ allowed: true });
+  expect(r.fx.filter((e) => e.kind === 'writeRealtime').map((e) => e.name)).toEqual(releases);
+  expect(r.t.s.queue.filter((q) => q.purpose === 'motion').map((q) => q.line)).toEqual(['M3 S1000']);
 });
 
 it('read from the lines: words in one line, in any order, and a speed Run cannot send', () => {
