@@ -5,10 +5,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { zeroRecord, type SessionIntent, type SessionState } from '../src/index.ts';
-import { inhibitedBlock, stepsCounted } from '../src/session/inhibitedAxes.ts';
+import { inhibitedBlock, stepsCounted, withInhibitedAxes } from '../src/session/inhibitedAxes.ts';
+import type { SettingWriteState } from '../src/session/settingWriteTypes.ts';
 import { JOBS_RELEASE_NO_FI, confirmFor, load, runUntil } from './jobHarness.ts';
 import { TOUCH, probeHarness } from './probeHarness.ts';
-import { RESET, acknowledged, again, done, pulled } from './restartHarness.ts';
+import { RESET, acknowledged, again, connected, done, pulled, setPosition, type Board } from './restartHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
 const AWAY = 'A is inhibited (aam=2) and it reads 5. Motion stays blocked until A reads 0.';
@@ -198,6 +199,78 @@ it('a mode that was written and not read back counts as inhibited', async () => 
   expect(h.session.writeSetting('aam', 2)).toEqual({ allowed: true });
   expect(await runUntil(h, () => h.session.state.settingWrite?.phase === 'readback', 3000, 0.1)).toBe(true);
   expect(h.session.state.positionCount.inhibited).toEqual(['a']);
+});
+
+describe('the answer to the write of the mode is lost (IA-1)', () => {
+  /** X at 5, and the write of its mode just put on the line, with nothing heard from the board any more. */
+  async function unanswered(value = 2): Promise<Board> {
+    const b = await connected({}, { eeprom: { xam: 1, yam: 1, zam: 1, aam: 1, xtm: 150 } });
+    b.h.session.read(['x', 'y', 'z', 'a']);
+    await b.h.run(500);
+    await setPosition(b.h);
+    await typed(b.h, 'G1 X5 F500');
+    expect(b.h.session.writeSetting('xam', value)).toEqual({ allowed: true });
+    expect(await runUntil(b.h, () => b.h.session.state.settingWrite?.phase === 'writing', 3000, 0.1)).toBe(true);
+    b.mute(true);
+    return b;
+  }
+  const ended = ({ h }: Board, outcome: string) => runUntil(h, () => h.session.state.settingWrite?.outcome === outcome, 20_000);
+  const LEFT_X = LEFT.replace('of A', 'of X').replace('until A', 'until X');
+
+  it('no answer: the next step is refused, and no motor moves by itself', async () => {
+    const b = await unanswered();
+    expect(await ended(b, 'unconfirmed')).toBe(true);
+    b.mute(false);
+    await b.h.run(1000);
+    expect(b.h.session.state.positionCount.inhibited).toEqual(['x']);
+    expect(b.h.session.request(JOG_Y)).toMatchObject({ allowed: false });
+    await b.h.run(3000);
+    expect(motor(b.h, 0)).toBeCloseTo(5, 3);
+  });
+
+  it('the connection goes: it is remembered on the next one, and in the record of the board', async () => {
+    const b = await unanswered();
+    b.h.endpoint.disconnect();
+    expect(await ended(b, 'interrupted')).toBe(true);
+    expect(zeroRecord(b.h.session.state.positionCount).inhibited).toEqual(['x']);
+  });
+
+  it.each([['also while that write is the last one', false], ['also after its mode was changed back', true]])('setting the position ends it, %s', async (_name, back) => {
+    const b = await unanswered();
+    expect(await ended(b, 'unconfirmed')).toBe(true);
+    b.mute(false);
+    await b.h.run(1000);
+    if (back) await write(b.h, 'xam', 1);
+    expect(b.h.session.request(JOG_Y)).toMatchObject(refusal(LEFT_X));
+    await setPosition(b.h);
+    await done(b.h, JOG_Y);
+    expect(motor(b.h, 0)).toBeCloseTo(5, 3);
+    expect(motor(b.h, 1)).toBeCloseTo(1, 3);
+  });
+
+  it('the board says that it did not save it: it may hold it until a restart', async () => {
+    const b = await unanswered();
+    const { state } = b.h.session;
+    const over = (outcome: 'rejected', exception?: number) => withInhibitedAxes(state, { effects: [], state: {
+      ...state, settingWrite: { ...state.settingWrite as SettingWriteState, phase: 'done', outcome, ...(exception === undefined ? {} : { exception }) },
+    } }).state.positionCount.inhibited;
+    expect(over('rejected', 9)).toEqual(['x']);
+    expect(over('rejected')).toBeUndefined();
+  });
+
+  it('another mode is nothing to remember', async () => {
+    const b = await unanswered(0);
+    expect(await ended(b, 'unconfirmed')).toBe(true);
+    expect(b.h.session.state.positionCount.inhibited ?? []).toEqual([]);
+  });
+
+  it('the board restarts in the middle of it: position and step count both begin at 0', async () => {
+    const b = await unanswered();
+    b.mute(false);
+    b.h.device.receive(RESET, false);
+    expect(await ended(b, 'interrupted')).toBe(true);
+    expect(b.h.session.state.positionCount.inhibited ?? []).toEqual([]);
+  });
 });
 
 it('in a file that names an inhibited axis, a jog at the tool change goes on: its motor stays at step 0', async () => {

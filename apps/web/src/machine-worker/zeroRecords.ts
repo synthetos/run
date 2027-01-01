@@ -24,10 +24,10 @@ interface Sent { readonly text: string; readonly look: RunningTime | undefined; 
 const isObject = (part: unknown): boolean => typeof part === 'object' && part !== null;
 
 function valid(record: unknown): record is ZeroRecord {
-  // Records from before the inhibited axes were kept have none.
-  const { zeros, switchZeros, frame, inhibited = [], look } = (record ?? {}) as Partial<Record<keyof ZeroRecord, unknown>>;
+  // Older records have neither the zeros under a G92 (`shifted`) nor the inhibited axes.
+  const { zeros, switchZeros, shifted: under = {}, frame, inhibited = [], look } = (record ?? {}) as Partial<Record<keyof ZeroRecord, unknown>>;
   const { up, at } = (look ?? { up: 0, at: 0 }) as Partial<Record<keyof RunningTime, unknown>>;
-  return [zeros, switchZeros].every(isObject) && [frame, inhibited].every(Array.isArray) && Number.isFinite(up) && Number.isFinite(at);
+  return [zeros, switchZeros, under].every(isObject) && [frame, inhibited].every(Array.isArray) && Number.isFinite(up) && Number.isFinite(at);
 }
 
 /** A later look is due: the first of a connection, the last one, and now and then at rest. */

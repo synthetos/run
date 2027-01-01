@@ -169,6 +169,10 @@ describe('a second tool change where Z is not zeroed: the zero of the first one 
     expect(h.session.state.job?.lastZeros).toMatchObject([{ line: 3, system: 1 }]);
     expect(await resumed(h)).toEqual({ allowed: true });
     expect(await runUntil(h, () => h.session.state.job?.phase === 'done', 60_000)).toBe(true);
+    await h.run(3000);
+    // The M30 took the G92 of the file away, so its last zero is open (zero-under-g92.test.ts).
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+    await h.run(3000);
     await start(h, h.session.state.job?.source.text as string);
     expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange', 30_000)).toBe(true);
     expect(h.session.state.job?.lastZeros).toBeUndefined();

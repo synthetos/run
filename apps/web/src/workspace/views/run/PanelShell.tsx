@@ -40,6 +40,19 @@ export function PanelShell({ active, fileOpen, children, tool, above, runFooter,
   const help = HELP[step];
   const panel = useRef<HTMLDivElement>(null);
   const footerNavigation = useRef(false);
+  // The sample buttons disappear before the file readout arrives. Keep the
+  // previous File height just for that handoff, without retaining stale controls.
+  const fileHeight = useRef(0);
+  useLayoutEffect(() => {
+    const card = panel.current?.parentElement;
+    if (!card) return;
+    const opening = step === 'file' && card.querySelector('.job-file-block[aria-busy=true]');
+    if (opening && fileHeight.current) card.style.height = fileHeight.current + 'px';
+    else {
+      card.style.removeProperty('height');
+      fileHeight.current = step === 'file' ? card.offsetHeight : 0;
+    }
+  });
   // Reserve the taller of the last ready card and its receipt for the
   // handoff back to Start. Never reserve space for a different file.
   const readyHeight = useRef(0);
@@ -55,6 +68,7 @@ export function PanelShell({ active, fileOpen, children, tool, above, runFooter,
   const trackNavigation = (event: Event) => {
     const card = panel.current?.parentElement;
     if (card && event.target instanceof Element) {
+      if (step === 'file') fileHeight.current = card.offsetHeight;
       if (event.target.closest('[data-action="start-job"]')) {
         readyHeight.current = card.getBoundingClientRect().height;
         againHeight.current = 0;

@@ -23,7 +23,9 @@ async function running(fb: number, body: readonly string[]): Promise<Harness> {
 const phase = (h: Harness) => h.session.snapshot.job?.phase;
 const pause = (h: Harness) => expect(h.session.request({ intent: 'feedhold' })).toEqual({ allowed: true });
 
-it.each(BUILDS.flatMap((fb) => [500, 1500, 2100, 3000].map((ms) => [fb, ms] as const)))('on %d, Pause %i ms after Start: paused, and Resume ends the job', async (fb, ms) => {
+/** At 3000 ms only the old build is still waiting: 450.09 has reported the end of the dwell, and the job is done. */
+const AFTER_START = [...BUILDS.flatMap((fb) => [500, 1500, 2100].map((ms) => [fb, ms] as const)), [450.01, 3000] as const];
+it.each(AFTER_START)('on %d, Pause %i ms after Start: paused, and Resume ends the job', async (fb, ms) => {
   const h = await running(fb, ['M4 S500', 'G4 P2', 'M5']);
   await h.run(ms);
   expect(phase(h)).toBe('ending');

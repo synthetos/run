@@ -1,10 +1,11 @@
 /**
  * After the M30 of a job in G55 or with a G92 the board still prints that job's `ofs` until its next G-code line (bench
  * 201, 450.08, 2026-12-31). It is no G92 (WZ-6): nothing may say "G92 on", and the old total is not shown. A G92 that
- * is in force is still shown: at rest, inside a running file, and after Stop job.
+ * is in force is still shown: at rest, inside a running file, and after a Stop job that could not take it off.
  */
 import { expect, it } from 'vitest';
 import { droView } from '../src/index.ts';
+import { loseOne } from './droppedPressHarness.ts';
 import { confirmFor, EN_APPROVED, JOBS_RELEASE, load, runUntil } from './jobHarness.ts';
 import { harness } from './sessionHarness.ts';
 import { PORT } from './simTransport.ts';
@@ -81,8 +82,9 @@ it.each([['in G55', IN_G55], ['with a G92', WITH_G92]])('the next job after one 
   expect(await whileCutting(b, own)).toEqual(new Set([true]));
 });
 
-it('after Stop job in the middle of a file its G92 is still in force, and shown', async () => {
+it.each([['taken off, and not shown', false], ['still in force when its G92.1 got no answer, and shown', true]])('after Stop job in the middle of a file its G92 is %s', async (_, lost) => {
   const b = await board();
+  if (lost) loseOne(b.h, (line) => line === 'G92.1');
   await b.start(IN_G55);
   await b.done();
   // Long enough that the M30 is not sent yet: one that the board has in its queue clears the G92.
@@ -95,6 +97,7 @@ it('after Stop job in the middle of a file its G92 is still in force, and shown'
   await b.ask({ intent: 'stopJob' });
   await b.h.run(4000);
   expect(b.h.session.snapshot.job?.phase).toBe('stopped');
-  expect(b.h.session.snapshot.values['g92']?.value).toMatchObject({ x: -5 });
-  expect(b.g92On()).toBe(true);
+  expect(b.h.session.snapshot.values['g92']?.value).toMatchObject({ x: lost ? -5 : 0 });
+  expect(b.g92On()).toBe(lost);
+  if (!lost) expect(b.total()).toMatchObject({ x: 3, y: 11 });
 });
