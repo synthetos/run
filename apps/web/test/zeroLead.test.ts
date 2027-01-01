@@ -33,6 +33,22 @@ describe('zeroLead', () => {
     expect(zeroLead(board(1, zeroed), CUTS, { zero, homeable })).toEqual({ ...lead, select: null });
   });
 
+  it.each([
+    { label: 'board in G54, zeroed; G55 is not', coor: 1, zeroed: [1], leads: true },
+    { label: 'board in G55, not zeroed; G54 is', coor: 2, zeroed: [1], leads: true },
+    { label: 'board in G56, nothing zeroed', coor: 3, zeroed: [], leads: true },
+    { label: 'board in G56, which the file does not use, and only that is zeroed', coor: 3, zeroed: [3], leads: true },
+    { label: 'board in G54, both zeroed', coor: 1, zeroed: [1, 2], leads: false },
+    { label: 'board in G56, both zeroed', coor: 3, zeroed: [1, 2], leads: false },
+  ])('a file in G54 and G55, no homing: $label (WK-3a)', ({ coor, zeroed, leads }) => {
+    const read = { value: OFFSET, status: 0, at: 1 };
+    const s = board(coor, false);
+    const both = { ...s, values: { ...s.values, g55: read, g56: read }, notices: { ...s.notices, workZeros: Object.fromEntries(zeroed.map((n) => [n, OFFSET])) } } as unknown as Snapshot;
+    const cuts = { systems: ['G54', 'G55'], known: true } as const;
+    expect(zeroLead(both, cuts, { zero: NO_COMPARE, homeable: false })).toEqual({ zeroFirst: leads, select: null, compared: false });
+    expect(zeroLead(both, cuts, { zero: NO_COMPARE, homeable: true }).zeroFirst).toBe(false);
+  });
+
   it('the file’s system still comes first, compared or not', () => {
     expect(zeroLead(board(2, false), CUTS, { zero: NO_COMPARE, homeable: true })).toEqual({ zeroFirst: true, select: 'G54', compared: false });
   });
