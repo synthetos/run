@@ -32,8 +32,8 @@ describe('lines the board has carried out', () => {
     expect(await after(1, null, ['M5', 'M9'])).toEqual(['M5', 'M9']);
     expect(await after(2, 1, ['M5', 'M9'])).toEqual(['M9']);
     expect(await after(5, 2, ['M5', 'M9'])).toEqual([]);
-    // From line 3 on there is no M5 any more: that one was looked at when it was passed.
-    expect(await after(5, 3, ['M5', 'M9'])).toEqual(['M5']);
+    // A line passed while the board stood still was not looked at then: always from the first one.
+    expect(await after(5, 3, ['M5', 'M9'])).toEqual([]);
     expect(await after(5, null)).toBeUndefined();
   });
 });
