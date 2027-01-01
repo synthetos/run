@@ -31,27 +31,27 @@ function keyRole(keys: object, key: string) {
   return Object.entries(keys).find(([,token]) => token === key)?.[0];
 }
 
-function shortValue(board: SetupBoard, {role,axisKey}: Role, values: Values, value: number) {
+function shortValue({board,inches}: {board:SetupBoard; inches:boolean}, {role,axisKey}: Role, values: Values, value: number) {
   if (role === 'axis') return board.axes.find(a => a.value === value)?.name;
   if (role === 'micro' && value > 1) return '1/'+value;
   if (role === 'angle') return numberWords(value)+'°';
   if (role === 'travel' && axisKey) {
     const axis = board.axes.find(a => a.value === values[axisKey]);
     if (!axis) return numberWords(value);
-    return numberWords(value)+(axis.turns ? '°' : values.unit === 0 ? ' in' : ' mm');
+    return numberWords(value)+(axis.turns ? '°' : inches ? ' in' : ' mm');
   }
   if (['cwLow','cwHigh','ccwLow','ccwHigh'].includes(role)) return numberWords(value)+' rpm';
   return board.shortValues[role]?.[value];
 }
 
 /** Use the reviewed risk unchanged, including the full consequence and after-write warning. */
-export function describeChange({board,defs}: {board:SetupBoard; defs:SettingsFile}, read: Values, draft: Readonly<Record<string,number>>, key: string) {
+export function describeChange({board,defs,inches}: {board:SetupBoard; defs:SettingsFile; inches:boolean}, read: Values, draft: Readonly<Record<string,number>>, key: string) {
   const entry = roleOf(board,key);
   const def = defs.tokens.get(key);
   const was = read[key];
   const now = draft[key];
   if (!entry || !def || typeof was !== 'number' || now === undefined || now === was) return null;
-  const words = (v: number, values: Values) => shortValue(board,entry,values,v) ?? valueWordsOf(def,v,read.unit === 0);
+  const words = (v: number, values: Values) => shortValue({board,inches},entry,values,v) ?? valueWordsOf(def,v,inches);
   return {
     key, part:entry.part, what:board.shortNames[entry.role] ?? def.short,
     from:words(was,read), to:words(now,{...read,...draft}),

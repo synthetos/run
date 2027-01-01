@@ -21,7 +21,7 @@ import { chargeJointResidual } from './analyze/axisModes.ts';
 import { commitModal } from './analyze/commit.ts';
 import { ModelState, type ModelContext } from './analyze/context.ts';
 import { type LineAnalysis } from './analyze/contract.ts';
-import { checkArcParameters, checkAxisActions, checkAxisModeConflicts } from './analyze/dialectRules.ts';
+import { checkArcParameters, checkAxisActions, checkAxisModeConflicts, checkDroppedMove } from './analyze/dialectRules.ts';
 import { dispatchMotion } from './analyze/dispatch.ts';
 import { checkJointRisk, checkMoveModes, checkStoredAxes, deriveFeed } from './analyze/feed.ts';
 import { flowFlags } from './analyze/flow.ts';
@@ -41,6 +41,7 @@ export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generat
   const { units, distance, plane, arcDistance } = candidateUnits(ctx, { has });
   const { isArcMove, axisWords, action, explicitMotion, g53, motionMode, toolSet, arcWords, isLinearMove, toolCancel, wcs } = candidateMotion(ctx, { codes: first, has, words, params });
   checkAxisActions(ctx, { codes: first, units, distance, plane, isArcMove, findings, params, axisWords, action, explicitMotion, g53, motionMode });
+  checkDroppedMove(ctx, { action, axisWords, toolSet, g53, findings });
   checkAxisModeConflicts(ctx, { g53, action, distance, findings, axisWords, toolSet, motionMode });
   checkArcParameters(ctx, { arcWords, isArcMove, findings, params, action });
   const { feed } = deriveFeed(ctx, { F, isArcMove, isLinearMove, motionMode, findings });

@@ -95,7 +95,7 @@ describe('per-key checks', () => {
       ['xjm', 'belowMinimum'],
       ['yjh', 'belowMinimum'],
     ]);
-    expect(issues[0]?.message).toMatch(/108, E158/);
+    expect(issues[0]?.source).toBe('108, E158');
   });
 
   it('enumerated values', () => {
@@ -154,8 +154,8 @@ it('explains the missing travel end, unsupported rules and each firmware limit e
 it('names the switch, homing, rotary probe and declared contact type in each warning', () => {
   const cases = [
     [validate({ xsn: 1 }, EN, { base: { ...BOARD, asx: NaN } }), 'switchesIncomplete', 'all 8 switch modes must be known when any is changed; "asx" is neither in the draft nor read from the board'],
-    [validate({ xsx: 1 }, EN, { base: BOARD }), 'multipleHomingSwitches', 'X has a homing switch on both ends; homing refuses that axis (EN cycle_homing.c:265, status 246)'],
-    [validate({ asn: 4 }, EN, { base: BOARD }), 'probeOnRotary', 'the probe input cannot be on the A axis (EN switch.c:303-306, status 254)'],
+    [validate({ xsx: 1 }, EN, { base: BOARD }), 'multipleHomingSwitches', "X has a homing switch on both ends, so X can't be homed."],
+    [validate({ asn: 4 }, EN, { base: BOARD }), 'probeOnRotary', 'the probe input cannot be on the A axis'],
     [validate({ st: 0 }, EN, { declaredSwitchType: 'NC' }), 'switchTypeMismatch', 'the machine declares NC switches, so the switch type must be 1 (normally closed)'],
     [validate({ st: 1 }, EN, { declaredSwitchType: 'NO' }), 'switchTypeMismatch', 'the machine declares NO switches, so the switch type must be 0 (normally open)'],
   ] as const;
@@ -241,6 +241,22 @@ it('reports travel in axis order, then homing, probe and declared switch type', 
     ['asx', 'probeOnRotary'], ['st', 'switchTypeMismatch'],
   ]);
   expect(issues[0]?.message).toBe('X travel minimum (2) must be less than travel maximum (1)');
-  expect(issues[4]?.message).toBe('only one probe input is allowed; ysn and zsn are both set to probe (EN switch.c:309-323, status 253)');
+  expect(issues[4]?.message).toBe('only one probe input is allowed; ysn and zsn are both set to probe');
   expect(validate({ ysn: 4 }, EN, { base: BOARD })).toEqual([]);
+});
+
+it('keeps firmware citations as data, out of every settings refusal that carries one', () => {
+  const blocked = Object.fromEntries([...EN.forbidden.tokens.keys(), ...EN.forbidden.prefixes.keys()].map(key => [key, 0]));
+  const issues = [
+    ...validate(blocked, EN),
+    ...validate({ zzz: 1, stat: 1, '1sa': 0, xsx: 1, ysn: 4, zsn: 4, asx: 4 }, EN, { base: BOARD }),
+  ];
+  expect(new Set(issues.map(i => i.code))).toEqual(new Set([
+    'forbidden', 'unknownKey', 'notWritable', 'belowMinimum', 'multipleHomingSwitches', 'multipleProbeInputs', 'probeOnRotary',
+  ]));
+  for (const i of issues) {
+    expect(i.message, i.key).not.toMatch(/\b(?:EN|PN|E\d+)\b|\.[ch]:\d|status \d+| @ /i);
+    expect(i.source, i.key).toBeTruthy();
+  }
+  expect(issues.find(i => i.code === 'multipleHomingSwitches')?.source).toBe('EN cycle_homing.c:265, status 246');
 });
