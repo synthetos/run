@@ -169,6 +169,8 @@ export interface GcodeModel {
   g30: Vec;
   g92: Vec;
   g92Enabled: boolean;
+  /** cm.gmx.tool_offset: G43.1, kept until G49 or a reset. X, Y and Z only (LIM-EN-TOOL-LENGTH). */
+  toolOffset: Vec;
 }
 
 export const ALL_AXES_UNHOMED = (): boolean[] => [false, false, false, false, false, false];
@@ -189,6 +191,7 @@ export function EN_FRESH_GCODE(): GcodeModel {
     g28: zeroVec(), g30: zeroVec(),
     g92: zeroVec(),
     g92Enabled: false,
+    toolOffset: zeroVec(),
   };
 }
 
