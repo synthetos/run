@@ -34,8 +34,6 @@ export interface BoardPicture {
 }
 
 export interface Model {
-  geometry: string;
-  parts: string;
   pixelsPerMm: number;
   shift: [number, number, number];
   screwHeight: number;

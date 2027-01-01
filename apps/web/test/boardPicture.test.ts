@@ -1,3 +1,4 @@
+import { modelFor } from '../src/workspace/views/board/picture/models.ts';
 import { ConnectorStrip } from '../src/workspace/views/board/picture/ConnectorStrip.tsx';
 import { expect, it } from 'vitest';
 import { h } from 'preact';
@@ -53,4 +54,14 @@ it('waits for identification before calling the board version unreadable', () =>
   const html = renderToString(h(OverviewTab, {view:pending}));
   expect(html).toContain('Reading the board…');
   expect(html).not.toContain('data-pin=');
+});
+
+it('loads exactly the approved v8h geometry without a separate binary request', async () => {
+  const {geometry} = modelFor(v8.id);
+  const bytes = Uint8Array.from(atob(geometry), c=>c.charCodeAt(0));
+  expect(bytes.length).toBe(72822);
+  const digest = await crypto.subtle.digest('SHA-256',bytes);
+  expect(Array.from(new Uint8Array(digest), b=>b.toString(16).padStart(2,'0')).join('')).toBe(
+    '0c2be8f845bb4690e09f76f38a4979029ac847da389d19f055c41cd1d46ea997',
+  );
 });

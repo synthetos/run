@@ -1,3 +1,4 @@
+import { modelFor } from './models.ts';
 import type { BoardPicture } from './types.ts';
 import type { Point } from './scene3d.ts';
 
@@ -40,13 +41,14 @@ function base(board: BoardPicture, vertices: number[]) {
 }
 
 export async function boardMesh(board: BoardPicture, signal: AbortSignal) {
-  const {geometry,parts,shift} = board.model;
+  const {shift} = board.model;
   const image = new Image();
   image.src = board.image;
-  const [data,layout] = await Promise.all([fetch(geometry,{signal}),fetch(parts,{signal}),image.decode()]);
-  if (!data.ok || !layout.ok) throw new Error('Board geometry unavailable');
-  const model: Parts = await layout.json();
-  const shapes = unpack(model,await data.arrayBuffer());
+  await image.decode();
+  const {geometry,layout} = modelFor(board.id);
+  signal.throwIfAborted();
+  const model = layout as Parts;
+  const shapes = unpack(model,Uint8Array.from(atob(geometry), c=>c.charCodeAt(0)).buffer);
   const vertices:number[] = [];
   for (const [index,...matrix] of model.places) {
     const shape = shapes[index]!;

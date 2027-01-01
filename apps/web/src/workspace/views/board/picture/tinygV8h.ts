@@ -26,8 +26,6 @@ export const hardwareName = (family: string, hv: number | string) =>
 
 export const v8: BoardPicture = {
   model: {
-    geometry: new URL("./tinygV8h.model.bin", import.meta.url).href,
-    parts: new URL("./tinygV8h.model.json", import.meta.url).href,
     pixelsPerMm: 15.37, shift:[82.71,1.55,80.8], screwHeight:9.8, motorOffset:80,
   },
   id: 'tinyg-v8@8', label: 'TinyG v8h',
