@@ -126,13 +126,14 @@
 @media (min-width: 1441px) { .statebar .ro-spindle strong { min-width: calc(1px + 27ch + 4 * 6.6px); } }
 
 /* Delivery is transient. Keep it clear of the machine strip, the job controls
-   and the picture. Failed deliveries retain their own alert row. */
+   and the picture. Failed deliveries retain their own alert row. Setup and
+   pairing position receipts in the flow above their dialogs. */
 @media (min-width: 651px) {
   .app {
     --delivery-width: min(360px, calc(100% - 480px));
   }
   .app .topbar .context { margin-right: var(--delivery-width); }
-  .app > .stop-outcome.delivered {
+  .app > :where(.statebar:not([data-setup-stops="true"], :has(.pendant-wrap))) ~ .stop-outcome.delivered {
     position: absolute;
     top: 26px;
     transform: translateY(-50%);
@@ -145,7 +146,7 @@
 }
 @media (max-width: 650px) {
   /* Use the version line below the navigation on phones. */
-  .app > .stop-outcome.delivered {
+  .app > :where(.statebar:not([data-setup-stops="true"], :has(.pendant-wrap))) ~ .stop-outcome.delivered {
     position: absolute;
     inset: auto 0 0;
     height: 22px;
