@@ -12,7 +12,7 @@ import { withBounds } from './layoutEvidence.ts';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
-import { PORT, session } from './jobFlow.ts';
+import { connect, open, PORT, session, zigzag } from './jobFlow.ts';
 
 interface Rect {
   readonly x: number;
@@ -289,4 +289,22 @@ test('at 1280 × 700 the heading gives space to the Job card and its footer',asy
   await expect(heading).toBeVisible();
   expect((await heading.boundingBox())!.height).toBeLessThanOrEqual(36);
   await expect(page.locator('.job-work-panel .job-step-actions')).toBeInViewport({ratio:1});
+});
+
+test('Stock fits a short desktop without scrolling in either level', async ({ page }) => {
+  await connect(page);
+  await open(page, zigzag(100));
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.locator('[data-job-step="stock"]').click();
+  for (const level of ['simple', 'advanced']) {
+    await page.locator(`[data-action="ui-level-${level}"]`).click();
+    await expect(page.locator('.stock-panel')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const fit = await page.locator('.job-panel-scroll').evaluate(panel => ({
+      overflow: panel.scrollHeight - panel.clientHeight,
+      spare: panel.getBoundingClientRect().bottom - panel.querySelector('.stock-panel')!.getBoundingClientRect().bottom,
+    }));
+    expect(fit.overflow, level).toBeLessThanOrEqual(1);
+    expect(fit.spare, level).toBeGreaterThanOrEqual(20);
+  }
 });
