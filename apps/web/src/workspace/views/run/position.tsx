@@ -16,7 +16,7 @@ import { PositionStatus } from '../../positionStatus.tsx';
 import { ProbeZ } from '../../probe/ProbeZ.ts';
 import { ageText } from '../../reportAge.ts';
 import { coord } from '../../status.ts';
-import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, zeroBlocked } from '../../toolChangeControls.ts';
+import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero, zeroBlocked } from '../../toolChangeControls.ts';
 import { IconButton } from '../../ui.ts';
 import { UnknownChip } from '../../unknownModal.ts';
 import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -95,9 +95,14 @@ function positionSection({ m, age, block, model, actions, advanced, units, axes,
 
 function positionReadouts({ m, view, axes, ui }: { readonly m: SnapshotMessage | null; readonly view: LiveView | null; readonly axes: readonly ("x" | "y" | "z" | "a")[]; readonly ui: MotionUi }) {
   const dro = m?.dro.axes ?? [];
-  const row = (a: MotionAxis): PositionRow => dro.find((d) => d.axis === a) ?? { work: null, machine: null, homed: null };
+  const zero = toolZero(m?.snapshot);
+  const row = (a: MotionAxis): PositionRow => {
+    const reported: PositionRow = dro.find((d) => d.axis === a) ?? { work: null, machine: null, homed: null };
+    return zero === null ? reported : { ...reported, work: zero.work?.[a] ?? null };
+  };
   const age = view === null ? { text: 'Not connected', lag: 'none' } : ageText(view);
-  const wcs = m?.dro.wcs ?? null;
+  const active = m?.dro.wcs ?? null;
+  const wcs = active === null || zero === null ? active : { ...active, code: zero.system };
   // `home` as read at connect (the jog gate's view of it), else what the per-axis reports say.
   const homedRows = axes.map(row).filter((d) => d.homed !== null);
   const homed: boolean | null = ui.homed ?? (homedRows.length === 0 ? null : homedRows.every((d) => d.homed === true));

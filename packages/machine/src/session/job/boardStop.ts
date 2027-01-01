@@ -27,7 +27,8 @@ function holdsAtStop(s: SessionState, p: PolledValues): boolean {
 /** The stop the board is at: the first stop word from the line it last reported, else that line. */
 function stopIndex(j: JobState): number {
   const from = Math.min(Math.max((j.reportedLine ?? 1) - 1, 0), j.next - 1);
-  for (let i = from; i < j.next; i++) if (STOP_WORD.test((j.lines[i] as JobState['lines'][number]).body)) return i;
+  // Until a line behind it is reported, the last one reported is the stop the job has already left (`restedAt`).
+  for (let i = Math.max(from, j.restedAt ?? 0); i < j.next; i++) if (STOP_WORD.test((j.lines[i] as JobState['lines'][number]).body)) return i;
   return from;
 }
 

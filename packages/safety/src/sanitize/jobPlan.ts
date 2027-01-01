@@ -5,7 +5,7 @@ import { analyzeLine, JobModel, type LineAnalysis } from './analyze.ts';
 import type { Segment } from './geometry.ts';
 import { spacedCode, type AddFinding, type ParsedLine } from './jobInput.ts';
 import { canonicalCode, lexLine, removeSteps, type Word } from './lex.ts';
-import type { LineExtent, LineMotion, LineOrigin, SanitizeOptions, SentLine, SplitRecord, ToolChange } from './types.ts';
+import type { LineExtent, LineMotion, LineOrigin, SanitizeOptions, SentLine, SplitRecord, ToolChange, Wcs } from './types.ts';
 
 /** A line on its way out, before numbering. */
 interface Candidate {
@@ -21,8 +21,10 @@ interface Candidate {
   readonly group: number;
   /** The line commands the spindle on (M3 or M4): a tool change after which the file restarts it (H74). */
   readonly startsSpindle?: boolean;
-  /** Phase 3: a manual tool-change stop (H74); `restartsSpindle` is filled in after the last line. */
-  readonly toolChange?: Omit<ToolChange, 'restartsSpindle'>;
+  /** The coordinate system whose Z zero the line moves by, or null. */
+  readonly zSystem: Wcs | null;
+  /** Phase 3: a manual tool-change stop (H74); what depends on later lines is filled in after the last one. */
+  readonly toolChange?: Omit<ToolChange, 'restartsSpindle' | 'zSystems'>;
 }
 
 export class JobPlan {
@@ -63,6 +65,7 @@ export class JobPlan {
     // Phase 3 (H74): without C14 an M6 that passed is a manual tool-change stop (edge-next only; others block it).
     const toolChange = analysis.toolChange && options.c14 !== true ? { tool: model.tool, ...before } : undefined;
     const startsSpindle = yield* spindleStart(words);
+    const { zSystem } = analysis;
 
     const group = ++this.#group;
     const candidates = this.#candidates;
@@ -84,6 +87,7 @@ export class JobPlan {
             outputsOn: i === 0 && analysis.outputsOn,
             motion: { plannerLength: seg.plannerLength, boundMm: seg.boundMm, seconds: seg.seconds },
             group,
+            zSystem,
             ...(i === 0 && startsSpindle ? { startsSpindle } : {}),
             ...(i === 0 && toolChange !== undefined ? { toolChange } : {}),
           });
@@ -100,7 +104,7 @@ export class JobPlan {
       analysis.motion === null
         ? null
         : { plannerLength: analysis.motion.plannerLength, boundMm: analysis.motion.boundMm, seconds: analysis.motion.seconds };
-    candidates.push({ sourceLine: lineNo, origin: 'file', body, barrier, programEnd: analysis.programEnd, outputsOn: analysis.outputsOn, motion, group, ...(startsSpindle ? { startsSpindle } : {}), ...(toolChange === undefined ? {} : { toolChange }) });
+    candidates.push({ sourceLine: lineNo, origin: 'file', body, barrier, programEnd: analysis.programEnd, outputsOn: analysis.outputsOn, motion, group, zSystem, ...(startsSpindle ? { startsSpindle } : {}), ...(toolChange === undefined ? {} : { toolChange }) });
   }
 
   #stops(lineNo: number, analysis: LineAnalysis) {
@@ -213,7 +217,7 @@ export class JobPlan {
         barrier: c.barrier,
         holdback: i === holdbackIndex,
         motion: c.motion,
-        ...(c.toolChange === undefined ? {} : { toolChange: { ...c.toolChange, restartsSpindle: yield* restartsSpindle(candidates, i) } }),
+        ...(c.toolChange === undefined ? {} : { toolChange: { ...c.toolChange, restartsSpindle: yield* restartsSpindle(candidates, i), ...(yield* zSystemsAfter(candidates, i)) } }),
       };
     }
     return sent;
@@ -260,8 +264,20 @@ function* restartsSpindle(candidates: readonly Candidate[], index: number): Gene
   return false;
 }
 
+/** H74: the coordinate systems whose Z zero counts from the tool change at `index` up to the next one. */
+function* zSystemsAfter(candidates: readonly Candidate[], index: number): Generator<void, Pick<ToolChange, 'zSystems'>> {
+  const found = new Set<Wcs>();
+  for (let j = index; j < candidates.length; j++) {
+    if (j % 64 === 0) yield;
+    const c = candidates[j] as Candidate;
+    if (j > index && c.toolChange !== undefined) break;
+    if (c.zSystem !== null) found.add(c.zSystem);
+  }
+  return found.size === 0 ? {} : { zSystems: [...found] };
+}
+
 function inserted(sourceLine: number, origin: LineOrigin, body: 'M5' | 'M9' | 'M0', group: number): Candidate {
-  return { sourceLine, origin, body, barrier: body === 'M0', programEnd: false, outputsOn: false, motion: null, group };
+  return { sourceLine, origin, body, barrier: body === 'M0', programEnd: false, outputsOn: false, motion: null, group, zSystem: null };
 }
 
 /** C14: `M5`, `M9`, `M0` before a tool change, the M0 a barrier, unless the three lines before it are exactly that. */

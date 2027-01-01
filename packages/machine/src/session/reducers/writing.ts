@@ -6,6 +6,7 @@ import { getLineFor } from '@synthetos/schema';
 import { settleBefore } from '../owedLines.ts';
 import { JV_LINE, reportLineShape } from '../reports.ts';
 import { settingLine, settingRefusal } from '../settingWrite.ts';
+import { mayWrite, unneeded } from '../stopReads.ts';
 import {
   type PendingRead,
   type ReadPurpose,
@@ -18,7 +19,7 @@ import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function onLineWritten(t: Tx, at: number, deps: ReducerDeps): void {
-  const { onBootWritten, answerTimeout } = deps;
+  const { onBootWritten } = deps;
   const { seq: _seq, ...line } = t.s.writing as PendingRead & { readonly seq: number; };
   t.set({ writing: null });
   if (line.purpose === 'boot') {
@@ -27,8 +28,19 @@ export function onLineWritten(t: Tx, at: number, deps: ReducerDeps): void {
   }
   // A line written while the board was resetting is lost with its RX ring: expect nothing for it.
   if (t.s.probe !== null && t.s.probe.settling !== 'none') return;
-  t.set({ expected: [...t.s.expected, { ...line, late: false }] });
-  t.arm('answer', answerTimeout(t, line.purpose));
+  t.set({ expected: [...t.s.expected, { ...line, late: unneeded(t.s, line), writtenAt: at }] });
+  armAnswer(t, at, deps);
+}
+
+/**
+ * The answer timer runs for the oldest line waited for: a read that went past another one does not start it again.
+ * The two travel lines of a phone share one timer, which runs for the second.
+ */
+export function armAnswer(t: Tx, at: number, deps: ReducerDeps): void {
+  const owed = t.s.expected.filter((e) => !e.late && e.purpose !== 'job');
+  const line = owed[0]?.phonePieceAt === undefined ? owed[0] : owed.at(-1);
+  if (line === undefined) t.cancel('answer');
+  else t.arm('answer', (line.writtenAt as number) + deps.answerTimeout(t, line.purpose) - at);
 }
 
 export function answerTimeout(t: Tx, purpose: ReadPurpose, _deps: ReducerDeps): number {
@@ -46,14 +58,19 @@ function canSend(s: SessionState, next: PendingRead): boolean {
   if (s.expected.some(e => !e.late && e.phonePieceAt !== undefined)) {
     return next.phonePieceAt !== undefined && s.expected.length === 1;
   }
-  return !s.expected.some(e => !e.late && (e.purpose !== 'job' || s.footerRev !== 3));
+  return mayWrite(s, next);
 }
 
-/** Writes the next queued read when nothing is in flight and the matrix allows a read now. */
+/**
+ * Writes the next queued read when nothing is in flight and the matrix allows a read now. One line at a time, except
+ * job lines in line mode (H76), which are paced by the free slots (job.ts), a slow read of a stop (stopReads.ts) and
+ * the second travel line of a phone.
+ */
 export function pump(t: Tx, deps: ReducerDeps): void {
   const { linkUp, matrixSnapshot, lineFor, enterFault, isDataEntry } = deps;
   stopFirst(t, deps);
-  if (t.s.writing !== null || t.s.queue.length === 0 || !linkUp(t.s) || !canSend(t.s, t.s.queue[0] as PendingRead)) return;
+  const [first] = t.s.queue;
+  if (t.s.writing !== null || first === undefined || !linkUp(t.s) || !canSend(t.s, first)) return;
   settleBefore(t, deps.features.POLL_TOKENS);
   const ahead = readAhead(t.s, t.s.queue[0] as PendingRead, isDataEntry);
   if (ahead !== undefined) t.set({ queue: [ahead, ...t.s.queue] });

@@ -1,6 +1,5 @@
 import { sanitizeSteps } from '@synthetos/safety';
 import { resumeTravel } from '../jobTravel.ts';
-import { activeSystem } from '../motion/model.ts';
 import type { SessionIntent, SessionState } from '../types.ts';
 import type { LoadTicket } from './loadTicket.ts';
 import { liveMotion, liveStart } from './model.ts';
@@ -23,7 +22,7 @@ export function receipt(request: Resume) {
 
 export function resumeSteps(s: SessionState) {
   const j = s.job!;
-  return resumeTravel(s, j, activeSystem(s), state => sanitizeSteps(j.source.text, dialect(state), {
+  return resumeTravel(s, j, state => sanitizeSteps(j.source.text, dialect(state), {
     start: liveStart(state), motion: liveMotion(state), c22: j.source.c22,
   }));
 }
