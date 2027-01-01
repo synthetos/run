@@ -7,6 +7,7 @@
 import { findingReason, type SanitizeResult } from '@synthetos/safety';
 import { WORD } from './fileModes.ts';
 import { systemNumber } from './toolZero.ts';
+import type { ZeroedChange } from './toolZeroTypes.ts';
 import { checkTravel, travelSteps, type TravelCheck } from './travelCheck.ts';
 import type { JobReportSummary, JobState, SessionState } from './types.ts';
 
@@ -41,13 +42,6 @@ function zOf(values: Values, token: string): number | null {
   if (v === undefined || v.status !== 0 || typeof v.value !== 'object' || v.value === null || Array.isArray(v.value)) return null;
   const z = (v.value as Record<string, unknown>)['z'];
   return typeof z === 'number' && Number.isFinite(z) ? z : null;
-}
-
-/** Z was zeroed at the tool change on file line `line`, in `system` (1..6); `offsets` is what was read back after it. */
-export interface ZeroedChange {
-  readonly line: number;
-  readonly system: number;
-  readonly offsets: Values;
 }
 
 /**
@@ -106,10 +100,25 @@ function* replayValues(s: SessionState, j: JobState, system: number): Generator<
   const written = yield* fileWritesOffset(j, system, start['coor']?.value);
   if (written !== null) return cannot(`line ${written} of the file sets the ${token.toUpperCase()} offset before the tool change`);
   if (start['coor']?.value === system && zOf(start, 'ofs') === null) return cannot('the total offset was not read at Start');
-  const { [token]: zeroed, g92, hom } = s.values;
-  const line = (j.lines[tc.index] as JobState['lines'][number]).sourceLine;
+  const { hom } = s.values;
   // Which axes are homed is a fact of now, not of Start (homedAxes.ts).
-  return { values: { ...start, ...(hom === undefined ? {} : { hom }) }, change: { line, system, offsets: { [token]: zeroed, g92 } as Values } };
+  return { values: { ...start, ...(hom === undefined ? {} : { hom }) }, change: zeroedChange(s, j, system) };
+}
+
+const changeLine = (j: JobState): number => (j.lines[j.toolChange!.index] as JobState['lines'][number]).sourceLine;
+
+/** The zero at the change the job stands at. */
+function zeroedChange(s: SessionState, j: JobState, system: number): ZeroedChange {
+  const token = `g${53 + system}`;
+  const { [token]: zeroed, g92 } = s.values;
+  return { line: changeLine(j), system, offsets: { [token]: zeroed, g92 } as Values };
+}
+
+/** The zero the job goes on with from the change it stands at: the one set there, else the last one before. */
+export function zeroGoneOnWith(s: SessionState): ZeroedChange | undefined {
+  const j = s.job as JobState;
+  const { zeroed } = j.toolChange as NonNullable<JobState['toolChange']>;
+  return zeroed === undefined ? j.lastZero : zeroedChange(s, j, zeroed);
 }
 
 /** Why the zero at the change says nothing about the next cuts, or null. */
@@ -120,6 +129,17 @@ function zeroUnproven(tc: NonNullable<JobState['toolChange']>): { readonly refus
   return tc.zeroRead === true ? null : { refusal: 'Position not verified. Set Z zero again or stop the job.' };
 }
 
+const moved = (line: number): { readonly refusal: string } => cannot(`line ${line} of the file sets the G92 offset after the tool change`);
+
+type Recheck = (state: SessionState, change: ZeroedChange) => Generator<void, SanitizeResult>;
+
+/** Z was not zeroed at this change: does the last zero of the job still stand for the same height at the next cut by it? */
+function* lastZeroHolds(s: SessionState, j: JobState, recheck: Recheck): Generator<void, { readonly refusal: string | null; readonly note: null }> {
+  if (j.lastZero === undefined) return { refusal: null, note: null };
+  const { zeroLost } = yield* recheck({ ...s, values: j.startValues as Values }, { ...j.lastZero, resumed: changeLine(j) });
+  return { refusal: zeroLost === undefined ? null : moved(zeroLost).refusal, note: null };
+}
+
 /**
  * Resume at a tool change after a Z re-zero there (H74), also one whose read-back never came: the lines from
  * the tool change on are checked again (replayValues). Refused when the check cannot run exactly, when it blocks a
@@ -127,9 +147,9 @@ function zeroUnproven(tc: NonNullable<JobState['toolChange']>): { readonly refus
  * position is not read, when a move leaves the travel with the position known, and when it leaves the travel with the
  * position not known but C40 was not confirmed at Start (S1). Otherwise allowed, a move past travel with C40 confirmed said in the job's events. Returns the refusal reason, the note to log, or neither.
  */
-export function* resumeTravel(s: SessionState, j: JobState, recheck: (state: SessionState, change: ZeroedChange) => Generator<void, SanitizeResult>): Generator<void, { readonly refusal: string | null; readonly note: string | null }> {
+export function* resumeTravel(s: SessionState, j: JobState, recheck: Recheck): Generator<void, { readonly refusal: string | null; readonly note: string | null }> {
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
-  if (tc.zeroed === undefined) return { refusal: null, note: null };
+  if (tc.zeroed === undefined) return yield* lastZeroHolds(s, j, recheck);
   const unproven = zeroUnproven(tc);
   if (unproven !== null) return { ...unproven, note: null };
   const replay = yield* replayValues(s, j, tc.zeroed);
@@ -141,7 +161,7 @@ export function* resumeTravel(s: SessionState, j: JobState, recheck: (state: Ses
     if (++index % 64 === 0) yield;
     if (blocked.severity === 'block') return { refusal: `With the new Z zero the rest of the job cannot be checked again: line ${blocked.line}: ${findingReason(blocked.message)}.`, note: null };
   }
-  if (result.zeroLost !== undefined) return { ...cannot(`line ${result.zeroLost} of the file sets the G92 offset after the tool change`), note: null };
+  if (result.zeroLost !== undefined) return { ...moved(result.zeroLost), note: null };
   const travel = yield* travelSteps(state, result.extents, replay.change.line);
   if (travel.block !== null) return { refusal: `With the new Z zero, ${travel.block.text}. Set Z zero again or stop the job.`, note: null };
   // Could not run (a limit or a position not read): refused, never guessed.

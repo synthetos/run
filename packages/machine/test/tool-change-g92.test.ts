@@ -91,13 +91,60 @@ describe('the check after the zero says where the machine goes', () => {
 describe('the cut would be off by the shift: Resume is refused, and nothing is sent', () => {
   it.each([
     { label: 'G92 before the change, G92.1 after it', before: ['G92 Z0'], after: ['G92.1', ...CUT], board: [], line: 5 },
-    { label: 'G92 on the board, G92.1 after the change', before: [], after: ['G92.1', ...CUT], board: ['G92 Z12'], line: 4 },  ])('$label', async ({ before, after, board, line }) => {
+    { label: 'G92 on the board, G92.1 after the change', before: [], after: ['G92.1', ...CUT], board: ['G92 Z12'], line: 4 },
+    { label: 'G92.1 with a Z word, which does nothing', before: ['G92 Z0'], after: ['G92.1 Z0', ...CUT], board: [], line: 5 },
+    { label: 'the file sets Z itself with G92, then takes that away too', before: ['G92 Z0'], after: ['G0 Z1', 'G92 Z1', 'G92.1', ...CUT], board: [], line: 7 },
+    { label: 'the same with the G92 on the board', before: [], after: ['G0 Z1', 'G92 Z1', 'G92.1', ...CUT], board: ['G92 Z12'], line: 6 },
+  ])('$label', async ({ before, after, board, line }) => {
     const h = await atChange(file(before, after), board);
     const sent = writes(h).length;
     expect(await resumed(h)).toMatchObject({ allowed: false, reason: refused(line) });
     await h.run(1000);
     expect(writes(h).slice(sent).filter((l) => /^(N|G|M|T)/.test(l))).toEqual([]);
     expect(h.session.state.job?.phase).toBe('toolChange');
+  });
+});
+
+describe('a second tool change where Z is not zeroed: the zero of the first one still counts', () => {
+  /** At T2, zeroed at T1 only. */
+  async function atSecond(after: readonly string[]): Promise<Harness> {
+    const h = await atChange(file(['G92 Z0'], after));
+    expect(await resumed(h)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange' && h.session.state.job.toolChange?.tool === 2, 60_000)).toBe(true);
+    await h.run(1000);
+    return h;
+  }
+
+  it.each([
+    { label: 'G92.1 before T2', after: ['G92.1', 'T2 M6', 'S1000 M3', ...CUT], line: 5 },
+    { label: 'G92.1 after T2', after: [...CUT, 'T2 M6', 'S1000 M3', 'G92.1', ...CUT], line: 11 },
+  ])('$label: Resume is refused until Z is zeroed', async ({ after, line }) => {
+    const h = await atSecond(after);
+    expect(await resumed(h)).toMatchObject({ allowed: false, reason: refused(line) });
+    expect(h.session.state.job?.phase).toBe('toolChange');
+    if (line !== 5) return;
+    // The zero at T2 takes the place of the old one.
+    await touchAndZero(h);
+    const touch = machineZ(h);
+    expect((await depths(h)).cut).toBeCloseTo(touch - 1, 1);
+  });
+
+  it('the shift stays: Resume goes on at the depth of the first zero', async () => {
+    const h = await atSecond([...CUT, 'T2 M6', 'S1000 M3', ...CUT]);
+    expect(await resumed(h)).toEqual({ allowed: true });
+    let low = Infinity;
+    expect(await runUntil(h, () => { low = Math.min(low, machineZ(h)); return h.session.state.job?.phase === 'done'; }, 60_000)).toBe(true);
+    expect(low).toBeCloseTo(-6, 1);
+  });
+
+  it('the zero of an earlier run of the job counts no more', async () => {
+    const h = await atSecond(['T2 M6', 'S1000 M3', ...CUT]);
+    expect(h.session.state.job?.lastZero).toMatchObject({ line: 3, system: 1 });
+    expect(await resumed(h)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'done', 60_000)).toBe(true);
+    await start(h, h.session.state.job?.source.text as string);
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange', 30_000)).toBe(true);
+    expect(h.session.state.job?.lastZero).toBeUndefined();
   });
 });
 

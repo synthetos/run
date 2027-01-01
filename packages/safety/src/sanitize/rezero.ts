@@ -5,7 +5,8 @@
  * worked out from them. From the change on it counts with what the board has, the G92 shift included.
  *
  * It also watches whether that shift still holds when the file next cuts by the zero. A G92.1, G92.2 or G92.3 after the
- * change would put that cut off by the difference. A G92 with a Z word is different: there the file sets Z itself.
+ * change would put that cut off by the difference. A G92 with a Z word is different: there the file sets Z itself, for
+ * as long as that shift is in force. At a later change where Z is not zeroed again the watch goes on (`resumed`).
  */
 import type { LineAnalysis } from './analyze.ts';
 import type { ModelContext } from './analyze/context.ts';
@@ -29,6 +30,8 @@ export class Rezero {
   #shift = 0;
   /** The line after which the shift is another one, or null while it is the same. */
   #changed: number | null = null;
+  /** The shift the board keeps, in force or not, is one the file made for Z after the change. */
+  #own = false;
 
   /** Without offsets (every check but the one after a zero) it does nothing. */
   constructor(at: OffsetsAtChange | undefined) {
@@ -45,22 +48,27 @@ export class Rezero {
     this.#watching = true;
   }
 
-  /** After a line that goes out: up to the next tool change, which has a zero of its own. */
+  /** After a line that goes out: up to the tool change after the one the job resumes at, which is checked on its own. */
   follow(model: ModelContext, line: number, words: readonly Word[], analysis: LineAnalysis): void {
     if (!this.#watching) return;
-    if (analysis.toolChange && line !== this.#at?.line) {
+    const at = this.#at as OffsetsAtChange;
+    if (analysis.toolChange && line > (at.resumed ?? at.line)) {
       this.#watching = false;
       return;
     }
-    if (words.some((w) => G92_CODES.has(canonicalCode(w)))) this.#shifted(model, line, words);
-    if (analysis.zSystem === null || this.#changed === null) return;
+    const code = words.map(canonicalCode).find((found) => G92_CODES.has(found));
+    if (code !== undefined) this.#shifted(model, line, code, words);
+    if (analysis.zSystem !== at.system || this.#changed === null) return;
     this.lost = this.#changed;
     this.#watching = false;
   }
 
-  #shifted(model: ModelContext, line: number, words: readonly Word[]): void {
-    if (words.some((w) => w.letter === 'Z')) {
-      this.#watching = false;
+  #shifted(model: ModelContext, line: number, code: string, words: readonly Word[]): void {
+    // Only the plain G92 reads a Z word; G92.1 forgets the shift, G92.2 and G92.3 switch it off and on.
+    if (code === 'G92.1') this.#own = false;
+    else if (code === 'G92' && words.some((w) => w.letter === 'Z')) this.#own = true;
+    if (this.#own && model.g92Active === true) {
+      this.#changed = null;
       return;
     }
     const now = g92Part(model, 'Z');

@@ -70,6 +70,16 @@ describe('the line that changes the shift before a cut by the zero', () => {
     { label: 'only a move in machine coordinates after it', before: 'G92 Z2', after: 'G92.1\nG53 G0 Z0', rezero: at(-7, -2), lost: undefined },
     { label: 'the file sets Z itself after it', before: 'G92 Z2', after: 'G92.1\nG92 Z0\nG1 Z1 F500', rezero: at(-7, -2), lost: undefined },
     { label: 'the next tool change comes first', before: 'G92 Z2', after: 'G92.1\nT2 M6\nG1 Z1 F500', rezero: at(-7, -2), lost: undefined },
+    { label: 'G92.1 with a Z word', before: 'G92 Z2', after: 'G92.1 Z0\nG1 Z1 F500', rezero: at(-7, -2), lost: 4 },
+    { label: 'G92.2 with a Z word', before: 'G92 Z2', after: 'G92.2 Z0\nG1 Z1 F500', rezero: at(-7, -2), lost: 4 },
+    { label: 'the file sets Z itself, then takes that away', before: 'G92 Z2', after: 'G1 Z1 F500\nG92 Z0\nG92.1\nG1 Z1', rezero: at(-7, -2), lost: 6 },
+    { label: 'the file sets Z itself, then switches that off', before: 'G92 Z2', after: 'G1 Z1 F500\nG92 Z0\nG92.2\nG1 Z1', rezero: at(-7, -2), lost: 6 },
+    { label: 'the file sets Z itself, off and on again', before: 'G92 Z2', after: 'G1 Z1 F500\nG92 Z0\nG92.2\nG92.3\nG1 Z1', rezero: at(-7, -2), lost: undefined },
+    { label: 'the file sets Z itself, off, and G92 in X brings it back', before: 'G92 Z2', after: 'G1 Z1 F500\nG92 Z0\nG92.2\nG92 X0\nG1 Z1', rezero: at(-7, -2), lost: undefined },
+    { label: 'the file sets Z itself, and nothing is left to take away', before: 'G0 X1', after: 'G1 Z1 F500\nG92 Z0\nG92.1\nG1 Z1', rezero: at(-7), lost: undefined },
+    { label: 'the next change, not zeroed, goes on with this zero', before: 'G92 Z2', after: 'G92.1\nT2 M6\nG1 Z1 F500', rezero: { ...at(-7, -2), resumed: 5 }, lost: 4 },
+    { label: 'the change after that one comes first', before: 'G92 Z2', after: 'G92.1\nT2 M6\nT3 M6\nG1 Z1 F500', rezero: { ...at(-7, -2), resumed: 5 }, lost: undefined },
+    { label: 'a cut in another system says nothing about this zero', before: 'G92 Z2', after: 'G55\nG92.1\nT2 M6\nG1 Z1 F500', rezero: { ...at(-7, -2), resumed: 6 }, lost: undefined },
     { label: 'no zero at the change', before: 'G92 Z2', after: 'G92.1\nG1 Z1 F500', rezero: undefined, lost: undefined },
   ])('$label', ({ before, after, rezero, lost }) => {
     expect(check(before, after, rezero).zeroLost).toBe(lost);
