@@ -134,13 +134,13 @@ function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRe
       h('div', null, h('dt', null, 'Spindle'), h('dd', { 'data-job': 'tool-spindle' }, s?.live.spe === 0 ? (onZeroZ ? 'Stopped (Run sent M5 and M9)' : 'Stopped') : 'Run sent M5 and M9: wait until it has stopped')),
       h('div', null, h('dt', null, 'Moved'), h('dd', { 'data-job': 'tool-moved' }, movedText(tc.moved))),
     ),
-    toolControls(compact, onZeroZ),
+    toolControls(compact, tc.zero?.refusal ? undefined : onZeroZ),
     toolResumeAsked.value ? resumeConfirm(tc, { restart, setRestart, resume }) : null,
     note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
   );
 }
 
-/** Re-zero Z… (Advanced). On the Run step Resume… is in the panel's fixed footer (toolResume.ts); the compact card keeps its own. */
+/** Re-zero Z… (Advanced, where Z can be zeroed). On the Run step Resume… is in the panel's fixed footer (toolResume.ts); the compact card keeps its own. */
 function toolControls(compact: boolean, onZeroZ: (() => void) | undefined): ComponentChild {
   if (onZeroZ === undefined && !compact) return null;
   return h(

@@ -50,7 +50,9 @@ describe('a Pause while a change is on its way to the board (TW-1)', () => {
   }
   const shown = (stop: StopBarView) => renderToString(h(MachineStrip, { status: stripStatus(INITIAL_LIVE_VIEW, null), stop, previousSession: false }));
 
-  it.each([['the line is going out', sending], ['its read-back is not there yet', reading]])('%s: the idle band does not say that nothing changed', async (_name, s) => {
+  const typed = at({ base: 'JOGGING', motion: { op: 'typed', phase: 'drain' } });
+
+  it.each([['the line is going out', sending], ['a typed line is out', typed], ['its read-back is not there yet', reading]])('%s: the idle band does not say that nothing changed', async (_name, s) => {
     const { c, answer } = controls();
     c.setSnapshot(s);
     c.pause();
@@ -119,5 +121,10 @@ describe('the step "Zero Z" on the card (TW-3)', () => {
     expect(off).toContain(REFUSAL);
     expect(off).not.toMatch(/Zero Z(: press| on the)/);
     for (const zero of [null, { system: 'G54', work: null, offset: null, refusal: null }]) expect(card({ zero }, onZeroZ)).toMatch(/Zero Z(: press| on the)/);
+  });
+
+  it('Advanced: no "Re-zero Z…" where Z cannot be zeroed', () => {
+    expect(card({ zero: { system: null, work: null, offset: null, refusal: REFUSAL } }, () => {})).not.toContain('Re-zero Z');
+    for (const zero of [null, { system: 'G54', work: null, offset: null, refusal: null }]) expect(card({ zero }, () => {})).toContain('Re-zero Z…');
   });
 });
