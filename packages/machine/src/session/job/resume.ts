@@ -13,6 +13,7 @@ import { savePending } from '../offsetSave.ts';
 import { lineGivenUp, settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { startBlock } from '../zeroBlock.ts';
+import { fromBreakpoint } from './atBreakpoint.ts';
 import { type JobLayerTx } from './contract.ts';
 import { owedMove, takeBackStep } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -112,11 +113,8 @@ function resume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume
       continueJob(t, at, 'Skipped the refused line and resumed.');
       return ALLOWED;
     }
-    case 'breakpoint': {
-      patchJob(t, { passed: (j.stop as NonNullable<JobState['stop']>).index });
-      continueJob(t, at, 'Resumed from the breakpoint.');
-      return ALLOWED;
-    }
+    case 'breakpoint':
+      return leaveBreakpoint(t, request, held, at);
     case 'toolChange':
       return resumeToolChange(t, request, at);
     default:
@@ -128,6 +126,26 @@ function resume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume
 function goOn(t: JobLayerTx, held: boolean, at: number): Decision {
   if (held) writeRealtime(t, 'resume', 'jobLine');
   continueJob(t, at, 'Resumed.');
+  return ALLOWED;
+}
+
+/**
+ * On from a breakpoint. When Spindle off was pressed there, and the file has it on, the file's own M3 or M4 goes first
+ * and its answer is waited for; then the next line (H75).
+ */
+function leaveBreakpoint(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, held: boolean, at: number): Decision {
+  const { index, spindleOff } = job(t.s).stop as NonNullable<JobState['stop']>;
+  const steps: { line: string; intent: Intent }[] = [];
+  const refusal = spindleOff === undefined ? null : appendSpindleSteps(steps, spindleOff, request, CONFIRM_START);
+  if (refusal !== null) return refusal;
+  if (held) writeRealtime(t, 'resume', 'resume'); // a Pause was pressed here
+  patchJob(t, { passed: index });
+  if (steps.length === 0) {
+    continueJob(t, at, BREAKPOINT_LEFT);
+    return ALLOWED;
+  }
+  patchJob(t, { phase: 'resuming', resumeSteps: steps, confirmed: 0, message: null });
+  nextResumeStep(t, at);
   return ALLOWED;
 }
 
@@ -189,7 +207,7 @@ function returnToJob(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'r
   const moved = tc.returnBegan === true || (['x', 'y', 'z'] as const).some((a) => back[a] !== undefined && (here[a] === undefined || Math.abs((here[a] as number) - (back[a] as number)) > JOB_LIMITS.returnToleranceMm));
   const returnRefusal = appendReturnSteps(steps, here, tc, moved);
   if (returnRefusal !== null) return returnRefusal;
-  const spindleRefusal = appendSpindleSteps(steps, tc, request);
+  const spindleRefusal = appendSpindleSteps(steps, tc, request, CONFIRM_RESTART);
   if (spindleRefusal !== null) return spindleRefusal;
   if (tc.mist) steps.push({ line: 'M7', intent: 'resume' });
   if (tc.flood) steps.push({ line: 'M8', intent: 'resume' });
@@ -205,7 +223,7 @@ export function nextResumeStep(t: JobLayerTx, at: number): void {
   const j = job(t.s);
   const [first, ...rest] = j.resumeSteps;
   if (first === undefined) {
-    continueJob(t, at, 'Resumed after the tool change.');
+    continueJob(t, at, fromBreakpoint(j) ? BREAKPOINT_LEFT : 'Resumed after the tool change.');
     return;
   }
   if (first.queued) {
@@ -236,18 +254,23 @@ function appendReturnSteps(steps: { line: string; intent: Intent }[], here: Sess
   return null;
 }
 
-/** A Resume that did not come from a button that says "spindle on" (C35). */
-const notConfirmed = (line: 'M3' | 'M4', rpm: number): string =>
-  `The spindle was on before the tool change and the file does not start it again. Run starts it (${line} S${rpm}) before the job continues. Hands clear?`;
+const BREAKPOINT_LEFT = 'Resumed from the breakpoint.';
 
-function appendSpindleSteps(steps: { line: string; intent: Intent }[], tc: NonNullable<JobState['toolChange']>, request: Extract<SessionIntent, { intent: 'resume' }>): Decision | null {
-  const restart = tc.spindle !== 'off' && !tc.restartsSpindle;
-  if (restart) {
-    if (request.spindleRestart !== true || tc.speed === null) {
-      return deny(tc.speed === null ? 'The spindle was on, but its speed is not known.' : notConfirmed(tc.spindle === 'cw' ? 'M3' : 'M4', tc.speed), tc.speed === null ? 'Stop the job and restart it from a line that sets the speed.' : 'Confirm the spindle restart.');
-    }
-    steps.push({ line: spindleLine(tc.spindle as 'cw', tc.speed), intent: 'resume' });
-  }
+/** A Resume that did not come from a button that says "spindle on" (C35): the refusal for the line Run would send. */
+type NotConfirmed = (line: 'M3' | 'M4', rpm: number) => Decision;
+const CONFIRM_RESTART: NotConfirmed = (line, rpm) => deny(
+  `The spindle was on before the tool change and the file does not start it again. Run starts it (${line} S${rpm}) before the job continues. Hands clear?`,
+  'Confirm the spindle restart.');
+const CONFIRM_START: NotConfirmed = () => deny('This job starts the spindle.', 'Confirm the spindle start.');
+
+type SpindleBefore = Pick<NonNullable<JobState['toolChange']>, 'spindle' | 'speed' | 'restartsSpindle'>;
+
+function appendSpindleSteps(steps: { line: string; intent: Intent }[], before: SpindleBefore, request: Extract<SessionIntent, { intent: 'resume' }>, notConfirmed: NotConfirmed): Decision | null {
+  const { spindle, speed } = before;
+  if (spindle === 'off' || before.restartsSpindle) return null;
+  if (speed === null) return deny('The spindle was on, but its speed is not known.', 'Stop the job and restart it from a line that sets the speed.');
+  if (request.spindleRestart !== true) return notConfirmed(spindle === 'cw' ? 'M3' : 'M4', speed);
+  steps.push({ line: spindleLine(spindle, speed), intent: 'resume' });
   return null;
 }
 

@@ -19,7 +19,7 @@ import type { TransportInfo } from '../transport.ts';
 import type { PortSelector } from '../transport.ts';
 import type { ProbeSnapshot } from './probe/types.ts';
 import type { ToolZeroView } from './toolZeroTypes.ts';
-import type { ClassificationInfo, FaultInfo, Identity, JobEvent, JobPhase, JobReportSummary, JobState, LinkWindow, LiveState, ReadValue, ReportChange, RxmState, SessionBase, SessionNotices, SessionState, SettingWriteState, BootEntryState } from './types.ts';
+import type { BreakpointSpindle, ClassificationInfo, FaultInfo, Identity, JobEvent, JobPhase, JobReportSummary, JobState, LinkWindow, LiveState, ReadValue, ReportChange, RxmState, SessionBase, SessionNotices, SessionState, SettingWriteState, BootEntryState } from './types.ts';
 
 /** What the page sees of a job (SAFETY §4.4a). The sanitised lines never leave the worker. */
 export interface JobView {
@@ -52,7 +52,7 @@ export interface JobView {
   readonly queuedSeconds: number | null;
   /** An upper bound of the travel queued on the controller now, mm (W5), or null when it cannot be bounded. */
   readonly queuedBoundMm: number | null;
-  readonly stop: { readonly kind: 'toolChange' | 'breakpoint' | 'barrier' | 'end'; readonly line: number } | null;
+  readonly stop: { readonly kind: 'toolChange' | 'breakpoint' | 'barrier' | 'end'; readonly line: number; readonly spindleOff?: BreakpointSpindle } | null;
   readonly refused: { readonly line: number; readonly status: number; readonly text: string } | null;
   readonly toolChange: {
     readonly line: number;

@@ -307,6 +307,17 @@ export type JobPhase =
 export interface JobStopPoint {
   readonly kind: 'toolChange' | 'breakpoint' | 'barrier' | 'end';
   readonly index: number;
+  /** Spindle off was pressed at this breakpoint, and the file has it on (breakpointSpindle.ts). */
+  readonly spindleOff?: BreakpointSpindle;
+}
+
+/** What a Resume at a breakpoint starts again. */
+export interface BreakpointSpindle {
+  readonly spindle: 'cw' | 'ccw';
+  /** The file's speed, or null when it is not known. */
+  readonly speed: number | null;
+  /** The file itself turns it on before its next move, so Run does not. */
+  readonly restartsSpindle: boolean;
 }
 
 export interface JobEvent {

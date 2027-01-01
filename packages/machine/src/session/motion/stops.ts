@@ -2,6 +2,7 @@ import { needsFlush } from '../stopNotice.ts';
 import { sameOwner } from '../jogFeed.ts';
 import { holdExpired, phoneFeed } from '../holdDeadline.ts';
 import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
+import { spindleTurnedOff } from '../breakpointSpindle.ts';
 import { orphanStopAfter } from '../faultStop.ts';
 import { queueModeReads } from '../modes.ts';
 import { passSlowRead } from '../stopReads.ts';
@@ -82,7 +83,10 @@ export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): b
     return true;
   }
   const outputs = 'outputs' in request ? request.outputs : undefined;
-  if (outputs !== 'coolant') queueLine(t, 'M5', 'spindleOffNow');
+  if (outputs !== 'coolant') {
+    queueLine(t, 'M5', 'spindleOffNow');
+    t.set({ job: spindleTurnedOff(t.s) });
+  }
   if (outputs !== 'spindle') queueLine(t, 'M9', 'spindleOffNow');
   return true;
 }
