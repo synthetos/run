@@ -180,7 +180,7 @@ describe('the edges of the check', () => {
 /** The Z zero at the change was written to this system (1 is G54). */
 function zeroedIn(s: SessionState, system: number): SessionState {
   const job = s.job as NonNullable<SessionState['job']>;
-  return { ...s, job: { ...job, toolChange: { ...(job.toolChange as NonNullable<typeof job.toolChange>), zeroed: system } } };
+  return { ...s, job: { ...job, toolChange: { ...(job.toolChange as NonNullable<typeof job.toolChange>), zeroed: system, zeroRead: true } } };
 }
 
 describe('Resume after a Z re-zero at a tool change', () => {

@@ -41,7 +41,7 @@ beforeAll(async () => {
   expect(job.lines).toHaveLength(100_001);
   const change = {
     index: 50_000, stoppedAt: 5000, units: 1, dist: 0, tool: 2, spindle: 'off' as const,
-    speed: null, mist: false, flood: false, restartsSpindle: false, at: {}, zeroed: 1,
+    speed: null, mist: false, flood: false, restartsSpindle: false, at: {}, zeroed: 1, zeroRead: true,
   };
   const g54 = { ...value({ x: 0, y: 0, z: 1 }), at: 5100 };
   const moved = { ...s, values: { ...s.values, g54 } };

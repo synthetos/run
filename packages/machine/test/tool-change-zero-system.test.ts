@@ -153,11 +153,48 @@ it('a zero the board never got is not called done: no number, no Resume, and the
   expect(h.session.state.notices.change).toMatchObject({ unverified: true, text: 'Position not verified.' });
   await h.run(1000);
   expect(h.session.snapshot.job?.toolChange?.zero).toEqual({ system: 'G54', work: null, offset: null, refusal: null });
-  expect(await h.session.resumeChecked({ intent: 'resume' })).toMatchObject({ allowed: false, reason: expect.stringContaining('the G54 offset was not read again after the change') });
+  expect(await h.session.resumeChecked({ intent: 'resume' })).toMatchObject({ allowed: false, reason: NOT_VERIFIED });
   expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
   await h.run(3000);
   expect(h.session.state.notices.change?.kind).toBe('done');
   expect(await lowestCut(h)).toBeCloseTo(-6, 0);
+});
+
+const NOT_VERIFIED = 'Position not verified. Set Z zero again or stop the job.';
+
+it.each(['G54', 'G55'])('%s: a zero that was lost is not proven by another read of that offset (TZ-4)', async (system) => {
+  const h = await atChange(file(...CUT(system)));
+  loseOne(h, (line) => line.startsWith('G10'));
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+  expect(await runUntil(h, () => h.session.state.notices.change?.kind === 'failed', 20_000)).toBe(true);
+  await h.run(1000);
+  // A read typed while a jog runs.
+  const token = system.toLowerCase();
+  const failedAt = h.clock.now();
+  expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 300 })).toEqual({ allowed: true });
+  expect(h.session.read([token])).toEqual({ allowed: true });
+  await h.run(3000);
+  expect(h.session.state.values[token]).toMatchObject({ status: 0 });
+  expect(h.session.state.values[token]?.at).toBeGreaterThan(failedAt);
+  expect(await h.session.resumeChecked({ intent: 'resume' })).toMatchObject({ allowed: false, reason: NOT_VERIFIED });
+  expect(h.session.request({ intent: 'jog', axes: { z: -1 }, distanceMm: 1, feed: 300 })).toEqual({ allowed: true });
+  await h.run(3000);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+  await h.run(3000);
+  expect(await lowestCut(h)).toBeCloseTo(-6, 0);
+});
+
+it('a second zero that is lost takes the proof of the first one away', async () => {
+  const h = await zeroedAtChange(file(...CUT('G55')));
+  loseOne(h, (line) => line.startsWith('G10'));
+  expect(h.session.request({ intent: 'jog', axes: { z: -1 }, distanceMm: 1, feed: 300 })).toEqual({ allowed: true });
+  await h.run(3000);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+  expect(await runUntil(h, () => h.session.state.notices.change?.kind === 'failed', 20_000)).toBe(true);
+  await h.run(1000);
+  expect(h.session.read(['g55'])).toEqual({ allowed: true });
+  await h.run(1000);
+  expect(await h.session.resumeChecked({ intent: 'resume' })).toMatchObject({ allowed: false, reason: NOT_VERIFIED });
 });
 
 describe('Pause while the zero is under way (TZ-1)', () => {
@@ -189,7 +226,7 @@ describe('Pause while the zero is under way (TZ-1)', () => {
   it.each(MOMENTS)('$system, Pause after $wait ms and the zero lost: no Resume before a zero that was read back', async ({ system, wait }) => {
     const h = await pausedZero(system, wait, true);
     expect(h.session.state.notices.change).toMatchObject({ unverified: true, text: 'Position not verified.' });
-    expect(await h.session.resumeChecked({ intent: 'resume' })).toMatchObject({ allowed: false, reason: expect.stringContaining(`the ${system} offset was not read again after the change`) });
+    expect(await h.session.resumeChecked({ intent: 'resume' })).toMatchObject({ allowed: false, reason: NOT_VERIFIED });
     expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
     await h.run(3000);
     expect(await lowestCut(h)).toBeCloseTo(-6, 0);

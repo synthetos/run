@@ -8,6 +8,8 @@ export interface ToolZeroState {
   readonly zSystems?: readonly Wcs[];
   /** Z was zeroed at this stop, in this system (1..6). */
   readonly zeroed?: number;
+  /** The read-back of that zero came and holds it. A read asked for by anything else does not count. */
+  readonly zeroRead?: boolean;
 }
 
 export type AxisGroup = Readonly<Partial<Record<Axis, number>>>;

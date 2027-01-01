@@ -41,11 +41,11 @@ export function toolZeroReads(s: SessionState): readonly string[] {
   return active === null || target === null || target === active || zeroRefusal(s) !== null ? [] : [offsetToken(active), offsetToken(target)];
 }
 
-/** After a zero was sent and not refused: Resume checks the rest of the job with it. */
+/** After a zero was sent and not refused: Resume checks the rest of the job with it, once its read-back came (changeReceipt.ts). */
 export function noteZeroed(t: { s: SessionState; set(patch: Partial<SessionState>): void }, system: number): void {
   const { job } = t.s;
   if (job?.phase !== 'toolChange' || job.toolChange === null) return;
-  t.set({ job: { ...job, toolChange: { ...job.toolChange, zeroed: system } } });
+  t.set({ job: { ...job, toolChange: { ...job.toolChange, zeroed: system, zeroRead: false } } });
 }
 
 export function toolZeroView(s: SessionState): ToolZeroView | null {

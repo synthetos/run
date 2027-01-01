@@ -120,6 +120,7 @@ export function* resumeTravel(s: SessionState, j: JobState, recheck: (state: Ses
   // Refused at the press already (toolZero.ts); a cut in a system the new tool was not zeroed in never goes out.
   const other = tc.zSystems?.find((code) => systemNumber(code) !== tc.zeroed);
   if (other !== undefined) return { ...cannot(`the file uses ${other} after it`), note: null };
+  if (tc.zeroRead !== true) return { refusal: 'Position not verified. Set Z zero again or stop the job.', note: null };
   const replay = yield* replayValues(s, j, tc.zeroed);
   if ('refusal' in replay) return { refusal: replay.refusal, note: null };
   const state = { ...s, values: replay.values };
