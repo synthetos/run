@@ -203,6 +203,14 @@ describe('safety-review-job', () => {
     }
   });
 
+  it('applies to the workflow file however it is named on the command line', () => {
+    const index = REVIEW.lastIndexOf('        run: |');
+    const bad = `${REVIEW.slice(0, index)}        run: true\n`;
+    expect(rules(bad, '.github/workflows/safety-review.yml')).toContain('safety-review-job');
+  });
+});
+
+describe('safety-review-job and drafts', () => {
   it('skips drafts with one exact condition, and starts again when a draft is marked ready', () => {
     const condition = '    if: github.event.pull_request.draft == false\n';
     expect(REVIEW.split(condition)).toHaveLength(2);
@@ -218,14 +226,19 @@ describe('safety-review-job', () => {
       onAStep: mutate(REVIEW, step, `${step}        if: github.event.pull_request.draft == false\n`),
       twice: mutate(REVIEW, condition, condition + condition),
       withoutReady: mutate(REVIEW, ', ready_for_review]', ']'),
+      // YAML joins a deeper line to the one before it: the condition would never hold.
+      continued: mutate(REVIEW, condition, `${condition}      && false\n`),
+      readyOnTheWrongTrigger: mutate(mutate(REVIEW, ', ready_for_review]', ']'), '    types: [submitted, edited, dismissed]\n', '    types: [opened, synchronize, reopened, edited, ready_for_review]\n'),
+      pathsIgnore: mutate(REVIEW, '    branches: [main]\n', "    branches: [main]\n    paths-ignore: ['**']\n"),
+      otherBranch: mutate(REVIEW, '    branches: [main]\n', '    branches: [other]\n'),
+      escapedKey: mutate(REVIEW, condition, `${condition}    "\\x69f": false\n`),
+      explicitKey: mutate(REVIEW, condition, '    ? if\n    : false\n'),
+      needsSkipped: mutate(REVIEW, condition, `${condition}    needs: [other]\n`),
+      otherName: mutate(REVIEW, '    name: safety-review\n', '    name: other\n'),
+      secondJob: `${REVIEW}  other:\n    name: safety-review\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n`,
+      quotedStepKey: mutate(REVIEW, step, `${step}        "if": false\n`),
     };
     for (const [name, bad] of Object.entries(variants)) expect(rules(bad, 'safety-review.yml'), name).toContain('safety-review-job');
-  });
-
-  it('applies to the workflow file however it is named on the command line', () => {
-    const index = REVIEW.lastIndexOf('        run: |');
-    const bad = `${REVIEW.slice(0, index)}        run: true\n`;
-    expect(rules(bad, '.github/workflows/safety-review.yml')).toContain('safety-review-job');
   });
 });
 

@@ -1,5 +1,5 @@
 import type { AddFinding, Flag } from './policyTypes.ts';
-import type { Job, Line } from './workflowSyntax.ts';
+import { type Job, type Line, readLines } from './workflowSyntax.ts';
 
 /** Lines safety-review.yml must contain, in this order (each a whole line, `- ` prefix ignored). */
 export const SAFETY_REVIEW_LINES: readonly string[] = [
@@ -29,6 +29,7 @@ export const SAFETY_REVIEW_LINES: readonly string[] = [
  */
 export function checkSafetyReviewJob(jobs: readonly Job[], lines: readonly Line[], add: AddFinding): void {
   const job = jobs.find((j) => j.name === 'safety-review');
+  if (jobs.length > 1) add(1, 'safety-review-job', 'safety-review.yml may have only one job');
   if (job === undefined) {
     add(1, 'safety-review-job', "safety-review.yml must define the 'safety-review' job");
     return;
@@ -77,14 +78,14 @@ export const SAFETY_REVIEW_STEP_COUNT = 6;
  */
 function checkSafetyReviewShape(job: Job, lines: readonly Line[], add: AddFinding): void {
   const flag = (line: number, message: string): void => add(line, 'safety-review-job', message);
-  checkDraftCondition(job, lines, flag);
+  const stepsAt = job.lines.findIndex((l) => !l.inBlock && l.indent === 4 && l.text === 'steps:');
+  checkSafetyReviewHead(job, lines, stepsAt, flag);
   for (const l of job.lines) {
     if (!l.inBlock && /^(?:-\s+)?shell:/.test(l.text)) flag(l.no, 'the safety-review job may not set a shell: (it could neutralise the gate)');
     if (/\bNODE_OPTIONS\b|\bGITHUB_ENV\b|\bGITHUB_PATH\b/.test(l.text)) {
       flag(l.no, 'the safety-review job may not use NODE_OPTIONS, $GITHUB_ENV or $GITHUB_PATH (they can change what the gate runs)');
     }
   }
-  const stepsAt = job.lines.findIndex((l) => !l.inBlock && l.indent === 4 && l.text === 'steps:');
   const steps = stepsAt === -1 ? [] : job.lines.slice(stepsAt + 1).filter((l) => !l.inBlock && l.indent === 6 && l.text.startsWith('-'));
   if (steps.length !== SAFETY_REVIEW_STEP_COUNT) {
     flag(job.line, `the safety-review job must have exactly ${SAFETY_REVIEW_STEP_COUNT} steps (found ${steps.length}); a new step changes this policy too`);
@@ -94,20 +95,48 @@ function checkSafetyReviewShape(job: Job, lines: readonly Line[], add: AddFindin
 
 /** The one condition the job may carry (owner, 2027-01-01): a draft cannot be merged, so its review waits until it is marked ready. */
 export const SAFETY_REVIEW_DRAFT_IF = 'if: github.event.pull_request.draft == false';
-/** The trigger that runs the gate when a draft is marked ready. Without it the skipped check, which GitHub counts as passed, would stand. */
-export const SAFETY_REVIEW_TYPES = 'types: [opened, synchronize, reopened, edited, ready_for_review]';
 
-/** The draft condition stands at most once, on the job and never on a step, and only together with its trigger. */
-function checkDraftCondition(job: Job, lines: readonly Line[], flag: Flag): void {
-  const conditions = job.lines.filter((l) => !l.inBlock && /^(?:-\s+)?["']?if["']?\s*:/.test(l.text));
-  conditions.forEach((l, i) => {
-    if (i > 0 || l.indent !== 4 || l.text !== SAFETY_REVIEW_DRAFT_IF) {
-      flag(l.no, `the safety-review job may have no if: but '${SAFETY_REVIEW_DRAFT_IF}' on the job, and its steps none (the gate must run on every pull request that is not a draft)`);
-    }
-  });
-  const first = conditions[0];
-  if (first !== undefined && !lines.some((l) => !l.inBlock && l.indent === 4 && l.text === SAFETY_REVIEW_TYPES)) {
-    flag(first.no, `skipping drafts needs the trigger '${SAFETY_REVIEW_TYPES}', or the gate would not run when a draft is marked ready`);
+/**
+ * safety-review.yml from `on:` to the job's `steps:`, comments and blank
+ * lines aside. GitHub counts a skipped check as passed, so nothing here may
+ * keep the gate from running on a pull request that is not a draft: not the
+ * triggers (`ready_for_review` runs it when a draft is marked ready), not
+ * another key, and not a line that continues the condition.
+ */
+export const SAFETY_REVIEW_HEAD = `on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+    branches: [main]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+permissions:
+  contents: read
+concurrency:
+  group: safety-review-\${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  safety-review:
+    name: safety-review
+    ${SAFETY_REVIEW_DRAFT_IF}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read`;
+
+const shape = (lines: readonly Line[]): string => JSON.stringify(lines.filter((l) => l.text !== '').map((l) => [l.indent, l.text]));
+const ALLOWED_HEADS = [SAFETY_REVIEW_HEAD, SAFETY_REVIEW_HEAD.replace(`    ${SAFETY_REVIEW_DRAFT_IF}\n`, '')].map((head) => shape(readLines(head)));
+
+/** The head is one of the two allowed texts, the steps carry no condition, and keys are plain enough for this reader. */
+function checkSafetyReviewHead(job: Job, lines: readonly Line[], stepsAt: number, flag: Flag): void {
+  const on = lines.findIndex((l) => l.indent === 0 && l.text === 'on:');
+  const end = lines.findIndex((l) => l.no === job.lines[stepsAt]?.no);
+  if (on === -1 || end === -1 || !ALLOWED_HEADS.includes(shape(lines.slice(on, end)))) {
+    flag(job.line, `safety-review.yml from on: to steps: is fixed; its only condition may be '${SAFETY_REVIEW_DRAFT_IF}'`);
+  }
+  for (const l of job.lines.slice(stepsAt + 1)) {
+    if (!l.inBlock && /^(?:-\s+)?if\s*:/.test(l.text)) flag(l.no, 'the steps of the safety-review job may not have an if: (the gate must run on every pull request that is not a draft)');
+    if (!l.inBlock && /^(?:-\s+)?["'?{]/.test(l.text)) flag(l.no, 'the steps of the safety-review job are written with plain keys, which this check can read');
   }
 }
 

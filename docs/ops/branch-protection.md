@@ -118,8 +118,8 @@ what stops it.
 The check skips drafts (owner, 2027-01-01). GitHub does not merge a draft, and
 its review record is written only after the review. Marking the PR ready runs
 the check in full. GitHub counts a skipped check as passed, so after marking a
-PR ready wait for that run before merging. `safety-review-job` allows only this
-one condition, and only while the workflow also runs on `ready_for_review`.
+PR ready wait for that run before merging. `safety-review-job` fixes the
+workflow from `on:` to the job's `steps:`, and this is the only condition in it.
 
 ### Safety-path PRs under D40: the recorded independent review
 
