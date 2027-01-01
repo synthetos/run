@@ -1,21 +1,53 @@
 /** @jsxImportSource preact */
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Editor } from './editor.ts';
 import type { Motor } from './types.ts';
 import { selectedMachine } from '../../../library.ts';
 import { pendingPlan } from '../../../settings/pending.ts';
+import { useFlatDrag } from './scene/flatDrag.ts';
 import { items, freePlaces, partners } from './parts.ts';
 
-export function Stage({editor,motor,choose,id,select}: {id:string;select:(id:string)=>void;editor:Editor; motor:Motor|undefined; choose:(m:Motor)=>void}) {
+export interface StageProps {
+  busy:(dragging:boolean)=>void;
+  icons:(icons:Partial<Record<import('./types.ts').Part['kind'],string>>)=>void;
+  id:string;
+  select:(id:string)=>void;
+  editor:Editor;
+  motor:Motor|undefined;
+  choose:(m:Motor)=>void;
+  place:(kind:import('./types.ts').Part['kind'],id:string)=>void;
+}
+
+type Scene = typeof import('./scene/Scene.tsx').Scene;
+export function Stage(props:StageProps) {
+  const [Room,setRoom]=useState<Scene|null>(null);
+  const [ready,setReady]=useState(false);
+  useEffect(()=>{
+    let live=true;
+    void import('./scene/Scene.tsx').then(m=>{if(live)setRoom(()=>m.Scene);},()=>{});
+    return ()=>{live=false;};
+  },[]);
+  return <div class="viewer bs-stage" data-3d={ready} data-selected={!!props.motor} data-port-selected={!!props.id && props.id!=='motor' && !props.motor}>
+    {Room && <Room {...props} ready={()=>setReady(true)} fail={()=>{setRoom(null);setReady(false);}}/>}
+    {!ready && <FlatStage {...props}/>}
+  </div>;
+}
+
+function FlatStage({editor,motor,choose,id,select,place,busy}:StageProps) {
+  const {face,kind,over}=useFlatDrag(place,busy);
   const {board,picture,values} = editor;
   const [tip,setTip] = useState<string|null>(null);
   const shared = motor ? partners(board,values,motor) : [];
   const free = freePlaces(board,values,'motor');
   const coolant = selectedMachine.value?.coolant;
   const ports = items(board,values,{fresh:id,coolant:!!coolant && coolant!=='none'}).filter(p=>p.kind!=='motor');
-  return <div class="viewer bs-stage" data-selected={!!motor} data-ports={ports.length>0} data-port-selected={!!id && !motor}>
+  const targets=kind && kind!=='motor' ? freePlaces(board,values,kind) : [];
+  return <div ref={face} class="bs-flat" data-selected={!!motor} data-ports={ports.length>0} data-port-selected={!!id && id!=='motor' && !motor}>
     <div class="bs-drawing">
-      <Connections {...{editor,id,select,ports}}/>
+            {targets.length ? <div class="bs-ports">{targets.map(target=>
+        <button type="button" data-flat-place={target.id} data-over={over===target.id}
+          key={target.id} onClick={()=>place(kind!,target.id)}>{target.name}</button>)}</div> :
+        <Connections {...{editor,id,select,ports}}/>}
       <img src={picture.image} alt={picture.label}/>
       {board.motors.map(m=>{
         const pins = picture.connectors.find(c=>c.id===m.connector)?.pins;
@@ -32,6 +64,7 @@ export function Stage({editor,motor,choose,id,select}: {id:string;select:(id:str
         const empty = free.some(p=>p.id===m.id);
         const active = typeof values[m.keys.power]==='number' && !empty;
         return <button type="button" key={m.id} aria-label={m.name}
+          data-flat-place={empty ? m.id : undefined} data-over={over===m.id}
           class={empty?'bs-empty':''} disabled={!active && !(empty && editor.editable(m.keys.power))}
           aria-pressed={m===motor||shared.includes(m)} style={{left:50+m.spot[0]/1.14+'%'}}
           onClick={()=>choose(m)}>

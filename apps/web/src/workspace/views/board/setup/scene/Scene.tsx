@@ -1,0 +1,171 @@
+/** @jsxImportSource preact */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { startBoard, type BoardScene } from '../../picture/startBoard.ts';
+import { project, terminals } from '../../picture/scene3d.ts';
+import { pendingPlan } from '../../../../settings/pending.ts';
+import { selectedMachine } from '../../../../library.ts';
+import { freePlaces, items, partners } from '../parts.ts';
+import { type StageProps } from '../Stage.tsx';
+import { Outline } from './Outline.tsx';
+import { portraits } from './portraits.ts';
+import { watchDrag } from './drag.ts';
+import { assemble, type Drag } from './assembly.ts';
+import { floor, nearest, room, setupView, type Kind, type Place } from './places.ts';
+
+function inputKind(id: string) {
+  return id === 'switch' || id === 'probe' ? id : 'motor';
+}
+
+function connected({ editor: { board, values }, id }: StageProps) {
+  const coolant = selectedMachine.value?.coolant;
+  return items(board, values, { fresh: id, coolant: !!coolant && coolant !== 'none' });
+}
+
+export function Scene(props: StageProps & { ready: () => void; fail: () => void }) {
+  const { editor, id, place } = props;
+  const { board, picture, values } = editor;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [scene, setScene] = useState<BoardScene | null>(null);
+  const [size, resize] = useState({ width: 1, height: 1 });
+  const [drag, setDrag] = useState<Drag>();
+  const parts = connected(props);
+  const focus = parts.find((p) => p.item.id === id)?.item;
+  const view = setupView(size.width, size.height, drag ? undefined : focus);
+  const kind = drag?.kind ?? inputKind(id);
+  const free = freePlaces(board, values, kind);
+  const move = useRef(handle);
+  move.current = handle;
+  function handle(k: Kind, x: number, y: number, drop: boolean) {
+    const rect = canvas.current!.getBoundingClientRect();
+    const at = room(setupView(rect.width, rect.height), x - rect.left, y - rect.top);
+    const inside = x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    const over = inside ? nearest(k, freePlaces(board, values, k), at) : undefined;
+    if (!drop) setDrag({ kind: k, at, over });
+    else if (over) place(k, over.id);
+  }
+  useEffect(
+    () =>
+      startBoard(canvas.current!, picture, {
+        fail: props.fail,
+        resize,
+        ready: (renderer) => {
+          props.icons(portraits(canvas.current!, renderer));
+          setScene(renderer);
+        },
+      }),
+    [picture],
+  );
+  useEffect(() => {
+    if (!scene) return;
+    props.ready();
+    return watchDrag(
+      canvas.current!.closest('.bs-grid')!,
+      (...args) => move.current(...args),
+      () => setDrag(undefined),
+      props.busy,
+    );
+  }, [scene]);
+  const key = parts.map((p) => p.kind + p.item.id).join(',');
+  useEffect(() => {
+    scene?.draw(view, assemble(picture, parts, drag));
+  }, [scene, size, key, focus?.id, drag]);
+  return (
+    <div class="bs-room" data-drag={!!drag} data-open={!!drag || !!id} data-focus={!!focus}>
+      <canvas ref={canvas} aria-hidden="true" />
+      {free.map((item) => (
+        <Outline key={'slot-' + item.id} {...{ item, kind, view, picture }} active={drag?.over?.id === item.id} />
+      ))}
+      <Labels {...{ props, view, kind, free, parts, drag }} />
+      {drag?.over && <strong class="bs-target">{drag.over.name}</strong>}
+      <Coils editor={editor} view={view} />
+    </div>
+  );
+}
+
+function Coils({ editor, view }: { editor: StageProps['editor']; view: ReturnType<typeof setupView> }) {
+  const [tip, setTip] = useState('');
+  const { board, picture } = editor;
+  const pins = terminals(picture);
+  return (
+    <>
+      {board.motors.map((m) => {
+        const row = pins.filter((p) => p.group === m.connector);
+        if (!row.length) return null;
+        const [left, top] = project(view, row[0]!.at);
+        const [end] = project(view, row[row.length - 1]!.at);
+        return (
+          <button
+            type="button"
+            key={m.id}
+            class="bs-coil"
+            style={{ left: (left + end) / 2 + 'px', top: top + 'px' }}
+            onClick={() => setTip(tip === m.id ? '' : m.id)}
+            onBlur={() => setTip('')}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setTip('');
+            }}
+            aria-expanded={tip === m.id}
+            aria-label={m.name + ' terminals'}
+          >
+            <span role="tooltip">{picture.motorNote}</span>
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
+function Labels({
+  props,
+  view,
+  kind,
+  free,
+  parts,
+  drag,
+}: {
+  props: StageProps;
+  view: ReturnType<typeof setupView>;
+  kind: Kind;
+  free: Place[];
+  parts: ReturnType<typeof connected>;
+  drag: Drag | undefined;
+}) {
+  const { editor, id, motor, choose, select, place } = props;
+  const { board, values } = editor;
+  const plan = pendingPlan(editor.view);
+  const conflicts = new Set(plan && !plan.ok ? plan.refused.map((issue) => issue.key) : []);
+  const shared = motor ? partners(board, values, motor) : [];
+  function button(k: Kind, item: Place, empty: boolean) {
+    const [x, z] = item.spot;
+    const isMotor = 'connector' in item;
+    const axis = isMotor && board.axes.find((a) => a.value === values[item.keys.axis]);
+    const [left, top] = project(view, [x, floor, z]);
+    const active = id === item.id || (isMotor && shared.some((m) => m.id === item.id));
+    const refused = 'key' in item && board.inputs.some((i) => i.axis === item.axis && conflicts.has(i.key));
+    return (
+      <button
+        type="button"
+        key={item.id}
+        data-place={item.id}
+        data-kind={k}
+        data-free={empty}
+        data-over={drag?.over?.id === item.id}
+        data-refused={refused}
+        title={item.name}
+        aria-label={item.name}
+        aria-pressed={active}
+        style={{ left: left + 'px', top: top + 'px' }}
+        onClick={() => (empty ? place(k, item.id) : isMotor ? choose(item) : select(item.id))}
+      >
+        {empty && !drag && '＋'}
+        <b>{!empty && axis ? <strong>{axis.name}</strong> : item.name}</b>
+      </button>
+    );
+  }
+  return (
+    <>
+      {parts.map((p) => button(p.kind, p.item, false))}
+      {free.filter((p) => !parts.some((q) => q.item === p)).map((p) => button(kind, p, true))}
+    </>
+  );
+}

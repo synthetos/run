@@ -28,7 +28,7 @@ export function v8Setup(defs: SettingsFile): SetupBoard | undefined {
     motors: [motor(4,-32), motor(3,-10.6), motor(2,10.8), motor(1,32.4)],
     axes: [axis('X',0), axis('Y',1), axis('Z',2), axis('A',3,true)],
     inputs: inputs(defs), ...(contact && { probeContact: contact }),
-    spindle: { id: 'spindle', name: 'Spindle', spot: [45,-74], keys: spindleKeys },
-    coolant: { id: 'coolant', name: 'Coolant', spot: [21,-76] },
+    spindle: { id: 'spindle', outputs:['J6.5','J6.3'], name: 'Spindle', spot: [45,-74], keys: spindleKeys },
+    coolant: { id: 'coolant', outputs:['J6.6'], name: 'Coolant', spot: [21,-76] },
   };
 }

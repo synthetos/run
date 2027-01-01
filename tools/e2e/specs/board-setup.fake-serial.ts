@@ -197,3 +197,122 @@ for (const colorScheme of ['dark','light'] as const) test('Homing label contrast
   await pick('Stop homing at X min').click();
   await check('corrected');
 });
+
+async function nextFrame(page:Page) {
+  await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>done())));
+}
+
+async function useMesh(page:Page) {
+  await page.addInitScript(()=>{
+    const original=WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter=function(key:number) {
+      if(key===this.RENDERER||key===0x9246) return 'Test GPU';
+      return original.call(this,key);
+    };
+  });
+}
+
+test('placing Motor 4 by drag uses the same draft as a press',async({page})=>{
+  await useMesh(page);
+  const worker=await connect(page,{eeprom:{__layout:10003,xsn:1,ysn:1,zsn:0,zsx:1,asn:1,p1csh:20000}});
+  const grid=page.locator('.bs-grid');
+  await expect(grid.locator('.bs-room')).toBeVisible();
+  const before=await writes(worker);
+  const dir=process.env['BOARD_PROOF'];
+  async function shot(name:string) {
+    if(!dir)return;
+    await page.evaluate(()=>document.fonts.ready.then(()=>true));
+    for(const [width,height] of [[1280,800],[1280,700],[390,844]] as const){
+      await page.setViewportSize({width,height});
+      await nextFrame(page);
+      await nextFrame(page);
+      await page.screenshot({path:dir+'/'+name+'-'+width+'x'+height+'-dark.png',animations:'disabled'});
+    }
+    await page.setViewportSize({width:1280,height:800});
+  }
+  await page.emulateMedia({colorScheme:'dark'});
+  await expect(grid.locator('[data-kind=motor][data-free=false]')).toHaveCount(4);
+  await shot('new');
+  await expect(grid.locator('[data-place=motor4]')).toBeInViewport();
+  const target=grid.locator('[data-place="motor4"]');
+  await target.click();
+  await grid.getByRole("button",{name:"Fine settings"}).click();
+  await grid.getByRole('button',{name:'Take away'}).click();
+  await expect(target).toHaveAttribute('data-free','true');
+  const start=grid.locator('[data-part="motor"]');
+  await start.hover();
+  await page.mouse.down();
+  const box=(await target.boundingBox())!;
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2,{steps:8});
+  await expect(target).toHaveAttribute('data-over','true');
+  await expect(grid.locator('.bs-write')).toBeDisabled();
+  await shot('dragging');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(target).toHaveAttribute('data-free','true');
+  await expect(grid.locator('.bs-write')).toBeEnabled();
+  await start.hover();
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2,{steps:6});
+  await page.mouse.move(box.x-110,box.y);
+  await page.mouse.up();
+  await expect(target).toHaveAttribute('data-free','true');
+  await start.hover();
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2,{steps:6});
+  await page.mouse.up();
+  await expect(target).toHaveAttribute('data-free','false');
+  // Escape still performs the global Pause. No setting or motion command may accompany it.
+  const sent=(await writes(worker)).slice(before.length);
+  expect(sent).toContain('!');
+  expect(sent.filter(line=>line!=='!')).toEqual([]);
+});
+
+test('placing Motor 4 without WebGL supports cancellation, dropping and pressing',async({page})=>{
+  await page.addInitScript(()=>{
+    const native=HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(type:string,...args:unknown[]){
+      return type==='webgl2'?null:Reflect.apply(native,this,[type,...args]);
+    }});
+  });
+  const worker=await connect(page,{eeprom:{__layout:10003,'4pm':0}});
+  const before=await writes(worker);
+  const target=page.locator('[data-flat-place=motor4]');
+  await expect(target).toBeVisible();
+  const start=page.locator('[data-part=motor]');
+  const box=(await target.boundingBox())!;
+  for(const how of ['escape','lost','second','outside','drop']){
+    await start.hover();
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2,{steps:6});
+    await expect(target,how).toHaveAttribute('data-over','true');
+    if(how==='escape') await page.keyboard.press('Escape');
+    if(how==='lost') await start.evaluate(b=>b.releasePointerCapture(1));
+    if(how==='second') await start.dispatchEvent('pointerdown',{pointerId:20,pointerType:'touch'});
+    if(how==='outside') await page.mouse.move(5,5);
+    await page.mouse.up();
+    if(how!=='drop') await expect(target).toBeVisible();
+  }
+  await expect(target).toHaveCount(0);
+  const write=page.locator('.bs-write');
+  await expect(write).toHaveText('Write 1 change');
+  await page.locator('.bs-foot').getByText('Discard').click();
+  await target.press('Enter');
+  await expect(write).toHaveText('Write 1 change');
+  // Escape still performs the global Pause. No setting or motion command may accompany it.
+  const sent=(await writes(worker)).slice(before.length);
+  expect(sent).toContain('!');
+  expect(sent.filter(line=>line!=='!')).toEqual([]);
+});
+
+test('keyboard placement can choose either free motor without changing the other',async({page})=>{
+  const worker=await connect(page,{eeprom:{__layout:10003,'3pm':0,'4pm':0}});
+  const before=await writes(worker);
+  const grid=page.locator('.bs-grid');
+  await grid.locator('[data-part=motor]').press('Enter');
+  await expect(grid.locator('.bs-write')).toHaveCount(0);
+  await grid.getByRole('button',{name:'Motor 3',exact:true}).press('Enter');
+  await expect(grid.locator('.bs-write')).toHaveText('Write 1 change');
+  await expect(grid.locator('[data-flat-place=motor4],[data-place=motor4][data-free=true]').first()).toBeVisible();
+  expect(await writes(worker)).toEqual(before);
+});
