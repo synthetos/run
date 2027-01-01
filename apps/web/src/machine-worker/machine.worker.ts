@@ -18,6 +18,8 @@
  * one, and such code has the worker's full power anyway. The fake-serial
  * Playwright test drives the worker that way (docs/testing/fake-serial.md).
  */
+import { PHONE_CONTROL } from './pendant/controlSwitch.ts';
+import { parseLiftMessage } from './liftMessage.ts';
 import { sendReply } from './reply.ts';
 import { releaseSource } from './releaseSource.ts';
 import { MachineWorkerHost, realClock, workerPlatform } from './host.ts';
@@ -36,7 +38,7 @@ interface WorkerScope {
 const origin = (globalThis as unknown as { location: { origin: string } }).location.origin;
 // Machine abilities match on staging and production. The server gates production Web Serial by run.connect;
 // unknown origins remain read-only. Account state never enters this worker.
-const host = new MachineWorkerHost(createTransportSource(), realClock(), workerPlatform(), { file: null, origin, releases: releaseSource({ postMessage: (message, transfer) => postMessage(message, { transfer }) }, origin) }, releaseFor(origin));
+const host = new MachineWorkerHost(createTransportSource(), realClock(), workerPlatform(), { file: null, origin, releases: releaseSource({ postMessage: (message, transfer) => postMessage(message, { transfer }) }, origin) }, releaseFor(origin), undefined, PHONE_CONTROL);
 const stops = new MachineStopService({
   session: host.session, onLock: host.lockChanged,
   channel: openStopChannel(),
@@ -52,7 +54,11 @@ function phoneBootstrap(event: MessageEvent) {
   const reply = event.ports[0];
   if (reply && event.data?.kind === 'pendant-port' && event.ports.length === 1 &&
       globalThis.location.hostname === 'staging.run.synthetos.com' && globalThis.location.protocol === 'https:') {
-    void stops.attachPhone(reply);
+    // Arm/Hold dispatch is not installed yet. The stop path is unconditional.
+    void stops.attachPhone(reply, PHONE_CONTROL && host.pendantLimits ? {
+      device: host.session, reads: host.pendantLimits, now: () => performance.now(), wall: Date.now,
+      indicator() {}, result() {},
+    } : undefined);
     return true;
   }
   return false;
@@ -66,10 +72,16 @@ function phoneBootstrap(event: MessageEvent) {
       && m.sequence > 0 && (m.board === null || typeof m.board === 'string')) host.session.bindRotary(m.epoch, m.board, m.sequence);
     if (m?.kind === 'pagePulse' && Number.isSafeInteger(m.epoch) && Number.isSafeInteger(m.sequence)
       && m.sequence > 0 && typeof m.visible === 'boolean') pulse(m.epoch, m.sequence, m.visible);
+    bindLift(m);
     return;
   }
   handleRequest(event, reply);
 });
+
+function bindLift(message: unknown) {
+  const setting = parseLiftMessage(message);
+  if (setting !== null) host.session.bindLift(setting);
+}
 
 function handleRequest(event: MessageEvent, reply: MessagePort) {
   if (!phoneBootstrap(event)) sendReply(host.handle(event.data, reply), reply, event.data);

@@ -1,3 +1,4 @@
+import { confirmedStopNotice } from '../stopNotice.ts';
 import { STOP_TEXT } from '@synthetos/safety';
 import { forgetJobLines, jobFlagFlushed } from '../jobState.ts';
 import { type MotionTx, type PollContext } from './contract.ts';
@@ -19,19 +20,12 @@ export function pollHold(t: MotionTx, at: number, { ctx, s, p, confirm }: PollCo
     requestPoll(t);
     return;
   }
+  if (ctx.lostAnswer) confirmedStopNotice(t, at);
   if (ctx.reason === 'pause') {
-    if (held) {
-      setMotion(t, { phase: 'held', confirmed: 0, deadline: null });
-      t.set({ base: 'HELD' });
-      t.cancel('motion');
-      message(t, 'paused', STOP_TEXT.paused, at);
-    } else {
-      message(t, 'paused', STOP_TEXT.pausedIdle, at);
-      finish(t, at);
-    }
+    pause(t, ctx, held, at);
     return;
   }
-  if (held || p.qr !== planner(s)) {
+  if (ctx.lostAnswer || held || p.qr !== planner(s)) {
     writeRealtime(t, 'flush', ctx.reason === 'stopJob' ? 'stopJob' : 'feedhold');
     // `%` drops the board's line buffers: job lines still owed may never be answered (Phase 3).
     forgetJobLines(t);
@@ -44,14 +38,33 @@ export function pollHold(t: MotionTx, at: number, { ctx, s, p, confirm }: PollCo
   return;
 }
 
-export function pollFlush(t: MotionTx, at: number, { s, p, confirm }: PollContext): void {
-  const clear = s.overlays.includes('ORPHANED_MOTION') ? atRestPolled(s, p) : p.hold === 0 && p.qr === planner(s);
+function pause(t: MotionTx, ctx: PollContext['ctx'], held: boolean, at: number): void {
+  if (held || ctx.lostAnswer) {
+    setMotion(t, { phase: 'held', confirmed: 0, deadline: null });
+    t.set({ base: 'HELD' });
+    t.cancel('motion');
+    if (!ctx.lostAnswer) message(t, 'paused', STOP_TEXT.paused, at);
+  } else {
+    message(t, 'paused', STOP_TEXT.pausedIdle, at);
+    finish(t, at);
+  }
+}
+
+export function pollFlush(t: MotionTx, at: number, { ctx, s, p, confirm }: PollContext): void {
+  const clear = ctx.lostAnswer || s.overlays.includes('ORPHANED_MOTION') ? atRestPolled(s, p) : p.hold === 0 && p.qr === planner(s);
   const confirmed = confirm(clear && motionLinesSettled(s));
   if (confirmed < MOTION_LIMITS.confirmations) {
     setMotion(t, { confirmed });
     requestPoll(t);
     return;
   }
+  confirmedStopNotice(t, at);
+  // % discards buffered input. Two complete rest polls on ordered serial
+  // put every possible pre-flush answer behind us. A fabricated empty
+  // reply after this barrier cannot be distinguished from M5 at jv 3.
+  // onPollAnswered already retired the late G-code lines, including both
+  // phone pieces. Only this post-flush confirmation clears the fault barrier.
+  t.set({ unflushedLossEpoch: undefined });
   t.set({ dwellWait: null }); // two polls confirm the requested flush; its timer is cancelled
   finish(t, at);
   return;

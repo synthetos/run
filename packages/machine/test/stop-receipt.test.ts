@@ -56,3 +56,11 @@ it('waits for both idle output-off writes before confirming the observer request
   expect(writes(h).slice(before).map(line => line.trim())).toEqual(expect.arrayContaining(['M5', 'M9']));
   expect(await result).toBe(true);
 });
+
+it('never acknowledges a scoped release as written for an absent gesture',async()=>{
+  const h=await jobHarness();
+  const before=writes(h).length;
+  const owner={pendantId:'a',n:1,gesture:42};
+  expect(await h.session.stopWritten({intent:'feedhold',release:true,owner})).toBe(false);
+  expect(writes(h).slice(before)).not.toContain('!');
+});

@@ -28,15 +28,15 @@ function dropWrites(t: Tx, deps: ReducerDeps): void {
   if (lineMode) deps.features.onLineModeAnswer?.(t, null, t.s.live.lastRxAt as number);
 }
 
-/** A read of another owner. Any other line that is left keeps its place: at the head it is refused and dropped (`pump`). */
-function waits(q: PendingRead, reportWrite: boolean): boolean {
-  return !ofStop(q) && q.purpose !== 'motion' && q.line === undefined && !(q.purpose === 'report' && reportWrite);
+/** A read of another owner, or the connection's own status-report setup, which is no press (../stopFirst.ts). Any other line that is left keeps its place: at the head it is refused and dropped (`pump`). */
+function waits(q: PendingRead): boolean {
+  return !ofStop(q) && q.purpose !== 'motion' && q.line === undefined;
 }
 
 export function stopFirst(t: Tx, deps: ReducerDeps): void {
   if (t.s.motion?.reason !== 'stopJob' || t.s.queue.every(ofStop)) return;
   dropWrites(t, deps);
-  const { queue, reports } = t.s;
-  const waiting = queue.filter((q) => waits(q, reports.step?.line !== undefined));
+  const { queue } = t.s;
+  const waiting = queue.filter(waits);
   t.set({ queue: [...queue.filter((q) => !waiting.includes(q)), ...waiting] });
 }

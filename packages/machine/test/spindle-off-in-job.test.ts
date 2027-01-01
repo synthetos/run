@@ -27,10 +27,8 @@ async function stoppedAt(line: string, at: string, breakpoints: number[] = []): 
 /** Places where the board holds its queue or moves. */
 const HOLDS: Readonly<Record<string, () => Promise<Harness>>> = {
   'at an M0': () => stoppedAt('M0', 'programStop'),
-  // Run does not know that this board stops at M1: to it the job still runs.
   'at an M1 with the optional stop on': async () => {
-    const h = await stoppedAt('M1', 'running');
-    await h.run(1500);
+    const h = await stoppedAt('M1', 'programStop');
     expect(h.device.snapshot()).toMatchObject({ stat: 3, hold: 6 });
     return h;
   },

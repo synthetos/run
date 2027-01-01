@@ -240,3 +240,21 @@ it.each(['confirmed','pending','expired'])('only reports a saved phone for the c
   expect(read).toHaveBeenCalledWith({partition:'pendant:a',side:'pc'});
   expect(load).not.toHaveBeenCalled();
 });
+it.each([
+  ['https://run.synthetos.com',false],['http://staging.run.synthetos.com',false],
+  ['https://staging.run.synthetos.com:8443',false],['https://staging.run.synthetos.com',true],
+] as const)('takes the direct-page port only on secure staging: %s',async(origin,accepted)=>{
+  await setup(false,origin);
+  vi.stubGlobal('BroadcastChannel',undefined);
+  const receive=globalThis.onmessage as (event:MessageEvent)=>void;
+  const send=(kind:string,port:MessagePort)=>receive(new MessageEvent('message',{data:{kind},ports:[port]}));
+  const machine=new MessageChannel(),page=new MessageChannel();
+  try{
+    send('pendant-port',machine.port1);
+    expect(machine.port1.onmessage).toBeTypeOf('function');
+    send('direct-page',page.port1);
+    expect(typeof page.port1.onmessage==='function').toBe(accepted);
+  }finally{
+    for(const c of [machine,page]){c.port1.close();c.port2.close();}
+  }
+});

@@ -249,12 +249,14 @@ describe('lines of the start itself that wait as Stop job is pressed', () => {
     expect(next.job?.jobFlag ?? 0).toBe(0);
   });
 
-  it('a write of the report setup that waits does not go behind the stop, to be sent after it', async () => {
+  it('a write of the report setup belongs to the connection, not to a press: it waits behind the lines of the stop', async () => {
     const s = await during('after the job flag');
     const line = '{"si":250}';
     const setup = { ...s.reports, phase: 'configuring' as const, step: { kind: 'si' as const, token: 'si', line } as never };
     const report = { token: 'si', purpose: 'report' as const };
     const next = reduce(CONFIG, { ...s, writing: null, expected: [], reports: setup, queue: [report] }, { type: 'intent', at: 0, request: { intent: 'stopJob' } }).state;
-    expect([next.writing, ...next.queue].filter((q) => q?.purpose === 'report')).toEqual([]);
+    expect(next.writing).toMatchObject({ purpose: 'modes' });
+    expect(next.queue.map((q) => q.purpose)).toEqual([...next.queue.slice(0, -1).map(() => expect.stringMatching(/^(?:modes|poll)$/)), 'report']);
+    expect(next.queue.length).toBeGreaterThan(3);
   });
 });

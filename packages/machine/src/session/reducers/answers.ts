@@ -10,6 +10,7 @@ import {
   type SessionState
 } from '../types.ts';
 import { onAnswerBootGate, onAnswerGate, onAnswerJob, onAnswerJobPrep, onAnswerJobRuntime, onAnswerLineMode, onAnswerLiveness, onAnswerModes, onAnswerMotion, onAnswerNormalize, onAnswerPoll, onAnswerProbe, onAnswerProbeZ, onAnswerReadback, onAnswerReading, onAnswerReport, onAnswerRequest, onAnswerSeed, onAnswerSetting, onAnswerSplice, onAnswerVerify, type AnswerMessage } from './answerCases.ts';
+import { dropCheckAnswer } from './checkAnswer.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
@@ -17,19 +18,15 @@ import type { Tx } from './transaction.ts';
 export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: ReducerDeps): void {
   const { r, at } = message;
   const { enterFault, consumeOwed, onAnswer } = deps;
-  if (answerBeforeReset(t)) return; // answers a line from before the reset
-  if (t.s.footerRev === undefined) {
-    t.set({ footerRev: r.footer.rev });
-  } else if (r.footer.rev !== t.s.footerRev && r.footer.rev !== t.s.motion?.footer) {
-    // H77: the answer to the line-mode write carries the new footer (revision 3 in line mode, 2 in character mode).
-    const expect = t.s.rxm.footerExpect;
-    if (expect === null || r.footer.rev !== expect || t.s.rxm.step?.kind !== 'write') {
-      enterFault(t, 'footerRevisionChanged', 'integrity', `the footer revision changed from ${t.s.footerRev} to ${r.footer.rev}: the board was reset or reconfigured`, at);
-      answersStop(t, r, deps);
-      return;
-    }
-    t.set({ footerRev: r.footer.rev, rxm: { ...t.s.rxm, footerExpect: null } });
-    t.emit({ kind: 'log', text: `line mode: the footer is now revision ${r.footer.rev}` });
+  if (answerBeforeReset(t)) {
+    // Answers a line from before the reset, or comes in the 500 ms before a second identification: there the late
+    // answer to the check's `S` is the one it may still give (secondTry.ts), so it is dropped as that answer.
+    dropCheckAnswer(t, r);
+    return;
+  }
+  if (!acceptFooter(t, r, at, enterFault)) {
+    answersStop(t, r, deps);
+    return;
   }
   // Line mode (H76): f[2] is the free line slots, in every answer.
   updateFreeSlots(t, r, deps);
@@ -37,6 +34,7 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
     t.emit({ kind: 'log', text: `an answer to a job that was cut off, dropped: ${r.line.slice(0, 80)}` });
     return;
   }
+  if (dropCheckAnswer(t, r)) return;
   // The board answers lines in order; in line mode it serves control lines (`{...}`) before data lines (G-code),
   // so the answers come as two queues, each in order: data answers (no key but `gc`) match the oldest data line,
   // the rest the oldest control line. Late (timed-out) entries ahead of the match in its queue are lost. The line
@@ -50,7 +48,8 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
   const entry = owed[index] as Expected;
   consumeOwed(t, owed, index, data);
   if (entry.late) return;
-  if (entry.purpose !== 'job') t.cancel('answer');
+  if (entry.purpose !== 'job' && !t.s.expected.some(e => !e.late && e.phonePieceAt !== undefined)) t.cancel('answer');
+  repeatPhoneStop(t, deps);
   onAnswer(t, entry, r, at);
 }
 
@@ -243,4 +242,31 @@ function answerBeforeReset(t: Tx): boolean {
 function updateFreeSlots(t: Tx, r: Response, deps: ReducerDeps): void {
   const { features } = deps;
   if (r.footer.rev === 3 && t.s.job !== null) features.patchJob?.(t, { free: r.footer.field3 });
+}
+
+// After a gap the next piece can start from rest too. Consume this stop's
+// repeat once the last written piece is answered, before the flush. A lost
+// piece already had its repeat: the FAULT at the answer timeout wrote `!`.
+function repeatPhoneStop(t: Tx, deps: ReducerDeps): void {
+  const m = t.s.motion;
+  if (m?.phase !== 'hold' || m.lostAnswer || m.repeatPhoneStop !== t.s.epoch) return;
+  if (t.s.expected.some(e => !e.late && e.phonePieceAt !== undefined) || t.s.writing?.phonePieceAt !== undefined) return;
+  t.set({ motion: { ...m, repeatPhoneStop: undefined } });
+  deps.writeFeedhold(t);
+}
+
+function acceptFooter(t: Tx, r: Response, at: number, enterFault: ReducerDeps['enterFault']): boolean {
+  if (t.s.footerRev === undefined) {
+    t.set({ footerRev: r.footer.rev });
+  } else if (r.footer.rev !== t.s.footerRev && r.footer.rev !== t.s.motion?.footer) {
+    // H77: the answer to the line-mode write carries the new footer (revision 3 in line mode, 2 in character mode).
+    const expect = t.s.rxm.footerExpect;
+    if (expect === null || r.footer.rev !== expect || t.s.rxm.step?.kind !== 'write') {
+      enterFault(t, 'footerRevisionChanged', 'integrity', `the footer revision changed from ${t.s.footerRev} to ${r.footer.rev}: the board was reset or reconfigured`, at);
+      return false;
+    }
+    t.set({ footerRev: r.footer.rev, rxm: { ...t.s.rxm, footerExpect: null } });
+    t.emit({ kind: 'log', text: `line mode: the footer is now revision ${r.footer.rev}` });
+  }
+  return true;
 }

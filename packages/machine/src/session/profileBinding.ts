@@ -1,4 +1,10 @@
+import type { LiftSetting } from './stopLift/types.ts';
 import type { SessionEvent, SessionState } from './types.ts';
+
+/** The choice for the lift after Stop job on this machine and board. */
+export function liftBinding(dispatch: (event: SessionEvent) => void) {
+  return (setting: LiftSetting): void => dispatch({ type: 'liftSetting', ...setting });
+}
 
 interface ProfileSession {
   readonly state: SessionState;

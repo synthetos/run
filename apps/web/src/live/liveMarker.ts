@@ -16,7 +16,8 @@
  * machine from any lifecycle event; `beforeunload` only asks the user to stay
  * while LIVE.
  */
-import { MAX_BOARD_ID_LENGTH, MAX_PREVIOUS_BOARDS, type SnapshotMessage } from '../machine-worker/rpc.ts';
+import { boardIds, isBoardId, MAX_PREVIOUS_BOARDS, type PreviousSessions } from '../machine-worker/previousSessionsRpc.ts';
+import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { DeviceSafetyStore } from './deviceSafety.ts';
 
 export const LIVE_MARKER_KEY = 'liveSession';
@@ -29,29 +30,41 @@ export interface LiveMarker {
 interface Current { readonly key: string; id?: string; readonly since: string; earlier: readonly string[] }
 const current = new WeakMap<DeviceSafetyStore, Current>();
 
-/** The board a marker names, or null: a crash before the board answered, or a marker from an older Run. */
-async function boardOf(store: DeviceSafetyStore, key: string): Promise<string | null> {
+/** A marker that names a board. `settledFor`: the boards settled in a session that began while it was there; none when it makes no sense. */
+interface Marker { readonly row: object; readonly id: string; readonly settledFor: readonly string[] }
+
+/** The marker under `key`, or null when it names no board: a crash before the board answered, or an older Run. */
+async function readMarker(store: DeviceSafetyStore, key: string): Promise<Marker | null> {
   const row = await store.get(key);
-  if (!row || typeof row !== 'object' || !('id' in row) || typeof row.id !== 'string') return null;
-  return row.id.trim() && row.id.length <= MAX_BOARD_ID_LENGTH ? row.id : null;
+  if (!row || typeof row !== 'object') return null;
+  const { id, settledFor } = row as Record<string, unknown>;
+  return isBoardId(id) ? { row, id, settledFor: boardIds(settledFor) ?? [] } : null;
 }
 
 /**
  * The boards of the unfinished sessions: empty with none, null when one of them names no board or cannot be read.
- * One marker per session, never a shared list: two tabs may both be live.
+ * One marker per session, never a shared list: two tabs may both be live. A pair says that every marker of the first
+ * board was there when a session of the second one began that settled its position. No clock is compared.
  */
-export async function previousBoards(store: DeviceSafetyStore): Promise<readonly string[] | null> {
+export async function previousSessions(store: DeviceSafetyStore): Promise<Required<PreviousSessions> | null> {
   try {
     // An older Run's marker names no board. Always read, so a store that cannot be read never counts as empty.
     if (await store.get(LIVE_MARKER_KEY) !== undefined) return null;
-    const ids = new Set<string>();
+    const boards = new Map<string, readonly string[]>();
     for (const key of await store.keys(LIVE_MARKER_KEY)) {
-      const id = await boardOf(store, key);
-      if (id === null) return null;
-      ids.add(id);
+      const marker = await readMarker(store, key);
+      if (marker === null) return null;
+      const { id, settledFor } = marker;
+      boards.set(id, boards.get(id)?.filter((b) => settledFor.includes(b)) ?? settledFor);
     }
-    return ids.size > MAX_PREVIOUS_BOARDS ? null : [...ids];
+    if (boards.size > MAX_PREVIOUS_BOARDS) return null;
+    const pairs = [...boards].flatMap(([marked, by]) => by.map((settled) => [marked, settled] as const));
+    return { previousBoards: [...boards.keys()], settledBoards: pairs.slice(0, MAX_PREVIOUS_BOARDS) };
   } catch { return null; }
+}
+
+export async function previousBoards(store: DeviceSafetyStore): Promise<readonly string[] | null> {
+  return (await previousSessions(store))?.previousBoards ?? null;
 }
 
 export async function beginLiveMarker(store: DeviceSafetyStore, now: Date): Promise<void> {
@@ -74,15 +87,24 @@ export function trackLive(store: DeviceSafetyStore, { identity, notices }: Pick<
 
 /**
  * Home, Set position or "Position is right" answers for this board's earlier sessions, and for one that names no
- * board (SAFETY §4.6). Nothing else removes an earlier marker, and another board's stays.
+ * board (SAFETY §4.6). Nothing else removes an earlier marker. Another board's stays and remembers that this board was
+ * settled: it no longer counts for this board, and still does for every other one. Only markers from before this
+ * session are touched.
  */
 async function settleEarlier(store: DeviceSafetyStore, session: Current): Promise<void> {
   const keys = session.earlier;
   session.earlier = [];
   for (const key of keys) {
-    const id = await boardOf(store, key);
-    if (id === null || id === session.id) await store.delete(key);
+    const marker = await readMarker(store, key);
+    if (marker === null || marker.id === session.id) await store.delete(key);
+    else await settleFor(store, key, marker, session.id).catch(() => undefined);
   }
+}
+
+/** A mark that cannot be written leaves the marker counting, and so does the oldest one when the row is full. */
+async function settleFor(store: DeviceSafetyStore, key: string, { row, settledFor }: Marker, board: string | undefined): Promise<void> {
+  if (!isBoardId(board) || settledFor.includes(board)) return;
+  await store.set(key, { ...row, settledFor: [...settledFor, board].slice(-MAX_PREVIOUS_BOARDS) });
 }
 
 export async function markLive(store: DeviceSafetyStore, now: Date): Promise<void> {

@@ -10,7 +10,8 @@ export interface HostRole {
   readonly invalidReason: string;
   createSession(options: MachineSessionOptions): SessionExecutor;
   parse(data: unknown): MachineRequest | null;
-  intent(session: SessionExecutor, request: WindowIntent): Decision;
+  /** `press`: Stop job only, the press it came from (stopPress.ts). */
+  intent(session: SessionExecutor, request: WindowIntent, press?: string): Decision;
   extra(request: MachineRequest, session: SessionExecutor, locked: (kind: 'motion' | 'job') => MachineReply | null): MachineReply | Promise<MachineReply> | null;
   settingReason(flash: FlashService, session: SessionExecutor): string | null;
   openReason(request: Extract<MachineRequest, { kind: 'open' }>): string | null;

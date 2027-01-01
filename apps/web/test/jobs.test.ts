@@ -133,7 +133,7 @@ describe('T-S117: the Phase 3 controls', () => {
     expect(html).toContain('data-action="skip-line"');
     const none = live(snap()).model;
     expect(renderToString(h(JobStopCard, { model: none }))).toBe('');
-    const bp = live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'breakpoint', startedAt: 0, message: 'Stopped at breakpoint · line 8' }) })).model;
+    const bp = live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'breakpoint', startedAt: 0, message: 'Stopped at breakpoint · before line 8' }) })).model;
     expect(renderToString(h(JobStopCard, { model: bp }))).toContain('data-safety="W43"');
   });
 });

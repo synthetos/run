@@ -97,7 +97,7 @@ function recordHomeFailure(t: MotionTx, at: number): boolean {
 /**
  * A manual position can resolve a position check. Only completed switch searches establish homing.
  */
-export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, at: number): void {
+export function onPositionRead(t: MotionTx, then: Exclude<FollowUp, 'typedCheck' | 'lift'>, at: number): void {
   const s = t.s;
   if (then === 'homed' && recordHomeFailure(t, at)) return;
   if (then === 'homed' && s.motion?.axes) noteHomed(t, s.motion.axes);
