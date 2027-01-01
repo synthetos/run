@@ -90,7 +90,7 @@ type OpenRequest =Extract<MachineRequest, { kind: 'open' }>;
 export class MachineWorkerCore {
   readonly #coordinates = coordinates();
   readonly #homes = new HomeRecords();
-  readonly #jobs = new JobRecords();
+  readonly #jobs: JobRecords;
   readonly #zeros = new ZeroRecords();
   readonly #start: JobStart;
   readonly #source: TransportSource;
@@ -134,6 +134,7 @@ export class MachineWorkerCore {
     this.#release = release;
     this.#approval = approval;
     this.#clock = clock;
+    this.#jobs = new JobRecords(undefined, clock);
     this.#start = new JobStart(this.#jobs, clock);
     this.#platform = platform;
     // The connect-time report configuration can persist settings without a page request.

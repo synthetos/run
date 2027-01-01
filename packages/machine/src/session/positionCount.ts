@@ -16,10 +16,12 @@
  * Kept over connections of this page; the browser keeps the zeros per board (zeroRecord). Pure functions over the
  * reducer's transition.
  */
+import { foundAtRest } from './cutJob.ts';
 import { homeRecordKey } from './homedAxes.ts';
-import type { LiveState, OpenZeros, PositionCount, ZeroRecord } from './liveState.ts';
+import type { LiveState, OpenZeros, PositionCount, RestNote, ZeroRecord } from './liveState.ts';
 import type { JogAxis } from './jogFeed.ts';
 import { ZERO_AXES, afterHand, afterHoming, cleared, marked, opened } from './openZeros.ts';
+import { keptNote } from './restNote.ts';
 import type { FaultCause, SessionState } from './types.ts';
 
 interface CountTx {
@@ -127,6 +129,7 @@ export function runningTimeRead(t: CountTx, value: unknown, at: number): void {
     ...known, up, at, epoch: t.s.epoch, check, look: undefined,
     zeros: verdict === 'restarted' ? restarted(known.zeros) : known.zeros, frame: verdict === 'same' ? known.frame : [],
   } });
+  if (verdict === 'same' && check === undefined) foundAtRest(t);
 }
 
 /** The answer after a silence on this connection. True when the board restarted in it; else nothing was lost. */
@@ -143,10 +146,21 @@ function compare(s: SessionState, up: number | undefined, at: number): Verdict {
   // Boards without an id cannot be told apart.
   const verdict = here || last.id?.trim() ? byRunningTime(last, up, at) : 'unknown';
   if (verdict !== 'unknown') return verdict;
-  return here && s.live.xyzAt !== undefined && !atZero(s.live.mpo) ? 'same' : 'unknown';
+  if (here && s.live.xyzAt !== undefined && !atZero(s.live.mpo)) return 'same';
+  return last.up === undefined ? sinceNote(keptNote(s), up, at) : 'unknown';
 }
 
-function byRunningTime(last: PositionCount, up: number | undefined, at: number): Verdict {
+/**
+ * An earlier page's look, on a page that has none of its own. The time between the two comes from the computer's
+ * clock, which may have been set since: only a shorter running time shows a restart.
+ */
+function sinceNote(note: RestNote | null, up: number | undefined, at: number): Verdict {
+  if (note === null || up === undefined) return 'unknown';
+  if (up < Math.floor(note.up) && note.up <= WRAP_S) return 'restarted';
+  return byRunningTime(note, up, at) === 'same' ? 'same' : 'unknown';
+}
+
+function byRunningTime(last: Pick<PositionCount, 'up' | 'at'>,up: number | undefined, at: number): Verdict {
   if (up === undefined || last.up === undefined || last.up > WRAP_S) return 'unknown';
   const away = (at - (last.at as number)) / 1000;
   const slack = MARGIN_S + DRIFT * away;
