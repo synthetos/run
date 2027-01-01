@@ -1,10 +1,9 @@
 /** @jsxImportSource preact */
 import { useState } from 'preact/hooks';
-import { numberInput } from '../../numberField.ts';
 import { numberWords } from '../../../settings/units.ts';
 import { Microsteps } from './Microsteps.tsx';
 import { CustomDrive } from './CustomDrive.tsx';
-import { customMotors, motorTravel } from './scaling.ts';
+import { motorTravel } from './scaling.ts';
 import { AxisPanel } from './AxisPanel.tsx';
 import { setAxis, takeAway } from './changes.ts';
 import { drives, travelPerTurn } from './drives.ts';
@@ -21,7 +20,7 @@ function Fine({editor,motor,close}: Props & {close:()=>void}) {
   const rows = ['direction','micro','angle','power'] as const;
   return <>
     {rows.map(role=>{
-      if(customMotors() && board.driver && motor.keys.angle && motor.keys.micro) {
+      if(board.driver && motor.keys.angle && motor.keys.micro) {
         if(role==='angle')return null;
         if(role==='micro')return <Microsteps key={motor.id} {...{editor,motor}}/>;
       }
@@ -43,21 +42,16 @@ function Fine({editor,motor,close}: Props & {close:()=>void}) {
   </>;
 }
 
-function Drive({editor,axis,token}: {editor:Editor;axis:Axis;token:string}) {
-  const [pitch,setPitch] = useState<number>(drives.pitch);
+function Gear({editor,axis,token}: {editor:Editor;axis:Axis;token:string}) {
   const travel = editor.values[token];
-  const belt = !axis.turns && drives.teeth.some(t=>t*pitch===travel);
-  const pick = (value:number|null,text:string) => <button type="button" key={text} aria-pressed={value===travel}
-    disabled={value===null || !editor.editable(token)} onClick={()=>value!==null && editor.change({[token]:value})}>{text}</button>;
   return <>
-    {typeof travel==='number' && (axis.turns||!editor.inches) && <TurnPicture {...{axis,travel,belt}}/>}
-    {axis.turns ? <div class="bs-drive">Gear {drives.ratios.map(ratio=>pick(travelPerTurn({kind:'gear',ratio}),ratio+' : 1'))}</div> :
-      !editor.inches && <>
-        <div class="bs-drive"><span>Screw</span>{drives.screws.map(n=>pick(n,String(n)))} mm</div>
-        <div class="bs-drive"><span>Belt</span>{drives.teeth.map(teeth=>pick(travelPerTurn({kind:'belt',pitch,teeth}),String(teeth)))}
-          teeth of <input aria-label="Belt pitch" disabled={!editor.editable(token)}
-            {...numberInput({value:pitch,save:n=>{if(n<=0)return false;setPitch(n);return true;}})} type="text" inputmode="decimal"/> mm</div>
-      </>}
+    {typeof travel==='number' && <TurnPicture axis={axis} travel={travel} belt={false}/>}
+    <div class="bs-drive">Gear {drives.ratios.map(ratio=>{
+      const value=travelPerTurn({kind:'gear',ratio});
+      return <button type="button" key={ratio} aria-pressed={value===travel}
+        disabled={value===null || !editor.editable(token)}
+        onClick={()=>value!==null && editor.change({[token]:value})}>{ratio} : 1</button>;
+    })}</div>
   </>;
 }
 
@@ -86,14 +80,14 @@ function Main({editor,motor,axis}: Props & {axis:Axis|undefined}) {
     {odd && typeof otherTravel==='number' && token && <p class="bs-match">{odd.name} · {numberWords(otherTravel)} {unit} per turn. <button type="button"
       disabled={!editor.editable(token)} onClick={()=>editor.change({[token]:otherTravel})}>Use the same</button></p>}
     {axis && token && <><h3>One turn of the motor</h3><NumberEntry {...{editor,token,unit,previousUnit}} label="Travel for one turn"/>
-      {customMotors() && !axis.turns ? <CustomDrive key={token} {...{editor,axis,token}}/> : <Drive {...{editor,axis,token}}/>}</>}
+      {!axis.turns ? <CustomDrive key={token} {...{editor,axis,token}}/> : <Gear {...{editor,axis,token}}/>}</>}
   </>;
 }
 
 function displayEditor(editor:Editor) {
   const {board,inches,read,values,view}=editor;
   const unit=view.readout.settingsUnit;
-  if (!customMotors() || unit==null || (unit===1 && !inches)) return editor;
+  if (unit==null || (unit===1 && !inches)) return editor;
   const original=motorTravel(board,read,unit,inches);
   const current=motorTravel(board,values,unit,inches);
   const pending=motorTravel(board,values,1,inches);

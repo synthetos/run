@@ -2,11 +2,6 @@ import { travelPerTurn } from './drives.ts';
 import { stepsPerUnit } from '../../../boardFacts.ts';
 import type { Axis, Motor, Values, SetupBoard, Driver } from './types.ts';
 
-export function customMotors() {
-  return typeof location !== 'undefined' &&
-    ['staging.run.synthetos.com','localhost','127.0.0.1','[::1]'].includes(location.hostname);
-}
-
 export function screwTravel(pick:number, inches:boolean) {
   return inches ? 1/pick : pick;
 }

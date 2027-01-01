@@ -1,9 +1,9 @@
-import { beforeEach,expect,it,vi } from 'vitest';
+import { beforeEach,expect,it } from 'vitest';
 import {boardView} from './boardViews.ts';
 import {clearDraft,stepsPerUnit} from '../src/workspace/boardFacts.ts';
 import {setupFor} from '../src/workspace/views/board/setup/editor.ts';
 import {describeChange} from '../src/workspace/views/board/setup/words.ts';
-import {beltTravel, rememberOutside, motorTravel, customMotors, axisLimit, externalSteps, speedLimit, screwTravel} from '../src/workspace/views/board/setup/scaling.ts';
+import {beltTravel, rememberOutside, motorTravel, axisLimit, externalSteps, speedLimit, screwTravel} from '../src/workspace/views/board/setup/scaling.ts';
 import {travelPerTurn} from '../src/workspace/views/board/setup/drives.ts';
 
 const settings={'1ma':0,'1sa':1.8,'1mi':8,'1tr':1.25,'1pm':2,xam:1,xvm:800};
@@ -75,13 +75,6 @@ it('reads five turns per inch as 0.2 in, without enabling a length write in G20'
  expect(screwTravel(5,inch.inches)).toBe(inch.values['1tr']);
  expect(inch.editable('1tr')).toBe(false);
  expect(inch.change({'1tr':0.5})).toBe(false);
-});
-
-it('never exposes custom controls on the production host',()=>{
- for(const [hostname,allowed] of [['run.synthetos.com',false],['staging.run.synthetos.com',true],['staging.run.synthetos.com.example',false]] as const){
-   vi.stubGlobal('location',{hostname});
-   try { expect(customMotors()).toBe(allowed); } finally { vi.unstubAllGlobals(); }
- }
 });
 
 it('converts a cached millimetre reading for display after G20 without relabelling rotary travel',()=>{
