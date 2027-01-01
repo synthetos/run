@@ -180,3 +180,21 @@ it('renders only twenty further findings for 2,081 blocks', () => {
   expect(html).not.toContain('Line 22 ·');
   expect(html).toContain('<p>and 2 060 more</p>');
 });
+
+it('uses the matching blocked report, including its zero remedy, and ignores another file', () => {
+  const file = analyseBytes(new TextEncoder().encode('G21 G90\nG0 Z10\nG999\n'), {dialect:'tinyg-en',mode:'full'}).result;
+  const screen = (hash:string) => renderToString(h(CheckCard, {result:file, travel:null, onView:()=>{},
+    job:{hash,phase:'blocked',report:{blocked:true,travel:{block:{lowerZero:true}},counts:{block:1},
+      blocks:[{line:2,message:'Z zero is too high.'}]}} as never}));
+  expect(screen(file.hash)).toContain('Line 2 stops this file');
+  expect(screen(file.hash)).toContain('Go to Zero');
+  expect(screen('different')).toContain('Line 3 stops this file');
+  expect(screen('different')).not.toContain('Go to Zero');
+});
+
+it('keeps the warning sign with each warning beneath a refusal', () => {
+  const file = analyseBytes(new TextEncoder().encode('G21 G90\nG1 X1 F200\nG0 Z-2\nG999\n'), {dialect:'tinyg-en',mode:'full'}).result;
+  const html = renderToString(h(CheckCard,{result:file,travel:null,onView:()=>{}}));
+  expect(file.summary.warnings!.length).toBeGreaterThan(0);
+  expect(html.match(/class="check-icon"/g)).toHaveLength(file.summary.warnings!.length);
+});

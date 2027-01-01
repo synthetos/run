@@ -114,7 +114,10 @@ function picker({ actions, disabled, result, setNote, hidden }: PickerProps): Co
       ...on('onChange', actions.onFile, () => (e: Event) => {
         const input = e.currentTarget as HTMLInputElement;
         const file = input.files?.[0];
-        if (file !== undefined) openFrom(file, { kind: 'picker' }, setNote);
+        if (file !== undefined) {
+          jobStep.value = 'file';
+          openFrom(file, { kind: 'picker' }, setNote);
+        }
         input.value = '';
       }),
     }),

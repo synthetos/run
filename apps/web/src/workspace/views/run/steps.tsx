@@ -112,7 +112,7 @@ function checkAction(step: string, result: PreviewResult | null, active: boolean
 
 function openAnother(primary: boolean) {
   return h('button', { type: 'button', class: primary ? 'primary' : 'small', 'data-action':'open-another', onClick: () => {
-    jobStep.value = 'file';
+    if (jobStep.value !== 'check') jobStep.value = 'file';
     document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
   } }, 'Open another file');
 }

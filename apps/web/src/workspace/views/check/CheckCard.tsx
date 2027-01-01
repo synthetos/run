@@ -55,7 +55,7 @@ export function CheckCard(props: Props) {
   const [tab, select] = useState<typeof pages[number]>('Summary');
   const page = advanced || moreOpen('check') ? tab : 'Summary';
   const { tools, result } = props;
-  if (blockedFile(result)) return <BlockedFile result={result}/>;
+  if (blockedFile(result)) return <BlockedFile result={result} job={props.job ?? null}/>;
   const color = (tool: number | null) => {
     const slot = tools?.entries.find(e => e.number === tool)?.slot;
     return slot === undefined ? 'var(--carve-cut)' : rgb(tools?.palette[slot]);
