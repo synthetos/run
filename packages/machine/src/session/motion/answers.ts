@@ -2,6 +2,7 @@ import { phoneAnswer } from './phoneQueue.ts';
 import { CLEAR_LINE, CLEAR_TEMP_OFFSET_LINE } from '../motionLines.ts';
 import { onClearAnswered } from '../alarmRestore.ts';
 import { motionRefusal } from '../limitHit.ts';
+import { zeroNotTaken } from '../positionCount.ts';
 import { onLiftAnswer } from '../stopLift/sequence.ts';
 import type { MotionCtx, PendingRead } from '../types.ts';
 import { type MotionTx } from './contract.ts';
@@ -65,6 +66,7 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
 function endRefused(t: MotionTx, ctx: MotionCtx, text: string, at: number): void {
   t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
   t.cancel('motion');
+  zeroNotTaken(t, ctx.before);
   // Nobody pressed the G92.1 after a stopped job: "G92 on" stays shown, and that is enough.
   if (!ctx.afterStop) changeNotice(t, 'refused', text, at);
   if (ctx.op === 'home') readBack(t, ['hom', 'home']);

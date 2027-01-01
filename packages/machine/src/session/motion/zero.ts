@@ -10,11 +10,13 @@ import {
   tempOffsetLine,
   toZeroLine
 } from '../motionLines.ts';
+import { zeroSentUnderG92 } from '../positionCount.ts';
 import { zeroRefusal, zeroSystem } from '../toolZero.ts';
 import type { SessionIntent, SessionState } from '../types.ts';
 import { goBlock } from '../zeroBlock.ts';
 import { type MotionTx } from './contract.ts';
-import { clearMotionNotice, newCtx, queueLine, requestPoll, startChange, tick } from './effects.ts';
+import { mayHaveG92 } from './clearFirst.ts';
+import { clearMotionNotice, newCtx, queueLine, requestPoll, setMotion, startChange, tick } from './effects.ts';
 import { ALLOWED, LETTER, TOOL_CHANGE_ZERO } from './limits.ts';
 import { deny, machineZ, precondition, validAxisList } from './model.ts';
 
@@ -58,7 +60,17 @@ export function onSetWorkZero(t: MotionTx, request: Extract<SessionIntent, { rea
   if (system === null) return deny('The active work coordinate system is not known (or is G53).', 'Select G54 to G59 first.');
   // G10 L20 in the ACTIVE system (at a tool change the one the file goes on in, toolZero.ts), saved on the controller
   // (C16); then its offsets are read back. A G92 on the board goes first (clearFirst.ts).
-  return startChange(t, 'setZero', setZeroLine(request.axes.map((a) => LETTER[a]), system), 'setWorkZero', request.axes);
+  startChange(t, 'setZero', setZeroLine(request.axes.map((a) => LETTER[a]), system), 'setWorkZero', request.axes);
+  noteShift(t, { system, axes: request.axes });
+  return ALLOWED;
+}
+
+/** At a tool change under a G92 the zero is right for this job only (zeroUnderG92.ts). Kept before its line goes out. */
+function noteShift(t: MotionTx, zero: { readonly system: number; readonly axes: readonly string[] }): void {
+  const { job, values, positionCount } = t.s;
+  if (job?.phase !== 'toolChange' || !mayHaveG92(values['g92'], job)) return;
+  setMotion(t, { before: { shifted: positionCount.shifted } });
+  zeroSentUnderG92(t, zero);
 }
 
 export function onTempOffset(t: MotionTx, request: Extract<SessionIntent, { readonly intent: 'tempOffset' }>, s: SessionState): Decision {

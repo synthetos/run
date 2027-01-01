@@ -1,3 +1,4 @@
+import type { Shifted } from './liveState.ts';
 import type { ReadValue } from './readTypes.ts';
 
 export type JogAxis = 'x' | 'y' | 'z' | 'a';
@@ -27,6 +28,8 @@ export interface JogContext {
   readonly clearFirst?: 'due' | 'done';
   /** `change`: the `G92.1` once a job was stopped. Nobody pressed it. */
   readonly afterStop?: true;
+  /** `change`, a Set zero under a G92: what was kept before it, should the board not take it (shiftedZeros.ts). */
+  readonly before?: { readonly shifted: Shifted };
 }
 
 export type JogIntent =

@@ -18,7 +18,7 @@
  * (zeroRecord). Pure functions over the reducer's transition.
  */
 import { homeRecordKey } from './homedAxes.ts';
-import type { LiveState, OpenZeros, PositionCount, RunningTime, ZeroRecord } from './liveState.ts';
+import type { LiveState, OpenZeros, PositionCount, RunningTime, Shifted, ZeroRecord } from './liveState.ts';
 import type { JogAxis } from './jogFeed.ts';
 import { ZERO_AXES, afterHand, afterHoming, cleared, marked, opened } from './openZeros.ts';
 import { shiftedWith, underG92 } from './shiftedZeros.ts';
@@ -235,21 +235,25 @@ export function jumpedToZero(t: CountTx): boolean {
   return false;
 }
 
-/** A zero was sent while the board may have a G92. Until it is read back, which one is not known; the read may never come. */
-export function zeroSentUnderG92(t: CountTx, { system, axes }: { readonly system: number; readonly axes: readonly string[] }): void {
-  patch(t, { shifted: shiftedWith(t.s.positionCount.shifted ?? {}, system, axes, { x: null, y: null, z: null }) });
+/** A zero goes out while the board may have a G92. Its answer and its read-back may never come. */
+export function zeroSentUnderG92(t: CountTx, zero: { readonly system: number; readonly axes: readonly string[] }): void {
+  patch(t, { shifted: shiftedWith(t.s.positionCount.shifted, zero, zero.axes) });
+}
+
+/** It was refused, or not sent after all: what was kept before it counts again. */
+export function zeroNotTaken(t: CountTx, before: { readonly shifted: Shifted } | undefined): void {
+  if (before !== undefined) patch(t, { shifted: before.shifted });
 }
 
 /** A work zero was set on these axes of `system` and read back. */
 export function workZeroSet(t: CountTx, { system, axes }: { readonly system: number; readonly axes: readonly string[] }): void {
   const { zeros, frame, switchZeros, shifted } = t.s.positionCount;
-  const shift = underG92(t.s, axes);
+  const under = underG92(t.s, axes);
   // After a restart its G92 is gone: homing does not bring back a zero that was set under one.
-  const onSwitch = frame.filter((axis) => axes.includes(axis) && shift[axis] === undefined);
-  const kept = shiftedWith(shifted ?? {}, system, axes, shift);
+  const onSwitch = frame.filter((axis) => axes.includes(axis) && !under.includes(axis));
   patch(t, {
     zeros: cleared(zeros, system, axes), switchZeros: marked(cleared(switchZeros, system, axes), system, onSwitch),
-    shifted: Object.keys(kept).length > 0 ? kept : undefined,
+    shifted: shiftedWith(shifted, { system, axes }, under),
   });
 }
 

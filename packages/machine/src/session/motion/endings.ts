@@ -16,9 +16,9 @@ import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeExpectation } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx } from '../types.ts';
-import { setByHand, zeroSentUnderG92 } from '../positionCount.ts';
+import { setByHand } from '../positionCount.ts';
 import { forgetWorkZeros } from '../workZeros.ts';
-import { clearsAfterStop, mayHaveG92, temporary } from './clearFirst.ts';
+import { clearsAfterStop, temporary } from './clearFirst.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, dropPolls, message, queueLine, readBack, setMotion, startChange } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
@@ -143,12 +143,6 @@ function setHere(t: MotionTx, axes: readonly JogAxis[]): void {
   forgetWorkZeros(t, axes);
 }
 
-function zeroSent(t: MotionTx, system: number, axes: readonly JogAxis[]): void {
-  noteZeroed(t, system);
-  const { job, values } = t.s;
-  if (job?.phase === 'toolChange' && mayHaveG92(values['g92'], job)) zeroSentUnderG92(t, { system, axes });
-}
-
 /** The change was sent and not refused, or may have been sent: read back what it changed. */
 function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const change = ctx.change as ChangeKind;
@@ -158,7 +152,7 @@ function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const system = change === 'setZero' ? zeroedSystem(ctx.line as string) : null;
   // The reported position and `ofs` show a zero in the active system only (another one: at a tool change, toolZero.ts).
   const elsewhere = system !== null && system !== activeSystem(t.s);
-  if (system !== null) zeroSent(t, system, axes);
+  if (system !== null) noteZeroed(t, system);
   const receipt = beginReceipt(t, tokens, doneText(ctx), at);
   if (stopped && !stopAnswered(t, ctx)) return failReceipt(t, receipt, at);
   readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {

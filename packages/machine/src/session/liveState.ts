@@ -108,9 +108,12 @@ export type SettledBoards = readonly (readonly [marked: string, settled: string]
 export type ByZero<T> = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, T>>>>>;
 /**
  * The saved work zeros that may stand somewhere else now, and why: the board restarted, or the position was in doubt
- * and no restart was seen; or it was set under a G92 that does not stand any more (zeroUnderG92.ts).
+ * and no restart was seen; or it was set under a G92, in a job that has ended (zeroUnderG92.ts).
  */
 export type OpenZeros = ByZero<'restart' | 'doubt' | 'g92'>;
+
+/** The zeros that were set under a G92 on their axis, or may have been (zeroUnderG92.ts). */
+export type Shifted = ByZero<true> | undefined;
 
 /** The board had been on for `up` seconds at `at`, ms of the session's clock. */
 export interface RunningTime { readonly up: number; readonly at: number }
@@ -119,8 +122,7 @@ interface ZeroState {
   readonly zeros: OpenZeros;
   /** Those that were set while their axis was homed by its switch. */
   readonly switchZeros: ByZero<true>;
-  /** Those that were set under a G92 on their axis, with that G92 in mm; null: not known (zeroUnderG92.ts). */
-  readonly shifted?: ByZero<number | null> | undefined;
+  readonly shifted?: Shifted;
   /** The axes the board now counts from their switches. */
   readonly frame: readonly ZeroAxis[];
 }

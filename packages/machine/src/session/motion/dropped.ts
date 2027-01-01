@@ -7,6 +7,7 @@
  * way a refused line ends it, so only its closing line goes out, once the board is at rest (SAFETY §4.5b).
  */
 import { TYPED_TEXT, typedNotice } from '../typedNotice.ts';
+import { zeroNotTaken } from '../positionCount.ts';
 import { NOT_VERIFIED } from '../remainingMove.ts';
 import { afterHold } from '../typedPieces.ts';
 import { PLAIN_UNSENT, unsentText, type UnsentWords } from '../unanswered.ts';
@@ -96,6 +97,7 @@ function endUnsent(t: MotionTx, ctx: MotionCtx, at: number, text: string): void 
   t.cancel('motion');
   if (ctx.op === 'typed') return typedNotice(t, { kind: 'refused', unsent: true, line: (ctx.typed as TypedMoveCtx).line, text, at });
   if (ctx.op === 'jog' || ctx.op === 'goToZero') return unsentMessage(t, text, at);
+  zeroNotTaken(t, ctx.before);
   t.set({ notices: { ...t.s.notices, change: { kind: 'refused', unsent: true, text, at } } });
   if (ctx.op === 'home') readBack(t, ['hom', 'home']);
 }
