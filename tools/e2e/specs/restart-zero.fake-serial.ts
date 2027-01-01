@@ -96,7 +96,7 @@ for (const level of ['simple', 'advanced'] as const) {
 test('a file with two systems: the one still to be zeroed is selected first, one blue button at a time', async ({ page }) => {
   test.setTimeout(90_000);
   const worker = await restarted(page, 'simple');
-  await openFile(page, worker, `${SQUARE.replace('M30', 'G55')}\nG1 Z-1 F200\nG1 X20 F900\nG0 Z5\nM30`);
+  await openFile(page, worker, `${SQUARE.replace('M30', 'G55')}\nG0 X0 Y0\nG1 Z-1 F200\nG1 X20 F900\nG0 Z5\nM30`);
   await step(page, 'zero').click();
   const select = page.locator('[data-action="zero-select"]');
   const next = page.locator('[data-action="job-step-next"]');
