@@ -60,6 +60,13 @@ for (const [name, tool, question] of [['unnamed', '', 'Which tool is in the spin
     await fits(page, '.check-card');
     await shots(page, `check-${name}`);
     const pick = summary.getByRole('combobox', { name: 'Tool in the spindle' });
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (process.env['WRAP_SHOTS'] && name === 't0') {
+      await summary.screenshot({ path: process.env['WRAP_SHOTS'] + '/pick.png' });
+    }
+    expect.soft((await pick.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+    await page.setViewportSize(desktop);
     await pick.selectOption('1');
     await expect(verdict).toHaveText('Tool in the spindle');
     await expect(pick).toHaveValue('1');

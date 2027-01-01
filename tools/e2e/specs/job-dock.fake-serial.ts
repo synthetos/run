@@ -209,3 +209,40 @@ test('ending a job while dragging leaves the everyday dock height alone', async 
   await page.mouse.up();
   await expect.poll(height).toBe(120);
 });
+
+test('two lines of operation name leave Next visible while cutting and paused', async ({ page }) => {
+  await ownTools(page);
+  const worker = await connect(page);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await open(page, zigzag(100, ['T2 M6', 'G1 X2 F800'], ['T1 M6', '(Operation: Pocket around the outside of the mounting plate)']));
+  await start(page);
+  await expect(page.locator('.run-operation')).toContainText('Pocket');
+  for (const state of ['running', 'paused']) {
+    if (state === 'paused') await page.locator('[data-region=machine-strip] [data-safety=W2]').click();
+    await expect.poll(() => phase(worker)).toBe(state);
+    for (const height of [700, 800, 801, 900]) {
+      await page.setViewportSize({ width: 1280, height });
+      const panel = page.locator('.job-panel-scroll');
+      await expect(panel.locator('.job-facts dt')).toHaveText(['Tool', 'Next']);
+      const size = await panel.evaluate(async el => {
+        await document.fonts.ready;
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        const op = el.querySelector('.run-operation')!;
+        return {
+          lines: Math.round(op.getBoundingClientRect().height / parseFloat(getComputedStyle(op).lineHeight)),
+          overflow: el.scrollHeight - el.clientHeight,
+          spare: el.getBoundingClientRect().bottom - el.querySelector('.run-data .job-facts')!.getBoundingClientRect().bottom,
+        };
+      });
+      const label = state + '-' + height;
+      if (process.env['WRAP_SHOTS'] && state === 'paused' && [700, 801].includes(height)) {
+        await panel.screenshot({ path: process.env['WRAP_SHOTS'] + '/' + label + '.png' });
+      }
+      if (process.env['MEASURE_JOB']) console.log(label, size);
+      expect.soft(size.lines, label).toBe(2);
+      expect.soft(size.overflow, label).toBe(0);
+      expect.soft(size.spare, label).toBeGreaterThanOrEqual(0);
+    }
+  }
+});
