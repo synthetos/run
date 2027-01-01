@@ -1,5 +1,5 @@
 import type { SettingsFile } from '@synthetos/schema';
-import { axis, axisModes, modes, motorKeys, power, spindleKeys } from '../roles/tinyg.ts';
+import { axis, axisModes, modes, motorKeys, power, shortNames, shortValues, spindleKeys } from '../roles/tinyg.ts';
 import type { Input, Motor, SetupBoard } from '../types.ts';
 
 function motor(n: number, x: number): Motor {
@@ -24,7 +24,7 @@ export function v8Setup(defs: SettingsFile): SetupBoard | undefined {
   if (defs.dialect !== 'tinyg-en') return undefined;
   const contact = defs.probeContact?.token;
   return {
-    id: 'tinyg-v8@8', power, modes, axisModes,
+    id: 'tinyg-v8@8', power, modes, axisModes, shortNames, shortValues,
     motors: [motor(4,-32), motor(3,-10.6), motor(2,10.8), motor(1,32.4)],
     axes: [axis('X',0), axis('Y',1), axis('Z',2), axis('A',3,true)],
     inputs: inputs(defs), ...(contact && { probeContact: contact }),

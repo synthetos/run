@@ -35,6 +35,8 @@ interface Spindle extends Place {
 }
 
 export interface SetupBoard {
+  readonly shortNames: Readonly<Record<string, string>>;
+  readonly shortValues: Readonly<Record<string, Readonly<Record<number, string>>>>;
   readonly id: string;
   readonly motors: readonly Motor[];
   readonly inputs: readonly Input[];
