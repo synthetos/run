@@ -13,7 +13,7 @@ export const ZERO_AXES: readonly ZeroAxis[] = Object.freeze(['x', 'y', 'z', 'a']
 export const SYSTEMS: readonly number[] = Object.freeze([1, 2, 3, 4, 5, 6]);
 
 /** Each zero as `change` leaves it; undefined: nothing is kept for it. */
-function mapped<T>(zeros: ByZero<T>, change: (now: T | undefined, axis: ZeroAxis, system: number) => T | undefined): ByZero<T> {
+export function mapped<T>(zeros: ByZero<T>, change: (now: T | undefined, axis: ZeroAxis, system: number) => T | undefined): ByZero<T> {
   const out: Record<number, Partial<Record<ZeroAxis, T>>> = {};
   for (const system of SYSTEMS) {
     const kept: Partial<Record<ZeroAxis, T>> = {};
@@ -56,8 +56,10 @@ export function afterHand(switchZeros: ByZero<true>, zeros: OpenZeros, axes: rea
  * was inhibited, and the later look counts.
  */
 export function mergedRecords(own: ZeroRecord, stored: ZeroRecord): ZeroRecord {
+  const shifted = mapped(stored.shifted ?? {}, (now, axis, system) => own.shifted?.[system]?.[axis] ?? now);
   const inhibited = [...new Set([...(own.inhibited ?? []), ...(stored.inhibited ?? [])])];
   return {
+    ...(Object.keys(shifted).length > 0 ? { shifted } : {}),
     ...(inhibited.length > 0 ? { inhibited } : {}),
     zeros: mapped(stored.zeros, (now, axis, system) => (now === 'restart' ? now : own.zeros[system]?.[axis] ?? now)),
     switchZeros: mapped(stored.switchZeros, (now, axis, system) => now && own.switchZeros[system]?.[axis]),

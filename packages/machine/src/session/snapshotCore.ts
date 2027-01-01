@@ -14,6 +14,7 @@ import { missingSwitchAxes, rotaryAvailable, rotaryMode } from './homedAxes.ts';
 import { axisMode } from './inhibitedAxes.ts';
 import { boardModesText } from './boardModes.ts';
 import { countView, type CountView } from './zeroBlock.ts';
+import { zeroNotices } from './zeroUnderG92.ts';
 import { OVERLAYS, type Overlay } from '@synthetos/safety';
 import { PROBE_STEPS, type FooterRev } from '@synthetos/protocol';
 import type { TransportInfo } from '../transport.ts';
@@ -236,7 +237,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
     fault: state.fault === null ? null : { ...state.fault, detail: cap(stopText(state, state.fault.detail)) },
     ackVerifying: state.ackVerify !== null,
     blocked: state.blocked === null ? null : { expected: cap(state.blocked.expected), reported: state.blocked.reported === null ? null : cap(state.blocked.reported) },
-    notices: stopNotices(state),
+    notices: zeroNotices(state, stopNotices(state)),
     xoff: state.xoff,
     lastAckAt: state.lastAckAt ?? null,
     stale: state.stale === null || !overlays.includes('STALE') ? null : { silentForMs: state.stale.silentForMs },

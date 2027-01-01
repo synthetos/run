@@ -2,10 +2,12 @@ import { type Decision, type Intent } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { restartDwellWait } from '../dwell.ts';
 import {
-  CLEAR_LINE
+  CLEAR_LINE,
+  CLEAR_TEMP_OFFSET_LINE
 } from '../motionLines.ts';
 import { added } from '../stopFirst.ts';
 import type { ChangeKind, FollowUp, JogAxis, MotionCtx, PendingRead, SessionBase, SessionNotices, SessionState } from '../types.ts';
+import { clearsFirst } from './clearFirst.ts';
 import { type MotionTx } from './contract.ts';
 import { ALLOWED, MOTION_LIMITS, POLL_TOKENS } from './limits.ts';
 import { dialect } from './model.ts';
@@ -112,12 +114,19 @@ export function newCtx(s: SessionState, op: MotionCtx['op']): MotionCtx {
 export function startChange(t: MotionTx, ...[change, line, intent, axes = []]: [change: ChangeKind, line: string, intent: Intent, axes?: readonly JogAxis[]]): Decision {
   const retried = change === 'setZero' || change === 'selectCoord' ? { line, attempts: 1, retryAt: null } : {};
   const known = t.s.live.xyzAt === undefined ? {} : { positionKnown: true as const };
-  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, temporaryBefore: t.s.values['g92'], ...retried, ...known } });
+  const clear = clearsFirst(t.s, change) ? { clearFirst: 'due' as const } : {};
+  t.set({ motion: { ...newCtx(t.s, 'change'), phase: 'drain', change, axes: [...axes], returnTo: t.s.base, temporaryBefore: t.s.values['g92'], ...retried, ...known, ...clear } });
   clearMotionNotice(t);
-  queueLine(t, line, intent);
+  queueChange(t, line, intent);
   requestPoll(t);
   tick(t);
   return ALLOWED;
+}
+
+/** The line of a change, behind the `G92.1` that is still due before it. A refused or lost one takes the line with it. */
+export function queueChange(t: MotionTx, line: string, intent: Intent): void {
+  if (t.s.motion?.clearFirst === 'due') queueLine(t, CLEAR_TEMP_OFFSET_LINE, 'tempOffset');
+  queueLine(t, line, intent);
 }
 
 export function changeNotice(t: MotionTx, kind: 'done' | 'refused' | 'failed', text: string, at: number): void {

@@ -94,7 +94,8 @@ async function markedRunning(r: Rig): Promise<void> {
   await r.saveBackups(undefined);
   expect(await r.until(() => r.host.flash.view?.phase === 'failed')).toBe(true);
   expect(await r.marks.find(PORT)).not.toBeNull();
-  await r.until(() => false, 15_000);
+  // The update has failed. Only the delayed boot remains, no pending reply to poll.
+  await r.clock.advanceAsync(15_000);
   r.board.setBannerDelay(0);
   expect(r.board.state).toBe('app');
 }

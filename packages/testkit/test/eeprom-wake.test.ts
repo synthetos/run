@@ -12,7 +12,7 @@ import { EdgeState } from '../src/firmware/edgeState.ts';
 
 function fixture(early: number) {
   const clock = new VirtualClock();
-  const counters = { sideEffects: [], srListWrites: 0, eepromWrites: 0, eepromLostBytes: 0 };
+  const counters = { baudRate: 115200, sideEffects: [], srListWrites: 0, eepromWrites: 0, eepromLostBytes: 0 };
   const board = new EdgeState(
     { eepromWriteMs: 25, eeprom: { xsn: 0, xsx: 0, ex: 1 } },
     counters, { wake() {}, newMotion, newProbe, isAlarmed, queueCommand },
