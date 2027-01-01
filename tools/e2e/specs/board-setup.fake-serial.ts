@@ -64,6 +64,7 @@ test('unknown hardware has no setup terminals', async({page})=>{
   await connect(page,{build:{fb:450.07,fv:0.97,hv:7,layout:10003}});
   await expect(page.locator('.bs-table')).toBeVisible();
   await expect(page.locator('.bs-grid')).toHaveCount(0);
+  await expect.poll(()=>page.locator('.bs-table tbody tr').count()).toBeGreaterThan(1);
   await capture(page,'no-picture');
 });
 
@@ -96,4 +97,51 @@ test('a job keeps the settings write blocked with the existing explanation',asyn
   await capture(page,'blocked');
   await page.locator('.bs-foot').getByRole('button',{name:'Open Job'}).click();
   await expect(page.locator('.job-view')).toBeVisible();
+});
+
+test('two homing ends offer one way out without a board write', async({page})=>{
+  const worker = await connect(page,{eeprom:{__layout:10003,xsn:1,xsx:0}});
+  const before = await writes(worker);
+  const panel = page.locator('.bs-panel');
+  await panel.getByRole('button',{name:/Limit switch/}).click();
+  await capture(page,'place');
+  await panel.getByRole('button',{name:'X max',exact:true}).click();
+  await panel.getByRole('button',{name:'Homing',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Stop homing at X min'})).toHaveCount(1);
+  await capture(page,'refused');
+  await panel.getByRole('button',{name:'Stop homing at X min'}).click();
+  await expect(panel.locator('.bs-issue')).toHaveCount(0);
+  await capture(page,'switch');
+  expect(await writes(worker)).toEqual(before);
+});
+
+test('probe, spindle and coolant panels leave writes to review',async({page})=>{
+  const worker = await connect(page,{eeprom:{__layout:10003,zsn:0}});
+  const before = await writes(worker);
+  const panel = page.locator('.bs-panel');
+  const close = ()=>panel.getByRole('button',{name:'Close',exact:true}).click();
+  await panel.getByRole('button',{name:/Probe/}).click();
+  await panel.getByRole('button',{name:'Z min',exact:true}).click();
+  await expect(panel.locator('.bs-probes')).toBeVisible();
+  await capture(page,'probe');
+  await close();
+  await panel.getByRole('button',{name:/Spindle/}).click();
+  await capture(page,'spindle');
+  await close();
+  await panel.getByRole('button',{name:/Coolant/}).click();
+  await expect(panel.locator('[data-coolant-wiring]')).toBeVisible();
+  const wiring = panel.locator('[data-coolant-wiring="no-machine"]');
+  await expect(wiring.getByRole('radio')).toHaveCount(4);
+  await expect(wiring.getByRole('radio').first()).toBeDisabled();
+  await capture(page,'coolant');
+  const changes = await panel.locator('.bs-write').innerText();
+  await wiring.getByRole('button',{name:'Choose a machine'}).click();
+  await expect(page.locator('[data-screen="library"]')).toBeVisible();
+  await page.goBack();
+  await expect(wiring).toBeVisible();
+  await expect(panel.locator('.bs-write')).toHaveText(changes);
+  await close();
+  await panel.getByRole('button',{name:/Probe/}).click();
+  await expect(panel.getByRole('button',{name:'Z min'})).toHaveAttribute('aria-pressed','true');
+  expect(await writes(worker)).toEqual(before);
 });

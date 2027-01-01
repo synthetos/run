@@ -1,15 +1,25 @@
 /** @jsxImportSource preact */
-import { useState } from 'preact/hooks';
-import type { LiveView } from '../../../model.ts';
 import { AllSettings } from '../../../settings/AllSettings.tsx';
 import { pictureState } from '../picture/pictures.ts';
+import { pinRequest } from '../../../boardNavigation.ts';
+import { coolantPinRef } from '../../../boardFacts.ts';
+import { useEffect, useState } from 'preact/hooks';
+import type { LiveView } from '../../../model.ts';
+import { pendingPlan } from '../../../settings/pending.ts';
 import { OverviewTab } from '../overview.tsx';
+import { CoolantPanel } from './CoolantPanel.tsx';
 import { setupFor, type Editor } from './editor.ts';
 import { MotorPanel } from './MotorPanel.tsx';
+import { SwitchPanel } from './SwitchPanel.tsx';
+import { ProbePanel } from './ProbePanel.tsx';
+import { SpindlePanel } from './SpindlePanel.tsx';
+import { PartsPanel } from './PartsPanel.tsx';
+import { PlacePanel } from './PlacePanel.tsx';
 import { Stage } from './Stage.tsx';
 import { SetupFoot } from './SetupFoot.tsx';
 import { put } from './changes.ts';
-import type { Motor } from './types.ts';
+import { homingFix } from './wayOut.ts';
+import type { Input, Motor, Part } from './types.ts';
 import { freePlaces, items } from './parts.ts';
 import '../../../../styles/board-setup.css';
 
@@ -19,44 +29,79 @@ export function SetupPage({view}: {view:LiveView|null}) {
     const snapshot = view?.message?.snapshot;
     if (!snapshot?.identity || !view?.readout.dialectId || snapshot.base==='NOT_CONNECTED') return <OverviewTab view={view}/>;
     const info = pictureState(view.readout.dialectId,snapshot.identity);
-    return <div class="bs-table"><p><strong>{info.heading}</strong><br/>{info.detail}</p>
-      <AllSettings view={view}/><SetupFoot view={view}/></div>;
+    return <div class="bs-table scroll-region settings-tab" tabIndex={0}><p><strong>{info.heading}</strong><br/>{info.detail}</p>
+      <AllSettings view={view} pagePerSetting/><SetupFoot view={view}/></div>;
   }
   return <Setup key={view?.message?.snapshot.epoch} editor={editor}/>;
+}
+
+function Problems({editor}: {editor:Editor}) {
+  const plan = pendingPlan(editor.view);
+  if (!plan || plan.ok) return null;
+  return <div class="bs-issue">{plan.refused.map(issue=>{
+    const fix = homingFix(editor.board,editor.read,editor.draft,issue);
+    return <div key={issue.key+issue.code}>{issue.message}
+      {fix && <button type="button" disabled={!!editor.blocked} onClick={()=>editor.change(fix.patch)}>{fix.label}</button>}</div>;
+  })}</div>;
+}
+
+function motorOf(part?:Part) {
+  return part?.kind==='motor' ? part.item : undefined;
 }
 
 function Setup({editor}: {editor:Editor}) {
   const [id,select] = useState('');
   const {board,read,values} = editor;
-  const selected = items(board,values).find(p=>p.kind==='motor' && p.item.id===id);
-  const motor = selected?.kind==='motor' ? selected.item : undefined;
+  const asked = pinRequest.value;
+  useEffect(()=>{
+    if (asked && asked===coolantPinRef() && board.coolant) {
+      select(board.coolant.id);
+      pinRequest.value=null;
+    }
+  },[asked,board.coolant]);
+  const selected = items(board,values,{fresh:id,coolant:true}).find(p=>p.item.id===id);
+  const motor = motorOf(selected);
   function choose(item:Motor) {
     if (values[item.keys.power]===board.power.off && !editor.change(put(board,read,values,{kind:'motor',item}))) return;
     select(item.id);
   }
+  function chooseKind(kind:Part['kind']) {
+    if (kind==='motor') {
+      const free = freePlaces(board,values,kind);
+      const next = board.motors.find(m=>free.some(p=>p.id===m.id));
+      if (next) choose(next);
+    } else if (kind==='probe') {
+      select(board.inputs.find(i=>values[i.key]===board.modes.probe)?.id ?? 'probe');
+    } else select(kind);
+  }
   const close = ()=>select('');
+  const moveProbe = (item:Input)=>{
+    if (editor.change(put(board,read,values,{kind:'probe',item}))) select(item.id);
+  };
   return <div class="configure-grid bs-grid">
-    <Stage {...{editor,motor,choose}}/>
+    <Stage {...{editor,motor,choose,id,select}}/>
     <aside class="bs-panel">
       <div class="bs-body" key={id}>
-        {motor ? <><h2>{motor.name}<button type="button" aria-label="Close" onClick={close}>×</button></h2>
-          <MotorPanel {...{editor,motor,close}}/></> : <PartsPanel {...{editor,choose}}/>}
+        {id && <h2>{heading(id,selected)}<button type="button" aria-label="Close" onClick={close}>×</button></h2>}
+        {motor && <MotorPanel {...{editor,motor,close}}/>}
+        {selected?.kind==='switch' && <SwitchPanel editor={editor} input={selected.item} close={close}
+          fresh={values[selected.item.key]===board.modes.off}/>}
+        {selected?.kind==='probe' && <ProbePanel editor={editor} input={selected.item} close={close} choose={moveProbe}/>}
+        {selected?.kind==='spindle' && <SpindlePanel editor={editor}/>}
+        {selected?.kind==='coolant' && <section data-pin-card={coolantPinRef()}><CoolantPanel/></section>}
+        {(id==='switch'||id==='probe') && <PlacePanel editor={editor} kind={id} choose={i=>id==='probe'?moveProbe(i):select(i.id)}/>}
+        {!id && <PartsPanel editor={editor} choose={chooseKind}/>}
+        <Problems editor={editor}/>
       </div>
       <SetupFoot view={editor.view}/>
     </aside>
   </div>;
 }
 
-function PartsPanel({editor,choose}: {editor:Editor;choose:(m:Motor)=>void}) {
-  const {board,values} = editor;
-  const free = freePlaces(board,values,'motor');
-  const n = items(board,values).filter(p=>p.kind==='motor').length;
-  const next = board.motors.find(m=>free.some(p=>p.id===m.id));
-  return <>
-    <h2>{n?'Your machine':'Add a part'}</h2>
-    {n>0 && <p>Press a part on the board to change it.</p>}
-    <div class="bs-parts"><button type="button" disabled={!next||!editor.editable(next.keys.power)} onClick={()=>next&&choose(next)}>
-      <span class="bs-motor"/>Stepper motor<small>{n===board.motors.length?'All':n+' of'} {board.motors.length} in use</small>
-    </button></div>
-  </>;
+function heading(id:string,part?:Part) {
+  if (id==='switch') return 'Where is the switch?';
+  if (id==='probe') return 'Where is the probe?';
+  if (part?.kind==='switch') return part.item.name+' switch';
+  if (part?.kind==='probe') return 'Probe';
+  return part?.item.name;
 }
