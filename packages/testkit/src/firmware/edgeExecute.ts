@@ -5,6 +5,7 @@ import { motionInputStatus, type GcodeInput } from './gcodeInput.ts';
 import { AXES, zeroVec, type Vec } from './motion.ts';
 import { outputsInhibited } from './edgeCycle.ts';
 import { unitFactor, coordOffset, resolveTarget, straight, arc, queueMove, queueBlock, queueCommand, noteOffsetCommand, programStop, programEnd } from './edgeMoves.ts';
+import { offsetsChanged } from './edgeOffsetSave.ts';
 import { boardTime, respond } from './edgeOutput.ts';
 import { ST, edge45007OrLater } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
@@ -183,7 +184,7 @@ function applyModes(board: EdgeState, g: GcodeInput): void {
 function setCoord(board: EdgeState, g: GcodeInput): number {
   const gm = board.gm;
   // Model limit LIM-EN-G10 (uncited): L2 sets the offset to the value given; L20 so that the current position reads
-  // the value given (EN allows L2 and L20 only, SAFETY §4.7). P1..P6 select G54..G59. Persisted.
+  // the value given (EN allows L2 and L20 only, SAFETY §4.7). P1..P6 select G54..G59. Saved as in edgeOffsetSave.ts.
   const p = g.p;
   if (g.l !== 2 && g.l !== 20) return ST('GCODE_COMMAND_UNSUPPORTED');
   if (p === undefined || p !== Math.trunc(p) || p < 1 || p > 6) return ST('P_WORD_IS_INVALID');
@@ -195,8 +196,8 @@ function setCoord(board: EdgeState, g: GcodeInput): number {
     const name = `g${coord}${AXES[i] as string}`;
     const value = g.l === 2 ? t * unitFactor(board, undefined, i) : (pos[i] as number) - t * unitFactor(board, undefined, i) - (gm.g92Enabled ? (gm.g92[i] as number) : 0) - (gm.toolOffset[i] as number);
     board.settings.setRam(name, value);
-    board.settings.persist(name);
   }
+  offsetsChanged(board);
   return 0;
 }
 

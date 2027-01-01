@@ -652,8 +652,8 @@ export interface TypedMoveCtx {
 
 /** `watchdog`: the receive-silence watchdog (SAFETY §4.2). `motion`: the motion layer's poll and keep-alive tick. */
 /** `job`: the job layer's poll tick (drain, pause, the planner gauge) and its deadlines. */
-/** `probe`: Probe Z's input poll (every 150 ms in its steps) and its time limits. */
-export type TimerId = 'answer' | 'settle' | 'verify' | 'watchdog' | 'motion' | 'job' | 'probe';
+/** `probe`: Probe Z's input poll (every 150 ms in its steps) and its time limits. `save`: the board saves a zero (offsetSave.ts). */
+export type TimerId = 'answer' | 'settle' | 'verify' | 'watchdog' | 'motion' | 'job' | 'probe' | 'save';
 
 /** Intents the session handles. Everything else is denied (not in Phase 1). */
 export type SessionIntent =

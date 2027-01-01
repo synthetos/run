@@ -3,6 +3,7 @@ import { isReadAllowed } from '@synthetos/schema';
 import {
   MAX_QUEUED_READS
 } from '../types.ts';
+import { savePending } from '../offsetSave.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
@@ -11,6 +12,10 @@ export function onEnq(t: Tx, matrix: Decision, deps: ReducerDeps): void {
   const { deny, enqByte, writeEnq } = deps;
   if (t.s.enqOutstanding) {
     t.decide('enq', deny('A liveness probe is already outstanding.', 'Wait for its answer.', 'SAFETY §4.2 (at most one ENQ outstanding)'));
+    return;
+  }
+  if (savePending(t.s)) {
+    t.decide('enq', deny('Wait a moment.', '', 'the board saves a zero (offsetSave.ts)'));
     return;
   }
   const byte = enqByte(t.s);
