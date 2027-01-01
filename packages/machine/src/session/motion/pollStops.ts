@@ -7,12 +7,20 @@ import { finish } from './endings.ts';
 import { MOTION_LIMITS } from './limits.ts';
 import { atRestPolled, heldPolled, motionLinesSettled, planner } from './model.ts';
 
-export function pollHold(t: MotionTx, at: number, { ctx, s, p, confirm }: PollContext): void {
+/**
+ * `!` is ignored while nothing moves (a line still being parsed, the planner's start-up): if the board is moving with
+ * no hold in progress, it goes out again (SAFETY §4.4 Pause step 6). In a dwell the speed is 0 whether or not the `!`
+ * arrived, so there too. Not at every poll without rest: a search that failed may stand at stat 5 for good
+ * (stop-homing.test.ts). The first cycle may have been asked before the `!` was written, so only later cycles count.
+ */
+function holdMissed({ ctx, s, p }: PollContext): boolean {
+  return ctx.holdPolls > 0 && p.hold === 0 && (p.vel !== 0 || s.dwellWait != null);
+}
+
+export function pollHold(t: MotionTx, at: number, poll: PollContext): void {
+  const { ctx, s, p, confirm } = poll;
   const held = heldPolled(s, p);
-  // `!` is ignored while nothing moves (a line still being parsed, the planner's start-up): if the board is
-  // moving with no hold in progress, send it again (SAFETY §4.4 Pause step 6).
-  // The first cycle may have been asked before the `!` was written, so only later cycles count.
-  if (ctx.holdPolls > 0 && p.hold === 0 && p.vel !== 0) writeRealtime(t, 'feedhold', ctx.reason === 'stopJob' ? 'stopJob' : 'feedhold');
+  if (holdMissed(poll)) writeRealtime(t, 'feedhold', ctx.reason === 'stopJob' ? 'stopJob' : 'feedhold');
   setMotion(t, { holdPolls: ctx.holdPolls + 1 });
   const confirmed = confirm((held || atRestPolled(s, p)) && motionLinesSettled(s));
   if (confirmed < MOTION_LIMITS.confirmations) {
