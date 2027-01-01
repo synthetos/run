@@ -2,7 +2,7 @@
  * Shared steps for the job specs (fake-serial TEST build): connect the simulated board, open a file in the Run
  * view, tick the stepper and Start. Taken from jobs.fake-serial.ts so the job card layout spec drives the same flow.
  */
-import type { Page, Worker } from '@playwright/test';
+import type { Locator, Page, Worker } from '@playwright/test';
 import { expect } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
 
@@ -90,13 +90,31 @@ export function startQuestion(page: Page) {
  */
 export async function start(page: Page): Promise<void> {
   const tick = page.locator('[data-job="confirm-start-box"]');
-  if ((await tick.count()) > 0) await tick.check();
+  // After a job, while the offsets are read, the tick is not there for a moment.
+  await expect.poll(async () => await tick.count() > 0 || await page.locator('[data-action="start-job"]').isEnabled(), { intervals: [50], timeout: 10_000 }).toBe(true);
+  if ((await tick.count()) > 0) await (await settled(tick)).check();
   await expect(page.locator('[data-ready-item][data-mark="blocked"], [data-ready-item][data-mark="waiting"]')).toHaveCount(0);
-  const button = page.locator('[data-action="start-job"]');
-  await expect(button).toBeEnabled();
-  await button.click();
+  await press(page.locator('[data-action="start-job"]'));
   const { dialog, go } = startQuestion(page);
   await expect(dialog.or(page.locator('[data-job="status"]')).first()).toBeVisible();
   if (await page.locator('[data-job="status"]').isVisible() && !(await dialog.isVisible())) return;
-  await go.click();
+  await press(go);
+}
+
+/** Start, its tick, Resume and "Open another file" take no press in their first 500 ms (pressGuard.ts). Waits that out. */
+export async function settled(control: Locator): Promise<Locator> {
+  await expect(control).toBeEnabled();
+  for (let since = Date.now(); Date.now() - since < 600;) {
+    await control.page().waitForTimeout(50);
+    if (!(await control.isEnabled())) since = Date.now();
+  }
+  return control;
+}
+
+export const press = async (control: Locator): Promise<void> => (await settled(control)).click();
+
+/** The tick, then Start; the question is left open. */
+export async function tickAndStart(page: Page): Promise<void> {
+  await (await settled(page.locator('[data-job="confirm-start-box"]'))).check();
+  await press(page.locator('[data-action="start-job"]'));
 }

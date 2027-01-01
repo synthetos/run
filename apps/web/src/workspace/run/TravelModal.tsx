@@ -46,7 +46,7 @@ export function TravelModal({ ask, start, texts = [], wait = false, onHome, onZe
   const choices: Choice[] = [
     { id: 'travel-cancel', label: 'Cancel', onClick: onCancel },
     ...(past && onHome !== undefined ? [{ id: 'travel-home', label: `Home ${ask.axis}`, onClick: onHome }] : []),
-    { id: 'travel-start', label: 'Start anyway', primary: !zeroFirst, disabled: wait, onClick: onStart },
+    { id: 'travel-start', label: 'Start anyway', primary: !zeroFirst, disabled: wait, guarded: true, onClick: onStart },
     ...(zeroFirst ? [{ ...zeroChoice(ask.select ?? null), primary: true, onClick: onZero }] : []),
   ];
   return h(ChoiceModal, { onDismiss: onCancel, focusCancel: true, title, body, safety, details: h(Details, { texts: [{ safety, text: full }, ...texts] }), more: start, choices });

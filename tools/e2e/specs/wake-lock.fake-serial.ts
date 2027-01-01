@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts';
-import { connect, open, phase, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, press, start, zigzag } from './jobFlow.ts';
 
 test('the ready review holds the screen through Start and releases it on completion', async ({ page }) => {
   // Keep the browser's real sentinels. The strip alone cannot distinguish
@@ -32,7 +32,7 @@ test('the ready review holds the screen through Start and releases it on complet
   const next = await current();
   expect(await next.evaluate(lock => lock.released)).toBe(false);
   const picker = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Open another file' }).click();
+  await press(page.getByRole('button', { name: 'Open another file' }));
   await (await picker).setFiles([]);
   await expect(page.locator('[data-job-step="file"]')).toHaveAttribute('aria-current', 'step');
   await page.locator('[data-action="job-close"]').click();

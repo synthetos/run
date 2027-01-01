@@ -4,6 +4,7 @@ import { DialogWrap } from '../dialogs/DialogWrap.tsx';
  * Centred below the machine strip like every confirmation (OD-16), never over W1, the strip or Pause and Stop job.
  */
 import { h, type ComponentChild } from 'preact';
+import { pressGuard } from '../pressGuard.ts';
 import { belowStrip, focusOnMount } from '../ui.ts';
 
 export interface Choice {
@@ -13,6 +14,8 @@ export interface Choice {
   /** A machine control's class (data-machine-control), for a choice that acts on the machine. */
   readonly machine?: string;
   readonly disabled?: boolean;
+  /** Takes no press that began before it stood there for a moment (pressGuard.ts). Not for the focused choice. */
+  readonly guarded?: boolean;
   readonly onClick: () => void;
 }
 
@@ -33,7 +36,7 @@ interface ChoiceModalProps {
 const leaves = (c: Choice): boolean => c.label === 'Cancel' || c.label === 'Not now';
 
 function choiceButton(c: Choice, focused: boolean): ComponentChild {
-  return h('button', { type: 'button', key: c.id, class: c.primary === true ? 'small primary' : 'small', 'data-action': c.id, ...(c.machine === undefined ? {} : { 'data-machine-control': c.machine }), ...(focused ? { ref: focusOnMount } : {}), ...(c.disabled === true ? { disabled: true } : {}), onClick: c.onClick }, c.label);
+  return h('button', { type: 'button', key: c.id, class: c.primary === true ? 'small primary' : 'small', 'data-action': c.id, ...(c.machine === undefined ? {} : { 'data-machine-control': c.machine }), ...(focused ? { ref: focusOnMount } : {}), ...(c.disabled === true ? { disabled: true } : {}), ...(c.guarded === true ? pressGuard(c.disabled !== true, c.onClick) : { onClick: c.onClick }) }, c.label);
 }
 
 export function ChoiceModal({ title, body, choices, safety, details, more, region, onDismiss, focusCancel = false }: ChoiceModalProps): ComponentChild {

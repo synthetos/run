@@ -7,7 +7,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
-import { connect, open, phase, PORT, session, start, startQuestion, zigzag } from './jobFlow.ts';
+import { connect, open, phase, PORT, session, start, startQuestion, tickAndStart, zigzag } from './jobFlow.ts';
 
 test('Run names Place job’s planned zero and the difference from the board’s work zero', async ({ page }) => {
   test.setTimeout(90_000);
@@ -41,8 +41,7 @@ test('Run names Place job’s planned zero and the difference from the board’s
   await expect(page.locator('[data-ready-summary="zero"]')).toHaveText(/^\d+ mm from your plan( \(Z \d+\.\d mm (lower|higher)\))?\.$/);
   await expect(page.locator('[data-job="confirm-start"]')).toContainText("the board's work zero");
   // The registered C31, in full, is under Details in the start confirmation.
-  await page.locator('[data-job="confirm-start-box"]').check();
-  await page.locator('[data-action="start-job"]').click();
+  await tickAndStart(page);
   const { dialog, words, cancel } = startQuestion(page);
   await expect(dialog.locator('[data-full="C31"]')).toContainText('at the front-left corner of the top of the stock');
   await expect(dialog.locator('[data-full="C31"]')).not.toContainText('none recorded');
@@ -54,8 +53,7 @@ test('Run names Place job’s planned zero and the difference from the board’s
 
 /** Ticks, presses Start, and gives the one question, open. */
 async function askStart(page: Page) {
-  await page.locator('[data-job="confirm-start-box"]').check();
-  await page.locator('[data-action="start-job"]').click();
+  await tickAndStart(page);
   const question = startQuestion(page);
   await expect(question.dialog).toBeVisible();
   return question;

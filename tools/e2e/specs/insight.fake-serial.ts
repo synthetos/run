@@ -7,7 +7,7 @@
  */
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
-import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, press, session, start, zigzag } from './jobFlow.ts';
 import { ownTools } from './ownTools.ts';
 import { pressResume } from './resumeJob.ts';
 
@@ -29,7 +29,7 @@ test('Advanced shows the planner and cutting rows during a job, read only; Simpl
   await start(page);
   // The tool change (H74): Resume behind C34 sends the M6, and the board then reports T1 in its status reports.
   await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('toolChange');
-  await page.locator('[data-action="tool-resume"]').click();
+  await press(page.locator('[data-action="tool-resume"]'));
   const restart = page.locator('[data-job="confirm-restart"]');
   if ((await restart.count()) > 0) await restart.check();
   await page.locator('[data-safety="C34"] [data-action="motion-confirm"]').click();
