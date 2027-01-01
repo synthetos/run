@@ -18,6 +18,7 @@
  */
 import type { Dialect, DialectJobGcode } from '@synthetos/protocol';
 import { chargeJointResidual } from './analyze/axisModes.ts';
+import { keepPlaces } from './analyze/arcWords.ts';
 import { commitModal } from './analyze/commit.ts';
 import { ModelState, type ModelContext } from './analyze/context.ts';
 import { type LineAnalysis } from './analyze/contract.ts';
@@ -30,9 +31,11 @@ import { totalOffset } from './analyze/offsets.ts';
 import { outputsOn, updateOutputs } from './analyze/outputs.ts';
 import { candidateMotion, candidateUnits, checkToolWords } from './analyze/toolWords.ts';
 import { collectWords } from './analyze/words.ts';
+import { PLANES } from './geometry.ts';
 import { type Word } from './lex.ts';
 import type { Axis, SanitizeOptions } from './types.ts';
 import { zeroAxes } from './usedZeros.ts';
+import { placesBefore } from './wordPlaces.ts';
 
 /** Analyses one line (comments and N words already removed) and advances the model. */
 export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generator<void, LineAnalysis> {
@@ -55,7 +58,13 @@ export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generat
     return { findings, ok: false, motion: null, toolChange, programStop, optionalStop, programEnd, outputsOn, extent: null, zSystem: null, zeros: { system: null, axes: [] } };
   }
   commitModal(ctx, { units, distance, arcDistance, plane, motionMode, feed, toolSet, axisWords, toolCancel, wcs });
+  ctx._places = placesBefore(ctx._places, first.map(({ code }) => code));
   const { motion } = yield* dispatchMotion(ctx, { action, axisWords, units, distance, params, findings, isLinearMove, codes, motionMode, g53, isArcMove, arcDistance, plane });
+  const inPieces = isArcMove && motion?.kind === 'split' && plane !== null;
+  keepPlaces(ctx, {
+    codes: first, axisWords: isLinearMove || isArcMove ? axisWords : [], units,
+    absolute: distance === 'G90' && !g53, rewritten: inPieces ? [PLANES[plane].a0, PLANES[plane].a1] : [],
+  });
   updateOutputs(ctx, { S, T, has, programEnd });
 
   const ok = !findings.some((f) => f.severity === 'block');

@@ -21,6 +21,25 @@ export function checkModalRules(ctx: ModelContext, ...[codes, units, distance, p
   }
 }
 
+/** Arcs the board accepts and runs otherwise than written. True: this one moves nothing, so there is no arc to model. */
+export function checkArcEnd(ctx: ModelContext, { turns, hasEnd, closedRadius, findings }: ArcEnd): boolean {
+  const kind = closedRadius ? 'radiusArcToStart' : hasEnd && turns >= 1 ? 'arcTurnsWithEnd' : undefined;
+  const rule = ctx._rules.find((r) => r.kind === kind);
+  if (rule === undefined) return false;
+  findings.push(block(rule.id, rule.reason));
+  return closedRadius;
+}
+
+interface ArcEnd {
+  /** P, or 0. */
+  readonly turns: number;
+  /** An axis of the plane is on the line. */
+  readonly hasEnd: boolean;
+  /** R format, and the end is the start in the plane. */
+  readonly closedRadius: boolean;
+  readonly findings: Finding[];
+}
+
 /** TG E088: at most `max` queued commands per line besides motion. */
 export function checkQueued(ctx: ModelContext, codes: readonly { code: string; count?: number }[], params: ReadonlyMap<string, Word>, findings: Finding[]): void {
   for (const rule of ctx._rules) {

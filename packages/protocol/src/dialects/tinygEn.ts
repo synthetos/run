@@ -192,6 +192,21 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
         code: 'G93',
         reason: 'Inverse time is pending board validation (E130); blocked until B-E130 closes (PN §9.3).',
       },
+      // Both in 450.07, 450.08 and 450.09. They stay until a release that fixes them is the oldest one Run accepts.
+      {
+        id: 'arc-turns',
+        fix: 'Remove P. Put full turns on their own line, without an end point.',
+        explanation: 'With P and an end point, this firmware cuts one turn too many',
+        kind: 'arcTurnsWithEnd',
+        reason: 'P beside an end point runs one turn more than written (N123, issue #330).',
+      },
+      {
+        id: 'arc-radius-closed',
+        fix: 'Use I and J for a full circle, or G1 to move only Z.',
+        explanation: 'This R arc ends where it starts. This firmware skips it and then counts Z wrong',
+        kind: 'radiusArcToStart',
+        reason: 'An R arc without another end point in the plane is accepted, moves nothing and is counted as moved (N124, issue #331).',
+      },
     ],
     barrierCodes: ['M0', 'M60', 'M1'],
     holdbackEndCodes: ['M2', 'M30'],

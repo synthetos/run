@@ -358,7 +358,6 @@
       "max-params $/FunctionDeclaration:factFor#1": 5
     },
     "packages/safety/src/sanitize/geometry.ts": {
-      "complexity $/FunctionDeclaration:modelArc#1": 18,
       "max-params $/FunctionDeclaration:splitArc#1": 6,
       "max-params $/FunctionDeclaration:splitLinear#1": 5
     },

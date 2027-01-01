@@ -1,4 +1,5 @@
 import {
+  placesBefore,
   type Axis,
   type SentLine
 } from '@synthetos/safety';
@@ -29,6 +30,7 @@ export function executeStep(ctx: InterpreterContext, { i, has, params, src, n, a
   }
   recordOffsets(ctx, has, axisWords);
   ctx.notes.select(src, params.get('T'), has('M6') && ctx.job.manualToolChange);
+  ctx.places = placesBefore(ctx.places, codes);
   applyActions(ctx, { has, params, axisWords, src, n, i, letters });
   if (line.barrier) ctx.notes.stop();
   recordPause(ctx, { codes, line, src, n, i });

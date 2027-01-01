@@ -43,7 +43,7 @@
 import type { MotionModel } from './types.ts';
 import { complete } from './stages.ts';
 import { linearSteps, type LinearAxis } from './linear-split.ts';
-import { arcTravel, positionErrorMm, type ArcInput, type ArcModelResult, type ArcModel } from './arc-model.ts';
+import { arcTravel, positionErrorMm, type ArcInput, type ArcModelResult, type ArcModel, type TravelResult } from './arc-model.ts';
 import { arcSteps, type ArcWriting } from './arc-split.ts';
 import type { SplitResult } from './split-timing.ts';
 import { formatNumber } from './duration.ts';
@@ -116,33 +116,30 @@ export function modelArc(input: ArcInput): ArcModelResult {
     return { kind: 'invalid', detail: `the arc end point is ${formatNumber(err, 4)} mm off the circle through its start` };
   }
   const theta = Math.atan2(-c0, -c1);
-  const fullCircle = input.centre !== null && input.noPlaneEndpoint;
-  const positionError = positionErrorMm(input.magnitudeMm, input.d0, input.d1) + input.startUncertaintyMm;
-  let travel: number;
-  if (fullCircle) {
-    // No plane end point: P turns, one by default (@cite EN plan_arc.c:218-230, :361-365; TG plan_arc.c:276-280).
-    const rotations = input.rotations ?? 1;
-    travel = 2 * Math.PI * rotations * (input.clockwise ? 1 : -1);
-  } else {
-    const t = arcTravel({
-      coincidence: input.coincidence,
-      clockwise: input.clockwise,
-      centreFormat: input.centre !== null,
-      d0: input.d0,
-      d1: input.d1,
-      c0,
-      c1,
-      radius,
-      rotations: input.rotations ?? 0,
-      positionErrorMm: positionError,
-    });
-    if (t.kind !== 'ok') return t;
-    travel = t.travel;
-  }
+  const t = travelOf(input, { c0, c1, radius });
+  if (t.kind !== 'ok') return t;
+  const { travel } = t;
   if (travel === 0) return { kind: 'invalid', detail: 'the arc has no movement' };
   const lengthMm = Math.hypot(travel * radius, Math.abs(input.dLin));
   const pathMagnitudeMm = input.magnitudeMm + Math.abs(input.d0) + Math.abs(input.d1) + 2 * radius;
   return { kind: 'ok', arc: { radius, c0, c1, theta, travel, lengthMm, pathMagnitudeMm } };
+}
+
+function travelOf(input: ArcInput, centre: { readonly c0: number; readonly c1: number; readonly radius: number }): TravelResult {
+  const { clockwise, wordEnd, d0, d1 } = input;
+  const turn = (clockwise ? 2 : -2) * Math.PI;
+  if (wordEnd?.same) return { kind: 'ok', travel: turn };
+  // No plane end point: P turns, one by default (@cite EN plan_arc.c:218-230, :361-365; TG plan_arc.c:276-280).
+  if (input.centre !== null && input.noPlaneEndpoint) return { kind: 'ok', travel: turn * (input.rotations ?? 1) };
+  return arcTravel({
+    ...centre, clockwise, d0, d1,
+    coincidence: input.coincidence,
+    centreFormat: input.centre !== null,
+    rotations: input.rotations ?? 0,
+    ...(wordEnd === undefined
+      ? { positionErrorMm: positionErrorMm(input.magnitudeMm, d0, d1) + input.startUncertaintyMm }
+      : { positionErrorMm: wordEnd.errorMm, angleErrors: Math.SQRT2 }),
+  });
 }
 
 export * from './arc-split.ts';

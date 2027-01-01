@@ -156,7 +156,11 @@ const CASES: readonly Case[] = [
   // P0-10#1 reproductions once the start is commanded: the firmware's fp_EQ decision is then predictable.
   { name: 'EN P0-10#1 repro G3 X0.000001 after G0 X0 Y0: full circle', dialect: TINYG_EN, setup: ORIGIN, prefix: POSITIONED, line: 'G3 X0.000001 Y0 I0 J10 F600', firmwareMm: C10, accepted: true },
   { name: 'EN G2 X0.000001 after G0 X0 Y0: full circle', dialect: TINYG_EN, setup: ORIGIN, prefix: POSITIONED, line: 'G2 X0.000001 Y0 I0 J10 F600', firmwareMm: C10, accepted: true },
-  { name: 'EN coincident plus P1 after G0 X0 Y0: two turns', dialect: TINYG_EN, setup: ORIGIN, prefix: POSITIONED, line: 'G2 X0 Y-0.000001 I-10 J0 P1 F600', firmwareMm: 2 * C10, accepted: true },
+  // P beside an end point: the board runs one turn too many (#330), so these are refused (arc-turns.test.ts).
+  { name: 'EN coincident plus P1 after G0 X0 Y0: two turns, refused', dialect: TINYG_EN, setup: ORIGIN, prefix: POSITIONED, line: 'G2 X0 Y-0.000001 I-10 J0 P1 F600', firmwareMm: 2 * C10, accepted: false, rule: 'arc-turns' },
+  { name: 'EN quarter circle plus P1: 450 degrees, refused', dialect: TINYG_EN, setup: ORIGIN, prefix: POSITIONED, line: 'G2 X10 Y10 I10 P1 F600', firmwareMm: 1.25 * C10, accepted: false, rule: 'arc-turns' },
+  { name: 'EN quarter circle plus P0: a quarter', dialect: TINYG_EN, setup: ORIGIN, prefix: POSITIONED, line: 'G2 X10 Y10 I10 P0 F600', firmwareMm: 0.25 * C10, accepted: true },
+  { name: 'EN P2 without an end point: two turns', dialect: TINYG_EN, setup: ORIGIN, prefix: POSITIONED, line: 'G2 I10 P2 F600', firmwareMm: 2 * C10, accepted: true },
   { name: 'TG equal angles plus P1 after G0 X0 Y0: one turn', dialect: TINYG_440, setup: ORIGIN, prefix: POSITIONED, line: 'G2 X0 Y-0.000001 I-10 J0 P1 F600', firmwareMm: C10, accepted: true },
   { name: 'EN contrast 0.0002 mm after G0 X0 Y0: tiny arc', dialect: TINYG_EN, setup: ORIGIN, prefix: POSITIONED, line: 'G3 X0.0002 Y0 I0 J10 F600', firmwareMm: 0.0002, accepted: true },
   { name: 'EN incremental G91 G3 X0.000001: full circle (no absolute start needed)', dialect: TINYG_EN, setup: ORIGIN, line: 'G91 G3 X0.000001 Y0 I0 J10 F600', firmwareMm: C10, accepted: true },
