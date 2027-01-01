@@ -7,7 +7,7 @@ import { qr } from '../src/qr/matrix.ts';
 import { all, root, text } from './tree.ts';
 
 vi.mock('../src/workspace/dialogs/useDialogDismiss.ts', () => ({
-  useDialogDismiss() { return { ref: null }; },
+  useStripDialog() { return { ref: null }; },
 }));
 
 const slots: unknown[] = [];
@@ -44,11 +44,11 @@ it.each([true,false])('releases the v2 worker as soon as answer %s finishes',yes
   const deliver=(data:object)=>worker.onmessage!(new MessageEvent('message',{data:{...data,ticket:1}}));
   expect(buttons()[0]!.props['aria-label']).toBe('Pair a phone');
   click(0);
+  deliver({phase:"qr",matrix:[[true]]});
   deliver({phase:'pairing'});
-  deliver({phase:'compare',kind:3,code:'012345'});
-  expect(buttons().map(text)).toEqual(['Pair a phone','No','Yes']);
-  click(yes?2:1);
-  expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,answer:yes});
+  deliver({phase:"digits",left:3});
+  expect(buttons().map(text)).toEqual(["Pair a phone","Cancel","Pair phone"]);
+  expect(buttons()[2]!.props.disabled).toBe(true);
   deliver(yes?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'});
   expect(buttons().map(text)).toEqual(yes?['Phones','Close']:['Pair a phone','Close','New code']);
   expect(worker.terminate).toHaveBeenCalledOnce();

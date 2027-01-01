@@ -120,6 +120,8 @@ export type PreviewMode = 'auto' | 'lite' | 'full';
 
 export interface PreviewRequest {
   readonly firmwareBuild?: number;
+  /** The connected board's `os`: M1 stops the job. */
+  readonly optionalStop?: boolean;
   readonly dialect: DialectId;
   readonly mode: PreviewMode;
 }
@@ -242,9 +244,10 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
   onProgress?.({ phase: 'sanitise' });
   const text = latin1(bytes);
   const start = request.firmwareBuild === undefined ? OFFLINE_START : { ...OFFLINE_START, firmwareBuild: request.firmwareBuild };
-  const sanitized = sanitizeJob(text, dialect, { motion: OFFLINE_MOTION, start });
+  const optionalStop = request.optionalStop === true;
+  const sanitized = sanitizeJob(text, dialect, { motion: OFFLINE_MOTION, start, optionalStop });
   onProgress?.({ phase: 'interpret' });
-  const analysis = interpretJob(sanitized, dialect, { start });
+  const analysis = interpretJob(sanitized, dialect, { start, optionalStop });
   onProgress?.({ phase: 'pack' });
   const sourceLines = sentSourceLines(sanitized);
   const segments = previewSegments(analysis);

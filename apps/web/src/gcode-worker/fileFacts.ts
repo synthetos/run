@@ -10,6 +10,8 @@ export interface FileFacts {
   readonly depths?: readonly OperationDepth[];
   readonly stock?: FileStock;
   readonly toolChanges: readonly { readonly line: number; readonly tool: number | null }[];
+  /** Lines the job stops at until Resume: M0 and M60. M1 never stops it (the board skips it, or Run leaves it out). */
+  readonly programStops?: readonly number[];
   readonly toolRuns: readonly { readonly tool: number | null; readonly speeds: readonly number[] }[];
   readonly tools: readonly number[];
   readonly spindle: readonly number[];
@@ -26,6 +28,7 @@ export function fileFacts(bytes: Uint8Array, headings?: FileFacts['operations'])
   const text = new TextDecoder().decode(source);
   const lines = text.split(/\r\n|\n\r|[\r\n]/, 400_000);
   const toolChanges: { line: number; tool: number | null }[] = [];
+  const programStops: number[] = [];
   const tools = new Set<number>();
   const spindle = new Set<number>();
   const operations = headings ?? operationHeadings(source, lineSpans(source).subarray(0, 800_000));
@@ -44,10 +47,11 @@ export function fileFacts(bytes: Uint8Array, headings?: FileFacts['operations'])
     const change = words.some(w => w.letter === 'M' && w.value === 6);
     if (tool || change || rpm !== null) events.push({ tool: lastT, change, rpm });
     if (change) toolChanges.push({ line: i + 1, tool: lastT });
+    if (words.some(w => w.letter === 'M' && (w.value === 0 || w.value === 60))) programStops.push(i + 1);
   });
   // A truncated scan cannot rule out later changes of units.
   const stock = bytes.length === source.length && lines.length < 400_000 ? fileStock(lines) : null;
-  return { ...(stock ? { stock } : {}), toolChanges, toolRuns: groupSpeeds(events, toolChanges.length > 0), tools: [...tools].sort((a, b) => a - b), spindle: [...spindle].sort((a, b) => a - b), operations };
+  return { ...(stock ? { stock } : {}), toolChanges, programStops, toolRuns: groupSpeeds(events, toolChanges.length > 0), tools: [...tools].sort((a, b) => a - b), spindle: [...spindle].sort((a, b) => a - b), operations };
 }
 
 interface ToolEvent {

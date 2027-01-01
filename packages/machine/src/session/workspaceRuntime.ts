@@ -5,10 +5,13 @@ import { overrideWrite } from './overrides/policy.ts';
 import { initialState } from './reducer.ts';
 import { snapshotOf } from './snapshot.ts';
 import { checkWrite } from './writePolicy.ts';
+import { withLiftChance } from './stopLift/chance.ts';
 import type { SessionRuntime } from './sessionRuntime.ts';
 import type { QueuedLine } from './sessionRuntime.ts';
 export const workspaceRuntime: SessionRuntime = {
-  initialState, reduce: reduceWorkspace, snapshotOf,
+  initialState, snapshotOf,
+  // Outermost: a job goes from its check to its start in reduceWorkspace.
+  reduce: (config, state, event) => withLiftChance(config, state, event, reduceWorkspace(config, state, event)),
   checkLine: (current, emitted, release, item) => item.jobRuntime === true && (emitted as OverrideState).overrides?.pending === new TextDecoder().decode(item.bytes).trim()
     ? overrideWrite(current, emitted, release, item)
     : item.motion !== undefined

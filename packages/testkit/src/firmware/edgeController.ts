@@ -249,7 +249,7 @@ function stoppedSearch(board: EdgeState, now: number): boolean {
   // Simulate only the final 55 ms window seen at 22.206–22.261.
   if (board.hold === HOLD.DECEL_TO_ZERO) return (board.motion.decelerationRemaining(now) ?? Infinity) <= 55;
   if (board.hold === HOLD.HOLD) {
-    if (board.options.build?.fb === 450.08) {
+    if ((board.options.build?.fb ?? 0) >= 450.08) {
       // 450.08 8a185ec3, bench-201/so/homing, 25 traces. Retire the held
       // block at the actual stop instead of reporting its endpoint.
       board.motion.flush(now);

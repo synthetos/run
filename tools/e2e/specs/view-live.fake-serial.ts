@@ -1,8 +1,7 @@
 /**
  * The 3D view during a job (owner, 2026-11-10; fake-serial TEST build): while the job runs the lines are drawn by
- * planner state and the key says what each look means; with the spindle on (M3) the bit turns, except under
- * reduced motion or on a software renderer (the browser tests run SwiftShader), where the viewer's bar says
- * "↻ Spindle on" instead. Both go when the job ends. Read only: nothing here sends anything. With
+ * planner state and the key says what each look means; the strip says the spindle is on, the picture does not. The
+ * key goes when the job ends. Read only: nothing here sends anything. With
  * RUN_SCREENSHOTS_DIR set, the drawing mid-job is captured.
  */
 import { expect, test } from './fixtures.ts';
@@ -19,7 +18,7 @@ function job(n: number): string {
 }
 
 for (const reduced of [false, true]) {
-  test(`while a job runs: the planner legend, and the spindle badge${reduced ? ' (reduced motion)' : ''}`, async ({ page }) => {
+  test(`while a job runs: the planner legend, and the strip's spindle${reduced ? ' (reduced motion)' : ''}`, async ({ page }) => {
     test.setTimeout(120_000);
     if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
     await ownTools(page);
@@ -27,7 +26,6 @@ for (const reduced of [false, true]) {
     await open(page, job(20), 'spin.nc');
     await chooseSpindleTool(page, '1');
     const legend = page.locator('[data-region="preview"] [data-scene="planner-legend"]');
-    const badge = page.locator('[data-region="preview"] [data-preview="spin-badge"]');
     await expect(legend).toHaveCount(0);
     await start(page);
     await expect.poll(async () => (await phase(worker)) ?? '', { timeout: 10_000 }).toMatch(/^(running|ending)$/);
@@ -36,11 +34,9 @@ for (const reduced of [false, true]) {
     const waiting = legend.locator('[data-planner-legend="waiting"]');
     await waiting.hover();
     await expect(waiting).toHaveAttribute('title', /not acknowledged/);
-    // The tests' renderer is software, so the bit does not turn and the badge shows, reduced motion or not.
-    await expect(badge).toHaveText('↻ Spindle on', { timeout: 10_000 });
+    await expect(page.locator('[data-region="machine-strip"] [data-readout="Spindle"]')).toContainText('On', { timeout: 10_000 });
+    await expect(page.locator('.job-view .viewer')).not.toContainText('Spindle');
     if (SHOTS !== undefined) await page.locator('[data-region="preview"]').screenshot({ path: `${SHOTS}/view-live-${reduced ? 'reduced' : 'spin'}.png` });
     await expect.poll(() => phase(worker), { timeout: 60_000 }).toBe('done');
-    await expect(legend).toHaveCount(0);
-    await expect(badge).toHaveCount(0);
-  });
+    await expect(legend).toHaveCount(0);  });
 }

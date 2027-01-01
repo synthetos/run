@@ -15,6 +15,23 @@ export function holdBeforeFirstLine(t: JobLayerTx, at: number): void {
   t.arm('job', JOB_LIMITS.drainPollMs);
 }
 
+/**
+ * A Pause pressed on the way back after a tool change (`resumeSteps`). At rest between two of its lines `!` holds
+ * nothing, so the line that still waits is taken back: neither a move nor the spindle starts. A line already written
+ * is let finish. `resumeSteps` keeps what is left, and Resume goes on with it (resume.ts).
+ */
+export function takeBackStep(t: JobLayerTx): void {
+  t.set({ queue: t.s.queue.filter((q) => !(q.purpose === 'motion' && q.intent === 'resume')) });
+}
+
+/**
+ * A line of the way back was answered after the Pause. Its `!` may have come before the board had read the line, and is
+ * dropped then: once more, now that the line is there.
+ */
+export function stepAnsweredInPause(t: JobLayerTx, j: JobState): void {
+  if (j.phase === 'pausing') writeRealtime(t, 'feedhold', 'feedhold');
+}
+
 // A control poll can overtake several buffered job lines. Match the actual entry,
 // never just its line number, which can be reused by the next job.
 export function owedMove(s: SessionState, j: JobState) {

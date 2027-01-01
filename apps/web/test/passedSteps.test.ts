@@ -10,7 +10,7 @@ import { jobStep, type JobStep } from '../src/workspace/jobWorkflow.ts';
 import { nextStep, passStock } from '../src/workspace/passedSteps.ts';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { stepValues } from '../src/workspace/views/run/stepValues.ts';
-import { liveModel, snap } from './jobFixtures.ts';
+import { liveModel, snap, zeroReads } from './jobFixtures.ts';
 
 const CUTS = 'G21 G90 G17\nS9000 M3\nG0 Z5\nG0 X0 Y0\nG1 Z-1 F200\nG1 X40 F900\nG1 Y40\nG1 X0\nG1 Y0\nG0 Z5\nM5\nM30\n';
 const STATED = '(Work zero: front-left corner, top of stock.)\n(Stock 200 x 140 x 6.35)\n';
@@ -26,7 +26,7 @@ function open(text: string): Job {
 
 /** A board, homed or not, with its work zero at `ofs` in machine mm. */
 function board(ofs: ZeroPoint, extra: Record<string, unknown> = {}) {
-  return liveModel(snap({ missingSwitchAxes: [], job: null, values: { ofs: { value: ofs, status: 0, at: 0 } }, ...extra })).model;
+  return liveModel(snap({ missingSwitchAxes: [], job: null, values: zeroReads(ofs), ...extra })).model;
 }
 
 function states(current: JobStep = 'file', model: ReturnType<typeof board> | null = null): Record<'stock' | 'zero', string | undefined> {

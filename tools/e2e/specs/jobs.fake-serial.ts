@@ -114,7 +114,10 @@ test('a file streams to completion from the stepper; Start is enabled only when 
   expect(w.filter((x) => x.startsWith('{"rxm":')).slice(0, 4)).toEqual(['{"rxm":null}\n', '{"rxm":null}\n', '{"rxm":1}\n', '{"rxm":null}\n']);
   expect(w.filter((x) => x.startsWith('N'))).toHaveLength((await session(worker)).job?.total as number);
   expect(w).toContain('{"rxm":0}\n');
-  await expect(page.locator('[data-job="message"]')).toContainText('Job finished');
+  // The finished card says it in facts (DoneCard.tsx); the job's own sentence is on Live job.
+  await expect(page.locator('[data-job="status"][data-phase="done"] [data-job="phase"]')).toHaveText('Finished');
+  await expect(page.locator('[data-job="message"]')).toHaveCount(0);
+  await expect(page.locator('[data-live="events"]')).toContainText('Job finished');
   await page.locator('[data-job-step="file"]').click(); // Close job sits with the file at step 1.
   await page.locator('[data-action="job-close"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
@@ -294,7 +297,7 @@ test('a breakpoint stops the job before its line with the queue drained; Resume 
   await expect(page.locator('.preview-row[data-line="9"]')).toHaveAttribute('data-breakpoint', 'true');
   await start(page);
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('breakpoint');
-  await expect(page.locator('[data-job="breakpoint"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · line 9');
+  await expect(page.locator('[data-job="breakpoint"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · before line 9');
   expect((await writes(worker)).filter((w) => w.startsWith('N')).at(-1)).toMatch(/^N8 /);
   await pressResume(worker, page.locator('[data-job="breakpoint"]'));
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
@@ -409,11 +412,16 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
     const s = await session(worker) as unknown as { values: Record<string, { at: number }>; job: { endedAt: number; phase: string } };
     return (s.values['g59']?.at ?? 0) > s.job.endedAt && s.job.phase;
   }).toBe(ending);
-  const again = await page.locator('[data-action="run-again"]').boundingBox();
+  // The main button keeps its corner: the next file after a whole run, the same file after a stop, then Start.
+  const main = page.locator(`[data-action="${ending === 'done' ? 'open-another' : 'run-again'}"]`);
+  await expect(main).toHaveClass(/primary/);
+  await expect(page.locator('.ready-buttons button.primary')).toHaveCount(1);
+  const corner = async (l: typeof main) => { const b = (await l.boundingBox())!; return [Math.round(b.x + b.width), Math.round(b.y + b.height)]; };
+  const before = await corner(main);
   await page.locator('[data-action="run-again"]').click();
   expect(await phase(worker)).toBe(ending);
   await expect(page.locator('[data-action="start-job"]')).toBeVisible();
-  expect(await page.locator('[data-action="start-job"]').boundingBox()).toEqual(again);
+  expect(await corner(page.locator('[data-action="start-job"]'))).toEqual(before);
   await expect(page.locator('[data-strip="wake"]')).toHaveText('Wake lock: ON');
   await start(page);
   await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);

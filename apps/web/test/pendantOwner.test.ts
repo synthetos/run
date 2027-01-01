@@ -153,6 +153,7 @@ it('pairs without a board but only a LIVE owner gets a watch worker',()=>{
   expect(sent.at(-1)).toEqual({subject:'a',watch:true});
   const change=vi.fn();
   page('a',change);
+  expect(sent.at(-1)).toMatchObject({start:true,machineName:'Mill'});
   window.dispatchEvent(new Event('visibilitychange'));
   locks.value={own:[]};
   view.value={message:null} as unknown as typeof view.value;
@@ -182,4 +183,29 @@ it('hands the direct broker to a staging worker before opening any watch rooms',
       {kind:'pendant-port'},{kind:'direct-page'},{subject:'device',watch:true},
     ]);
   }finally{live.value=false;}
+});
+
+it('clears the control indicator on host retirement and ignores stale worker messages',()=>{
+  vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
+  vi.stubGlobal('window',new EventTarget());
+  const live=signal(true);
+  accountIdentity.value=account('device');
+  const worker=Object.assign(new EventTarget(),{postMessage:vi.fn(),terminate:vi.fn()});
+  const view=signal({message:{observer:false,snapshot:{base:'IDLE_UNHOMED'}}} as unknown as import('../src/workspace/model.ts').LiveView);
+  const page=mountPendant(live,()=>worker as unknown as Worker,{
+    view,locks:signal({own:['a']}),machine:signal({name:'Mill'}),
+  },true)!;
+  const indicate=(owner:string|null,needsFirmware=false)=>worker.dispatchEvent(
+    new MessageEvent('message',{data:{kind:'phoneControl',owner,needsFirmware}}));
+  try{
+    for(const owner of ['0',null,'1']){
+      indicate(owner);
+      expect(page.control?.value).toEqual({owner,needsFirmware:false});
+    }
+    indicate(null,true);
+    expect(page.control?.value.needsFirmware).toBe(true);
+    live.value=false;
+    indicate('1');
+    expect(page.control?.value).toEqual({owner:null,needsFirmware:false});
+  }finally{page.dispose();}
 });

@@ -123,7 +123,7 @@ function footer({ ready, ticked, setTicked, note, canStart, pressWaits, starting
     { class: 'ready-footer' },
     ready.tick.length === 0
       ? null
-      : h('label', { class: 'job-tick ready-tick', 'data-job': 'confirm-start' }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick)),
+      : h('label', { class: 'job-tick ready-tick', 'data-job': 'confirm-start' }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick, ready.toolIn?.name)),
     note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
     panelFooter('run',
       h(

@@ -4,6 +4,8 @@ import { classifyLine } from '@synthetos/protocol';
 export class PrecheckReply {
   #pending: number[] = [];
   done = false;
+  /** The one error reply came, and was dropped. */
+  answered = false;
   push(bytes: Uint8Array): Uint8Array {
     if (this.done) return bytes;
     const out: number[] = [];
@@ -18,6 +20,7 @@ export class PrecheckReply {
         const discard = 'footer' in parsed && parsed.footer !== undefined && parsed.footer.status !== 0;
         if (discard || overflow) {
           this.done = true;
+          this.answered = discard;
           return Uint8Array.from([...out, ...(discard ? [] : line), ...bytes.subarray(i + 1)]);
         }
         out.push(...line);

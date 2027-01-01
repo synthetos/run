@@ -2,9 +2,9 @@ import { expect, it } from 'vitest';
 import { enSim, get, statuses } from './helpers.ts';
 
 // 8a185ec3, bench-201/so/homing/{closed,stop}-{x,y,z}-1.verdict.json.
-it.each(['x', 'y', 'z'] as const)('450.08 ends an interrupted or already closed %s search at the motor', axis => {
+for (const fb of [450.08, 450.09]) it.each(['x', 'y', 'z'] as const)(fb + ' ends an interrupted or already closed %s search at the motor', axis => {
   for (const closed of [false, true]) {
-    const sim = enSim({ build: { fb: 450.08, fv: 0.97, hv: 8, layout: 10003 },
+    const sim = enSim({ build: { fb, fv: 0.97, hv: 8, layout: 10003 },
       ...(closed ? { closedHomeSwitch: axis } : { missingHomeSwitch: axis }), holdDecelMs: 160,
       eeprom: { __layout: 10003, [axis+'sx']: 0, [axis+'sn']: 1, [axis+'sv']: 400,
         [axis+'tm']: 0, [axis+'tn']: -78, [axis+'lb']: 5 } });

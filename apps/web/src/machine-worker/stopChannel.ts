@@ -50,7 +50,7 @@ export interface StopAck {
   readonly id: string;
   /** The machine lock name of the answering worker. */
   readonly machine: string;
-  /** For Stop job, true means a byte was written, 'not-needed' means the preflight was cancelled before sending. Other actions acknowledge acceptance. */
+  /** For Stop job, true means a byte was written, 'not-needed' means the job a phone's press named was already over. Other actions acknowledge acceptance. */
   readonly accepted: boolean | 'not-needed';
 }
 
@@ -58,7 +58,7 @@ function plain(data: unknown): data is Record<string, unknown> {
   return typeof data === 'object' && data !== null && !Array.isArray(data) && Object.getPrototypeOf(data) === Object.prototype;
 }
 
-function validId(id: unknown): id is string {
+export function validRequestId(id: unknown): id is string {
   return typeof id === 'string' && id.length > 0 && id.length <= MAX_REQUEST_ID_LENGTH;
 }
 
@@ -67,7 +67,7 @@ export function parseStopRequest(data: unknown): StopRequest | null {
   if (!plain(data)) return null;
   if (Object.keys(data).sort().join(',') !== 'action,id,kind,v') return null;
   const { v, kind, id, action } = data;
-  if (v !== STOP_PROTOCOL_VERSION || kind !== 'stop-request' || !validId(id)) return null;
+  if (v !== STOP_PROTOCOL_VERSION || kind !== 'stop-request' || !validRequestId(id)) return null;
   if (typeof action !== 'string' || !(STOP_ACTIONS as readonly string[]).includes(action)) return null;
   return Object.freeze({ v: STOP_PROTOCOL_VERSION, kind: 'stop-request', id, action: action as StopAction });
 }
@@ -77,7 +77,7 @@ export function parseStopAck(data: unknown): StopAck | null {
   if (!plain(data)) return null;
   if (Object.keys(data).sort().join(',') !== 'accepted,id,kind,machine,v') return null;
   const { v, kind, id, machine, accepted } = data;
-  if (v !== STOP_PROTOCOL_VERSION || kind !== 'stop-ack' || !validId(id) || (typeof accepted !== 'boolean' && accepted !== 'not-needed')) return null;
+  if (v !== STOP_PROTOCOL_VERSION || kind !== 'stop-ack' || !validRequestId(id) || (typeof accepted !== 'boolean' && accepted !== 'not-needed')) return null;
   if (typeof machine !== 'string' || !isMachineLockName(machine) || machine.length > MAX_LOCK_NAME_LENGTH) return null;
   return Object.freeze({ v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id, machine, accepted });
 }

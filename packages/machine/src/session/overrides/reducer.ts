@@ -2,8 +2,9 @@
 import type { Decision } from '@synthetos/safety';
 import { reduce as core } from '../reducer.ts';
 import type { SessionConfig, SessionEvent, SessionState, Transition } from '../types.ts';
+import { offsetsUnread } from '../zeroReads.ts';
 import { overrideDecision } from './policy.ts';
-import { OVERRIDE_TOKENS, overrideLine, supportsOverrides, validOverride, type OverrideMemory, type OverrideRequest, type OverrideState } from './model.ts';
+import { awaitingFeed, parseOverrideLine, OVERRIDE_TOKENS, overrideLine, supportsOverrides, validOverride, type OverrideMemory, type OverrideRequest, type OverrideState } from './model.ts';
 const idleEvent = (): SessionEvent => ({ type: 'lineModeMemory', epoch: -1, remembered: null });
 function pending(s: SessionState, line: string): boolean {
   return [...s.queue, ...s.expected, ...(s.writing ? [s.writing] : [])].some(e => e.purpose === 'jobRuntime' && e.line === line);
@@ -17,7 +18,9 @@ function prepare(s: OverrideState, at: number, poll: boolean): OverrideState {
   if (m.epoch !== s.epoch) m = { epoch: s.epoch, since: at, nextRead: 0, pending: null, error: null };
   if (!poll || !needsRead(s, m) || at < m.nextRead || s.queue.length > 20) return { ...s, overrides: m };
   const existing = new Set([...s.queue, ...s.expected, ...(s.writing ? [s.writing] : [])].map(e => e.token));
-  const reads = OVERRIDE_TOKENS.filter(token => !existing.has(token)).map(token => ({ token, purpose: 'request' as const }));
+  const reads = OVERRIDE_TOKENS.filter(token => !existing.has(token)).map(token => ({
+    token, purpose: 'request' as const, ...(token === 'mfo' && m.feedCheck ? { feedCheck: m.feedCheck } : {}),
+  }));
   return { ...s, overrides: { ...m, nextRead: at + 1000 }, queue: [...s.queue, ...reads] };
 }
 function request(config: SessionConfig, s: OverrideState, event: Extract<SessionEvent, { type: 'intent' }>, value: unknown): Transition {
@@ -55,24 +58,31 @@ function answered(before: OverrideState, result: Transition, event: SessionEvent
   if (!m) return result;
   const status = event.type === 'inbound' && event.event.kind === 'Response' ? event.event.footer.status : -1;
   const error = status === 0 ? null : status === 110 ? 'Override refused: outside the controller’s range (110).' : status === 104 ? 'Override refused: read-only on this controller (104).' : 'The controller did not confirm the override.';
-  state = Object.freeze({ ...state, overrides: Object.freeze({ ...m, pending: null, error, nextRead: at }) });
+  const check = parseOverrideLine(line)?.channel === 'feed' ? { feedCheck: { at } } : {};
+  state = Object.freeze({ ...state, overrides: Object.freeze({ ...m, ...check, pending: null, error, nextRead: at }) });
   return { ...result, state };
 }
 export function reduceOverrides(config: SessionConfig, state: OverrideState, event: SessionEvent): Transition {
   const at = 'at' in event && typeof event.at === 'number' ? event.at : state.live.lastRxAt ?? 0;
   const before = prepare(state, at, event.type !== 'intent');
   if (event.type === 'intent' && event.request.intent === 'jobRuntime' && 'override' in event.request) return request(config, before, event, event.request.override);
-  const result = sendNext(config, ended(before, answered(before, core(config, before, event), event, at), at), at);
+  const result = sendNext(config, ended(before, answered(before, core(config, before, event), event, at), at, config.phoneControl === true), at);
   // Faulted controllers cannot be polled safely: hide the old value until fresh reads succeed.
   return result.state.base === 'ALARM' ? { ...result, state: Object.freeze({ ...result.state, overrides: undefined }) } : result;
 }
 
 function needsRead(s: OverrideState, m: OverrideMemory): boolean {
+  // The lift after Stop job is written only while nothing else waits (stopLift/check.ts), so this read waits for it.
+  if (s.job?.lift?.state === 'open' || s.motion?.phase === 'lift') return false;
+  // A live feed check needs a fresh read, including at a tool change. Without phone
+  // control, ending a job creates no such check and the offset reads keep priority.
+  if (awaitingFeed(s)) return (s.job !== null && s.job.phase !== 'done') || (s.motion === null && !offsetsUnread(s));
   if (s.job && ['running', 'draining', 'ending', 'paused', 'breakpoint', 'programStop'].includes(s.job.phase)) return true;
-  return !OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
+  // Never in the middle of a motion, where they would hold up its next line, nor before the offsets after a job.
+  return s.motion === null && !offsetsUnread(s) && !OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
 }
-function ended(before: OverrideState, result: Transition, at: number): Transition {
+function ended(before: OverrideState, result: Transition, at: number, phoneControl: boolean): Transition {
   const s: OverrideState = result.state;
   if (!s.job || s.job.phase === before.job?.phase || !['done', 'stopped', 'failed'].includes(s.job.phase)) return result;
-  return { ...result, state: Object.freeze({ ...s, overrides: { ...memory(s, at), since: at, nextRead: 0, next: undefined } }) };
+  return { ...result, state: Object.freeze({ ...s, overrides: { ...memory(s, at), since: at, ...(phoneControl ? { feedCheck: { at } } : {}), nextRead: 0, next: undefined } }) };
 }

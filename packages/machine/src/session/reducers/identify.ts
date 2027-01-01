@@ -21,7 +21,8 @@ import {
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import { clearQueue } from './dropQueue.ts';
-import { followStopWish } from './stopWish.ts';
+import { endedUnclassified } from './secondTry.ts';
+import { endAskAfterStop, followStopWish, goOnAfterStop } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -29,7 +30,10 @@ export function advanceProbe(t: Tx, probe: ProbeProgress, deps: ReducerDeps): vo
   const { finishProbe } = deps;
   t.set({ probe });
   if (probe.next < PROBE_STEPS.length) {
-    if (t.s.overlays.includes('ORPHANED_MOTION')) return;
+    if (t.s.overlays.includes('ORPHANED_MOTION') && !probe.askAfterStop) {
+      goOnAfterStop(t, deps);
+      return;
+    }
     const step = PROBE_STEPS[probe.next] as (typeof PROBE_STEPS)[number];
     t.set({ queue: [...t.s.queue, { token: step.key, purpose: 'probe' }] });
     return;
@@ -42,6 +46,7 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
   const probe = t.s.probe as ProbeProgress;
   const outcome = buildProbeResult({ ...(probe.banner === undefined ? {} : { banner: probe.banner }), answers: new Map(probe.answers) });
   t.set({ ready: true });
+  endAskAfterStop(t);
   if (!outcome.ok) {
     t.emit({ kind: 'log', text: `probe: could not be read (${outcome.reason} at ${outcome.key}) → unclassified, read-only` });
     t.set({ classification: { dialectId: null, mode: 'readOnly', reason: 'probeFailed', detail: `the probe could not be read (${outcome.reason} at ${outcome.key})`, upgradeOffer: false } });
@@ -100,6 +105,7 @@ export function probeRecord(result: ProbeResult, c: Classification, _deps: Reduc
  */
 export function checkUnclassifiedResting(t: Tx, deps: ReducerDeps): void {
   const { UNCLASSIFIED_RESTING_STAT } = deps;
+  endedUnclassified(t);
   const live = t.s.live;
   const busy =
     live.stat === undefined ||
@@ -157,6 +163,8 @@ function beginReading(t: Tx, c: Classification, deps: ReducerDeps): void {
   if (reads.length === 0 || t.s.overlays.includes('ORPHANED_MOTION')) {
     t.set({ base: 'CONNECTED_UNKNOWN', reports: { ...REPORTS_IDLE, phase: 'off' } });
     if (dialect === null) checkUnclassifiedResting(t);
+    // Classified while it still moves: the rest of a stop pressed meanwhile follows here.
+    else followStopWish(t, t.s.live.lastRxAt as number, deps);
     return;
   }
   // Only READING's own answers count: values from the earlier `{sr:null}` answer are dropped, so a

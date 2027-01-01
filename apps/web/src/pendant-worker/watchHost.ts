@@ -1,3 +1,4 @@
+import {admission as localAdmission} from './admission.ts';
 import type {Route} from './relayStops.ts';
 import type {Local,Pair,Snapshot} from '../cloud/pendantV2/pairStore.ts';
 import type {Bytes} from '../cloud/pendantV2/crypto.ts';
@@ -18,21 +19,71 @@ async function notifyRemoval(link:Link){
   try{await link.send({id:83,reason:2});}catch{ /* No pairing for a later join. */ }
 }
 
+// A local pairing currently permits relay watching and the two stops only.
+function watchCapabilities(peer:Pair,route:Context['route']){
+  return peer.computerApproved ? {direct:false,control:false} : {direct:route?.direct,control:route?.control};
+}
+
+async function openLink({ctx,local,peer,room}:{ctx:Context;local:Local;peer:Pair;room:NonNullable<ReturnType<Owner['add']>>},bytes:Bytes,
+  hooks:{reply(response:Bytes):Bytes;fail():void;attach(active:Link):boolean}){
+  const {direct,control}=watchCapabilities(peer,ctx.route);
+  const accepted=await (await watchRoom(local,peer)).accept(bytes,direct,control);
+  const active=await watchLink({...accepted.keys,features:accepted.features},room,ctx.hub,hooks.fail);
+  if(!hooks.attach(active)){active.close();throw new Error('Ended');}
+  if(!room.send(hooks.reply(accepted.response))) throw new Error('Closed');
+  return {active,features:accepted.features,session:accepted.session,hello:await active.hello};
+}
+
+function admissions(){
+  let admitted=false,revoked=false;
+  let route:ReturnType<Route['open']>|undefined;
+  return {
+    get restricted(){return revoked;},
+    revoke(){revoked=true;route?.admit(false);},
+    reset(){admitted=false;route=undefined;},
+    start(link:Link,probe:number,endpoint:typeof route,onMachine:()=>void){
+      route=endpoint;
+      link.start(probe,route,onMachine);
+      route?.admit(admitted && !revoked);
+    },
+    join(notice:string,grant:()=>void){
+      if(notice!=='peer-joined' || admitted || revoked) return;
+      admitted=true;
+      grant();
+      route?.admit(true);
+    },
+  };
+}
+
+function joinedNotice(gate:ReturnType<typeof localAdmission>|undefined,admission:ReturnType<typeof admissions>,
+  restricted:()=>void,grant:()=>void){
+  return (value:string)=>{
+    if(value!=='peer-joined') return;
+    gate?.joined();
+    if(admission.restricted) restricted();
+    admission.join(value,grant);
+  };
+}
+
 function watchPeer(ctx:Context,local:Local,peer:Pair){
-  let closed=false,busy=false,confirmed=false;
+  let closed=false,busy=false,confirmed=false,controlled=false;
   let epoch=0,number=peer.n;
   let link:Link|undefined;
   let grants:unknown;
+  const admission=admissions();
   // An attached relay gate handles Pause and Stop job. Outputs remain unavailable.
   const available=ctx.route?{...limits,caps:7}:limits;
+  const gate=peer.computerApproved?localAdmission(()=>reset(false)):undefined;
   const room=ctx.owner.add(peer.id,{
+    ...(gate?{candidate:gate.message}:{}),
     retainDirect:()=>!!confirmed && !!link?.relayLost(),
-    frame,ended:()=>reset(false),signedOut:close,disarm(){},
-    notice(value){if(value==='peer-joined') room?.setGrants(available);},
+    frame,ended:()=>reset(false),signedOut:close,
+    disarm:admission.revoke,
+    notice:joinedNotice(gate,admission,()=>publish(link),()=>room?.setGrants(available)),
     grants(row){grants=row;publish(link);},
   });
   function publish(target:Link|undefined){
-    if(!target || target!==link || !confirmed || !grants) return;
+    if(controlled || !target || target!==link || !confirmed || !grants) return;
     void target.send(grants).catch(()=>{if(link===target) reset(true);});
   }
   async function dial(){
@@ -47,42 +98,40 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
   }
   function reset(force:boolean){
     epoch++;
+    gate?.clear();
     grants=undefined;
     link?.close();
     link=undefined;
-    busy=confirmed=false;
+    busy=confirmed=controlled=false;
+    admission.reset();
     if(!closed && (force || number!==peer.n)) void dial().catch(close);
   }
   function close(){
-    if(closed) return;
-    closed=true;
-    reset(false);
-  }
-  async function open(bytes:Bytes,token:number){
-    const accepted=await (await watchRoom(local,peer)).accept(bytes,ctx.route?.direct);
-    const active=await watchLink({...accepted.keys,features:accepted.features},room!,ctx.hub,()=>{
-      if(epoch===token) reset(true);
-    });
-    if(token!==epoch){active.close();throw new Error('Ended');}
-    link=active;
-    if(!room!.send(accepted.response)) throw new Error('Closed');
-    return {active,features:accepted.features,session:accepted.session,hello:await active.hello};
+    if(!closed){closed=true;reset(false);}
   }
   async function run(bytes:Bytes,token:number){
-    const {active,features,session,hello}=await room!.handshake(()=>open(bytes,token),true);
+    const {active,features,session,hello}=await room!.handshake(()=>openLink({ctx,local,peer,room:room!},bytes,{
+      reply:response=>gate?gate.reply(response):response,
+      fail:()=>{if(epoch===token) reset(!gate || confirmed);},
+      attach:active=>{if(token!==epoch) return false;link=active;return true;},
+    }),true);
     if(token!==epoch) return;
     const probe=await confirmWatch(number,hello,async n=>{
+      if(gate) await gate.confirm();
+      if(token!==epoch) throw new Error('Retired');
       peer=await ctx.advance(peer.id,n);
       if(token!==epoch){reset(true);throw new Error('Ended');}
     },active.send);
     if(token!==epoch) return;
     confirmed=true;
+    // Stop kind is for the viewer only. Keep the machine's capability set unchanged.
+    const machineFeatures=features & ~32;
+    controlled=machineFeatures===5;
     publish(active);
-    active.start(probe,ctx.route?.open({session,features,pendantId:peer.id,n:number,clientKind:peer.kind},
-      active.send,()=>{if(token===epoch) reset(true);}),()=>{
-      // Older phones discarded Grants before MachineInfo. Repeat the current generation once.
-      if(ctx.route) publish(active);
-    });
+    const route=ctx.route?.open({session,features:machineFeatures,pendantId:peer.id,n:number,clientKind:peer.kind},
+      active.send,()=>{if(token===epoch) reset(true);});
+    // Older viewers discarded Grants before MachineInfo. Only replay the room grant for viewers.
+    admission.start(active,probe,route,()=>{if(ctx.route) publish(active);});
   }
   function frame(bytes:Bytes){
     if(closed) return;
@@ -90,7 +139,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     if(busy) return;
     busy=true;
     const token=epoch;
-    void run(bytes,token).catch(()=>{if(token===epoch) reset(!!link);});
+    void run(bytes,token).catch(()=>{if(token===epoch) reset(!!link && (!gate || confirmed));});
   }
   async function removed(){
     closed=true;

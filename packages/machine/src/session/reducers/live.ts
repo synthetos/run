@@ -1,3 +1,4 @@
+import { invalidateStop } from '../stopNotice.ts';
 import { spindleReport } from '../spindleGuard.ts';
 import { speedEndpoint } from '../settingWrite.ts';
 import { forgetHomed } from '../homedAxes.ts';
@@ -13,6 +14,8 @@ import {
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import { clearQueue } from './dropQueue.ts';
+import { slowingDown } from './secondTry.ts';
+import { goOnAfterStop, stopQuestions } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 // Count speed observations, not UI snapshots or unrelated heartbeats.
@@ -49,9 +52,14 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
   // A flush may report the tail of the queue. Keep only this run's pre-stop status lines.
   const job = t.s.job;
   const n = fields['line'];
-  if (typeof n === 'number' && Number.isInteger(n) && n > 0 && job !== null && n <= job.next && !job.stopping && deps.features.jobActive?.(t.s)) {
+  if (typeof n === 'number' && job !== null && jobLineReport(job, n) && !job.stopping && deps.features.jobActive?.(t.s)) {
     deps.features.patchJob?.(t, { reportedLine: n });
   }
+}
+
+/** A line this run has sent, and not one before the program stop it has already come to (jobLocationState.ts). */
+function jobLineReport(job: NonNullable<Tx['s']['job']>, n: number): boolean {
+  return Number.isInteger(n) && n >= Math.max(1, job.restedAt ?? 1) && n <= job.next;
 }
 
 export function withNumber(t: Tx, message: { live: LiveState; key: string; v: number; }, deps: ReducerDeps): LiveState {
@@ -59,8 +67,11 @@ export function withNumber(t: Tx, message: { live: LiveState; key: string; v: nu
   const { dialectOf, AXES } = deps;
   if (key === 'stat') {
     const dialect = dialectOf(t.s);
-    return { ...live, stat: v, ...(dialect === null ? {} : { machineClass: mapStat(dialect, v) }) };
+    const machineClass = dialect === null ? undefined : mapStat(dialect, v);
+    if (machineClass && deps.MOTION_CLASSES.has(machineClass)) invalidateStop(t);
+    return { ...live, stat: v, ...(machineClass ? { machineClass } : {}) };
   }
+  if (key === 'vel' && v !== 0) invalidateStop(t);
   // These are the unchanged scalar cases; spindle/coolant values remain display-only.
   if (['hold', 'vel', 'qr', 'ex', 'line', 'unit', 'feed', 'tool', 'spe', 'spc', 'spd', 'sps', 'cof', 'com', 'home', 'coor', 'dist'].includes(key)) return { ...live, [key]: v };
   for (const axis of AXES) {
@@ -108,14 +119,18 @@ export function onStatusReport(t: Tx, message: { report: StatusReport; at: numbe
   t.set({ live: { ...t.s.live, pushedInMotion: true } });
   // Homing (amendment 2026-11-02): a pushed report says when the cycle may have ended; polled reads confirm it.
   features.onMotionReport?.(t, report.sr, at);
-  if (t.s.base !== 'IDENTIFYING' && t.s.base !== 'READING') return;
+  if ((t.s.base !== 'IDENTIFYING' && t.s.base !== 'READING') || slowingDown(t)) return;
   const live = t.s.live;
   const moving = (typeof report.sr['vel'] === 'number' && report.sr['vel'] !== 0) || (live.machineClass !== undefined && MOTION_CLASSES.has(live.machineClass) && 'stat' in report.sr);
   if (moving) {
     // PN §2.3 step 0: unsolicited reports showing motion while connecting.
     t.addOverlay('ORPHANED_MOTION');
-    if (t.s.classification === null) clearQueue(t, deps);
+    if (t.s.classification === null) {
+      clearQueue(t, deps);
+      stopQuestions(t);
+    }
   }
+  goOnAfterStop(t, deps);
 }
 
 /** Merges one state read into the live values (scalars, and the `mpo`/`pos` groups). */

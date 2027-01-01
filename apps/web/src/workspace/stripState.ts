@@ -1,11 +1,12 @@
 import { stalledHomeReport, strandedSearch } from './interruptedSearch.ts';
 import { pendingRestore, pendingUpdate } from './pendingUpdate.ts';
 import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } from '../live/linkHistory.ts';
-import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6CutJobStrip, w6LostStrip, w6SpindleOn, w6Strip } from '@synthetos/safety';
+import { FAILED_HOME_ADVICE, STOP_TEXT, w12, w48, w50, w6CutJobStrip, w6LostStrip, w6SpindleOn, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
 import { readOnlyWhy } from './readOnlyWhy.ts';
+import { liftResult, SAFE_Z_TEXT } from './safeZText.ts';
 import type { Readout } from './spindleReadout.ts';
 
 export type StripTone = 'off' | 'live' | 'run' | 'hold' | 'alarm' | 'warn';
@@ -63,13 +64,22 @@ function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
     (view.message?.observer ? '' : orphanAdvice(s, false)) };
 }
 
-function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
+function stopStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
   const o = s.overlays;
   if (o.includes('LOST')) return { ...base, stopPriority: true, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
+  if (s.motion?.outputsUnconfirmed && !o.includes('FAULT')) return { ...base, stopPriority: true, title: 'Stopping', tone: 'warn', pill: null, text: idleNotice(s) };
+  if (s.notices.motion?.outputWarning && s.fault?.cause === 'stopNotConfirmed' && s.fault.detail !== w12()) {
+    return { ...base, stopPriority: true, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: s.notices.motion.text };
+  }
   if (o.includes('FAULT')) return { ...base, stopPriority: s.fault?.cause === 'stopNotConfirmed', title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
-  // The missing answer makes the link stale too: what may still be turning comes first.
-  if (s.motion?.outputsUnconfirmed) return { ...base, stopPriority: true, title: 'Stopping', tone: 'warn', pill: null, text: idleNotice(s) };
   if (o.includes('ORPHANED_MOTION')) return { ...orphanStatus(s, base, view), stopPriority: true };
+  return null;
+}
+
+function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
+  const priority = stopStatus(s, base, view);
+  if (priority) return priority;
+  const o = s.overlays;
   if (s.base === 'OPENING' || s.base === 'PORT_REQUEST' || s.base === 'IDENTIFYING') return { ...base, title: 'Identifying the board', tone: 'live', pill: null, text: s.probe === null ? 'Asking the board what it is…' : `Asking the board what it is: ${s.probe.answered} of ${s.probe.of} answers` };
   if (s.base === 'READING') return { ...base, title: 'Reading the board', tone: 'live', pill: null, text: 'Reading state and settings. Nothing is written.' };
   if (s.base === 'BLOCKED') return { ...base, title: 'Not the selected board', tone: 'alarm', pill: { text: 'Blocked', tone: 'danger' }, text: 'Nothing is sent to this board.' };
@@ -102,7 +112,7 @@ function unknownText(s: Snapshot, lostHere: boolean): string {
 
 function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
-  if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: 'Clearing the queue, then spindle and coolant off.' };
+  if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: stoppingText(s) };
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
   const cls = s.live.machineClass;
   if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
@@ -114,7 +124,7 @@ function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus |
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: outputsPendingText(s) ?? [unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: outputsPendingText(s) ?? [liftResult(s), unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
   return null;
 }
 
@@ -141,13 +151,28 @@ function idleNotice(s: Snapshot): string | null {
   const motion = s.notices.motion;
   const resuming = s.live.machineClass === 'held' && (s.job?.phase === 'running' || s.motion?.held === false);
   if (motion?.kind === 'resumed' && !resuming) return null;
-  return motion?.text ?? null;
+  // Where Z is now is the news: the job card says that the job stopped.
+  return liftResult(s) ?? motion?.text ?? null;
 }
 
-/** At rest with nothing of its own under way: a job held here (as before its first line) is paused, not idle. */
+function stoppingText(s: Snapshot): string {
+  return s.lift?.outcome === 'lifting' ? SAFE_Z_TEXT.lifting : 'Clearing the queue, then spindle and coolant off.';
+}
+
+/**
+ * At rest between two moves, or before the card of a stop comes, a job still owns the machine: never "Machine idle"
+ * (bench 201, 2026-12-31: 0.3 s of it before a program stop's card).
+ */
+const JOB_REST: Readonly<Record<string, Pick<StripStatus, 'title' | 'tone'>>> = {
+  running: { title: 'Running', tone: 'run' }, draining: { title: 'Running', tone: 'run' },
+  ending: { title: 'Running', tone: 'run' }, resuming: { title: 'Running', tone: 'run' },
+  outputsOff: { title: 'Tool change', tone: 'live' }, toolChange: { title: 'Tool change', tone: 'live' },
+};
+
+/** At rest: a job held here (as before its first line) is paused, not idle. */
 function restStatus(s: Snapshot, base: Base): Pick<StripStatus, 'title' | 'tone' | 'text'> {
   if (s.job?.phase === 'paused') return { title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', text: null };
-  return { title: s.job?.phase === 'toolChange' ? 'Tool change' : 'Machine idle', tone: 'live', text: idleNotice(s) ?? spindleNote(s, base) };
+  return { ...(JOB_REST[s.job?.phase ?? ''] ?? { title: 'Machine idle', tone: 'live' }), text: idleNotice(s) ?? spindleNote(s, base) };
 }
 
 function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {

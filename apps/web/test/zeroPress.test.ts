@@ -29,7 +29,7 @@ function shown(s: ReturnType<typeof snap>, work: Partial<Record<Axis, number>> =
 let set: Partial<Record<Axis, number>> = {};
 const done = (at: number) => ({
   notices: { adviseEstop: false, change: { kind: 'done', at, text: 'Work zero set.', workZero: point }, workZeros: { 1: set } },
-  values: { coor: { value: 1, status: 0, at }, ofs: { value: point, status: 0, at } },
+  values: { coor: { value: 1, status: 0, at }, ofs: { value: point, status: 0, at }, g54: { value: point, status: 0, at }, g92: { value: { x: 0, y: 0, z: 0 }, status: 0, at } },
 });
 
 let model: ReturnType<typeof liveModel>['model'];

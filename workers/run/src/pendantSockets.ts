@@ -32,8 +32,12 @@ export interface RoomState {
   };
 }
 
+export type Candidate = { id:string; deadline:number; step:number };
+export type LocalOwner = { room:string; pair:boolean; account:string; lease:string; origin:string; saving?:true; candidate?:Candidate };
+
 export interface PcAttachment {
   readonly role: 'pc';
+  readonly local?: LocalOwner;
   readonly joinHash: string;
   readonly openedAt: number;
   readonly expiresAt: number;
@@ -53,7 +57,7 @@ function pcAttachment(ws: RoomSocket): PcAttachment | null {
   if (value?.role !== 'pc' || typeof value.joinHash !== 'string' || typeof value.expiresAt !== 'number' || typeof value.openedAt !== 'number') return null;
   const joins = typeof value.joins === 'number' ? value.joins : MAX_PHONE_JOINS;
   const pairedUntil = typeof value.pairedUntil === 'number' ? value.pairedUntil : value.openedAt + PAIRED_LIFETIME_MS;
-  return { role: 'pc', joinHash: value.joinHash, openedAt: value.openedAt, expiresAt: value.expiresAt, joins, pairedUntil };
+  return { ...(value.local?{local:value.local}:{}), role: 'pc', joinHash: value.joinHash, openedAt: value.openedAt, expiresAt: value.expiresAt, joins, pairedUntil };
 }
 
 function isEnded(ws: RoomSocket): boolean {
@@ -110,6 +114,11 @@ export class RoomSockets {
     const ws = this.live('pc')[0];
     const attachment = ws === undefined ? null : pcAttachment(ws);
     return ws === undefined || attachment === null ? null : { ws, attachment };
+  }
+
+  retire(ws:RoomSocket,code:number,reason:string) {
+    this.#gone.add(ws);
+    try { ws.serializeAttachment(ENDED); } finally { tryClose(ws,code,reason); }
   }
 
   /**

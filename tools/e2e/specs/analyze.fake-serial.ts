@@ -358,12 +358,9 @@ test('blocked source line 96 has plain repairs and links from Analyze and Notes'
   await expectFullView(jobView.locator('[data-line="96"]'));
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(t => { document.documentElement.dataset['theme'] = t; }, theme);
-    const notice = jobView.locator('[data-notice^="tool-note/"]');
-    await expect(notice).toBeVisible();
-    const close = await notice.locator('button.dismiss').boundingBox();
-    const body = await notice.locator('.dismissable-body').boundingBox();
-    expect(close!.y, JSON.stringify({ close, body })).toBeLessThan(body!.y + 10);
-    expect(close!.x).toBeGreaterThan(body!.x + body!.width - 30);
+    // The tool note is in the Notes tab only, never over the picture (owner 2026-12-31).
+    await expect(jobView.locator('.viewer')).not.toContainText('placeholder');
+    await expect(jobView.locator('[data-note="tool-note"]')).toHaveCount(1);
     await page.screenshot({ path: testInfo.outputPath(`blocked-line-note-${theme}.png`) });
     await analyze(page);
     await page.screenshot({ path: testInfo.outputPath(`blocked-analyze-${theme}.png`) });

@@ -36,7 +36,7 @@ export type Path = LinePath | ArcPath;
 export type Block =
   | { readonly kind: 'move'; readonly path: Path; readonly feed: number; readonly line: number }
   | { readonly kind: 'dwell'; readonly ms: number; readonly line: number }
-  | { readonly kind: 'command'; readonly label: string; readonly line: number; readonly run: () => void };
+  | { readonly kind: 'command'; readonly label: string; readonly line: number | null; readonly run: () => void };
 
 export interface MotionHooks {
   /**
@@ -59,8 +59,8 @@ export interface MotionHooks {
 }
 
 type Phase =
-  | { readonly kind: 'cruise'; readonly t0: number; readonly d0: number }
-  | { readonly kind: 'decel'; readonly t0: number; readonly d0: number; readonly duration: number }
+  | { readonly kind: 'cruise'; readonly rampMs?: number; readonly t0: number; readonly d0: number }
+  | { readonly kind: 'decel'; readonly entry: number; readonly t0: number; readonly d0: number; readonly duration: number }
   | { readonly kind: 'held'; readonly d: number };
 
 export interface Running {
@@ -94,8 +94,13 @@ export function travelDistance(r: Running, now: number): number {
   const v = b.feed / 60_000;
   const p = r.phase;
   if (p.kind === 'held') return p.d;
-  if (p.kind === 'cruise') return Math.min(p.d0 + v * Math.max(0, now - p.t0), b.path.length);
+  if (p.kind === 'cruise') {
+    const elapsed = Math.max(0, now - p.t0);
+    const ramp = p.rampMs ?? 0;
+    const effective = elapsed < ramp ? elapsed * elapsed / (2 * ramp) : elapsed - ramp / 2;
+    return Math.min(p.d0 + v * effective, b.path.length);
+  }
   const tau = Math.min(Math.max(now - p.t0, 0), p.duration);
-  const d = p.duration > 0 ? p.d0 + v * (tau - (tau * tau) / (2 * p.duration)) : p.d0;
+  const d = p.duration > 0 ? p.d0 + (p.entry / 60_000) * (tau - (tau * tau) / (2 * p.duration)) : p.d0;
   return Math.min(d, b.path.length);
 }

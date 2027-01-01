@@ -29,7 +29,7 @@ const EXPECTED = [
   'onJobFault',
   'onJobLinkLost',
   'onJobMotionAnswer',
-  'onJobMotionTimeout',
+  'onMotionTimeout',
   'onJobPause',
   'onJobPoll',
   'onJobPrepAnswer',

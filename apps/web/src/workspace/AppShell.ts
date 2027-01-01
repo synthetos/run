@@ -31,6 +31,7 @@ import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
 import { useRotaryProfile } from './rotaryProfile.ts';
 import { useJobLock } from './useJobLock.ts';
+import { useSafeZ } from './useSafeZ.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
@@ -61,6 +62,7 @@ import { jobViewShown, uiLevel } from './jobWorkflow.ts';
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
 import { JobView } from './views/JobView.ts';
+import { stopWarningShown } from './views/run/ProgramStopWarning.tsx';
 import { noticeAction } from './controlBlock.ts';
 import { eventNotice, type EventNotice } from '../report/notice.ts';
 import { ReportDialog } from '../report/ReportDialog.tsx';
@@ -103,6 +105,7 @@ function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly ga
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   useJobLock(view);
   useRotaryProfile(props.model?.actions.value, view.message?.snapshot);
+  useSafeZ(props.model?.actions.value, view.message?.snapshot);
   const resume = resumeAction(props.model);
   const status = retired.value ? stripStatus(view, null) : stripStatus(view, stripMachine.value.name, stripMachine.value.coolant);
   const actions = props.model?.actions.value ?? null;
@@ -296,6 +299,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
 function stripControls(props: AppShellProps, view: LiveView, resume: ReturnType<typeof resumeAction>) {
   return {
     stop: props.stop?.value ?? null,
+    stopWarningShown: stopWarningShown.value,
     previousSession: props.previousSession?.value === true,
     ...(props.onPause === undefined ? {} : { onPause: props.onPause }),
     ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }),
