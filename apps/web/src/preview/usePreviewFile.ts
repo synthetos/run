@@ -4,6 +4,7 @@ import type { Estimate, PlannerProfile } from '@synthetos/advisor';
 import type { Finding } from '@synthetos/gcode';
 import type { ViewPreset } from '@synthetos/gcode-view';
 import { createGcodePreviewClient, type GcodePreviewClient, type WorkerLike } from '../gcode-worker/client.ts';
+import type { FileUnits } from '../gcode-worker/fileUnits.ts';
 import type { PreviewMode, PreviewResult } from '../gcode-worker/pipeline.ts';
 import { IDLE_STATE, type PreviewViewState } from './PreviewView.tsx';
 
@@ -27,6 +28,7 @@ export function usePreviewFile({ spawn, analysisDialect, firmwareBuild, optional
   const [view, setView] = useState<{ readonly preset: ViewPreset; readonly seq: number }>({ preset: 'iso', seq: 0 });
   const client = useRef<GcodePreviewClient | null>(null);
   const used = useRef({ firmwareBuild, optionalStop });
+  const units = useRef<FileUnits | undefined>(undefined);
   const lastFile = useRef<File | null>(null);
 
   useEffect(() => {
@@ -42,11 +44,20 @@ export function usePreviewFile({ spawn, analysisDialect, firmwareBuild, optional
   const load = useCallback((file: File, dialect: PreviewViewState['dialect'], mode: PreviewMode) => {
     const c = client.current;
     if (c === null) return;
+    if (lastFile.current !== file) units.current = undefined;
     lastFile.current = file;
+    const selected = units.current;
+    // A standalone, visible first block ensures the very first F uses the chosen
+    // unit. Reanalyse and check the same bytes that will be sent. Keep the original
+    // File for switching back, including on a dialect or firmware recheck.
+    const program = selected?.choice === 'in' ? new File(['G20\n', file], file.name) : file;
     used.current = { firmwareBuild, optionalStop };
     setState((s) => ({ ...s, status: 'loading', progress: null, fileName: file.name, error: null, result: null, scrub: 0, sourceLine: undefined, dialect, mode }));
-    c.load(file, { dialect, mode, optionalStop, ...(firmwareBuild === undefined ? {} : { firmwareBuild }) }, (progress) => { setState((s) => (s.status === 'loading' ? { ...s, progress } : s)); }).then(
-      (result: PreviewResult) => { setState((s) => ({ ...s, status: 'ready', result, progress: null })); },
+    c.load(program, { dialect, mode, optionalStop, ...(firmwareBuild === undefined ? {} : { firmwareBuild }) }, (progress) => { setState((s) => (s.status === 'loading' ? { ...s, progress } : s)); }).then(
+      (result: PreviewResult) => {
+        const ready = selected ? { ...result, fileUnits: selected } : result;
+        setState((s) => ({ ...s, status: 'ready', result: ready, progress: null }));
+      },
       (e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') return;
         setState((s) => ({ ...s, status: 'error', error: message(e), progress: null }));
@@ -66,7 +77,16 @@ export function usePreviewFile({ spawn, analysisDialect, firmwareBuild, optional
 
   const result = state.status === 'ready' ? state.result : null;
   const segments = result?.segments ?? null;
-  return { state, setState, fitRequest, setFitRequest, view, setView, client, lastFile, load, estimate, fetchFindings, result, segments };
+  const onUnits = (choice: 'mm' | 'in' | 'later') => {
+    const info = result?.fileUnits;
+    const file = lastFile.current;
+    if (!file || !info || analysisLocked) return;
+    const next = { ...info, ask: false, ...(choice === 'later' ? {} : { choice }) };
+    units.current = next;
+    if (choice === 'in' || info.choice === 'in') load(file, state.dialect, state.mode);
+    else setState(s => s.result === result ? { ...s, result: { ...result, fileUnits: next } } : s);
+  };
+  return { onUnits, state, setState, fitRequest, setFitRequest, view, setView, client, lastFile, load, estimate, fetchFindings, result, segments };
 }
 
 export type PreviewFile = ReturnType<typeof usePreviewFile>;

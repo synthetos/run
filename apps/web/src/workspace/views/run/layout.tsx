@@ -27,6 +27,7 @@ import { type StopHooks } from '../JobViews.ts';
 import { RunBridge } from './bridge.ts';
 import { RunInspector, type InspTab } from './inspector.tsx';
 import { StepBar } from './StepBar.tsx';
+import { UnitDialog } from './UnitChoice.tsx';
 import { JobWorkPanel } from './steps.tsx';
 import { TraverseToggle } from './traverses.tsx';
 
@@ -66,6 +67,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
     'div',
     { ref: view, class: 'run-view job-view', 'data-region': 'preview', 'data-job-stage': step, 'data-preview-expanded': previewExpanded.value ? 'true' : 'false' },
     h(RunBridge, { parts }),
+    unitQuestion(result, actions, active),
     // The file's tools against the tool table (tool-mismatch): a note, its actions and their confirmation.
     h(ToolMismatchNotes, { fileTools: result?.fileTools ?? NO_FILE_TOOLS, onView }),
     // The machine pane is a rail beside everything (OD-13 §3): it gets the view's full height, so it fits 720 px without scrolling.
@@ -153,4 +155,8 @@ function viewerToolbar({ simple, parts, disabled, scene, result, state, preset, 
 
 function fileReopening(): boolean {
   return reopening.value || pendingOpen.value !== null;
+}
+
+function unitQuestion(result: PreviewResult | null, actions: PreviewViewActions, active: boolean) {
+  return result?.fileUnits?.ask && actions.onUnits && !active ? h(UnitDialog, { result, choose: actions.onUnits }) : null;
 }

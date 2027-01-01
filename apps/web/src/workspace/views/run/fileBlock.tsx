@@ -1,4 +1,6 @@
 /** Keep the picker mounted across steps. Only File shows the card and its controls. */
+import { unitsReady } from '../../../gcode-worker/fileUnits.ts';
+import { UnitButtons } from './UnitChoice.tsx';
 import { FileCard, FileReadout } from './fileReadout.tsx';
 import { MoreRow } from './MoreRow.tsx';
 import { sampleFile, SAMPLES } from '../../samples.ts';
@@ -50,8 +52,8 @@ export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewPa
     ),
     fileError(state, here),
     empty ? sampleButtons(actions, disabled, setNote) : null,
-    here && result ? h(FileReadout, { result, advanced }) : null,
-    projectRow({ advanced, here, fileOpen: result !== null, onNote: setNote }),
+    readout(here ? result : null, advanced, locked, actions),
+    !showProject(result) ? null : projectRow({ advanced, here, fileOpen: result !== null, onNote: setNote }),
     note === null ? null : h('p', { class: 'fine tone-warn', role: 'status', 'data-job': 'note' }, note),
   );
 }
@@ -154,4 +156,13 @@ function closeButton({ actions, locked, setNote, model }: { readonly model: Work
       }
     },
   }, 'Close');
+}
+
+function showProject(result: PreviewResult | null) { return result === null || unitsReady(result); }
+
+function readout(result: PreviewResult | null, advanced: boolean, locked: boolean, actions: PreviewViewActions) {
+  if (!result) return null;
+  const info = result.fileUnits;
+  if (!info || info.choice) return h(FileReadout, { result, advanced, choose: locked ? undefined : actions.onUnits });
+  return !info.ask && actions.onUnits ? h(UnitButtons, { info, choose: actions.onUnits }) : null;
 }

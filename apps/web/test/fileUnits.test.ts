@@ -1,0 +1,27 @@
+import { expect, it } from 'vitest';
+import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+
+const read = (text: string) => analyseBytes(new TextEncoder().encode(text), { dialect: 'tinyg-en', mode: 'full' }).result;
+
+it('recognises explicit unit words, including compact and mixed programs, but not comments', () => {
+  for (const word of ['g20', 'G021.0', 'G21 G20', 'G 20', 'N100G21X0']) {
+    expect(read('G0 X0\n'+word+'\nG1 X1 F12').fileUnits).toBeUndefined();
+  }
+  expect(read('(G20) G0 X0 ; G21\nG1 X2 Y3 F12').fileUnits).toMatchObject({ ask: true, width: 2 });
+});
+
+it('asks only for plausible inches, with the inclusive span and median feed limits', () => {
+  const ask = (move: string) => read('G0 X0 Y0 Z0\n'+move).fileUnits?.ask;
+  for (const move of ['G1 X96 Y96 Z-5 F150', 'G91 G1 X48 F100\nX48 F200', 'G1 X1 Z-0.25 F350', 'G2 I1', 'G0 Z2']) expect(ask(move),move).toBe(true);
+  for (const move of ['X96.1', 'Y97', 'Z-5.01', 'G91 X49\nX48', 'F151 X1', 'Z-0.251 F151', 'Z-0.1 F351']) expect(ask(move),move).toBe(false);
+  expect(read('G92 X2\nG10 L2 P1 Y0\nG53 G0 Z0\nM30').fileUnits?.ask).toBe(false);
+});
+
+it('a separate unit line scales the very first feed, travel and time together', () => {
+  const file = 'G90\nG0 X0 Y0 Z0\nG1 X3 Y4 F12\nM30';
+  const inch = read('G20\n'+file);
+  expect(inch.feeds.some(f => Math.abs(f - 12 * 25.4) < 0.001)).toBe(true);
+  expect(Math.max(...inch.segments!.vertices)).toBeCloseTo(101.6);
+  expect(inch.summary.stats.feedMm).toBeCloseTo(127);
+  expect(inch.hash).not.toBe(read(file).hash);
+});

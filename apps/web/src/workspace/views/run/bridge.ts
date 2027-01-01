@@ -1,3 +1,4 @@
+import { unitsReady } from '../../../gcode-worker/fileUnits.ts';
 import { batch } from '@preact/signals';
 import { type ComponentChild } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
@@ -16,7 +17,7 @@ import { executionLock, previewRead, currentFile, currentPreview, pendingOpen, r
 export function RunBridge({ parts }: { readonly parts: PreviewParts }): ComponentChild {
   const draft = useRef<Job | null>(null);
   const { state, actions } = parts;
-  const result = state.status === 'ready' ? state.result : null;
+  const result = state.status === 'ready' && unitsReady(state.result) ? state.result : null;
   useEffect(() => {
     const job = draft.current;
     if (result && job && job.file?.name === state.fileName && activeJob.peek() === job && executionLock.peek() === null) {

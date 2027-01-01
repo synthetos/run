@@ -40,6 +40,7 @@ export interface PreviewViewState {
 }
 
 export interface PreviewViewActions {
+  readonly onUnits?: (choice: 'mm' | 'in' | 'later') => void;
   readonly onFile?: (file: File) => void;
   readonly onDialect?: (dialect: DialectId) => void;
   readonly onMode?: (mode: PreviewMode) => void;

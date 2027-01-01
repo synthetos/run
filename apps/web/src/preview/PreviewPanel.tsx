@@ -289,6 +289,7 @@ function svgDrawing(props: PreviewPanelProps, file: PreviewFile, toolInPath: Vec
 function previewActions({ analysisLocked = false, analysisDialect }: PreviewPanelProps, fileState: PreviewFile, play: PlayView): PreviewViewActions {
   const { state, setState, client, lastFile, load, setView, setFitRequest } = fileState;
   return {
+    onUnits: fileState.onUnits,
     onFile: (file) => { load(file, analysisLocked ? state.dialect : analysisDialect ?? state.dialect, state.mode); },
     onDialect: (dialect) => {
       if (lastFile.current !== null) load(lastFile.current, dialect, state.mode);

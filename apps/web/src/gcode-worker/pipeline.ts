@@ -29,6 +29,7 @@ import {
 import { analyzeProgram, type ProgramReport } from '@synthetos/advisor';
 import { camName, operationHeadings } from './headings.ts';
 import { fileTools, type FileTool } from './camTools.ts';
+import { fileUnits, type FileUnits } from './fileUnits.ts';
 import { scanCutBounds, type CutBounds } from './cutBounds.ts';
 import { operationDepths, fileFacts, type FileFacts } from './fileFacts.ts';
 import { bytesHash, latin1, lineSpans } from './lines.ts';
@@ -145,6 +146,7 @@ export interface PreviewSummary {
 }
 
 export interface PreviewResult {
+  readonly fileUnits?: FileUnits | undefined;
   /** Reuse the sanitiser's Latin-1 input. Its low bytes hash exactly like the source bytes. */
   readonly text: string;
   readonly hash: string;
@@ -253,6 +255,8 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
   onProgress?.({ phase: 'pack' });
   const sourceLines = sentSourceLines(sanitized);
   const segments = previewSegments(analysis);
+  const cut = scanCutBounds(analysis);
+  const units = fileUnits(text, spans);
   const headings = operationHeadings(bytes, spans);
   const report = analyzeProgram(analysis.events, { headings });
   const findings = indexFindings(analysis.findings);
@@ -264,9 +268,10 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
       lite,
       liteBySize,
       fileLines,
-      segments: { ...segments, cut: scanCutBounds(analysis) },
+      segments: { ...segments, cut },
       text,
       hash: bytesHash(bytes),
+      fileUnits: units && cut ? { ...units, width: cut.maxX - cut.minX, height: cut.maxY - cut.minY } : units,
       facts: { ...fileFacts(bytes, headings), depths: operationDepths(segments, sourceLines, report.operations) },
       verdicts: shown.verdicts,
       renumbered: shown.renumbered,
