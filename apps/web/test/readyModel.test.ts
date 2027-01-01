@@ -133,6 +133,10 @@ describe('the travel question when the work zero is not the plan\'s', () => {
     const plain = renderToString(h(TravelModal, { ask: PAST, onStart: () => undefined, onCancel: () => undefined }));
     expect(plain).not.toContain('travel-zero');
     expect(plain).toMatch(/class="small primary" data-action="travel-start"/);
+    // Cancel stands on the left and the main button on the right, as in C30.
+    const order = (s: string) => [...s.matchAll(/<button[^>]*data-action="([^"]+)"/g)].map(m => m[1]);
+    expect(order(html)).toEqual(['travel-cancel', 'travel-start', 'travel-zero']);
+    expect(order(plain)).toEqual(['travel-cancel', 'travel-start']);
   });
 
   it('leads with the file\'s system while the board is in another one: a zero set there would not count (SY-4)', async () => {

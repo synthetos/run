@@ -50,7 +50,7 @@ describe('ordering of answers and writes', () => {
     expect(d.writing).toBe('fb');
     expect(d.state.expected).toEqual([]);
     d.written();
-    expect(d.state.expected).toEqual([{ token: 'fb', purpose: 'probe', late: false }]);
+    expect(d.state.expected).toEqual([{ token: 'fb', purpose: 'probe', late: false, writtenAt: 0 }]);
   });
 
 
@@ -84,8 +84,8 @@ describe('ordering of answers and writes', () => {
     d.written();
     d.fire('answer');
     expect(d.state.expected).toEqual([
-      { token: 'posx', purpose: 'request', late: true },
-      { token: 'mpox', purpose: 'request', late: true },
+      { token: 'posx', purpose: 'request', late: true, writtenAt: 0 },
+      { token: 'mpox', purpose: 'request', late: true, writtenAt: 0 },
     ]);
     d.line(EN_ANSWERS.mpox as string);
     expect(d.state.expected).toEqual([]);

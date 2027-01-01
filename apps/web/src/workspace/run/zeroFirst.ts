@@ -12,8 +12,24 @@ export function selectSystemFirst(system: string, doc: Document = document): voi
   visitOffsets.value = true;
   requestAnimationFrame(() => {
     const systems = doc.querySelector<HTMLElement>('.sec-zero .wcs-seg');
-    if (systems) handOver(systems, () => [...systems.querySelectorAll('button')].find((b) => b.textContent === system) ?? null);
+    const button = [...systems?.querySelectorAll('button') ?? []].find((b) => b.textContent === system);
+    if (!systems || !button) return;
+    handOver(systems, () => button);
+    outline(systems, button);
   });
+}
+
+/** Shows which button is meant, after a mouse press too, until it is selected (position.css) or you go elsewhere. */
+function outline(region: HTMLElement, button: HTMLButtonElement): void {
+  const doc = region.ownerDocument;
+  const over = new AbortController();
+  button.dataset['next'] = '';
+  const elsewhere = ({ target }: Event) => {
+    if (target === region || target === button) return;
+    delete button.dataset['next'];
+    over.abort();
+  };
+  for (const type of ['focusin', 'pointerdown']) doc.addEventListener(type, elsewhere, { capture: true, signal: over.signal });
 }
 
 /** Points to `next` without leaving a repeated Enter or Space on a control that writes. */

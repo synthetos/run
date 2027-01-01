@@ -13,6 +13,7 @@ import { onAnswerBootGate, onAnswerGate, onAnswerJob, onAnswerJobPrep, onAnswerJ
 import { dropCheckAnswer } from './checkAnswer.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
+import { armAnswer } from './writing.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: ReducerDeps): void {
@@ -48,7 +49,7 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
   const entry = owed[index] as Expected;
   consumeOwed(t, owed, index, data);
   if (entry.late) return;
-  if (entry.purpose !== 'job' && !t.s.expected.some(e => !e.late && e.phonePieceAt !== undefined)) t.cancel('answer');
+  if (entry.purpose !== 'job') armAnswer(t, at, deps);
   repeatPhoneStop(t, deps);
   onAnswer(t, entry, r, at);
 }
@@ -229,7 +230,7 @@ function matchingAnswer(message: { owed: readonly Expected[]; r: Response; data:
       index = i;
       break;
     }
-    if (!e.late) break;
+    if (!e.late && !e.passed) break;
   }
 
   return index;

@@ -38,6 +38,23 @@ it('every zero button is off and says why, the probe gives way, and the blue but
   expect(html).not.toContain('Probe Z');
 });
 
+it('its mouse-over says why, or why it is off for now', () => {
+  expect(panels().html).toMatch(/data-action="zero-select"[^>]*title="The file cuts in G54\. The board is in G55\."/);
+  const waiting = panels({ connectionReads: 'read' }).html;
+  expect(waiting).toMatch(/data-action="zero-select"[^>]*title="Wait a moment\."[^>]*disabled/);
+});
+
+it.each([
+  ['failed', undefined, true], ['refused', undefined, true], ['done', undefined, false],
+  ['failed', true, false], // "Not sent" stands in the open tab already
+] as const)('a selection that came back as %s (unsent %s) is said under it: %s', (kind, unsent, said) => {
+  const notices = { ...snap().notices, change: { kind, text: 'The words of it.', at: 1, ...(unsent && { unsent }) } };
+  const card = (html: string) => html.slice(0, html.indexOf('zero-title'));
+  expect(card(panels({ notices }).html).includes('The words of it.')).toBe(said);
+  jobStep.value = 'run';
+  expect(card(panels({ notices }).html)).not.toContain('The words of it.');
+});
+
 it.each([
   ['the file cuts in the board\'s system', () => open('G55')],
   ['the file names none', () => open('')],

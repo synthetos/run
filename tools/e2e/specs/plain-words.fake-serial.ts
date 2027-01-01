@@ -4,7 +4,7 @@
  * no rxm, feedhold or planner queue; the start confirmation names the spindle speed in rpm. Advanced shows the keys.
  */
 import { expect, test } from './fixtures.ts';
-import { connect, open, phase, zigzag } from './jobFlow.ts';
+import { connect, open, phase, startQuestion, zigzag } from './jobFlow.ts';
 import { showWorkspace } from './workspace-navigation.ts';
 
 test('Simple hides firmware keys and internal codes; the log and the start confirmation use plain words', async ({ page }) => {
@@ -24,13 +24,11 @@ test('Simple hides firmware keys and internal codes; the log and the start confi
   await expect(page.locator('[data-ready-summary="spindle"]')).toContainText('16 000 rpm');
   await page.locator('[data-job="confirm-start-box"]').check();
   await page.locator('[data-action="start-job"]').click();
-  const travel = page.locator('[data-action="travel-start"]');
-  await expect(travel.or(page.locator('[data-safety="C30"]')).first()).toBeVisible();
-  if ((await travel.count()) > 0) await travel.click();
-  await expect(page.locator('[data-safety="C30"] [data-full="C32"]')).toContainText('16 000 rpm');
-  await expect(page.locator('[data-safety="C30"]')).toContainText('starts with 16 000 rpm');
-  await expect(page.locator('[data-safety="C30"]')).not.toContainText('S16000');
-  await page.locator('[data-safety="C30"] [data-action="motion-confirm"]').click();
+  const { dialog, words, go } = startQuestion(page);
+  await expect(dialog.locator('[data-full="C32"]')).toContainText('16 000 rpm');
+  await expect(words).toContainText('starts with 16 000 rpm');
+  await expect(dialog).not.toContainText('S16000');
+  await go.click();
   await expect.poll(() => phase(worker), { timeout: 60_000 }).toBe('done');
   await page.locator('#dock-tab-live').click();
   const log = page.locator('[data-live="events"]');

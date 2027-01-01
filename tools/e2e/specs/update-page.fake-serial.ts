@@ -260,9 +260,11 @@ test('interrupted update stays in recovery and retries the same checked image', 
   await expect(page.locator('[data-step=recovery]')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
   await expect(page.locator('[data-step=board]')).not.toContainText('450.01');
+  await expect(page.locator('[data-safety=W28]')).toBeVisible();
   await shot(page, '10-interrupted');
   await page.getByRole('button', { name: 'Try the update again' }).click();
   await expect(page.locator('[data-safety=W49]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-safety=W28]')).toBeVisible();
   await shot(page, '11-recovery');
   await worker.evaluate(() => {
     const b = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { endpoint: { reconnect(): void }; device: { powerCycle(): void } } } }).__RUN_FAKE_SERIAL__.board;

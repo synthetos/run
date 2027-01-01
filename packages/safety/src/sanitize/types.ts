@@ -232,6 +232,11 @@ export interface ToolChange {
    * the spindle was on, the user is asked to restart it before the job goes on (C35).
    */
   readonly restartsSpindle: boolean;
+  /**
+   * The coordinate systems whose Z zero the lines from the M6 line up to the next tool change move by, in the order
+   * of the file: where a Z zero for the new tool belongs. Absent when no line there does.
+   */
+  readonly zSystems?: readonly Wcs[];
 }
 
 /** The terminator the streamer appends to every `SentLine.text`. LF only (SAFETY §4.7 step 1). */

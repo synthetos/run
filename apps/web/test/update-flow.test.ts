@@ -1,3 +1,4 @@
+import { w28 } from '@synthetos/safety';
 import { checklistStep } from '../src/update/FlashSteps.ts';
 import { updateView } from '../src/update/updateView.ts';
 import { h, type ComponentChild, type VNode } from 'preact';
@@ -247,4 +248,21 @@ it.each([true, false])('after cancellation offers Connect only when restart is c
   expect(/<button[^>]*disabled[^>]*>Connect</.test(out)).toBe(restarting);
   expect(out).not.toContain('Update stopped');
   expect(out).not.toContain('Try the update again');
+});
+
+it.each(['failed', 'recovery'])('shows the complete W28 once on the %s card', phase => {
+  const m = flashing(phase, { wrote: true, countdown: 8 });
+  const out = html({ message: { ...m, snapshot: snapshotOf(initialState()) } });
+  const warning = renderToString(h('p', { 'data-safety': 'W28' }, w28()));
+  expect(out.replace(/<\/?strong[^>]*>/g, '')).toContain(warning);
+  expect(out.match(/data-safety="W28"/g)).toHaveLength(1);
+  expect(out).toContain(phase === 'recovery' ? 'Keep USB connected.' : 'Follow the recovery instructions before trying again.');
+  expect(out).not.toContain('Keep spindle mains off.');
+  if (phase === 'recovery') expect(out).toContain('data-safety="W49"');
+});
+
+it.each([true, false])('says W28 once for a board found in its bootloader (start allowed=%s)', startAllowed => {
+  const m = flashing('failed', { wrote: true, bootloader: { startAllowed } });
+  const out = html({ message: { ...m, snapshot: snapshotOf(initialState()) } });
+  expect(out.match(/data-safety="W28"/g)).toHaveLength(1);
 });

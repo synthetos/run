@@ -11,9 +11,10 @@ import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { type LiveView, type WorkspaceModel } from '../../model.ts';
 import { liveAxes, motionUi, offsetsView, type MotionUi, type OffsetsView } from '../../motion.ts';
 import { coord, UNKNOWN } from '../../status.ts';
-import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON } from '../../toolChangeControls.ts';
+import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero } from '../../toolChangeControls.ts';
 import { zeroWaits } from '../../zeroSystem.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
+import { unsentNote } from './unsentNote.ts';
 
 /**
  * Offsets (amendment 2026-11-02; SAFETY §4.5b, H53, H68, C25): the work coordinate system (G54..G59),
@@ -50,7 +51,8 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
     return axes.map(a => `${a.toUpperCase()} ${coord(o[a])}`).join(', ');
   };
   // Simple: only the Go-to-zero confirmation the jog pad asked for (C25), in place; nothing else of the Offsets tab.
-  if (goOnly) return confirmCard === null && note === null ? null : h('div', { class: 'insp sec-zero go-only' }, confirmCard, motionNote(note));
+  // It is the last thing on the screen, so "Not sent" there moves no button.
+  if (goOnly) return goOnlyPart(confirmCard, note ?? unsentNote(view));
   return h(
     'section',
     { class: 'insp sec-zero', 'aria-labelledby': 'zero-title' },
@@ -77,6 +79,10 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
 
 type ZeroProps = { readonly model?: WorkspaceModel | null; readonly go?: { current: ((axes: readonly MotionAxis[]) => void) | null }; readonly goOnly?: boolean };
 
+function goOnlyPart(card: ComponentChild, note: string | null): ComponentChild {
+  return card === null && note === null ? null : h('div', { class: 'insp sec-zero go-only' }, card, motionNote(note));
+}
+
 function offsetsNote({ note, enabled, view }: { readonly note: string | null; readonly enabled: boolean; readonly view: LiveView | null }): ComponentChild {
   return motionNote(note ?? (enabled ? (view?.message?.snapshot.notices.change?.text || null) : null));
 }
@@ -85,7 +91,8 @@ function offsetsReadouts({ view, ui, send }: { readonly view: LiveView | null; r
   const off = offsetsView(view);
   const system = off.system ?? 'G54';
   const dro = view?.message?.dro.axes ?? [];
-  const work = (a: MotionAxis): number | null => dro.find((d) => d.axis === a)?.work ?? null;
+  const zero = toolZero(view?.message?.snapshot);
+  const work = (a: MotionAxis): number | null => (zero === null ? dro.find((d) => d.axis === a)?.work : zero.work?.[a]) ?? null;
   const enabled = ui.enabled && send !== undefined;
   return { enabled, system, off, work };
 }
