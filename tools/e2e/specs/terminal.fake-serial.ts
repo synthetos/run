@@ -227,11 +227,13 @@ for (const size of [{ w: 1280, h: 720 }, { w: 390, h: 844 }] as const) {
       expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
       await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
       const before = await panelHeight(page);
+      const drawing = page.locator('.job-view .canvas-column .viewer').first();
+      const initial = await drawing.boundingBox();
       await page.locator('[data-tab="terminal"]').click();
       // The share is of the Job view on a laptop, and of the window on a phone (where the page scrolls).
       const view = size.w > 650 ? await page.locator('.job-view').evaluate((el) => el.clientHeight) : size.h;
       // At the default size the Terminal opens at about 40% of the Job view (never smaller than the default); on a short
-      // laptop screen it takes what the 3D view has above its 160 px.
+      // laptop screen leave room for the Job heading, a row and the controls.
       const viewerHeight = async (): Promise<number> => Math.round((await page.locator('.job-view .canvas-column .viewer').first().boundingBox())?.height ?? 0);
       await expect.poll(async () => (await panelHeight(page)) >= Math.round(view * 0.38) || (size.w > 650 && (await viewerHeight()) <= 175)).toBe(true).catch(withBounds(page.locator('.dock-panel'), page.locator('.job-view .canvas-column .viewer').first()));
       expect(await panelHeight(page)).toBeGreaterThan(before);
@@ -240,8 +242,11 @@ for (const size of [{ w: 1280, h: 720 }, { w: 390, h: 844 }] as const) {
       // The 3D view stays usable: at least 160 px tall beside the panel on a laptop; on a phone the page scrolls to it.
       const viewer = await page.locator('.job-view .canvas-column .viewer').first().boundingBox();
       expect(viewer?.height ?? 0).toBeGreaterThanOrEqual(size.w > 650 ? 159 : 300);
-      // The Run panel beside it keeps its height on a laptop (the panel takes room from the 3D view only).
-      if (size.w > 650) expect((await page.locator('.job-work-panel').boundingBox())?.height ?? 0).toBeGreaterThan(300);
+      // Layout B stacks the terminal below the Job card. Only that column resizes.
+      if (size.w > 650) {
+        expect(viewer).toEqual(initial);
+        expect((await page.locator('.job-work-panel').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(200);
+      }
       // No sideways page scroll: a long reply wraps.
       const dimensions = await pageSize(page);
       expect(dimensions.scrollWidth <= dimensions.innerWidth + 1, JSON.stringify(dimensions)).toBe(true);
@@ -262,7 +267,10 @@ for (const size of [{ w: 1280, h: 720 }, { w: 390, h: 844 }] as const) {
       await handle.press('End');
       const tallest = await panelHeight(page);
       expect(tallest, JSON.stringify({ tallest, view })).toBeLessThanOrEqual(Math.round(view * 0.65) + 2);
-      if (size.w > 650) expect((await page.locator('.job-view .canvas-column .viewer').first().boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(159);
+      if (size.w > 650) {
+        expect(await drawing.boundingBox()).toEqual(initial);
+        expect((await page.locator('.job-work-panel').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(200);
+      }
       await shot(page, `tallest-${size.w}x${size.h}`, theme);
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
