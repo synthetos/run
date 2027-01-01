@@ -131,3 +131,13 @@ it.each([null, 'g2core-edge', 'tinyg-449-stock'])('does not give a fallback verd
   expect(text(card({ result: file }))).toContain('No problems in the file');
   expect(text(card({ result: file, snapshot }))).not.toContain('No problems in the file');
 });
+
+it('never clears or annotates a file for a read-only 449.01 board', () => {
+  const snapshot = { identity: { fb: 449.01 }, classification: { dialectId: 'tinyg-en', mode: 'readOnly' }, overlays: ['READ_ONLY'], values: {}, live: {}, notices: {} } as never;
+  for (const program of ['G21 G90\nG0 X1', 'G92 X5']) {
+    const result = analyseBytes(new TextEncoder().encode(program), { dialect: 'tinyg-en', mode: 'full' }).result;
+    const output = text(card({ result, snapshot }));
+    expect(output).not.toContain('No problems in the file');
+    expect(output).not.toContain('Moves its zero');
+  }
+});

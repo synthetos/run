@@ -35,6 +35,7 @@ it('uses one Fine/Coarse toggle, retains auto refinement and never offers full',
 
 it('keeps the connected unsupported firmware warning on Check, with no disconnected note', () => {
   expect(renderToString(h(AnalysisWarning, { connected: true, dialect: 'g2core-edge' }))).toContain("This board's firmware is not covered.");
+  expect(renderToString(h(AnalysisWarning, { connected: true, dialect: 'tinyg-en', readOnly: true }))).toContain("This board's firmware is not covered.");
   expect(renderToString(h(AnalysisWarning, { connected: true, dialect: 'tinyg-en' }))).toBe('');
   expect(renderToString(h(AnalysisWarning, { connected: false, dialect: undefined }))).toBe('');
 });

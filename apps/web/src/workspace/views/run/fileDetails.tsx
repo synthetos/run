@@ -63,7 +63,7 @@ function reviewRows(result: PreviewResult, stock: string | null, { job = null, o
 
 function fileRows(result: PreviewResult, board: Board, stock: string | null, changes: number) {
   // The preview can draw with a fallback dialect. Only the selected board can pass Check.
-  const covered = !board.snapshot || analysisDialect(true, board.snapshot.classification?.dialectId).note === null;
+  const covered = !board.snapshot || analysisDialect(true, board.snapshot.classification?.dialectId, board.snapshot.classification?.mode === 'readOnly').note === null;
   const notes = covered ? checkNotes(result, board.snapshot) : [];
   const rows = reviewRows(result, stock, board, covered && !changes && !notes.length);
   for (const note of notes) rows.push(h('li', { key: note.kind },
