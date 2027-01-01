@@ -18,6 +18,7 @@ import { READ_BASES } from './readout.ts';
 import { boardSettingsFrom, isReadAllowed, settingsReadGroups, type GroupAnswer } from '@synthetos/schema';
 import { ReadAnswers } from './readAnswers.ts';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
+import { CHECK_BOARD } from '../machine-worker/settingGuard.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
 
@@ -60,6 +61,18 @@ export function backupBlocked(s: SessionSnapshot | null): string | null {
   return null;
 }
 
+/**
+ * The snapshot a backup starts from, or the reason it cannot. A board that left a line unanswered may have reset:
+ * nothing is sent into the start window of its boot program. Every Apply, Restore and Revert begins with a backup, so
+ * none of them sends anything then.
+ */
+function startable(s: SessionSnapshot | null): SessionSnapshot {
+  const blocked = backupBlocked(s);
+  if (blocked !== null || s === null) throw new Error(blocked ?? 'Connect a board first.');
+  if (s.overlays.includes('STALE')) throw new Error(CHECK_BOARD);
+  return s;
+}
+
 export class SettingsBackup {
   readonly #answers = new ReadAnswers(BACKUP_TOKEN_TIMEOUT_MS);
   #running = false;
@@ -75,9 +88,7 @@ export class SettingsBackup {
 
   /** Reads every allowlisted group, one at a time, and returns the backup file. */
   async run(deps: BackupDeps): Promise<BackupFile> {
-    const start = this.#answers.snapshot;
-    const blocked = backupBlocked(start);
-    if (blocked !== null || start === null) throw new Error(blocked ?? 'Connect a board first.');
+    const start = startable(this.#answers.snapshot);
     if (this.#running) throw new Error('A backup is already being read.');
     this.#running = true;
     try {
