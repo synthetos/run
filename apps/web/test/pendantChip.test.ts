@@ -7,7 +7,7 @@ import { qr } from '../src/qr/matrix.ts';
 import { all, root, text } from './tree.ts';
 
 vi.mock('../src/workspace/dialogs/useDialogDismiss.ts', () => ({
-  useDialogDismiss() { return { ref: null }; },
+  useStripDialog() { return { ref: null }; },
 }));
 
 const slots: unknown[] = [];
