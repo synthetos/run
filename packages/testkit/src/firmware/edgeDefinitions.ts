@@ -169,6 +169,8 @@ export interface GcodeModel {
   g30: Vec;
   g92: Vec;
   g92Enabled: boolean;
+  /** cm.gmx.tool_offset: G43.1, kept until G49 or a reset. X, Y and Z only (LIM-EN-TOOL-LENGTH). */
+  toolOffset: Vec;
   /** cm.gm.work_offset after M2 or M30: still the last cut's, until the next block captures it again. */
   endOffset: Vec | null;
 }
@@ -191,6 +193,7 @@ export function EN_FRESH_GCODE(): GcodeModel {
     g28: zeroVec(), g30: zeroVec(),
     g92: zeroVec(),
     g92Enabled: false,
+    toolOffset: zeroVec(),
     endOffset: null,
   };
 }

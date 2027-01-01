@@ -23,7 +23,7 @@ export function coordOffset(board: EdgeState, coord: number): Vec {
 
 export function workOffset(board: EdgeState): Vec {
   const c = coordOffset(board, board.gm.coord);
-  return c.map((v, i) => v + (board.gm.g92Enabled ? (board.gm.g92[i] as number) : 0)) as Vec;
+  return c.map((v, i) => v + (board.gm.g92Enabled ? (board.gm.g92[i] as number) : 0) + (board.gm.toolOffset[i] as number)) as Vec;
 }
 
 /**

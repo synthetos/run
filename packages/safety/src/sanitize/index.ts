@@ -11,6 +11,8 @@ export type {
   LineOrigin,
   MotionModel,
   OffsetsAtChange,
+  ZeroLost,
+  ZeroSetByFile,
   ReportEntry,
   RotaryAxis,
   RotaryAxisConfig,

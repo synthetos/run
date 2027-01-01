@@ -251,6 +251,14 @@ export interface ToolChange {
    * of the file: where a Z zero for the new tool belongs. Absent when no line there does.
    */
   readonly zSystems?: readonly Wcs[];
+  /** The file sets Z itself from this line on, before a cut by a zero made here (fileZero.ts). Absent when it does not. */
+  readonly zSetBy?: ZeroSetByFile;
+}
+
+/** A line of the file that changes the tool length in Z or writes a saved Z offset, and its code ("G43.1"). */
+export interface ZeroSetByFile {
+  readonly line: number;
+  readonly code: string;
 }
 
 /** The terminator the streamer appends to every `SentLine.text`. LF only (SAFETY §4.7 step 1). */
@@ -357,8 +365,14 @@ export interface SanitizeResult {
   readonly extents: readonly LineExtent[];
   /** The work zeros the file takes its places from (usedZeros.ts). */
   readonly zeros: readonly UsedZeros[];
-  /** With `rezero`: the line that changes the G92 shift the zero was set with, before a cut by that zero. */
-  readonly zeroLost?: number;
+  /** With `rezero`: the line that changes what the zero stands for, before a cut by that zero. */
+  readonly zeroLost?: ZeroLost;
+}
+
+/** `shift`: the G92 offset; `tool`: the tool length; `offset`: the saved Z offset of the system zeroed. */
+export interface ZeroLost {
+  readonly line: number;
+  readonly by: 'shift' | 'tool' | 'offset';
 }
 
 /** `system` null: the one the board was in, which was not read. */

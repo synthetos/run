@@ -5,6 +5,7 @@ import { analyzeLine, JobModel, type LineAnalysis } from './analyze.ts';
 import type { Segment } from './geometry.ts';
 import { spacedCode, type AddFinding, type ParsedLine } from './jobInput.ts';
 import { canonicalCode, lexLine, removeSteps, type Word } from './lex.ts';
+import { FileZero } from './fileZero.ts';
 import { Rezero } from './rezero.ts';
 import type { LineExtent, LineMotion, LineOrigin, SanitizeOptions, SentLine, SplitRecord, ToolChange, Wcs } from './types.ts';
 import { ZeroUses } from './usedZeros.ts';
@@ -26,7 +27,7 @@ interface Candidate {
   /** The coordinate system whose Z zero the line moves by, or null. */
   readonly zSystem: Wcs | null;
   /** Phase 3: a manual tool-change stop (H74); what depends on later lines is filled in after the last one. */
-  readonly toolChange?: Omit<ToolChange, 'restartsSpindle' | 'zSystems'>;
+  readonly toolChange?: Omit<ToolChange, 'restartsSpindle' | 'zSystems' | 'zSetBy'>;
 }
 
 export class JobPlan {
@@ -39,6 +40,7 @@ export class JobPlan {
   readonly #job: DialectJobGcode;
   readonly #options: SanitizeOptions;
   readonly rezero: Rezero;
+  readonly #fileZero = new FileZero();
   #group = 0;
 
   constructor(dialect: Dialect, job: DialectJobGcode, options: SanitizeOptions, add: AddFinding) {
@@ -55,13 +57,15 @@ export class JobPlan {
     const options = this.#options;
     const before = { spindle: model.spindle, speed: model.speed, mist: model.mist, flood: model.flood };
     this.rezero.enter(model, lineNo);
+    this.#fileZero.enter(model);
     const analysis = yield* analyzeLine(model, words);
     for (const f of analysis.findings) {
       yield;
       add(lineNo, yield* spacedCode(f, code, words, lineNo));
     }
     if (!analysis.ok) return;
-    this.rezero.follow(model, lineNo, words, analysis);
+    this.#fileZero.follow(model, lineNo, words, analysis);
+    this.rezero.follow(model, { line: lineNo, words, file: this.#fileZero }, analysis);
     if (analysis.extent !== null) extents.push({ line: lineNo, extent: analysis.extent });
     this.zeros.add(analysis.zeros.system, analysis.zeros.axes);
 
@@ -216,6 +220,7 @@ export class JobPlan {
     const sent = new Array<SentLine>(candidates.length);
     for (const [i, c] of candidates.entries()) {
       if (i % 64 === 0) yield;
+      const zSetBy = this.#fileZero.found.get(c.sourceLine);
       sent[i] = {
         n: i + 1,
         text: `N${i + 1} ${c.body}`,
@@ -225,7 +230,7 @@ export class JobPlan {
         barrier: c.barrier,
         holdback: i === holdbackIndex,
         motion: c.motion,
-        ...(c.toolChange === undefined ? {} : { toolChange: { ...c.toolChange, restartsSpindle: yield* restartsSpindle(candidates, i), ...(yield* zSystemsAfter(candidates, i)) } }),
+        ...(c.toolChange === undefined ? {} : { toolChange: { ...c.toolChange, restartsSpindle: yield* restartsSpindle(candidates, i), ...(yield* zSystemsAfter(candidates, i)), ...(zSetBy === undefined ? {} : { zSetBy }) } }),
       };
     }
     return sent;
