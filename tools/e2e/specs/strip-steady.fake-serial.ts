@@ -150,7 +150,13 @@ test('on a phone, Pause and Stop job stay put from running to paused, program st
   await expectPut('paused');
   await resume.click();
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('programStop');
-  // The stop's card is below the screen of a phone, so the strip keeps the warning beside Resume.
+  // Layout B puts the card above the drawing. W17 yields to W30 only when scrolled away.
+  const cardWarning = page.locator('.job-work-panel [data-safety="W17"]');
+  await expect(cardWarning).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator(`${STRIP} [data-safety="W30"]`)).toHaveCount(0);
+  await expectPut('program stop with card');
+  await page.locator('.job-view').evaluate(view => { view.scrollTop = view.scrollHeight; });
+  await expect(cardWarning).not.toBeInViewport();
   await expect(page.locator(`${STRIP} [data-safety="W30"]`)).toBeVisible();
   await expectPut('program stop');
   await resume.click();

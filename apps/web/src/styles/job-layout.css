@@ -35,7 +35,13 @@
     row-gap: 10px;
     .canvas-column { grid-area: 1 / 2 / 3 / 3; }
     .job-work-panel { grid-area: 1 / 1; min-height: 0; max-height: calc(100vh - 250px); }
+    /* Run again and Start share one corner. Room for the plan comparison above Start. */
+    .job-work-panel:has(.run-mode) { height: 542px; max-height: 100%; }
     .job-work-panel:has(.job-step-actions > .job-controls) { height: 474px; max-height: 100%; }
+    /* Live needs its state line below the tabs even on a short screen. */
+    &:has(#dock-tab-live[aria-selected="true"]):not(:has(.dock[data-dock-sized])) {
+      grid-template-rows: minmax(0, auto) minmax(110px, 1fr);
+    }
     .viewer { height: auto; }
     .timeline { border-radius: 0 0 var(--r) var(--r); }
     .dock { grid-area: 2 / 1; min-width: 0; min-height: 0; border: 1px solid var(--rule); border-radius: var(--r); }
@@ -50,6 +56,8 @@
 }
 @media (min-width: 651px) and (max-width: 1050px) {
   .run-view.job-view > .job-main { flex: 1 0 610px; }
+  .run-view.job-view { overflow-y: auto; }
+  .job-view > .run-inspector { flex: none; max-height: none; overflow: visible; }
   .job-view:not([data-preview-expanded="true"]) .job-grid {
     grid-template-columns: 322px minmax(0, 1fr);
     .job-work-panel { max-height: 500px; }
@@ -107,8 +115,8 @@
   .job-view:not([data-preview-expanded="true"]) .job-grid:has([data-job-panel="check"]:not([hidden])):has(.preview-list):not(:has(.dock[data-dock-sized])) {
     grid-template-rows: minmax(0,auto) minmax(144px,1fr);
   }
-  .job-view .job-panel-scroll:has([data-job-panel="zero"]:not([hidden])) { padding-bottom: 38px; }
-  .job-view:not([data-preview-expanded="true"]) .job-grid .job-work-panel:has([data-job-panel="zero"]:not([hidden])) { max-height: calc(100vh - 220px); }
+  .job-view .job-panel-scroll:has(:is([data-job-panel="zero"], [data-job-panel="stock"], [data-job-panel="file"]):not([hidden])) { padding-bottom: 38px; }
+  .job-view:not([data-preview-expanded="true"]) .job-grid .job-work-panel:has(:is([data-job-panel="zero"], [data-job-panel="stock"], [data-job-panel="file"]):not([hidden])) { max-height: calc(100vh - 220px); }
   .job-view .zero-panel .zero-map { max-width: 248px; }
   .job-view .zero-height, .job-view .zero-issue { padding-block: 3px; }
 }
