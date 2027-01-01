@@ -26,9 +26,9 @@ function valid(token: string, read: ReadValue): boolean {
   return ['x', 'y', 'z'].every(axis => Number.isFinite((v as Record<string, unknown>)[axis]));
 }
 
-export function failReadback(t: Tx, e: PendingRead, at: number): false {
+export function failReadback(t: Tx, e: PendingRead, at: number, text = 'Position not verified.'): false {
   if (e.receipt && e.receipt.pending === t.s.notices.change && e.receipt.epoch === t.s.epoch) {
-    const change: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
+    const change: Change = { unverified: true, kind: 'failed', text, at };
     t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
   }
   return false;
@@ -52,6 +52,11 @@ function receiptText(batch: ChangeReceipt, answers: Readonly<Record<string, Read
   return same ? 'G92 was sent. Its value is 0, so nothing shifted.' : 'G92 was sent. Its value is 0.';
 }
 
+/** The whole read-back came and does not hold the change. Only for a selection does it show that the board never took it. */
+function notShown(expected: ChangeReceipt['expected']): string | undefined {
+  return expected?.token === 'coor' ? `G${String(53 + expected.value)} was not selected. Press again.` : undefined;
+}
+
 /** Publish groups together only after the last successful answer. */
 export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean {
   const batch = e.receipt;
@@ -64,7 +69,7 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
     t.set({ changeAnswers: answers });
     return ['mpo', 'hom', 'pos', 'coor'].includes(e.token);
   }
-  if (batch.expected !== undefined && !changeShown(batch.expected, answers)) return failReadback(t, e, read.at);
+  if (batch.expected !== undefined && !changeShown(batch.expected, answers)) return failReadback(t, e, read.at, notShown(batch.expected));
   // Capture the verified offset before any later report or external change.
   const change: Change = { kind: 'done', text: receiptText(batch, answers), at: read.at,
     ...(batch.settingWorkZero ? { workZero: verifiedPoint(answers['ofs'] as ReadValue) } : {}) };

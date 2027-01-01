@@ -42,6 +42,10 @@ for (const level of ['simple', 'advanced'] as const) {
     const select = page.locator('[data-action="zero-select"]');
     await expect(zero).toBeDisabled();
     await expect(select).toHaveText('Select G54 first');
+    // One blue button at a time: Next works, and is blue again once G54 is selected.
+    const next = page.locator('[data-action="job-step-next"]');
+    await expect(next).toBeEnabled();
+    await expect(next).not.toHaveClass(/primary/);
     for (const [width, height] of [[1280, 800], [390, 844]] as const) {
       await page.setViewportSize({ width, height });
       await select.scrollIntoViewIfNeeded();
@@ -56,7 +60,7 @@ for (const level of ['simple', 'advanced'] as const) {
     const before = await written(worker);
     await loseSelections(worker, true);
     await select.click();
-    await expect(page.locator('[data-position="note"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-position="note"]')).toHaveText('G54 was not selected. Press again.', { timeout: 15_000 });
     await expect(select).toBeEnabled();
     await expect(zero).toBeDisabled();
     await page.screenshot({ path: testInfo.outputPath('not-answered.png') });
@@ -64,6 +68,7 @@ for (const level of ['simple', 'advanced'] as const) {
     await select.click();
     await expect.poll(async () => (await written(worker)).length).toBeGreaterThan(before.length);
     await expect(select).toHaveCount(0);
+    await expect(next).toHaveClass(/primary/);
     await expect(zero).toBeEnabled();
     expect(new Set((await written(worker)).slice(before.length))).toEqual(new Set(['G54']));
     // Offsets stays closed: the next step is to jog.
