@@ -226,6 +226,13 @@
     .job-panel-heading { height: 34px; padding-block: 2px; }
     .job-work-panel .ov-row { padding-block: 1px; }
     .job-work-panel .job-stop.programStop { padding-block: 0; }
+    /* The cover scrolls with the last row, hiding the shade at the bottom
+       and whenever the card fits, including with overlay scrollbars. */
+    .job-panel-scroll {
+      background:
+        linear-gradient(var(--sheet), var(--sheet)) bottom / 100% 12px no-repeat local,
+        linear-gradient(transparent, color-mix(in srgb, var(--ink) 18%, transparent)) bottom / 100% 12px no-repeat scroll;
+    }
     .job-panel-scroll:has(.phase-programStop) { padding-block: 0; }
     .phase-programStop { padding-top: 0; }
     .phase-programStop .run-wells > div { padding-block: 2px; }

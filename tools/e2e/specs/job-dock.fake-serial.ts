@@ -79,9 +79,13 @@ test('during a job the dock can grow without losing stop controls', async ({ pag
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.dock-resizer').press('End');
   if (process.env['M_PROOF']) await page.screenshot({ path: process.env['M_PROOF'] + '/max-stop.png' });
+  await expect.soft(page.locator('.job-panel-scroll')).toHaveCSS('background-attachment', 'local, scroll');
   await expect.soft(page.locator('.job-work-panel [data-safety=W17]')).toBeInViewport({ ratio: 1 });
   await expect.poll(() => page.locator('.dock-panel').evaluate(el => el.clientHeight)).toBeGreaterThan(140);
   expect.soft(await page.locator('.job-panel-scroll').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('.dock-resizer').press('End');
+  await expect.soft(page.locator('.job-work-panel [data-safety=W17]')).toBeInViewport({ ratio: 1 });
   await page.locator('.dock-resizer').press('Home');
   expect.soft(await measure(page, 'programStop')).toEqual(running);
   await resume.first().click();
@@ -179,4 +183,29 @@ test('two tools keep Next clear of the phone bar and two G-code lines on a short
   if (process.env['M_PROOF']) await page.screenshot({ path: process.env['M_PROOF'] + '/check-phone.png' });
   const box = (await next.boundingBox())!;
   expect.soft(box.y + box.height).toBeLessThanOrEqual((await page.locator('[data-region=rail]').boundingBox())!.y);
+});
+
+test('ending a job while dragging leaves the everyday dock height alone', async ({ page }) => {
+  const worker = await connect(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, zigzag(100));
+  const handle = page.locator('.dock-resizer');
+  await handle.press('Home');
+  await handle.press('ArrowUp');
+  const height = () => handle.evaluate(el => Number(el.getAttribute('aria-valuenow')));
+  await expect.poll(height).toBe(120);
+  await start(page);
+  await expect.poll(() => phase(worker)).toBe('running');
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y - 50);
+  await expect(page.locator('.dock')).toHaveAttribute('data-dock-sized', '');
+  await page.locator('[data-region=machine-strip] [data-action=stop-job]').evaluate((el: HTMLElement) => el.click());
+  await expect.poll(() => phase(worker)).toBe('stopped');
+  await expect.poll(height).toBe(120);
+  await page.mouse.move(x, box.y - 100);
+  await page.mouse.up();
+  await expect.poll(height).toBe(120);
 });
