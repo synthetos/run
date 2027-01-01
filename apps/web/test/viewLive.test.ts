@@ -1,14 +1,14 @@
 /**
  * The 3D view during a job (owner, 2026-11-10): the lines' looks by planner state with their legend, the
- * "Planner starved" chip, and the spindle spinning the bit the way the board reports it (a badge under reduced
- * motion). Read only: all of it comes from what the board already reports.
+ * "Planner starved" note under the feed override, and the spindle spinning the bit the way the board reports it.
+ * Read only: all of it comes from what the board already reports.
  */
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { spinDirection } from '../src/preview/spinDirection.ts';
 import { PlannerLegend } from '../src/preview/PlannerLegend.tsx';
-import { liveChips } from '../src/preview/ViewerOverlay.tsx';
+import { slowFeed } from '../src/workspace/views/overrideNote.ts';
 import { SceneKey } from '../src/preview/SceneKey.ts';
 
 describe('spinDirection', () => {
@@ -26,7 +26,7 @@ describe('spinDirection', () => {
   });
 });
 
-describe('the planner legend and the live chips', () => {
+describe('the planner legend and the slow-feed note', () => {
   it('explains all five stages on hover in the job key', () => {
     const html = renderToString(h(SceneKey, { scene: null, planner: true }));
     for (const [kind, words] of [
@@ -48,14 +48,13 @@ describe('the planner legend and the live chips', () => {
     expect(renderToString(h(SceneKey, { scene: null }))).not.toContain('planner-legend');
   });
 
-  it('shows "Planner starved" only when it lasted, and the spindle badge only under reduced motion', () => {
-    const chips = (k: Parameters<typeof liveChips>[0], reduced: boolean): string => liveChips(k, reduced).map((c) => renderToString(c as never)).join('');
-    expect(chips({ scene: null, starved: true }, false)).toContain('Planner starved');
-    expect(chips({ scene: null, starved: false }, false)).toBe('');
-    expect(chips({ scene: null, spin: 1 }, false)).toBe('');
-    expect(chips({ scene: null, spin: 1 }, true)).toContain('↻ Spindle on');
-    expect(chips({ scene: null, spin: -1 }, true)).toContain('↺ Spindle on');
-    expect(chips({ scene: null, spin: 0 }, true)).toBe('');
-    expect(chips({ scene: null, starved: true }, false)).not.toMatch(/safe|verified/i);
+  it('says "Planner starved" only when it lasted, and the firmware\'s own cause wins, only while running', () => {
+    const limited = { move: null, last: { c: [1, 2, 3, 4, 5, 6, 7] } } as never;
+    expect(slowFeed({ phase: 'running', feedLimit: null }, true)).toBe('Planner starved');
+    expect(slowFeed({ phase: 'running', feedLimit: null }, false)).toBeNull();
+    expect(slowFeed({ phase: 'running', feedLimit: { move: { g: 2 } } as never }, true)).toBe("Run didn't send lines fast enough");
+    expect(slowFeed({ phase: 'paused', feedLimit: { move: { g: 2 } } as never }, false)).toBeNull();
+    expect(slowFeed({ phase: 'running', feedLimit: limited }, false)).toBeNull();
+    expect(slowFeed(null, false)).toBeNull();
   });
 });

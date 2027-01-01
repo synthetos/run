@@ -57,7 +57,6 @@ export function offsetsAndModes(ctx: InterpreterContext, { has, axisWords, src }
 
 export function feedAndWords(ctx: InterpreterContext, { params, codes }: FeedAndWordsInput): void {
 
-  // F is read in the units in force for this line.
   const f = params.get('F');
   if (f !== undefined) ctx.feed = f * unitScale(ctx);
   // With optional stop off the firmware does nothing at an M1: the tool does not slow down there.

@@ -17,6 +17,7 @@ import { PROBE_STEPS, type FooterRev } from '@synthetos/protocol';
 import type { TransportInfo } from '../transport.ts';
 import type { PortSelector } from '../transport.ts';
 import type { ProbeSnapshot } from './probe/types.ts';
+import type { ToolZeroView } from './toolZeroTypes.ts';
 import type { ClassificationInfo, FaultInfo, Identity, JobEvent, JobPhase, JobReportSummary, JobState, LinkWindow, LiveState, ReadValue, ReportChange, RxmState, SessionBase, SessionNotices, SessionState, SettingWriteState, BootEntryState } from './types.ts';
 
 /** What the page sees of a job (SAFETY §4.4a). The sanitised lines never leave the worker. */
@@ -62,6 +63,8 @@ export interface JobView {
     readonly restartsSpindle: boolean;
     /** The machine was moved since the job stopped (Resume returns at a safe height); null until that point is read. */
     readonly moved: boolean | null;
+    /** Where Z zero goes, when not to the active system. */
+    readonly zero?: ToolZeroView | null;
   } | null;
   /** Only an interrupted idle review may be submitted again automatically. */
   readonly retryCheck?: boolean;
@@ -133,10 +136,11 @@ export interface SessionSnapshot {
   readonly bootEntry: BootEntryState | null;
   /**
    * Phase 2 (SAFETY §4.5b): the motion in progress, or null. `hold` is true for a press-and-hold jog;
-   * `held` once a Pause of it is confirmed by polled reads (Resume is offered then). `outputsUnconfirmed`: a stop whose
-   * M5 or M9 failed; `notices.motion` says so while the stop goes on.
+   * `held` once a Pause of it is confirmed by polled reads (Resume is offered then); `waiting` while nothing of it
+   * has been written yet, and then `lastKnown` when the position was known at the press. `outputsUnconfirmed`: a stop
+   * whose M5 or M9 failed; `notices.motion` says so while the stop goes on.
    */
-  readonly motion: { readonly op: 'jog' | 'goToZero' | 'home' | 'change' | 'typed' | 'stop'; readonly phase: string; readonly hold: boolean; readonly held: boolean; readonly stopping: boolean; readonly outputsUnconfirmed?: true } | null;
+  readonly motion: { readonly op: 'jog' | 'goToZero' | 'home' | 'change' | 'typed' | 'stop'; readonly phase: string; readonly hold: boolean; readonly held: boolean; readonly stopping: boolean; readonly waiting?: true; readonly lastKnown?: true; readonly outputsUnconfirmed?: true } | null;
   /**
    * The connect-time read and status-report configuration (amendment 2026-11-02, H64): its phase, the heartbeat in
    * force, and every reporting setting run changed (and saved) on this board (W35, W36).

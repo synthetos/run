@@ -32,17 +32,11 @@ function card(props: Partial<Props> = {}): El {
   renderToString(h(() => { el = root(h(CheckCard, { result, travel: null, onView: () => {}, ...props })); return null; }, null));
   return el!;
 }
-const choose = byAttr('data-action', 'missing-tool');
+const choose = byAttr('data-check', 'spindle-tool');
 
-it('"Tool size not known" has a way forward: the tool question in Analyze', () => {
+it('asks for the tool of a file that names none, where the check is read (more in checkTool.test.ts)', () => {
   expect(spindleToolChoice.value).toBeNull();
-  const views: string[] = [];
-  const row = one(card({ onView: v => views.push(v) }), byAttr('data-check', 'verdict'));
-  expect(text(row)).toContain('Tool size not known');
-  const button = one(row, choose);
-  expect(text(button)).toBe('Choose the tool');
-  (button.props['onClick'] as () => void)();
-  expect(views).toEqual(['analyze']);
+  expect(text(one(card(), byAttr('data-check', 'verdict')))).toContain('Which tool is in the spindle?');
 });
 
 it('offers no choice while the job runs, or when the file could not be drawn', () => {
@@ -67,7 +61,7 @@ it('To spare gives a number only for a known cutter', () => {
   const spare = () => all(card({ result: file }), byAttr('class', 'check-stat')).map(text).find(t => t.startsWith('To spare'));
   const table = toolStore.value.peek();
   // Without the cutter's size, a number would read as a checked clearance.
-  expect(spare()).toBe('To spare to the tool’s centre');
+  expect(spare()).toBeUndefined();
   toolStore.value.value = [{ ...SEED_TOOLS.find(t => t.tool.geometry.diameter === 6)!, number: 8 }];
   try {
     expect(spare()).toBe('To spare 17.0 mm at the front');

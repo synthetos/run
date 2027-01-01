@@ -26,8 +26,8 @@ function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) 
   return <>
     <SideView color={color} job={job} cuts={result.facts.depths ?? []} zeroZ={pathZero.z}/>
     <div class="check-stat">Cut area <strong>{mm(cut.maxX-cut.minX)} × {mm(cut.maxY-cut.minY)} mm</strong></div>
-    {!stockWarning(job) && !result.summary.blocked && result.summary.counts.warn === 0 &&
-      <div class="check-stat">To spare <strong>{margins.radius === null ? 'to the tool’s centre' : spare(margins)}</strong></div>}
+    {margins.radius !== null && !stockWarning(job) && !result.summary.blocked && result.summary.counts.warn === 0 &&
+      <div class="check-stat">To spare <strong>{spare(margins)}</strong></div>}
   </>;
 }
 

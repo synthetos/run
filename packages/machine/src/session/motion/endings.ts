@@ -8,13 +8,16 @@ import {
 import { unanswered } from '../stopNotice.ts';
 import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import { beginLift } from '../stopLift/sequence.ts';
+import { giveUpPolls } from '../stopReads.ts';
+import { noteZeroed } from '../toolZero.ts';
+import { offsetToken, zeroedSystem } from '../toolZeroBoard.ts';
 import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeExpectation } from '../readTypes.ts';
-import type { ChangeKind, JogAxis, MotionCtx, SessionState } from '../types.ts';
+import type { ChangeKind, JogAxis, MotionCtx } from '../types.ts';
 import { forgetWorkZeros } from '../workZeros.ts';
 import { type MotionTx } from './contract.ts';
-import { changeNotice, message, queueLine, readBack, setMotion } from './effects.ts';
+import { changeNotice, dropPolls, message, queueLine, readBack, setMotion } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
 
 function closingLines(ctx: MotionCtx, stop: boolean): readonly string[] {
@@ -37,7 +40,11 @@ export function finish(t: MotionTx, at: number): void {
   setMotion(t, { phase: 'finish', confirmed: 0, deadline: null });
   // Phase 3: the hold and the flush are confirmed, so every job line the board still had is gone (`%` dropped its
   // line buffers) and every one it ran has been answered: none is owed any more, and M5's answer is M5's.
-  if (stop) t.set({ expected: t.s.expected.filter((e) => e.purpose !== 'job') });
+  if (stop) {
+    t.set({ expected: t.s.expected.filter((e) => e.purpose !== 'job') });
+    dropPolls(t);
+    giveUpPolls(t);
+  }
   for (const line of lines) queueLine(t, line, stop || ctx.lostAnswer ? 'stopJob' : ctx.op === 'goToZero' ? 'goToZero' : 'jog');
   // The lift must know that this program never stood still since the press (stopLift/doubt.ts).
   if (t.s.job?.lift?.state !== 'open') t.cancel('motion');
@@ -45,8 +52,8 @@ export function finish(t: MotionTx, at: number): void {
 }
 
 /** The read-back of each change (amendment 2026-11-02): what it changed, read once. */
-const CHANGE_READBACK: Readonly<Record<ChangeKind, (s: SessionState) => readonly string[]>> = {
-  setZero: (s) => [`g${53 + (activeSystem(s) as number)}`, 'ofs', 'pos'],
+const CHANGE_READBACK: Readonly<Record<ChangeKind, (ctx: MotionCtx) => readonly string[]>> = {
+  setZero: (ctx) => [offsetToken(zeroedSystem(ctx.line as string)), 'ofs', 'pos'],
   setPosition: () => ['mpo', 'pos', 'hom', 'ofs', 'home'],
   tempOffset: () => ['g92', 'ofs', 'pos'],
   clearTempOffset: () => ['g92', 'ofs', 'pos'],
@@ -70,29 +77,12 @@ const CHANGE_DONE: Readonly<Record<ChangeKind, (axes: string) => string>> = {
   selectCoord: () => 'Work coordinate system changed; offsets read back.',
 };
 
-/** A change the board took: read back what it changed. */
-function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
-  const change = ctx.change as ChangeKind;
-  const axes = ctx.axes as readonly JogAxis[];
-  if (change === 'setPosition') {
-    noteSetByHand(t, axes);
-    forgetWorkZeros(t, axes);
-  }
-  const tokens = CHANGE_READBACK[change](t.s);
-  const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(axes)), at);
-  readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
-    ...receipt, settingTemporary: change === 'tempOffset',
-    ...(change === 'setZero' ? { settingWorkZero: { system: activeSystem(t.s) as number, axes } } : {}),
-    ...(ctx.changeUnanswered ? { expected: CHANGE_SHOWS[change](ctx) } : {}),
-  });
-}
-
 export function complete(t: MotionTx, at: number): void {
   if (beginLift(t, at)) return;
   const ctx = t.s.motion as MotionCtx;
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  if (ctx.op === 'change' && ctx.reason === null && ctx.refusal === null) changeEnded(t, ctx, at);
+  if (ctx.op === 'change' && (zeroPaused(ctx) || (ctx.reason === null && ctx.refusal === null))) changeEnded(t, ctx, at);
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
     readBack(t, ['hom', 'pos', 'home']);
@@ -111,6 +101,32 @@ export function complete(t: MotionTx, at: number): void {
   if (ctx.reason === 'stopJob') stopEnded(t, ctx, at);
   else if (ctx.reason === 'keepalive') message(t, 'failed', 'Jog stopped: the button was let go, or the page lost touch with it.', at);
   else if (ctx.refusal !== null) message(t, 'refused', ctx.refusal, at);
+}
+
+/** Pause ended a zero: whether its line reached the board is not known, so only the read-back can show that it did. */
+function zeroPaused(ctx: MotionCtx): boolean {
+  return ctx.change === 'setZero' && ctx.reason === 'pause';
+}
+
+/** The change was sent and not refused, or may have been sent: read back what it changed. */
+function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
+  const change = ctx.change as ChangeKind;
+  const axes = ctx.axes as readonly JogAxis[];
+  if (change === 'setPosition') {
+    noteSetByHand(t, axes);
+    forgetWorkZeros(t, axes);
+  }
+  const tokens = CHANGE_READBACK[change](ctx);
+  const system = change === 'setZero' ? zeroedSystem(ctx.line as string) : null;
+  // The reported position and `ofs` show a zero in the active system only (another one: at a tool change, toolZero.ts).
+  const elsewhere = system !== null && system !== activeSystem(t.s);
+  if (system !== null) noteZeroed(t, system);
+  const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(axes)), at);
+  readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
+    ...receipt, settingTemporary: change === 'tempOffset',
+    ...(system !== null && !elsewhere ? { settingWorkZero: { system, axes } } : {}),
+    ...(ctx.changeUnanswered || zeroPaused(ctx) ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
+  });
 }
 
 function stopEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
@@ -138,7 +154,6 @@ function releaseOrphan(t: MotionTx, ctx: MotionCtx, at: number): boolean {
   t.set({ base: 'CONNECTED_UNKNOWN', overlays, notices: { ...notices, homedAxes: [] } });
   return true;
 }
-
 
 function clearRetriedWarning(t: MotionTx, ctx: MotionCtx, at: number): void {
   // A successful retry clears the earlier output warning, never the latched fault.

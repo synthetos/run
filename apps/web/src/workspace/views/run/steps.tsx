@@ -18,6 +18,7 @@ import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
 import type { FileFacts } from '../../samples.ts';
 import { JobStatus, JobStopCard, type StopHooks } from '../JobViews.ts';
+import { OverrideControls } from '../OverrideControls.tsx';
 import { ToolResumeButton } from './toolResume.ts';
 import { JobSetupPanel } from '../SetupView.tsx';
 import { JobFileBlock } from './fileBlock.tsx';
@@ -33,7 +34,7 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const receipt = useReceipt(ui, result);
   const current = currentFacts(result, ui);
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
-  return h(PanelShell, { runFooter, active: ui.active, tool, fileOpen: result !== null },
+  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui), tooHigh: zeroTooHighFor(ui.job, result) }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
@@ -61,13 +62,17 @@ function useReceipt(ui: JobUi, result: PreviewResult | null) {
       !['done','stopped','failed'].includes(job.phase)) return { reviewing:false, show:false, actions:null };
   const id = [ui.snapshot?.epoch,job.hash,job.startedAt,job.endedAt].join('/');
   if (reviewed === id) return { reviewing:true, show:false, actions:null };
-  return { reviewing:false, show:true, actions:
-        !ui.snapshot?.overlays.includes('LOST') ? panelFooter('run',
-          h('button', { type: 'button', class: 'primary', 'data-action':'run-again', onClick: () => review(id) }, 'Run again'),
-          h('button', { type: 'button', class: 'small', onClick: () => {
-            jobStep.value = 'file';
-            document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
-          } }, 'Open another file')) : null };
+  return { reviewing:false, show:true, actions: ui.snapshot?.overlays.includes('LOST') ? null : receiptButtons(job.phase === 'done', () => review(id)) };
+}
+
+/** The main button, at the right: after a whole run the next file, after a stop the same file again. */
+function receiptButtons(done: boolean, onAgain: () => void): ComponentChild {
+  const again = h('button', { type: 'button', class: done ? 'small' : 'primary', 'data-action':'run-again', onClick: onAgain }, 'Run again');
+  const other = h('button', { type: 'button', class: done ? 'primary' : 'small', 'data-action':'open-another', onClick: () => {
+    jobStep.value = 'file';
+    document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
+  } }, 'Open another file');
+  return done ? panelFooter('run', other, again) : panelFooter('run', again, other);
 }
 
 

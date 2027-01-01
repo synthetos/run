@@ -62,7 +62,14 @@ export function zeroReads(point: { readonly x: number; readonly y: number; reado
   return { coor: read(1), ofs: read(point), g54: read(point), g92: read({ x: 0, y: 0, z: 0 }) };
 }
 
+/** At machine zero, with the work position such a board reports for its zero (`ofs`). */
+function atMachineZero(values: unknown) {
+  const ofs = (values as { ofs?: { value: Record<'x' | 'y' | 'z', number> | null } }).ofs?.value;
+  return ofs ? { mpo: { x: 0, y: 0, z: 0 }, pos: { x: -ofs.x, y: -ofs.y, z: -ofs.z } } : { mpo: {}, pos: {} };
+}
+
 export function snap(extra: Record<string, unknown> = {}): Snapshot {
+  const values = extra['values'] ?? zeroReads({ x: 10, y: 20, z: -5 });
   return {
     base: 'IDLE_HOMED',
     overlays: [],
@@ -70,8 +77,8 @@ export function snap(extra: Record<string, unknown> = {}): Snapshot {
     identity: { id: 'SIM-EN-0001' },
     classification: { dialectId: 'tinyg-en', mode: 'full', reason: 'en-approved', detail: '', upgradeOffer: false },
     footerRev: 3,
-    live: { stat: 1, hold: 0, vel: 0, qr: 32, home: 1, pos: {}, mpo: {} },
-    values: zeroReads({ x: 10, y: 20, z: -5 }),
+    live: { stat: 1, hold: 0, vel: 0, qr: 32, home: 1, ...atMachineZero(values) },
+    values,
     notices: { adviseEstop: false },
     motion: null,
     reports: { phase: 'done', heartbeatMs: 1000, changes: [], detail: null },
@@ -84,7 +91,7 @@ export function snap(extra: Record<string, unknown> = {}): Snapshot {
 
 export function view(s: Snapshot | null, jobs = true): LiveView {
   if (s === null) return INITIAL_LIVE_VIEW;
-  return { ...INITIAL_LIVE_VIEW, message: { v: 3, kind: 'snapshot', snapshot: s, motion: true, jobs, jobElapsedMs: 4000 } as unknown as LiveView['message'] };
+  return { ...INITIAL_LIVE_VIEW, message: { v: 3, kind: 'snapshot', snapshot: s, dro: { axes: [] }, motion: true, jobs, jobElapsedMs: 4000 } as unknown as LiveView['message'] };
 }
 
 /** A workspace model showing `s`, with a spy for the job actions. */

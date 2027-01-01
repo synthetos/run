@@ -1,0 +1,160 @@
+import type { Page, Worker } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { connect } from './boardSetup.ts';
+import { PORT } from './jobFlow.ts';
+import { machineWorker, request } from './machineWorker.ts';
+
+async function capture(page: Page, state: string) {
+  const dir = process.env['BOARD_PROOF'];
+  if (!dir) return;
+  for (const colorScheme of ['dark','light'] as const) {
+    await page.emulateMedia({colorScheme});
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await page.screenshot({animations:'disabled',path: dir+'/'+state+'-'+page.viewportSize()!.width+'-'+colorScheme+'.png'});
+  }
+}
+
+async function writes(worker: Worker) {
+  return worker.evaluate(() => {
+    type Entry = { kind: string; data: Uint8Array };
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { transcript: { entries(): Entry[] } } }[] } }).__RUN_FAKE_SERIAL__;
+    return registry.ports.at(-1)!.endpoint.transcript.entries().filter(e => e.kind === 'host-write')
+      .map(e => new TextDecoder().decode(e.data).trim()).filter(line => !line.includes(':null'));
+  });
+}
+
+const mobile = {width:390,height:844};
+const desktop = {width:1280,height:800};
+
+test('each terminal selects its own card without a machine command', async ({page}) => {
+  const worker = await connect(page);
+  const pins = page.locator('[data-pin]');
+  await expect(pins).toHaveCount(36);
+  const before = await writes(worker);
+  await capture(page,'ready');
+  const xmin = page.locator('[data-pin="J7.3"]');
+  await xmin.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Xmin');
+  const tooltip = (await page.getByRole('tooltip').boundingBox())!;
+  const hit = (await xmin.boundingBox())!;
+  expect(tooltip.y).toBeGreaterThan(hit.y+hit.height);
+  await capture(page,'hover');
+  await page.mouse.move(1,1);
+  await page.locator('.bp-label').focus();
+  await page.keyboard.press('Tab');
+  await expect(pins.first()).toBeFocused();
+  await expect(page.getByRole('tooltip')).toContainText('Amax');
+  await capture(page,'focus');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-pin-card="J8.6"]')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await expect(page.locator('[data-pin-card="J8.5"]')).toBeVisible();
+  for (const pin of await pins.all()) {
+    await pin.click();
+    await expect(page.locator('[data-pin-card]')).toHaveAttribute('data-pin-card',(await pin.getAttribute('data-pin'))!);
+  }
+  await page.locator('[data-connector=M2] .bp-driver').click();
+  await expect(page.locator('[data-pin-card="M2.1"]')).toBeVisible();
+  expect(await writes(worker)).toEqual(before);
+  await page.getByRole('button',{name:'Close the pin'}).click();
+  await expect(page.locator('[data-pin-card]')).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+  const panel = page.locator('#board-details');
+  expect(await panel.evaluate(el => el.clientHeight - el.firstElementChild!.getBoundingClientRect().height)).toBeGreaterThanOrEqual(20);
+});
+
+for (const size of [desktop,mobile]) {
+  test('select and return, '+size.width, async ({page}) => {
+    await connect(page);
+    await page.setViewportSize(size);
+    await capture(page,'ready');
+    for (const [name,ref] of [['pin','J7.3'],['motor','M2.3'],['power','J1.2']] as const) {
+      const pin=page.locator('[data-pin="'+ref+'"]');
+      await pin.click();
+      await expect(page.locator('[data-pin-card]')).toHaveAttribute('data-pin-card',ref);
+      await page.mouse.move(1,1);
+      if (name === 'motor') {
+        await expect(page.locator('.bp-coils')).toBeVisible();
+        await expect(page.locator('[data-motor-facts] dt', {hasText:'Drives'})).toHaveCount(0);
+        await expect(page.locator('.bp-explanation')).toBeHidden();
+      }
+      await capture(page,name);
+      if (size===mobile) {
+        expect((await pin.boundingBox())!.width).toBeGreaterThanOrEqual(42);
+        await page.getByRole('button',{name:'Whole board'}).click();
+        await expect(page.locator('[data-pin]')).toHaveCount(36);
+      }
+    }
+  });
+}
+
+test('the disconnected example uses no machine settings', async ({page})=>{
+  await machineWorker(page);
+  await page.locator('[data-region=rail] [data-view=board]').click();
+  await expect(page.getByText('No board connected',{exact:true}).first()).toBeVisible();
+  for(const size of [desktop,mobile]) {
+    await page.setViewportSize(size);
+    await capture(page,'off');
+  }
+  await page.getByRole('button',{name:'Show the TinyG v8'}).click();
+  for(const size of [mobile,desktop]) {
+    await page.setViewportSize(size);
+    await capture(page,'off-v8');
+  }
+  await expect(page.locator('.bp-face')).not.toContainText('Motor 2 ·');
+  await page.locator('[data-pin="M2.1"]').click();
+  const explanation = page.locator('.bp-explanation');
+  await expect(page.locator('.bp-coils')).toHaveText('one coilother coil');
+  await expect(explanation).toBeHidden();
+  const contact = page.locator('.bp-strip button').first();
+  await contact.hover();
+  await expect(explanation).toContainText('A1 and A2 are one coil');
+  await expect(explanation).toBeVisible();
+  await page.mouse.move(0,0);
+  await contact.focus();
+  await expect(explanation).toBeVisible();
+  await expect(page.locator('#board-details .facts')).toHaveCount(0);
+  await page.locator('.bp-strip button').last().click();
+  await expect(page.locator('[data-pin-card="M2.4"]')).toBeVisible();
+  await expect(explanation).toBeVisible();
+});
+
+test('v7 never shows a v8', async ({page})=>{
+  await connect(page,{build:{fb:450.07,fv:0.97,hv:7,layout:10003}});
+  await expect(page.locator('.bp-empty')).toContainText('TinyG v7');
+  await expect(page.locator('[data-pin]')).toHaveCount(0);
+  for(const size of [desktop,mobile]) {
+    await page.setViewportSize(size);
+    await capture(page,'v7');
+  }
+});
+
+test('without the image all terminals still work',async ({page})=>{
+  await page.route('**/*tinyg-v8h-top*.webp*',route=>route.abort());
+  await connect(page);
+  await expect(page.locator('[data-picture=fallback] [data-pin]')).toHaveCount(36);
+  for(const size of [desktop,mobile]) {
+    await page.setViewportSize(size);
+    await capture(page,'noimage');
+  }
+  await page.locator('[data-pin="J6.6"]').click();
+  await expect(page.locator('[data-pin-card="J6.6"]')).toBeVisible();
+});
+
+test('while identifying there is no guess at a picture',async ({page})=>{
+  const worker=await machineWorker(page);
+  await page.locator('[data-region=rail] [data-view=board]').click();
+  await worker.evaluate(()=>{
+    const scope=globalThis as unknown as {__RUN_FAKE_SERIAL__?: {ports: unknown[]; next?:unknown}};
+    scope.__RUN_FAKE_SERIAL__ ??= {ports:[]};
+    scope.__RUN_FAKE_SERIAL__.next={start:'boot',bootMs:10000};
+  });
+  expect(await request(worker,{v:3,kind:'open',port:PORT})).toMatchObject({ok:true});
+  await expect(page.locator('.bp-empty')).toContainText('Board version not read');
+  await expect(page.locator('[data-pin]')).toHaveCount(0);
+  for(const size of [desktop,mobile]) {
+    await page.setViewportSize(size);
+    await capture(page,'unknown');
+  }
+});

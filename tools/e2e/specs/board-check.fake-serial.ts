@@ -93,12 +93,13 @@ async function changeZero(worker: Worker) {
   const before = (await stateOf(worker)).values['g54']!.at;
   const zero = { op: 'setZero', axes: ['z'] };
   expect(await motion(worker, zero)).toMatchObject({ ok: true });
-  // The motion ends before the three setZero read-backs arrive. Wait for the last one.
+  // The motion ends before the four setZero read-backs arrive. Wait for the last one.
   await expect.poll(async () => {
     const { motion, values } = await stateOf(worker);
     // The old group is removed while the readback is pending.
     const offset = values['g54'];
-    return motion === null && offset !== undefined && offset.at > before && (values['pos']?.at ?? 0) >= offset.at;
+    return motion === null && offset !== undefined && offset.at > before && (values['pos']?.at ?? 0) >= offset.at
+      && (values['mpo']?.at ?? 0) >= (values['pos']?.at ?? 0);
   }, { timeout: 10_000 }).toBe(true);
 }
 

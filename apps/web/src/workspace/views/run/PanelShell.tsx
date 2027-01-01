@@ -21,7 +21,8 @@ export function panelFooter(step: JobStep, primary: ComponentChild, secondary?: 
     primary);
 }
 
-export function PanelShell({ active, fileOpen, children, tool, runFooter }: { runFooter?: ComponentChild; tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
+/** `above`: a block right above the footer, outside the part that scrolls, so it keeps its place. */
+export function PanelShell({ active, fileOpen, children, tool, above, runFooter }: { readonly above?: ComponentChild; runFooter?: ComponentChild; tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
   const step = jobStep.value;
   const index = JOB_STEPS.findIndex((s) => s.id === step);
   const next = JOB_STEPS[index + 1];
@@ -60,6 +61,7 @@ export function PanelShell({ active, fileOpen, children, tool, runFooter }: { ru
         nextStep(step, next.id);
       },
     }, children),
+    above,
     next ? panelFooter(step, h('button', { type: 'button', class: 'small primary', 'data-action': 'job-step-next', disabled: waiting,
       onClick: () => nextStep(step, next.id) }, 'Next: ' + next.label)) : runFooter);
 }

@@ -43,10 +43,10 @@ function Row({ k, short, view, planned }: { readonly k: string; readonly short: 
 }
 
 /** A motor's values as text, for the Overview's motor pin panel; they are changed on Motors (one home per setting). */
-export function MotorFacts({ m, view }: { readonly m: number; readonly view: LiveView | null }): ComponentChild {
+export function MotorFacts({ m, view, axisKey }: { readonly axisKey?: string | undefined; readonly m: number; readonly view: LiveView | null }): ComponentChild {
   const defs = defsFor(view);
   if (defs === null) return null;
-  const rows = [...defs.tokens.values()].filter((d) => d.group === `motor-${m}`);
+  const rows = [...defs.tokens.values()].filter((d) => d.group === `motor-${m}` && d.key !== axisKey);
   return h(
     'section',
     { class: 'insp', 'data-motor-facts': String(m) },

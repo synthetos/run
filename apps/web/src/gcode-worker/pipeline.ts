@@ -33,6 +33,7 @@ import { scanCutBounds, type CutBounds } from './cutBounds.ts';
 import { operationDepths, fileFacts, type FileFacts } from './fileFacts.ts';
 import { bytesHash, latin1, lineSpans } from './lines.ts';
 import { motionCoverage, type MotionCoverage } from './motionCoverage.ts';
+import { unnamedChanges } from './unnamedTool.ts';
 
 import { sizeError } from './fileSize.ts';
 export { MAX_FILE_BYTES } from './fileSize.ts';
@@ -274,7 +275,7 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
       frameTable: analysis.frameTable,
       fileNotes: analysis.fileNotes,
       cutSystems: analysis.cutSystems,
-      tools: toolChanges(sanitized.lines, analysis),
+      tools: unnamedChanges(toolChanges(sanitized.lines, analysis)),
       // Play preview needs them only where the file is drawn.
       feeds: analysis.lineFeeds,
       bytes,

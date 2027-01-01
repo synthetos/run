@@ -189,14 +189,17 @@ export function queueCommand(board: EdgeState, label: string, run: () => void): 
   queueBlock(board, { kind: 'command', label, line: board.gm.linenum, run });
 }
 
-/** `cm_program_stop()` queues `_exec_program_stop` (@cite EN canonical_machine.c:2273-2285). @behaviour EN-M0 */
+/**
+ * `cm_program_stop()` queues `_exec_program_stop` (@cite EN canonical_machine.c:2273-2285). @behaviour EN-M0
+ * The hold reports the runtime's line, which only a move sets (450.07 plan_exec.c:478): the line before the stop.
+ */
 export function programStop(board: EdgeState): void {
-  queueCommand(board, 'program stop', () => {
+  queueBlock(board, { kind: 'command', label: 'program stop', line: null, run: () => {
     programFinalize(board, 'programStop');
     board.programPaused = true;
     board.hold = HOLD.HOLD;
     board.motionState = 'hold';
-  });
+  } });
 }
 
 /** `cm_program_end()` (@cite EN canonical_machine.c:2292-2333): spindle and coolant off at runtime (@behaviour EN-PROGRAM-END). */

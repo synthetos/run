@@ -1,6 +1,7 @@
 import { invalidateStop } from '../stopNotice.ts';
 import { FAILED_HOME_ADVICE } from '@synthetos/safety';
 import { onLiftTimer } from '../stopLift/sequence.ts';
+import { passSlowRead } from '../stopReads.ts';
 import { typedCheckTimedOut } from '../typedNotice.ts';
 import type { MotionCtx } from '../types.ts';
 import { type MotionDeps, type MotionTx } from './contract.ts';
@@ -55,6 +56,7 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
     return;
   }
   if (expireHold(t, at)) return;
+  passSlowRead(t, at);
   if (!ctx.jog?.phone) requestPoll(t);
   tick(t, at);
 }

@@ -4,7 +4,9 @@ import { checkNotes, noteText } from '../check/fileNotes.ts';
 import { speedList } from '../../run/boardSpeed.ts';
 import { zeroTooHigh, zeroTooHighText } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
-import { missingCutter, openMissingTool, reviewed } from '../check/verdict.ts';
+import { UNNAMED_TOOL } from '../../../preview/activeTool.ts';
+import { pickedTool, SpindleTool } from '../check/SpindleTool.tsx';
+import { missingCutter, openMissingTool, reviewed, spindleQuestion } from '../check/verdict.ts';
 import { h, type ComponentChild } from 'preact';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { shownCounts } from '../../../preview/gcodeList.ts';
@@ -50,14 +52,28 @@ interface Board {
   readonly onView?: ((view: string) => void) | undefined;
 }
 
-function reviewRows(result: PreviewResult, stock: string | null, { job = null, onView }: Board, canPass: boolean) {
+/** The tool question of a file that names no tool, and a tool Run does not know. The first of them leads the card. */
+function toolRows(result: PreviewResult, onView: Board['onView'], leads: boolean): ComponentChild[] {
   const missing = missingCutter(result);
+  const question = onView ? spindleQuestion(result) : null;
+  const rows: ComponentChild[] = [];
+  const attr = () => leads && !rows.length ? 'verdict' : 'missing-tool';
+  if (onView && question !== null) rows.push(h(SpindleTool, { key: 'tool', question, attr: attr(), onView }));
+  if (missing && (question === null || pickedTool() !== null)) {
+    const way = onView && missing.way
+      ? { action: h('button', { type: 'button', class: 'small', 'data-action': 'missing-tool', onClick: () => openMissingTool(missing, onView) }, missing.way.label) } : {};
+    rows.push(h(CheckRow, { tone: 'todo', label: missing.label, attr: attr(), ...way }));
+  }
+  return rows;
+}
+
+function reviewRows(result: PreviewResult, stock: string | null, { job = null, onView }: Board, canPass: boolean) {
   const board = boardVerdict(job, result.hash);
-  const way = onView && missing?.way
-    ? { action: h('button', { type: 'button', class: 'small', 'data-action': 'missing-tool', onClick: () => openMissingTool(missing, onView) }, missing.way.label) } : {};
-  const unknown = missing && h(CheckRow, { tone: 'todo', label: missing.label, attr: 'verdict', ...way });
-  const rows = verdictRows(result.summary, stock, canPass, { board: board || unknown, checked: reviewed(job, result.hash) });
-  if (missing && (board || result.summary.blocked)) rows.push(h(CheckRow, { tone: 'todo', label: missing.label, attr: 'missing-tool', ...way }));
+  const stopped = Boolean(board) || result.summary.blocked;
+  const [first = null, ...others] = toolRows(result, onView, !stopped);
+  const rows = verdictRows(result.summary, stock, canPass, { board: board || first, checked: reviewed(job, result.hash) });
+  if (stopped) rows.push(first);
+  rows.push(...others);
   return rows;
 }
 
@@ -82,7 +98,8 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
   for (const f of s.blocks ?? []) rows.push(h('li', { class: 'tone-danger' }, '× ', f.line ? 'Line '+f.line+' · ' : '', f.message));
   if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));
-  const tools = facts.toolRuns.map(({tool, speeds}, i) => {
+  const tools = facts.toolRuns.map(({tool: named, speeds}, i) => {
+    const tool = named === UNNAMED_TOOL ? null : named;
     const name = toolLabel(tool,jobTools.value)?.split(' · ').slice(1).join(' · ');
     return h('div',{class:'check-tool',key:i},
       tool === null ? h('span', null, speeds.length ? 'Spindle' : 'none named') : h('span',{class:'tool-chip'},'T'+tool),
@@ -97,7 +114,7 @@ export function JobDetails({ result, facts, tab, travel, color }: { color?: (too
   const s = result.summary;
   const b = s.bounds;
   const operations = facts.operations.length ? headingTools(result, facts.operations) : result.analysis.operations.flatMap(op => {
-    const name = toolLabel(op.tool, jobTools.value);
+    const name = op.tool === UNNAMED_TOOL ? null : toolLabel(op.tool, jobTools.value);
     return name === null ? [] : [{ line: op.fromLine, name, tool: op.tool }];
   });
   return h(

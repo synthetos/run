@@ -6,6 +6,7 @@
 import { planOperation, type AdvisorContext, type FeedRegime, type MachineCaps, type OperationKind, type OperationPlan, type OperationSummary } from '@synthetos/advisor';
 import type { Material } from '@synthetos/library';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
+import { UNNAMED_TOOL } from '../preview/activeTool.ts';
 import type { MachineProfile, ToolEntry } from './library.ts';
 import { readNumber } from './views/fields/readNumber.ts';
 
@@ -40,7 +41,7 @@ export function cuttingRegime(op: OperationSummary): FeedRegime | null {
 export function advisorFile(result: PreviewResult): AdvisorFile {
   const operations = result.analysis.operations.map((op) => {
     const main = cuttingRegime(op);
-    return { id: op.id, name: op.name, tool: op.tool, feed: main?.feed ?? null, rpm: main?.spindle ?? null, line: op.fromLine, summary: op };
+    return { id: op.id, name: op.name, tool: op.tool === UNNAMED_TOOL ? null : op.tool, feed: main?.feed ?? null, rpm: main?.spindle ?? null, line: op.fromLine, summary: op };
   });
   return { operations, problem: result.summary.blocked ? 'The file has blocking findings. Resolve them in Job before using cutting advice.' : null };
 }

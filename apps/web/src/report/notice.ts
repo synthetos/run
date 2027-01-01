@@ -5,6 +5,7 @@
  * carries the event context the report pre-fills. Pure, from the snapshot
  * the worker already posted; it never asks the board anything.
  */
+import { w12 } from '@synthetos/safety';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
 import { noContactBody } from './probeDetail.ts';
 import type { ReportEvent } from './collect.ts';
@@ -34,6 +35,21 @@ export interface EventNotice {
   readonly title: string;
   readonly detail: string;
   readonly event: ReportEvent;
+  /** The spindle and coolant may still be on: OK counts for this stop only (AppShell). */
+  readonly outputs?: true;
+}
+
+/** What the person did with the messages: the one they pressed OK on, and the kinds not to show again in this browser. */
+export interface NoticeChoices {
+  readonly seen: string | null;
+  readonly hidden: readonly string[];
+}
+
+export const noticeKey = (n: EventNotice | null): string | null => (n === null ? null : `${n.kind}:${n.title}:${n.detail}`);
+
+/** The notice that stands in the window. */
+export function shownNotice(n: EventNotice | null, { seen, hidden }: NoticeChoices): EventNotice | null {
+  return n === null || noticeKey(n) === seen || hidden.includes(n.kind) ? null : n;
 }
 
 const ALARM_CLASSES = new Set(['alarm', 'shutdown', 'panic', 'softAlarm', 'interlock']);
@@ -51,7 +67,7 @@ const CAUSE_TEXT: Readonly<Record<string, string>> = {
 };
 
 /** The notice to show for this snapshot, or null. FAULT first, then ORPHANED_MOTION, then an alarm. */
-export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fault' | 'live'> & Partial<Pick<SessionSnapshot, 'notices' | 'probe'>>) | null, history: string | null = null): EventNotice | null {
+export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fault' | 'live'> & Partial<Pick<SessionSnapshot, 'notices' | 'probe' | 'outputsMayBeOn'>>) | null, history: string | null = null): EventNotice | null {
   if (s === null || s.base === 'NOT_CONNECTED') return null;
   const context = { state: s.base, overlays: [...s.overlays], line: typeof s.live.line === 'number' ? s.live.line : null, stat: typeof s.live.stat === 'number' ? s.live.stat : null };
   if (s.overlays.includes('FAULT')) return faultNotice(s, context);
@@ -91,7 +107,12 @@ export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fau
   return null;
 }
 
-function faultNotice(s: Pick<SessionSnapshot, 'fault'>, context: Omit<ReportEvent, 'message' | 'code'>): EventNotice {
+/** The spindle and coolant come first while they may still be on. W12 stays alone, as in the strip: it says to use the E-stop now. */
+function withOutputs(detail: string, mayBeOn: string | undefined): string {
+  return mayBeOn === undefined || detail === w12() ? detail : `${mayBeOn} ${detail}`;
+}
+
+function faultNotice(s: Pick<SessionSnapshot, 'fault' | 'outputsMayBeOn'>, context: Omit<ReportEvent, 'message' | 'code'>): EventNotice {
   const cause = s.fault?.cause ?? 'unknown';
   const unexpected = cause === 'unexpectedResponse';
   const raw = s.fault?.detail ?? CAUSE_TEXT[cause] ?? 'The session stopped trusting the link.';
@@ -99,8 +120,9 @@ function faultNotice(s: Pick<SessionSnapshot, 'fault'>, context: Omit<ReportEven
   return {
     kind: unexpected ? 'unexpected-response' : 'fault',
     title: unexpected ? 'Unexpected response.' : 'Fault.',
-    detail: unexpected ? UNEXPECTED_REPLY : detail,
+    detail: withOutputs(unexpected ? UNEXPECTED_REPLY : detail, s.outputsMayBeOn),
     event: { code: `FAULT ${cause}`, message: CAUSE_TEXT[cause] === undefined ? raw : `${CAUSE_TEXT[cause]} (${raw})`, ...context },
+    ...(s.outputsMayBeOn === undefined ? {} : { outputs: true as const }),
   };
 }
 

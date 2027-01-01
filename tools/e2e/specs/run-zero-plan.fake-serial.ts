@@ -4,10 +4,10 @@
  * once it is set (here with Set machine zero here), it says how far, in mm and in words. It never says "No plan is
  * recorded" while Place job has a planned zero, and C31 names the plan.
  */
-import type { Locator, Page, Worker } from '@playwright/test';
+import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
-import { connect, open, phase, PORT, session, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, PORT, session, start, startQuestion, zigzag } from './jobFlow.ts';
 
 test('Run names Place job’s planned zero and the difference from the board’s work zero', async ({ page }) => {
   test.setTimeout(90_000);
@@ -43,25 +43,21 @@ test('Run names Place job’s planned zero and the difference from the board’s
   // The registered C31, in full, is under Details in the start confirmation.
   await page.locator('[data-job="confirm-start-box"]').check();
   await page.locator('[data-action="start-job"]').click();
-  const travel = page.locator('[data-action="travel-start"]');
-  await expect(travel.or(page.locator('[data-safety="C30"]')).first()).toBeVisible();
-  if ((await travel.count()) > 0) await travel.click();
-  await expect(page.locator('[data-safety="C30"] [data-full="C31"]')).toContainText('at the front-left corner of the top of the stock');
-  await expect(page.locator('[data-safety="C30"] [data-full="C31"]')).not.toContainText('none recorded');
+  const { dialog, words, cancel } = startQuestion(page);
+  await expect(dialog.locator('[data-full="C31"]')).toContainText('at the front-left corner of the top of the stock');
+  await expect(dialog.locator('[data-full="C31"]')).not.toContainText('none recorded');
   // C30's work zero in plain words: the job cuts from the board's zero, which is not the plan's.
-  await expect(page.locator('[data-safety="C30"]')).toContainText('Work zero: the board’s work zero, not your plan’s (G54).');
-  await page.locator('[data-safety="C30"] [data-action="motion-cancel"]').click();
+  await expect(words).toContainText('Work zero: the board’s work zero, not your plan’s (G54).');
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
 });
 
-/** Ticks, presses Start, answers the travel question, and gives the start question. */
-async function startQuestion(page: Page): Promise<Locator> {
+/** Ticks, presses Start, and gives the one question, open. */
+async function askStart(page: Page) {
   await page.locator('[data-job="confirm-start-box"]').check();
   await page.locator('[data-action="start-job"]').click();
-  const travel = page.locator('[data-action="travel-start"]');
-  const question = page.locator('[data-safety="C30"]');
-  await expect(travel.or(question).first()).toBeVisible();
-  if ((await travel.count()) > 0) await travel.click();
-  await expect(question).toBeVisible();
+  const question = startQuestion(page);
+  await expect(question.dialog).toBeVisible();
   return question;
 }
 
@@ -83,21 +79,21 @@ test('a zero set in G55 is not the zero of a file that cuts in G54: the row stay
   const row = page.locator('[data-ready-item="zero"]');
   await expect(row).toContainText('Can’t compare.');
   await expect(row.getByRole('button', { name: 'Go to Zero' })).toBeVisible();
-  const one = await startQuestion(page);
-  await expect(one).toContainText('(G54)');
-  await expect(one.locator('[data-full="C31"]')).toContainText('X 0.000');
-  await expect(one.locator('[data-full="C31"]')).not.toContainText('X 5.000');
-  await one.locator('[data-action="motion-cancel"]').click();
+  const one = await askStart(page);
+  await expect(one.words).toContainText('(G54)');
+  await expect(one.dialog.locator('[data-full="C31"]')).toContainText('X 0.000');
+  await expect(one.dialog.locator('[data-full="C31"]')).not.toContainText('X 5.000');
+  await one.cancel.click();
 });
 
 test('a file that cuts in G54 and in G55 has no single zero: "Can’t compare.", and Start gives both', async ({ page }) => {
   await zeroedInG55(page);
   await open(page, zigzag(4, ['G55', 'G1 X1 F800'], ['G54']), 'both.nc');
   await expect(page.locator('[data-ready-item="zero"]')).toContainText('Can’t compare.');
-  const two = await startQuestion(page);
-  await expect(two).toContainText('(G54, G55)');
-  await expect(two.locator('[data-full="C31"]')).toContainText(/G54 X 0\.000 .*G55 X 5\.000/);
-  await two.locator('[data-action="motion-cancel"]').click();
+  const two = await askStart(page);
+  await expect(two.words).toContainText('(G54, G55)');
+  await expect(two.dialog.locator('[data-full="C31"]')).toContainText(/G54 X 0\.000 .*G55 X 5\.000/);
+  await two.cancel.click();
 });
 
 for (const [name, head, rows] of [
@@ -122,10 +118,11 @@ test('after a job in G55 the board still prints its offset: a G54 file is not co
   await open(page, zigzag(4, [], ['G54']), 'g54.nc');
   const row = page.locator('[data-ready-item="zero"]');
   await expect(row).toContainText('Can’t compare.');
-  const question = await startQuestion(page);
-  await expect(question.locator('[data-full="C31"]')).toContainText('G54 not read');
-  await expect(question.locator('[data-full="C31"]')).not.toContainText('X 5.000');
-  await question.locator('[data-action="motion-cancel"]').click();
+  const question = await askStart(page);
+  await expect(question.dialog.locator('[data-full="C31"]')).toContainText('G54 not known');
+  await expect(question.dialog.locator('[data-full="C31"]')).not.toContainText('X 5.000');
+  await question.cancel.click();
+  await expect(question.dialog).toHaveCount(0);
   expect(await motion(worker, { op: 'setZero', axes: ['x', 'y', 'z'] })).toMatchObject({ ok: true });
   await expect(row).toHaveCount(0);
 });

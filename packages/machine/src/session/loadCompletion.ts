@@ -2,7 +2,7 @@ import { receipt } from './job/resumeCheck.ts';
 import type { ModesFinished } from './job/loadTicket.ts';
 import { reduceOverrides } from './overrides/reducer.ts';
 import { Tx } from './reducers/transaction.ts';
-import { abandonLoad, checkedText, finishModes, finishStart } from './job/load.ts';
+import { abandonLoad, abandonStart, checkedText, finishModes, finishStart } from './job/load.ts';
 import { ownsCheck } from './job/loadRunner.ts';
 import { JOB_PREP_TOKENS } from './job/limits.ts';
 import { sessionSettings } from './settingWrite.ts';
@@ -94,6 +94,10 @@ function cancelInterrupted(config: SessionConfig, before: SessionState, event: S
   return restartOrCancel(config, before, event, result);
 }
 
+function paused(event: SessionEvent): event is Extract<SessionEvent, { type: 'intent' }> {
+  return event.type === 'intent' && event.request.intent === 'feedhold';
+}
+
 function restartOrCancel(config: SessionConfig, before: SessionState, event: SessionEvent, result: Transition) {
   const s = result.state;
   const check = before.job?.check;
@@ -108,7 +112,8 @@ function restartOrCancel(config: SessionConfig, before: SessionState, event: Ses
   const t = new Tx(config, s);
   const at = 'at' in event ? event.at : undefined;
   const failed = before.live.awaitingAxes === 'requested' && s.live.awaitingAxes === 'retry';
-  abandonLoad(t, at ?? 0, failed ? 'position not verified' : 'the check was interrupted', !failed);
+  if (paused(event) && s.job?.phase === 'checking') abandonStart(t, event.at, 'Pause was pressed');
+  else abandonLoad(t, at ?? 0, failed ? 'position not verified' : 'the check was interrupted', !failed);
   // Stop or loss may already have ended a Start. Retire that ticket too,
   // after abandonLoad has had a chance to recover a previous receipt.
   patchJob(t, { check: undefined });

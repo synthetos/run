@@ -29,7 +29,7 @@ test('Library changes recalculate T8 clearance without reopening the file', asyn
   await nav('job');
   await step('check');
   await expect(summary).toContainText('T8 is not in the Library');
-  await expect(summary).toContainText('to the tool’s centre');
+  await expect(summary).not.toContainText('To spare');
   await expect(summary).not.toContainText(/File check passed|mm past|0.0 mm at/);
   await expect(page.locator('[data-job-step=check]')).toContainText('T8 is not in the Library');
   await step('zero');

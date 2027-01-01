@@ -1,7 +1,7 @@
 /**
  * Play preview's controls (owner, 2026-11-09; SAFETY H15 and T-S41 amended, OD-25): Play or Pause, the speed
  * (1×, 2×, 5×, 10×), and under reduced motion "Next move" in place of Play. Shown only when Play may be offered
- * (usePlay.ts `available`): never while a job runs or the board moves. While a session is on, the drawing says
+ * (usePlay.ts `available`): never while a job runs or the board moves. While a session is on, the row says
  * "Preview at programmed speeds: not timed like the machine" (PlayNotice).
  */
 import { h, type ComponentChild } from 'preact';
@@ -26,7 +26,7 @@ export function PlayControls({ play }: { readonly play: PlayView }): ComponentCh
   );
 }
 
-/** The notice over the drawing while a play session is on. Always visible then. */
+/** The notice in the row under the picture while a play session is on. Always visible then. */
 export function PlayNotice({ play }: { readonly play: PlayView }): ComponentChild {
   return play.active ? h('p', { class: 'play-notice', role: 'status', 'data-preview': 'play-notice' }, PLAY_NOTICE) : null;
 }

@@ -66,7 +66,8 @@ function recoveryWait({ flash, act, controller }: UpdateView): ComponentChild {
     h('h2', null, 'Updating your board'),
     h(Progress, { flash }),
     flash.countdown !== null ? h('p', { role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown })) : null,
-    h('p', null, 'Keep USB connected. Keep spindle mains off.'),
+    h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
+    h('p', null, 'Keep USB connected.'),
     cancel);
 }
 
@@ -105,7 +106,9 @@ export function recoveryStep(view: UpdateView): ComponentChild {
       h('div', { class: 'fw-body' },
         h('h2', null, 'Update stopped'),
         h('p', { role: 'alert' }, flash.message),
-        h('p', null, 'Keep spindle mains off. Follow the recovery instructions before trying again.')),
+        // A board in its bootloader has its own card, which says W28.
+        view.bootloader ? null : h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
+        h('p', null, 'Follow the recovery instructions before trying again.')),
       foot(
         flash.recoveryOffered ? h('button', { type: 'button', onClick: () => act(() => controller!.hub!.actions.recover()) }, 'Try the update again') : null,
         reconnect(view)))
