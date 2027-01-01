@@ -19,6 +19,7 @@ import type { SampleWindow } from './liveSamples.ts';
 import type { Read } from './liveWorkerCalls.ts';
 import type { MountOptions } from './mount.ts';
 import type { LiveReadout } from './readout.ts';
+import type { RereadOnceHeard } from './rereadOnceHeard.ts';
 import type { ApplyState, SettingsApplier } from './settingsApply.ts';
 
 export type FirmwareHub = Awaited<ReturnType<typeof mountFirmware>>;
@@ -64,6 +65,7 @@ export interface LiveContext {
   readonly poller: AdvisoryPoller;
   readonly alarm: AlarmTone;
   readonly readout: LiveReadout;
+  readonly reread: RereadOnceHeard;
   readonly backup: SettingsBackup;
   readonly applier: SettingsApplier;
   readonly consoleReader: ConsoleReader;
