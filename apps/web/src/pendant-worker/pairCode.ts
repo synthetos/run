@@ -13,6 +13,6 @@ export async function pairCode(origin:string,secret:Bytes) {
   const hash=await digest(proof);
   proof.fill(0);
   const room=await digest(new Uint8Array([...ascii('run-pendant room'),...hash]));
-  const matrix=qr(origin+'/p/#2.'+token(secret));
+  const matrix=qr(origin+'/p/#L2.'+token(secret));
   return {room:token(room.slice(0,16)),hash:token(hash),matrix};
 }

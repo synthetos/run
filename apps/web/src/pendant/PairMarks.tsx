@@ -30,8 +30,8 @@ export function Dial({mode}:{mode:Mode}){
   </svg>;
 }
 export function Phone(){
-  return <svg aria-hidden="true" width="20" height="22" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.6">
-    <rect x="4" y="1" width="12" height="20" rx="3"/><path d="M8 4h4M9 18h2"/>
+  return <svg aria-hidden="true" width="26" height="36" viewBox="0 0 26 36" fill="none" stroke="currentColor" stroke-width="1.9">
+    <rect x="3" y="2" width="20" height="32" rx="4.5"/><path d="M10 6.5h6M11 29.5h4" stroke-linecap="round"/>
   </svg>;
 }
 export function ScanPhone(){
@@ -45,5 +45,16 @@ export function ScanPhone(){
       <path d="M15 4h3v3h-3zM16 16h3v3h-3zM22 22h3v3h-3zM27 27h3v3h-3zM15 26h3v3h-3zM22 16h3v3h-3z" fill="#0f1a22"/></g>
     <rect x="22" y="134" width="48" height="14" rx="7" fill="var(--blue)"/>
     <text x="46" y="144.5" text-anchor="middle" font-family="IBM Plex Sans" font-size="9" font-weight="600" fill="var(--on-blue)">{words.scan}</text>
+  </svg>;
+}
+
+/** Six bars, never the phone's actual number. */
+export function NumberPhone(){
+  return <svg viewBox="0 0 92 172" width="70.6" height="132" fill="none" aria-hidden="true">
+    <rect x="2" y="2" width="88" height="168" rx="16" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2.4"/>
+    <rect x="34" y="9" width="24" height="6" rx="3" fill="var(--ink)"/>
+    <rect x="7.5" y="66" width="77" height="41" rx="5" fill="var(--paper)" stroke="var(--rule)" stroke-width="1.5"/>
+    {Array.from({length:6},(_,i)=><rect key={i} x={13+i*10.4+(i>2?5:0)} y="78" width="7.4" height="17" rx="2" fill="var(--blue)"/>)}
+    <rect x="22" y="134" width="48" height="14" rx="7" stroke="var(--rule)" stroke-width="2"/>
   </svg>;
 }
