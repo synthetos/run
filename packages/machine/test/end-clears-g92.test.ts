@@ -81,6 +81,20 @@ it('a G92 the person set before a file without one stays, and is shown', async (
   expect(g92(h)).not.toMatchObject(NONE);
 });
 
+it('it stays too when the file has a G92 without an axis, which sets none', async () => {
+  const h = await ready(['G92 X1']);
+  expect(clears(h, await ended(h, ['G92', 'G1 X5 F600']))).toBe(0);
+  expect(g92(h)).not.toMatchObject(NONE);
+  expectDone(h);
+});
+
+it('a file that takes it off itself with G92.1 gets no second one', async () => {
+  const h = await ready(['G92 X1']);
+  expect(clears(h, await ended(h, ['G92.1', 'G1 X5 F600']))).toBe(0);
+  expect(g92(h)).toMatchObject(NONE);
+  expectDone(h);
+});
+
 it('a G92.1 that is refused or gets no answer leaves the job done, and the G92 is still shown', async () => {
   const refused = await ready();
   (refused.device as TinyGEdgeNextModel).injectRefusal(/^G92\.1/, 106, 1);
@@ -126,6 +140,10 @@ it.each<[string, Parameters<typeof clearsAfterEnd>[0], boolean]>([
   ['in another spelling', { overlays: [], job: job('done', line('g 092 x1')) }, true],
   ['M30 at the end', { overlays: [], job: job('done', line('G92 X1'), line('M30', true)) }, false],
   ['none in the file', { overlays: [], job: job('done', line('G1 X1')) }, false],
+  ['G92 without an axis', { overlays: [], job: job('done', line('G92'), line('G1 X1')) }, false],
+  ['G92.1 alone', { overlays: [], job: job('done', line('G92.1'), line('G1 X1')) }, false],
+  ['G92.2 alone', { overlays: [], job: job('done', line('G92.2'), line('G1 X1')) }, false],
+  ['G92.3 alone', { overlays: [], job: job('done', line('G92.3'), line('G1 X1')) }, false],
   ['a fault stands', { overlays: ['FAULT'], job: job('done', line('G92 X1')) }, false],
   ['the job failed', { overlays: [], job: job('failed', line('G92 X1')) }, false],
   ['no job', { overlays: [], job: null }, false],

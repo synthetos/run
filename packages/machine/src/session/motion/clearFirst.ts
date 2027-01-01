@@ -10,7 +10,7 @@
  *
  * Pure.
  */
-import { namesG92 } from '@synthetos/safety';
+import { namesG92, setsG92 } from '@synthetos/safety';
 import { reportedOffsets } from '@synthetos/schema';
 import type { ChangeKind, JobState, ReadValue, SessionState } from '../types.ts';
 
@@ -32,10 +32,10 @@ export function clearsAfterStop({ overlays, values, job }: Pick<SessionState, 'o
 
 /**
  * The job ran to its end: true when the file set a G92 and has no M2 or M30 behind it that takes it away. One the person
- * had set before a file without any stays.
+ * had set stays when the file sets none: a G92 without an axis, G92.1, G92.2 and G92.3 set none.
  */
 export function clearsAfterEnd({ overlays, job }: Pick<SessionState, 'overlays'> & { readonly job: Pick<JobState, 'phase' | 'lines'> | null }): boolean {
-  return job?.phase === 'done' && overlays.length === 0 && job.lines.at(-1)?.holdback !== true && job.lines.some(({ body }) => namesG92(body));
+  return job?.phase === 'done' && overlays.length === 0 && job.lines.at(-1)?.holdback !== true && job.lines.some(({ body }) => setsG92(body));
 }
 
 /** The board may have a G92: its own, by this read, or one of the file, wherever in the file it stands. */
