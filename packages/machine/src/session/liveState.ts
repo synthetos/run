@@ -124,6 +124,8 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly offsetsMissed?: number;
   /** When the last of them was given up. */
   readonly offsetsMissedAt?: number;
+  /** When the board last took a stop's or a press's M5 and M9 (outputsDropped.ts). For the words only. */
+  readonly offTaken?: { readonly M5?: number; readonly M9?: number };
 }
 
 export type ZeroAxis = 'x' | 'y' | 'z';

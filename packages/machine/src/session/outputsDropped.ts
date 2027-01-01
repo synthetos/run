@@ -7,6 +7,22 @@ import type { PendingRead, SessionState } from './types.ts';
 /** The words for a stop whose M5 or M9 got no answer. */
 export const OUTPUTS_MAY_BE_ON = "The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
 
+/** The board took an M5 or M9 that Run wrote for a stop or a press. */
+export function noteOffTaken(t: Tx, line: string | undefined, status: number, at: number): void {
+  if (status === 0 && (line === 'M5' || line === 'M9')) t.set({ offTaken: { ...t.s.offTaken, [line]: at } });
+}
+
+/**
+ * Those words while they are true: the M5 or M9 of a stop, a Spindle off or a tool change was missed or refused, and
+ * the board has not taken both since.
+ */
+export function outputsMayBeOn({ motion, notices, job, offTaken }: SessionState): { readonly outputsMayBeOn?: string } {
+  const since = (at: number) => !((offTaken?.M5 ?? 0) > at && (offTaken?.M9 ?? 0) > at);
+  const said = notices.motion?.text === OUTPUTS_MAY_BE_ON && since(notices.motion.at);
+  const ended = job?.message?.includes(OUTPUTS_MAY_BE_ON) === true && since(job.endedAt ?? 0);
+  return motion?.outputsUnconfirmed === true || said || ended ? { outputsMayBeOn: OUTPUTS_MAY_BE_ON } : {};
+}
+
 interface Tx {
   s: SessionState;
   set(patch: Partial<SessionState>): void;
