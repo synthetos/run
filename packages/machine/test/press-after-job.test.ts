@@ -38,10 +38,11 @@ it.each([...PRESSES, TYPED])('%s is refused until the new zero is read, and neve
   for (const [, text, zero, coor] of CHANGES) {
     const h = await ended(text);
     const from = writes(h).length;
-    expect(await refusals(h, request)).toBeGreaterThan(0);
+    // The G92.1 and the look whether the board rests come before the reads.
+    expect(await refusals(h, request, text.includes('G92') ? 500 : 150)).toBeGreaterThan(0);
     expect(h.session.state.values['ofs']?.value).toMatchObject(zero);
     expect(h.session.state.values['coor']?.value).toBe(coor);
-    expect(writes(h).slice(from).every(isRead)).toBe(true);
+    expect(writes(h).slice(from).filter((w) => !isRead(w) && w !== 'G92.1')).toEqual([]);
   }
 }, 60_000);
 
