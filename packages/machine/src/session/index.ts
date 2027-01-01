@@ -37,7 +37,8 @@ export type { LiftBuild, LiftChance, LiftChoice, LiftSetting, StopOrigin, StopSo
 export type { LiftOutcome, LiftView } from './stopLift/view.ts';
 export { mergedRecords } from './openZeros.ts';
 export { zeroRecord } from './positionCount.ts';
-export type { OpenZeros, RunningTime, ZeroAxis, ZeroRecord } from './liveState.ts';
+export { restNote } from './restNote.ts';
+export type { InterruptedJobs, OpenZeros, RestNote, RunningTime, ZeroAxis, ZeroRecord } from './liveState.ts';
 export type { CountView, ZeroBlock } from './zeroBlock.ts';
 
 export { FirmwareSession } from './firmwareSession.ts';
