@@ -161,6 +161,32 @@ it('d. a file that writes the offset itself takes the tick away', async () => {
   expect(r.shown()).toEqual(OPEN);
 });
 
+const LENGTH = 'G21 G90\nG43.1 Z6\nG0 X0 Y0\nG1 X20 Y10 F600\nM30\n';
+
+it('a file with its own tool length (G43.1): set', async () => {
+  const r = await rig(LENGTH);
+  await r.press(...XYZ);
+  await r.h.run(2500);
+  expect(r.shown()).toEqual(SET);
+});
+
+it('the same file on a board that kept a length from an earlier job: it cuts from another height, so not set (ZW-1)', async () => {
+  const r = await rig(LENGTH);
+  await r.run('G21 G90\nG43.1 Z4\nG0 X1\nM30\n');
+  await r.press(...XYZ);
+  await r.h.run(2500);
+  expect(r.h.session.snapshot.notices.workZeros?.[1]).toBeDefined();
+  expect(r.shown()).toEqual(OPEN);
+});
+
+it('a kept length, and a file without one: the zero holds it, so set', async () => {
+  const r = await rig();
+  await r.run('G21 G90\nG43.1 Z4\nG0 X1\nM30\n');
+  await r.press(...XYZ);
+  await r.h.run(2500);
+  expect(r.shown()).toEqual(SET);
+});
+
 it('e. axes pressed one after the other: nothing is said before the last read-back', async () => {
   const r = await rig();
   await r.press('x');

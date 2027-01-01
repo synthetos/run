@@ -181,9 +181,10 @@ export function notZeroedHere(s: JobUi['snapshot'], cuts?: CutSystems): readonly
 
 /**
  * X, Y and Z were zeroed here in every system the file cuts in. Also for a file that moves its zero itself (G92): it
- * was set all the same. Not when the file takes away an offset the board has: then it cuts from another zero.
+ * was set all the same. Not when the file takes away an offset the board has, or puts its own in the place of one (a
+ * tool length kept from an earlier job, G43.1; ZW-1): then it cuts from another zero.
  */
 export function zeroedHere(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_OWN): boolean {
-  if (s === null || agrees(s) !== true || !(keepsZero(s, cuts) || cuts.moves === true)) return false;
+  if (s === null || agrees(s) !== true || !(keepsZero(s, cuts) || (cuts.moves === true && plain(s)))) return false;
   return cutZero(s, cuts).systems.length > 0 && notZeroedHere(s, cuts).length === 0;
 }
