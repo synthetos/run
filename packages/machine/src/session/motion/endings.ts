@@ -1,4 +1,4 @@
-import { beginReceipt } from '../changeReceipt.ts';
+import { beginReceipt, failReceipt } from '../changeReceipt.ts';
 import { OVERLAYS, STOP_TEXT } from '@synthetos/safety';
 import { noteSetByHand } from '../homedAxes.ts';
 import { jobStopped } from '../jobState.ts';
@@ -80,9 +80,11 @@ const CHANGE_DONE: Readonly<Record<ChangeKind, (axes: string) => string>> = {
 export function complete(t: MotionTx, at: number): void {
   if (beginLift(t, at)) return;
   const ctx = t.s.motion as MotionCtx;
+  const changed = mayHaveChanged(ctx);
+  if (changed && ctx.change === 'setPosition') setHere(t, ctx.axes as readonly JogAxis[]);
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  if (ctx.op === 'change' && (zeroPaused(ctx) || (ctx.reason === null && ctx.refusal === null))) changeEnded(t, ctx, at);
+  if (changed) changeEnded(t, ctx, at);
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
     readBack(t, ['hom', 'pos', 'home']);
@@ -103,29 +105,46 @@ export function complete(t: MotionTx, at: number): void {
   else if (ctx.refusal !== null) message(t, 'refused', ctx.refusal, at);
 }
 
-/** Pause ended a zero: whether its line reached the board is not known, so only the read-back can show that it did. */
-function zeroPaused(ctx: MotionCtx): boolean {
-  return ctx.change === 'setZero' && ctx.reason === 'pause';
+/**
+ * Pause, Stop job or Spindle off ended the change: whether its line reached the board is not known, so only the
+ * read-back can show that it did.
+ */
+function changeStopped(ctx: MotionCtx): boolean {
+  return ctx.reason === 'pause' || ctx.reason === 'stopJob';
+}
+
+/** A change that was sent and not refused, or that a stop ended. */
+function mayHaveChanged(ctx: MotionCtx): boolean {
+  return ctx.op === 'change' && (changeStopped(ctx) || (ctx.reason === null && ctx.refusal === null));
+}
+
+/** The stop has every answer it waits for and nothing is wrong: reads may follow it. */
+function stopAnswered(t: MotionTx, ctx: MotionCtx): boolean {
+  return !ctx.lostAnswer && !ctx.outputsUnconfirmed && !t.s.overlays.includes('FAULT');
+}
+
+/** A G28.3 went out, or may have: no homing and no zero of these axes counts from before it. */
+function setHere(t: MotionTx, axes: readonly JogAxis[]): void {
+  noteSetByHand(t, axes);
+  forgetWorkZeros(t, axes);
 }
 
 /** The change was sent and not refused, or may have been sent: read back what it changed. */
 function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const change = ctx.change as ChangeKind;
   const axes = ctx.axes as readonly JogAxis[];
-  if (change === 'setPosition') {
-    noteSetByHand(t, axes);
-    forgetWorkZeros(t, axes);
-  }
+  const stopped = changeStopped(ctx);
   const tokens = CHANGE_READBACK[change](ctx);
   const system = change === 'setZero' ? zeroedSystem(ctx.line as string) : null;
   // The reported position and `ofs` show a zero in the active system only (another one: at a tool change, toolZero.ts).
   const elsewhere = system !== null && system !== activeSystem(t.s);
   if (system !== null) noteZeroed(t, system);
   const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(axes)), at);
+  if (stopped && !stopAnswered(t, ctx)) return failReceipt(t, receipt, at);
   readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
     ...receipt, settingTemporary: change === 'tempOffset',
     ...(system !== null && !elsewhere ? { settingWorkZero: { system, axes } } : {}),
-    ...(ctx.changeUnanswered || zeroPaused(ctx) ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
+    ...(ctx.changeUnanswered || stopped ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
   });
 }
 

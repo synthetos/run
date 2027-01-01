@@ -1,5 +1,6 @@
 import { reportedOffsets, TRAVEL_AXES } from '@synthetos/schema';
 import { changeShown } from './changeShown.ts';
+import type { LoadTicket } from './job/loadTicket.ts';
 import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
 import { noteWorkZero } from './workZeros.ts';
 
@@ -27,11 +28,16 @@ function valid(token: string, read: ReadValue): boolean {
 }
 
 export function failReadback(t: Tx, e: PendingRead, at: number): false {
-  if (e.receipt && e.receipt.pending === t.s.notices.change && e.receipt.epoch === t.s.epoch) {
-    const change: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
-    t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
-  }
+  if (e.receipt) failReceipt(t, e.receipt, at);
   return false;
+}
+
+/** The change is not verified. An open file was checked with offsets that may be old: all its reads are taken again. */
+export function failReceipt(t: Tx, receipt: ChangeReceipt, at: number): void {
+  if (receipt.pending !== t.s.notices.change || receipt.epoch !== t.s.epoch) return;
+  const change: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
+  t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
+  checkAgain(t, undefined);
 }
 
 /** The rest of the read-back never comes: a change still waiting for it is not verified. */
@@ -80,19 +86,19 @@ function recheckOffsets(t: Tx) {
   // A tool stop belongs to Resume's own recheck, never to this path: it learns that the zero was read back.
   const job = t.s.job;
   if (!job) return;
+  if (job.phase === 'toolChange') t.set({ job: { ...job, toolChange: { ...job.toolChange!, zeroRead: true } } });
+  const refresh = job.phase !== 'ready' && job.phase !== 'blocked' && !job.axisReadings;
+  checkAgain(t, refresh ? undefined : { purpose: 'load', epoch: t.s.epoch, source: job.source });
+}
+
+/** An open file that does not run is checked again. Without a ticket every prep read comes first (jobOffsets.ts). */
+function checkAgain(t: Tx, check: LoadTicket | undefined): void {
+  const job = t.s.job;
+  if (!job) return;
   const { phase } = job;
-  if (phase === 'toolChange') t.set({ job: { ...job, toolChange: { ...job.toolChange!, zeroRead: true } } });
   const ended = phase === 'done' || phase === 'stopped' || phase === 'failed';
-  if (phase === 'ready' || phase === 'blocked' || ended) {
-    const refresh = ended && !job.axisReadings;
-    t.set({
-      job: {
-        ...job, phase: 'loading', report: ended ? job.report : null,
-        previousEnd: ended ? phase : undefined,
-        check: refresh ? undefined : { purpose: 'load', epoch: t.s.epoch, source: job.source },
-      },
-    });
-  }
+  if (phase !== 'ready' && phase !== 'blocked' && !ended) return;
+  t.set({ job: { ...job, phase: 'loading', report: ended ? job.report : null, previousEnd: ended ? phase : undefined, check } });
 }
 
 // valid() has already checked all three coordinates. Leave other axes out of the plan.
