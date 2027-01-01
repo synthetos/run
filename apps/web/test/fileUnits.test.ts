@@ -1,3 +1,4 @@
+import { h } from 'preact';
 import { fileUnits } from '../src/gcode-worker/fileUnits.ts';
 import { lineSpans } from '../src/gcode-worker/lines.ts';
 import { expect, it } from 'vitest';
@@ -41,4 +42,16 @@ it('the standalone G20 cannot turn a tape marker into a flush or legitimise a BO
     expect(read(prefix+'\uFEFFG1 X1 F12').summary.blocked).toBe(true);
   }
   for (const arc of ['G2','G3']) expect(read(arc+' X1 Y1 R2 F10').fileUnits?.ask).toBe(true);
+});
+
+it('identifies the extra G20 only on the working copy', async () => {
+  const {listRows}=await import('../src/preview/lineRows.tsx');
+  const {renderToString}=await import('preact-render-to-string');
+  for (const addedUnits of [true,false]) {
+    const data={...read('G20\nG1 X1 F12'),addedUnits};
+    const rows=listRows(data,{first:0,end:2,offsetTop:0,totalHeight:44},0,{worst:new Map()});
+    expect(renderToString(h('div',null,rows[0]))).toContain('G20');
+    expect(renderToString(h('div',null,rows[0])).includes('added by Run')).toBe(addedUnits);
+    expect(renderToString(h('div',null,rows[1]))).not.toContain('added by Run');
+  }
 });
