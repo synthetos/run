@@ -233,3 +233,36 @@ it('only absent watch hosts answer 404, including a lease past its deadline', as
   pairing.at(120000);
   expect((await pairing.claim()).status).toBe(403);
 });
+
+it.each([0, 60000])('one computer save at the end of entry after a scan at %i ms',async at=>{
+  const h=await open(true);
+  h.at(at);
+  await h.claim();
+  h.at(at+59500);
+  await h.room.webSocketMessage(h.pc,'saving');
+  expect(h.state.alarm).toBe(at+69500);
+  h.sleep();
+  h.at(at+59900);
+  expect((await h.claim()).ok).toBe(false);
+  expect(h.pc.closed).toBeFalsy();
+  h.at(at+60400);
+  await h.room.alarm();
+  await h.room.webSocketMessage(h.phone(),bytes(32));
+  expect(h.pc.sent).toEqual(['peer-joined',bytes(32)]);
+  await h.room.webSocketMessage(h.pc,'saving');
+  expect(h.state.alarm).toBe(at+69500);
+  h.at(at+69500);
+  await h.room.alarm();
+  expect(h.pc.closed).toBeTruthy();
+});
+
+it('neither the phone nor an expired computer can start saving',async()=>{
+  for(const late of [true,false]){
+    const h=await open(true);
+    await h.claim();
+    h.at(late?60000:59000);
+    await h.room.webSocketMessage(late?h.pc:h.phone(),'saving');
+    expect(h.phone().closed).toBeTruthy();
+    expect(h.pc.closed).toBeTruthy();
+  }
+});
