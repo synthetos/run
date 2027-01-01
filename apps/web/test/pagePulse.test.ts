@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { startPagePulse } from '../src/machine-worker/pagePulse.ts';
+import { startPagePulse, tellLeaving } from '../src/machine-worker/pagePulse.ts';
 
 it('sends initial visibility, changes and one visible pulse per 500 ms with the current epoch', () => {
   vi.useFakeTimers();
@@ -39,4 +39,14 @@ it('cancels the interval at disconnect and restarts on a new session', () => {
     bind(2, true);
     expect(vi.getTimerCount()).toBe(1);
   } finally { vi.useRealTimers(); }
+});
+
+it('says once that the page is leaving, and nothing when it is only put aside', () => {
+  const win = new EventTarget();
+  const postMessage = vi.fn();
+  tellLeaving({ postMessage }, win);
+  win.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+  expect(postMessage).not.toHaveBeenCalled();
+  win.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+  expect(postMessage.mock.calls).toEqual([[{ kind: 'pageLeaving' }, []]]);
 });

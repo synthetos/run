@@ -23,6 +23,16 @@ function disconnected(lock: LockState, s: SessionSnapshot): boolean {
   return lock.kind === 'none' && s.base === 'NOT_CONNECTED' && s.overlays.length === 0;
 }
 
+/**
+ * The link went, and nothing else changed since the proof of rest. In a tab that is closing this is the browser closing
+ * the port, some milliseconds before it ends the worker. A lost link also drops `outputsOff`: the proof, which still
+ * stood one snapshot ago, is what says that the outputs were off.
+ */
+function onlyLinkGone(lock: LockState, s: SessionSnapshot): boolean {
+  return lock.kind === 'held' && s.overlays.length === 1 && s.overlays[0] === 'LOST'
+    && confirmedRest({ ...s, overlays: [], live: { ...s.live, outputsOff: true } });
+}
+
 /** Only a matching Web Lock holder can establish rest. A channel message
  * can only revoke it (motion and tab close may fall in the same poll). */
 export class RestWitness {
@@ -30,6 +40,7 @@ export class RestWitness {
   #rx: number | undefined;
   #at = 0;
   #name = '';
+  #leaving = false;
   readonly #options: StopServiceOptions;
 
   constructor(options: StopServiceOptions) { this.#options = options; }
@@ -50,6 +61,9 @@ export class RestWitness {
     return name;
   }
 
+  /** From now on the port going is this tab closing (onlyLinkGone), until the browser ends the worker and frees its locks. */
+  pageLeaving(): void { this.#leaving = true; }
+
   retire(): void { this.#revoke(this.#letGo()); }
 
   /** The other tabs keep the proof only if the port closes, in time. */
@@ -68,6 +82,14 @@ export class RestWitness {
     catch { /* A closed channel cannot delay any machine command. */ }
   }
 
+  /** The machine is no longer at proven rest. */
+  #end(lock: LockState, s: SessionSnapshot): void {
+    // Kept, not renewed: should the worker live on, the proof is too old after 3 s (releaseEvidence.ts).
+    if (this.#leaving && onlyLinkGone(lock, s)) return;
+    if (disconnected(lock, s)) void this.#quietIfClosed(this.#letGo());
+    else this.retire();
+  }
+
   update(lock: LockState): void {
     const { session, owner, locks, channel, flashing } = this.#options;
     if (!owner || !locks || !channel) return;
@@ -76,7 +98,7 @@ export class RestWitness {
     const name = lock.kind === 'held' && !flashing?.() && s.identity?.id && confirmedRest(s)
       ? `synthetos_rest:${owner}:${s.epoch}:${at}:${lock.name}` : '';
     if (name === this.#name) return;
-    if (!name) return disconnected(lock, s) ? void this.#quietIfClosed(this.#letGo()) : this.retire();
+    if (!name) return this.#end(lock, s);
     this.#letGo();
     this.#name = name;
     void locks.request(name, { ifAvailable: true }, grant =>

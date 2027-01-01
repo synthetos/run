@@ -5,7 +5,7 @@
 import { allowed } from '@synthetos/safety';
 import type { FlashBackupsPost, SnapshotMessage } from '../machine-worker/rpc.ts';
 import { RPC_VERSION } from '../machine-worker/rpc.ts';
-import { startPagePulse } from '../machine-worker/pagePulse.ts';
+import { startPagePulse, tellLeaving } from '../machine-worker/pagePulse.ts';
 import { linkHistory } from './linkHistory.ts';
 import { trackLive } from './liveMarker.ts';
 import { markerFrom } from './liveSamples.ts';
@@ -80,6 +80,7 @@ export function subscribeSnapshots(ctx: LiveContext): void {
   const worker = ctx.worker;
   if (worker === null) return;
   const bind = startPagePulse(worker);
+  tellLeaving(worker, { addEventListener: (type, listener) => addEventListener(type, listener) });
   const channel = new MessageChannel();
   channel.port1.onmessage = (event: MessageEvent) => {
     const message = event.data as SnapshotMessage | FlashBackupsPost | { kind?: unknown };

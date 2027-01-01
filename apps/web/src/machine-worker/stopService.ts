@@ -89,6 +89,8 @@ export class MachineStopService {
   get lock(): LockState { return this.#lock.lock; }
   get machine(): string | null { return this.#lock.machine; }
   sync(): void { this.#lock.sync(); this.#rest.update(this.lock); }
+  /** This worker's page is being closed or reloaded (pagePulse.ts). */
+  pageLeaving(): void { this.#rest.pageLeaving(); }
   #write(request: StopRequest): Promise<StopAck['accepted']> {
     if (request.action === 'stopJob') return this.#session.stopWritten('stopJob', pressSource(request, tabClock()));
     return this.#session.stopWritten(request.action === 'pause' ? 'feedhold' : 'spindleOffNow');

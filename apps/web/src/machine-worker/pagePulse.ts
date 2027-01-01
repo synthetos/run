@@ -21,3 +21,10 @@ export function startPagePulse(worker: WorkerLike, page: Pick<Document, 'hidden'
     timer ??= setInterval(() => { if (!page.hidden) post(); }, 500);
   };
 }
+
+/** Tells the worker that its page is being closed or reloaded (restWitness.ts). Not when the page is only put aside. */
+export function tellLeaving(worker: WorkerLike, win: { addEventListener(type: 'pagehide', listener: (event: Event) => void): void }): void {
+  win.addEventListener('pagehide', (event) => {
+    if (!(event as PageTransitionEvent).persisted) worker.postMessage({ kind: 'pageLeaving' }, []);
+  });
+}
