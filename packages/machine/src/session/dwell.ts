@@ -1,13 +1,15 @@
 /**
- * Pre-N99 firmware can report idle/end and a full planner while a G4 timer still runs.
- * ACK is acceptance, not a start marker: earlier motion may delay the dwell. Conservatively
- * wait the sum of accepted dwell durations after a settled, resting poll. Any busy poll,
- * new data ACK or Resume restarts that interval. This applies to every build: fb is not
- * sufficient to identify N99. No unknown/external dwell duration is inferred here.
+ * An accepted G4 may still run until the polls show the board at rest, with nothing of Run's own on the way.
+ *
+ * Every supported build says "running" for as long as one runs or waits in the planner (N99, the dialect's
+ * `dwellReportedFrom`), so two such polls in a row end it. The first may hold a `stat` read before the G4 was accepted.
+ * An older build can report idle/end and a full planner while the G4 timer still runs. ACK is acceptance, not a start
+ * marker: earlier motion may delay the dwell. So there the sum of the accepted dwell times is waited out after the
+ * first such poll. Any busy poll, new data ACK or Resume starts again. No unknown/external dwell duration is inferred.
  */
 import { WORD } from './fileModes.ts';
 import { mapStat } from '@synthetos/protocol';
-import type { PolledValues, SessionState } from './types.ts';
+import type { DwellWait, PolledValues, SessionState } from './types.ts';
 
 export const DWELL_MARGIN_MS = 100;
 export type { DwellWait } from './types.ts';
@@ -28,6 +30,12 @@ export function restartDwellWait(t: DwellTx): void {
   if (t.s.dwellWait != null) t.set({ dwellWait: { ...t.s.dwellWait, until: null } });
 }
 
+/** How long the quiet polls must go on. 0: to the next poll. An unknown build is taken for an old one. */
+function waitAtRest({ dialect, identity }: SessionState, wait: DwellWait): number {
+  const reported = (identity?.fb ?? 0) >= (dialect?.caps.dwellReportedFrom ?? Infinity);
+  return reported ? 0 : wait.durationMs + DWELL_MARGIN_MS;
+}
+
 /** Called before any consumer judges the completed poll. Failed/missing polls cannot prove rest. */
 export function observeDwellPoll(t: DwellTx, p: PolledValues | null, at: number): void {
   const wait = t.s.dwellWait;
@@ -42,6 +50,6 @@ export function observeDwellPoll(t: DwellTx, p: PolledValues | null, at: number)
   const quiet = p !== null && (cls === 'idle' || cls === 'end' || cls === 'programStop') &&
     p.vel === 0 && (p.hold === 0 || barrier) && p.qr === s.dialect?.limits.plannerBlocks && settled;
   if (!quiet) { restartDwellWait(t); return; }
-  if (wait.until === null) t.set({ dwellWait: { ...wait, until: at + wait.durationMs + DWELL_MARGIN_MS } });
+  if (wait.until === null) t.set({ dwellWait: { ...wait, until: at + waitAtRest(s, wait) } });
   else if (at >= wait.until) t.set({ dwellWait: null });
 }

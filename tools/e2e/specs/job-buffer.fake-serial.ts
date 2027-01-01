@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts';
-import { connect, open, phase, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, resumeTool, start, zigzag } from './jobFlow.ts';
 import { ownTools } from './ownTools.ts';
 
 test('a buffered cut keeps its tool through draining and ending without replaying T1', async ({ page }) => {
@@ -16,10 +16,7 @@ test('a buffered cut keeps its tool through draining and ending without replayin
   await expect.soft(facts).toContainText('T1', { timeout: 1500 });
   await expect.soft(facts).toContainText('Tool change to T2', { timeout: 600 });
   await wait('toolChange');
-  await panel.locator('[data-action=tool-resume]').click();
-  const restart = page.locator('[data-job=confirm-restart]');
-  if (await restart.count()) await restart.check();
-  await page.locator('[data-safety=C34] [data-action=motion-confirm]').click();
+  await resumeTool(page);
   await wait('ending');
   await expect(facts).toContainText('T2', { timeout: 2000 });
   await expect(facts).not.toContainText('Next');

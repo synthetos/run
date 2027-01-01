@@ -1,7 +1,7 @@
 import { stalledHomeReport, strandedSearch } from './interruptedSearch.ts';
 import { pendingRestore, pendingUpdate } from './pendingUpdate.ts';
 import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } from '../live/linkHistory.ts';
-import { FAILED_HOME_ADVICE, STOP_TEXT, w12, w48, w50, w6CutJobStrip, w6LostStrip, w6SpindleOn, w6Strip } from '@synthetos/safety';
+import { RESET_AND_RECONNECT, FAILED_HOME_ADVICE, STOP_TEXT, w12, w48, w50, w6CutJobStrip, w6LostStrip, w6SpindleOn, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
@@ -54,14 +54,14 @@ function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
   const history = historyLine(view);
   const reason = unconfirmedMotion(s);
   if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view) };
-  if (history) {
-    const recovery = pendingUpdate(view);
-    const advice = view.message?.observer ? silentAdvice(view) : silentAdvice(null) + ' ' + orphanAdvice(s, true);
-    return { ...base, title: recovery ?? 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' },
-      text: !recovery && canRecheckOrphan(s) ? RECHECK : advice };
-  }
-  return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. " +
-    (view.message?.observer ? '' : orphanAdvice(s, false)) };
+  const recovery = history ? pendingUpdate(view) : null;
+  const title = recovery ?? (history ? 'Job connection lost' : "Moves this page didn't send");
+  const advice = orphanAdvice(s, view);
+  let text = advice;
+  if (history && !recovery && canRecheckOrphan(s)) text = RECHECK;
+  else if (advice === RESET_AND_RECONNECT) text = silentAdvice(null) + ' ' + advice;
+  else if (!view.message?.observer) text += ' ' + silentAdvice(null);
+  return { ...base, title, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text };
 }
 
 function stopStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
