@@ -83,7 +83,7 @@ export interface FirmwareHubView {
   readonly step: UpdaterStep;
   /** The settings backups on this computer, each with how many settings it holds. */
   readonly settings: readonly (Omit<SettingsBackupRecord, 'file'> & { readonly settingsCount: number })[];
-  readonly firmware: readonly (Omit<FirmwareBackupRecord, 'hex' | 'eeprom'> & { readonly imageDigest?: string | null })[];
+  readonly firmware: readonly (Omit<FirmwareBackupRecord, 'hex' | 'eeprom'> & { readonly imageDigest?: string | null; readonly program?: {fb:number;extra:number} })[];
   readonly trust: readonly TrustRecord[];
   /** The image this browser last flashed onto the connected board, or null. */
   readonly installed: InstalledRecord | null;

@@ -35,6 +35,7 @@ export function OtherVersions(props: Props) {
   const disabled = releases.fetching || releases.running || releases.blocked !== null || !releases.enabled;
   return h('details', { class: 'fw-options' },
     h('summary', null, 'Other versions', minimum === null ? null : h('small', null, minimum.toFixed(2) + ' and newer, from GitHub')),
+    releases.blocked && h('p', { class: 'fine fw-install-reason' }, releases.blocked),
     h('div', { class: 'fw-options-body' }, rows.map(r => {
       const featured = r === props.featured;
       const older = current !== null && r.fb < current;
@@ -47,7 +48,7 @@ export function OtherVersions(props: Props) {
           !r.simulatorOnly && !supportsFirmware(r.dialect, r.fb) && h('p', null, 'Run will connect read-only to this version until Run is updated.'),
           r.unavailable && h('p', null, r.unavailable)),
         !featured && h('button', { type: 'button', class: 'small', disabled: disabled || !!r.unavailable, 'data-action': 'update-release',
-          'data-machine-control': 'flash', onClick: () => releases.pick(r) }, label));
+          'data-machine-control': 'flash', title: r.unavailable ?? releases.blocked ?? undefined, onClick: () => releases.pick(r) }, label));
     })),
     h('label', { class: 'small file-pick' }, 'Use a file from this computer…',
       h('input', { type: 'file', class: 'sr-only', accept: '.hex', disabled, 'data-action': 'release-local', 'data-machine-control': 'flash',

@@ -55,7 +55,9 @@ interface Props { flash: FlashView; advanced: boolean; cancel: () => void; file?
 
 function footer({ flash, cancel }: Props, step: number) {
   if (flash.cancelling) return h('span', { role: 'status' }, 'Stopping');
-  if (step !== 1 || flash.wrote) return "Writing has started. It can't be stopped now.";
+  if (step !== 1) return "Writing has started. It can't be stopped now.";
+  // Recovery carries the previous write latch. It still prevents cancellation.
+  if (flash.wrote) return null;
   return [h('span', null, 'Nothing is written yet.'), flash.canCancel !== false &&
     h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', onClick: cancel }, 'Cancel')];
 }
