@@ -112,3 +112,10 @@
 .job-status-head .job-pct { flex: none; }
 .job-work-panel .phase-paused .run-data { gap: 4px; }
 .job-work-panel .phase-paused .run-wells > div { padding-block: 3px; }
+
+/* Keep the tool-change facts and Zero Z in reach above the fixed footer. */
+.job-work-panel .job-stop.tool-change { padding-block: 0; }
+.job-work-panel .tool-change .tool-steps { gap: 4px; margin-block: 6px; }
+.job-work-panel .tool-change .tool-steps li { margin: 0; padding-block: 0; }
+.job-work-panel .job-stop.tool-change .job-facts { row-gap: 2px; }
+.job-work-panel .job-stop.tool-change .job-facts > div { padding-block: 2px; }
