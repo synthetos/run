@@ -108,7 +108,7 @@ export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialec
   plan.checkEndState(finalEnd);
   const sent = yield* plan.numberLines(finalEnd, dialect.limits.maxLineBytes);
   yield* noteFirstTool(entries, sent);
-  const { extents, splits, model } = plan;
+  const { extents, splits, model, rezero: { lost } } = plan;
   let longestMoveSeconds = 0;
   let scanned = 0;
   for (const l of sent) {
@@ -118,6 +118,7 @@ export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialec
   return {
     lines: sent,
     extents,
+    ...(lost === null ? {} : { zeroLost: lost }),
     report: {
       dialect: dialect.id,
       blocked,

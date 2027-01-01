@@ -1,0 +1,133 @@
+/**
+ * G92 around a tool change (SAFETY H74): after a Z zero there, Resume checks the rest of the job with the shift the
+ * board really has, and a file that takes the shift away after the change does not cut off by it.
+ */
+import { describe, expect, it } from 'vitest';
+import { onJobResume, type JobLayerTx } from '../src/session/job.ts';
+import { DEFAULT_TIMINGS, type JobState, type SessionState } from '../src/session/types.ts';
+import { EN_APPROVED, JOBS_RELEASE, runUntil, start, writes } from './jobHarness.ts';
+import { harness, type Harness } from './sessionHarness.ts';
+import { PORT } from './simTransport.ts';
+
+const CUT = ['G0 X2 Y2', 'G0 Z1', 'G1 Z-1 F300', 'G0 Z1'];
+const file = (before: readonly string[], after: readonly string[]) => ['G21 G90', ...before, 'T1 M6', 'S1000 M3', ...after, 'M5', 'M30'].join('\n');
+
+/** The job at its tool change, G54 Z at machine -10; the new tool touches the work 5 mm below where the file left Z. */
+async function atChange(text: string, board: readonly string[] = []): Promise<Harness> {
+  const h = harness('en', { device: { start: 'ready', rxm: 1 }, session: { manifest: EN_APPROVED, release: JOBS_RELEASE } });
+  for (const line of ['G10 L2 P1 Z-10', ...board]) for (const byte of new TextEncoder().encode(`${line}\n`)) h.device.receive(byte, false);
+  await h.run(500);
+  void h.session.connect(PORT);
+  await h.run(4000);
+  await start(h, text);
+  await touchAndZero(h);
+  return h;
+}
+
+async function touchAndZero(h: Harness): Promise<void> {
+  expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange', 30_000)).toBe(true);
+  await h.run(1000);
+  expect(h.session.request({ intent: 'jog', axes: { z: -1 }, distanceMm: 5, feed: 300 })).toEqual({ allowed: true });
+  await h.run(4000);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+  await h.run(3000);
+  expect(h.session.state.notices.change?.kind).toBe('done');
+}
+
+/** Resume's answer; the check of a longer file takes more than one turn of the clock. */
+async function resumed(h: Harness): Promise<unknown> {
+  const answer = h.session.resumeChecked({ intent: 'resume' });
+  await h.run(5);
+  return answer;
+}
+
+const machineZ =(h: Harness) => h.device.snapshot().position[2] as number;
+
+/** Where Resume's check says the first Z move (to Z1) goes, and the lowest Z the machine reaches once it has risen there. */
+async function depths(h: Harness): Promise<{ readonly checked: number; readonly cut: number }> {
+  const touch = machineZ(h);
+  expect(await resumed(h)).toEqual({ allowed: true });
+  const notes = h.session.state.job?.events.map((e) => /^With the new Z zero, line \d+: Z would reach machine (-?[\d.]+) mm/.exec(e.text)?.[1]);
+  const note = notes?.filter((z) => z !== undefined).at(-1);
+  let low = Infinity;
+  let risen = false;
+  expect(await runUntil(h, () => {
+    risen ||= machineZ(h) > touch + 0.5;
+    if (risen) low = Math.min(low, machineZ(h));
+    return h.session.state.job?.phase === 'done';
+  }, 60_000)).toBe(true);
+  return { checked: Number(note), cut: low };
+}
+
+const refused = (line: number) => `The work offsets changed at the tool change and the rest of the job cannot be checked again: line ${line} of the file sets the G92 offset after the tool change.`;
+
+describe('the check after the zero says where the machine goes', () => {
+  it.each([
+    { label: 'no G92', before: [], after: CUT, board: [] },
+    { label: 'G92 Z0 in the file before the change', before: ['G92 Z0'], after: CUT, board: [] },
+    { label: 'G92 on the board before Start', before: [], after: CUT, board: ['G92 Z12'] },
+    { label: 'G92.1 after the change with no G92 in force', before: [], after: ['G92.1', ...CUT], board: [] },
+    { label: 'G92 taken away before the change, again after it', before: ['G92.1'], after: ['G92.1', ...CUT], board: ['G92 Z12'] },
+    { label: 'G92 taken away after the last cut', before: ['G92 Z0'], after: [...CUT, 'G92.1', 'G0 X1'], board: [] },
+    { label: 'G92 in X only, after the change', before: [], after: ['G0 X1', 'G92 X0', ...CUT], board: [] },
+  ])('$label', async ({ before, after, board }) => {
+    const h = await atChange(file(before, after), board);
+    const { checked, cut } = await depths(h);
+    expect(cut).toBeCloseTo(-6, 1);
+    expect(checked).toBeCloseTo(-4, 3);
+  });
+
+  it('a second tool change, with a G92 set in between after the first zero', async () => {
+    const h = await atChange(file([], [...CUT, 'G53 G0 Z0', 'G92 Z0', 'T2 M6', 'S1000 M3', ...CUT]));
+    expect(await resumed(h)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.state.job?.toolChange?.tool === 2, 60_000)).toBe(true);
+    await touchAndZero(h);
+    const { checked, cut } = await depths(h);
+    expect(cut).toBeCloseTo(-6, 1);
+    expect(checked).toBeCloseTo(-4, 3);
+  });
+});
+
+describe('the cut would be off by the shift: Resume is refused, and nothing is sent', () => {
+  it.each([
+    { label: 'G92 before the change, G92.1 after it', before: ['G92 Z0'], after: ['G92.1', ...CUT], board: [], line: 5 },
+    { label: 'G92 on the board, G92.1 after the change', before: [], after: ['G92.1', ...CUT], board: ['G92 Z12'], line: 4 },  ])('$label', async ({ before, after, board, line }) => {
+    const h = await atChange(file(before, after), board);
+    const sent = writes(h).length;
+    expect(await resumed(h)).toMatchObject({ allowed: false, reason: refused(line) });
+    await h.run(1000);
+    expect(writes(h).slice(sent).filter((l) => /^(N|G|M|T)/.test(l))).toEqual([]);
+    expect(h.session.state.job?.phase).toBe('toolChange');
+  });
+});
+
+it('a file that sets Z itself with G92 where the tool was jogged to: that depth is not known, and not guessed', async () => {
+  const h = await atChange(file([], ['G92 Z0', ...CUT]));
+  expect(await resumed(h)).toMatchObject({
+    allowed: false, reason: 'With the new Z zero the rest of the job cannot be checked against the travel: line 5: the machine position of Z is not known.',
+  });
+});
+
+it('an offset the check needs was not read: refused', async () => {
+  const { session: { state } } = await atChange(file(['G92 Z0'], CUT));
+  const job = state.job as JobState;
+  const resume = (g92: unknown, patch: Partial<JobState> = {}) => {
+    const t: JobLayerTx = {
+      s: { ...state, values: { ...state.values, g92 } as SessionState['values'], job: { ...job, ...patch } },
+      config: { release: JOBS_RELEASE, manifest: EN_APPROVED, timings: DEFAULT_TIMINGS },
+      set: (patch) => (t.s = { ...t.s, ...patch }), emit: () => {}, arm: () => {}, cancel: () => {},
+    };
+    return onJobResume(t, { intent: 'resume' }, 99_999);
+  };
+  const read = state.values['g92'] as NonNullable<SessionState['values'][string]>;
+  const why = (reason: string) => ({ allowed: false, reason: expect.stringContaining(`cannot be checked again: ${reason}.`) });
+  expect(resume(read)).toEqual({ allowed: true });
+  expect(resume(undefined)).toMatchObject(why('the G92 offset was not read again after the change'));
+  expect(resume({ ...read, at: state.job?.toolChange?.stoppedAt })).toMatchObject(why('the G92 offset was not read again after the change'));
+  expect(resume({ ...read, status: 100 })).toMatchObject(why('the G92 Z offset was not read'));
+  const { unit: _unit, ...noUnits } = job.startValues as SessionState['values'];
+  expect(resume(read, { startValues: { ...job.startValues, g54: { value: null, status: 100, at: 0 } } })).toMatchObject(why('the G54 Z offset was not read'));
+  // The units read neither at Start nor at the stop: the numbers mean nothing.
+  const toolChange = { ...(job.toolChange as NonNullable<JobState['toolChange']>), units: undefined };
+  expect(resume(read, { startValues: noUnits, toolChange })).toMatchObject(why('the board is in other units than when the job was checked'));
+});

@@ -160,6 +160,18 @@ export interface SanitizeOptions {
   readonly c22?: boolean;
   /** Optional stop on: M1 is a barrier (SAFETY §4.7 step 7). */
   readonly optionalStop?: boolean;
+  /** H74: the offsets after a Z zero at a tool change, for the check of the rest of the job (rezero.ts). */
+  readonly rezero?: OffsetsAtChange;
+}
+
+/** What the board reported after a Z zero at the tool change on file line `line`. */
+export interface OffsetsAtChange {
+  readonly line: number;
+  /** The system zeroed, and its Z offset, mm. */
+  readonly system: Wcs;
+  readonly z: number;
+  /** The G92 offsets in force, mm and degrees; all 0 when there is none. */
+  readonly g92: AxisValues;
 }
 
 /** Where a sent line came from. */
@@ -341,6 +353,8 @@ export interface SanitizeResult {
   readonly report: SanitizeReport;
   /** OD-24: where each moving line of the file takes the machine (machine coordinates), in file order (extent.ts). */
   readonly extents: readonly LineExtent[];
+  /** With `rezero`: the line that changes the G92 shift the zero was set with, before a cut by that zero. */
+  readonly zeroLost?: number;
 }
 
 /** One moving file line's box in machine coordinates (mm on X/Y/Z, degrees on A/B/C); null axes are not known. */

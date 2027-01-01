@@ -177,10 +177,11 @@ describe('the edges of the check', () => {
   });
 });
 
-/** The Z zero at the change was written to this system (1 is G54). */
-function zeroedIn(s: SessionState, system: number): SessionState {
+/** The Z zero at the change was written to this system (1 is G54), and the G92 in force was read back with it. */
+function zeroedIn(s: SessionState, system: number, g92Z = 0): SessionState {
   const job = s.job as NonNullable<SessionState['job']>;
-  return { ...s, job: { ...job, toolChange: { ...(job.toolChange as NonNullable<typeof job.toolChange>), zeroed: system } } };
+  const g92 = { value: { x: 0, y: 0, z: g92Z, a: 0, b: 0, c: 0 }, status: 0, at: (job.toolChange?.stoppedAt ?? 0) + 1 };
+  return { ...s, values: { ...s.values, g92 }, job: { ...job, toolChange: { ...(job.toolChange as NonNullable<typeof job.toolChange>), zeroed: system } } };
 }
 
 describe('Resume after a Z re-zero at a tool change', () => {
@@ -309,10 +310,10 @@ describe('M1: the Resume re-check replays from the values read at Start', () => 
     return h.session.state;
   }
 
-  function rezeroOn(s: SessionState, token: string, z: number): JobLayerTx {
+  function rezeroOn(s: SessionState, token: string, z: number, g92Z = 0): JobLayerTx {
     const at = (s.job?.toolChange?.stoppedAt ?? 0) + 1;
     const g = { value: { ...(s.values[token]?.value as object), z }, status: 0, at };
-    const state = zeroedIn(homed({ ...s, values: { ...s.values, [token]: g, ofs: { value: { ...(s.values['ofs']?.value as object), z }, status: 0, at } } }), Number(token.slice(1)) - 53);
+    const state = zeroedIn(homed({ ...s, values: { ...s.values, [token]: g, ofs: { value: { ...(s.values['ofs']?.value as object), z }, status: 0, at } } }), Number(token.slice(1)) - 53, g92Z);
     const t: JobLayerTx = { s: state, config: CONFIG, set: (patch) => (t.s = { ...t.s, ...patch }), emit: () => {}, arm: () => {}, cancel: () => {} };
     return t;
   }
@@ -347,8 +348,8 @@ describe('M1: the Resume re-check replays from the values read at Start', () => 
   it('a file with a G92 before the change keeps its G92 in the re-check', async () => {
     const s = await leftIn([], 'G21 G90\nG0 Z20\nG92 Z0\nG1 Z5 F600\nT1 M6\nG1 Z-30\nM30');
     // G92 makes Z read 0 at machine 20: Z-30 after the change is machine -10 with G54 Z 0, and -10 + 15 = 5 with G54 Z 15.
-    expect(onJobResume(rezeroOn(s, 'g54', 0), { intent: 'resume' }, 99_999)).toMatchObject({ allowed: false, reason: expect.stringContaining('line 6: Z would reach machine -10 mm') });
-    expect(onJobResume(rezeroOn(s, 'g54', 15), { intent: 'resume' }, 99_999)).toEqual({ allowed: true });
+    expect(onJobResume(rezeroOn(s, 'g54', 0, 20), { intent: 'resume' }, 99_999)).toMatchObject({ allowed: false, reason: expect.stringContaining('line 6: Z would reach machine -10 mm') });
+    expect(onJobResume(rezeroOn(s, 'g54', 15, 20), { intent: 'resume' }, 99_999)).toEqual({ allowed: true });
   });
 });
 

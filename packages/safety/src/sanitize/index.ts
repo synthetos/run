@@ -10,6 +10,7 @@ export type {
   LineMotion,
   LineOrigin,
   MotionModel,
+  OffsetsAtChange,
   ReportEntry,
   RotaryAxis,
   RotaryAxisConfig,

@@ -68,6 +68,9 @@ export class ModelState {
 
   machine!: Pos;
 
+  /** Z was jogged to the work at a tool change, and the file has not sent it anywhere since (rezero.ts). */
+  _zJogged = false;
+
   /** OD-24: the box of the line being analysed, in machine coordinates (extent.ts). */
   _extent: MoveExtent = extentAt(emptyPos());
 

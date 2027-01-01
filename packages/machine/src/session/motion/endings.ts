@@ -47,7 +47,8 @@ export function finish(t: MotionTx, at: number): void {
 
 /** The read-back of each change (amendment 2026-11-02): what it changed, read once. */
 const CHANGE_READBACK: Readonly<Record<ChangeKind, (ctx: MotionCtx) => readonly string[]>> = {
-  setZero: (ctx) => [offsetToken(zeroedSystem(ctx.line as string)), 'ofs', 'pos'],
+  // At a tool change also the G92 in force, which the file may have set: Resume checks with it (jobTravel.ts).
+  setZero: (ctx) => [...(ctx.returnTo === 'PROGRAM_PAUSED' ? ['g92'] : []), offsetToken(zeroedSystem(ctx.line as string)), 'ofs', 'pos'],
   setPosition: () => ['mpo', 'pos', 'hom', 'ofs', 'home'],
   tempOffset: () => ['g92', 'ofs', 'pos'],
   clearTempOffset: () => ['g92', 'ofs', 'pos'],

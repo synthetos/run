@@ -43,22 +43,17 @@ function zOf(values: Values, token: string): number | null {
   return typeof z === 'number' && Number.isFinite(z) ? z : null;
 }
 
-function withZ(values: Values, token: string, z: number): Values {
-  const v = values[token] as NonNullable<Values[string]>;
-  return { ...values, [token]: { ...v, value: { ...(v.value as Record<string, unknown>), z } as never } };
+/** Z was zeroed at the tool change on file line `line`, in `system` (1..6); `offsets` is what was read back after it. */
+export interface ZeroedChange {
+  readonly line: number;
+  readonly system: number;
+  readonly offsets: Values;
 }
 
 /**
- * The values to check the rest of the job with after a Z re-zero at a tool change (independent review 2026-11-08,
- * M1): every value as read at Start, but the Z offset of the system re-zeroed at the change (toolZero.ts)
- * taken from its read-back, and the total offset moved by the same amount when that system was the one active at
- * Start, so the tool offset and G92 stay as at Start. Null with the reason when that cannot be done exactly.
- */
-/**
  * The first file line before the tool change that sets `system`'s offset (G10 L2 or L20 with P of that system, or
- * P0 while it is the active one), or null (re-review 2026-11-09, M1). The replay applies the file from the Start
- * values, so such a line would write over the re-zeroed offset and the re-check would model the wrong Z. The
- * sanitiser refuses P0 before a job runs; it is still read here as the active system, tracked through G54..G59.
+ * P0 while it is the active one), or null (re-review 2026-11-09, M1). The sanitiser refuses P0 before a job runs; it
+ * is still read here as the active system, tracked through G54..G59.
  */
 function* fileWritesOffset(j: JobState, system: number, startCoor: unknown): Generator<void, number | null> {
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
@@ -84,37 +79,47 @@ function* fileWritesOffset(j: JobState, system: number, startCoor: unknown): Gen
 
 const cannot = (why: string): { readonly refusal: string } => ({ refusal: `The work offsets changed at the tool change and the rest of the job cannot be checked again: ${why}.` });
 
-function* replayValues(s: SessionState, j: JobState, system: number): Generator<void, { readonly values: Values } | { readonly refusal: string }> {
+/** Why the offsets `tokens` cannot be used as read back after the change, or null. */
+function notReadBack(s: SessionState, tokens: readonly string[], since: number): string | null {
+  for (const token of tokens) {
+    const now = s.values[token];
+    if (now === undefined || now.at <= since) return `the ${token.toUpperCase()} offset was not read again after the change`;
+    if (zOf(s.values, token) === null) return `the ${token.toUpperCase()} Z offset was not read`;
+  }
+  return null;
+}
+
+/**
+ * What to check the rest of the job with after a Z re-zero at a tool change (independent review 2026-11-08, M1): every
+ * value as read at Start for the lines before the change, and from the change on the offset of the system re-zeroed
+ * there (toolZero.ts) and the G92 shift as read back after it. The reason when that cannot be done exactly.
+ */
+function* replayValues(s: SessionState, j: JobState, system: number): Generator<void, { readonly values: Values; readonly change: ZeroedChange } | { readonly refusal: string }> {
   const start = j.startValues;
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
   if (start === undefined) return cannot('the active coordinate system is not known');
   const token = `g${53 + system}`;
-  const now = s.values[token];
-  if (now === undefined || now.at <= (tc.stoppedAt as number)) return cannot(`the ${token.toUpperCase()} offset was not read again after the change`);
-  const newZ = zOf(s.values, token);
-  const oldZ = zOf(start, token);
-  if (newZ === null || oldZ === null) return cannot(`the ${token.toUpperCase()} Z offset was not read`);
-  if (tc.units !== start['unit']?.value) return cannot('the board is in other units than when the job was checked');
+  const unread = notReadBack(s, [token, 'g92'], tc.stoppedAt as number);
+  if (unread !== null) return cannot(unread);
+  if (zOf(start, token) === null) return cannot(`the ${token.toUpperCase()} Z offset was not read`);
+  if (tc.units === undefined || tc.units !== start['unit']?.value) return cannot('the board is in other units than when the job was checked');
   const written = yield* fileWritesOffset(j, system, start['coor']?.value);
   if (written !== null) return cannot(`line ${written} of the file sets the ${token.toUpperCase()} offset before the tool change`);
+  if (start['coor']?.value === system && zOf(start, 'ofs') === null) return cannot('the total offset was not read at Start');
+  const { [token]: zeroed, g92, hom } = s.values;
+  const line = (j.lines[tc.index] as JobState['lines'][number]).sourceLine;
   // Which axes are homed is a fact of now, not of Start (homedAxes.ts).
-  let values: Values = { ...withZ(start, token, newZ), ...(s.values['hom'] === undefined ? {} : { hom: s.values['hom'] }) };
-  if (start['coor']?.value === system) {
-    const ofsZ = zOf(start, 'ofs');
-    if (ofsZ === null) return cannot('the total offset was not read at Start');
-    values = withZ(values, 'ofs', ofsZ + (newZ - oldZ));
-  }
-  return { values };
+  return { values: { ...start, ...(hom === undefined ? {} : { hom }) }, change: { line, system, offsets: { [token]: zeroed, g92 } as Values } };
 }
 
 /**
  * Resume at a tool change after a Z re-zero there (H74), also one whose read-back never came: the lines from
  * the tool change on are checked again (replayValues). Refused when the check cannot run exactly, when it blocks a
- * line (M2), when a limit or position is not read, when a move leaves the travel with the position known, and when
+ * line (M2), when the file changes the G92 shift the zero was set with before a cut by that zero, when a limit or position is not read, when a move leaves the travel with the position known, and when
  * it leaves the travel with the position not known but C40 was not confirmed at Start (S1). Otherwise allowed, a
  * move past travel with C40 confirmed said in the job's events. Returns the refusal reason, the note to log, or neither.
  */
-export function* resumeTravel(s: SessionState, j: JobState, recheck: (state: SessionState) => Generator<void, SanitizeResult>): Generator<void, { readonly refusal: string | null; readonly note: string | null }> {
+export function* resumeTravel(s: SessionState, j: JobState, recheck: (state: SessionState, change: ZeroedChange) => Generator<void, SanitizeResult>): Generator<void, { readonly refusal: string | null; readonly note: string | null }> {
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
   if (tc.zeroed === undefined) return { refusal: null, note: null };
   // Refused at the press already (toolZero.ts); a cut in a system the new tool was not zeroed in never goes out.
@@ -123,14 +128,14 @@ export function* resumeTravel(s: SessionState, j: JobState, recheck: (state: Ses
   const replay = yield* replayValues(s, j, tc.zeroed);
   if ('refusal' in replay) return { refusal: replay.refusal, note: null };
   const state = { ...s, values: replay.values };
-  const result = yield* recheck(state);
+  const result = yield* recheck(state, replay.change);
   let index = 0;
   for (const blocked of result.report.entries) {
     if (++index % 64 === 0) yield;
     if (blocked.severity === 'block') return { refusal: `With the new Z zero the rest of the job cannot be checked again: line ${blocked.line}: ${findingReason(blocked.message)}.`, note: null };
   }
-  const fromLine = (j.lines[tc.index] as JobState['lines'][number]).sourceLine;
-  const travel = yield* travelSteps(state, result.extents, fromLine);
+  if (result.zeroLost !== undefined) return { ...cannot(`line ${result.zeroLost} of the file sets the G92 offset after the tool change`), note: null };
+  const travel = yield* travelSteps(state, result.extents, replay.change.line);
   if (travel.block !== null) return { refusal: `With the new Z zero, ${travel.block.text}. Set Z zero again or stop the job.`, note: null };
   // Could not run (a limit or a position not read): refused, never guessed.
   if (travel.confirm !== null && travel.confirm.kind === 'unchecked') return { refusal: `With the new Z zero the rest of the job cannot be checked against the travel: ${travel.confirm.text}.`, note: null };

@@ -5,6 +5,7 @@ import { analyzeLine, JobModel, type LineAnalysis } from './analyze.ts';
 import type { Segment } from './geometry.ts';
 import { spacedCode, type AddFinding, type ParsedLine } from './jobInput.ts';
 import { canonicalCode, lexLine, removeSteps, type Word } from './lex.ts';
+import { Rezero } from './rezero.ts';
 import type { LineExtent, LineMotion, LineOrigin, SanitizeOptions, SentLine, SplitRecord, ToolChange, Wcs } from './types.ts';
 
 /** A line on its way out, before numbering. */
@@ -35,10 +36,12 @@ export class JobPlan {
   readonly #add: AddFinding;
   readonly #job: DialectJobGcode;
   readonly #options: SanitizeOptions;
+  readonly rezero: Rezero;
   #group = 0;
 
   constructor(dialect: Dialect, job: DialectJobGcode, options: SanitizeOptions, add: AddFinding) {
     this.model = new JobModel(dialect, job, options);
+    this.rezero = new Rezero(options.rezero);
     this.#job = job;
     this.#options = options;
     this.#add = add;
@@ -49,12 +52,14 @@ export class JobPlan {
     const add = this.#add;
     const options = this.#options;
     const before = { spindle: model.spindle, speed: model.speed, mist: model.mist, flood: model.flood };
+    this.rezero.enter(model, lineNo);
     const analysis = yield* analyzeLine(model, words);
     for (const f of analysis.findings) {
       yield;
       add(lineNo, yield* spacedCode(f, code, words, lineNo));
     }
     if (!analysis.ok) return;
+    this.rezero.follow(model, lineNo, words, analysis);
     if (analysis.extent !== null) extents.push({ line: lineNo, extent: analysis.extent });
 
     const { removals, barrier } = this.#stops(lineNo, analysis);
