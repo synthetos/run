@@ -2,7 +2,7 @@ import { confirmedStopNotice } from '../stopNotice.ts';
 import { STOP_TEXT } from '@synthetos/safety';
 import { forgetJobLines, jobFlagFlushed } from '../jobState.ts';
 import { type MotionTx, type PollContext } from './contract.ts';
-import { message, requestPoll, setMotion, writeRealtime } from './effects.ts';
+import { dropPolls, message, requestPoll, setMotion, writeRealtime } from './effects.ts';
 import { finish } from './endings.ts';
 import { MOTION_LIMITS } from './limits.ts';
 import { atRestPolled, heldPolled, motionLinesSettled, planner } from './model.ts';
@@ -31,6 +31,8 @@ export function pollHold(t: MotionTx, at: number, { ctx, s, p, confirm }: PollCo
     forgetJobLines(t);
     if (ctx.reason === 'stopJob') jobFlagFlushed(t);
     setMotion(t, { phase: 'flush', confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs });
+    // Only cycles asked for after the `%` show that it emptied the queue.
+    dropPolls(t);
     requestPoll(t);
     return;
   }

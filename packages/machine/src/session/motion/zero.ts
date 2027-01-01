@@ -10,11 +10,12 @@ import {
   tempOffsetLine,
   toZeroLine
 } from '../motionLines.ts';
+import { zeroRefusal, zeroSystem } from '../toolZero.ts';
 import type { SessionIntent, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { clearMotionNotice, newCtx, queueLine, requestPoll, startChange, tick } from './effects.ts';
 import { ALLOWED, LETTER, TOOL_CHANGE_ZERO } from './limits.ts';
-import { activeSystem, deny, machineZ, precondition, validAxisList } from './model.ts';
+import { deny, machineZ, precondition, validAxisList } from './model.ts';
 
 export function onGoToZero(t: MotionTx, request: Extract<SessionIntent, { readonly intent: 'goToZero' }>, s: SessionState): Decision {
   const { axes, safeZ } = request;
@@ -48,9 +49,12 @@ export function onSetWorkZero(t: MotionTx, request: Extract<SessionIntent, { rea
   // H74 (2026-11-08): at a manual tool change only Z is re-zeroed, for the new tool's length. An X, Y or A zero
   // there would shift the rest of the job, which was checked at Start against the old offsets.
   if (s.job?.phase === 'toolChange' && !(request.axes.length === 1 && request.axes[0] === 'z')) return deny(TOOL_CHANGE_ZERO, 'Re-zero Z only, or stop the job.');
-  const system = activeSystem(s);
+  const refusal = zeroRefusal(s);
+  if (refusal !== null) return deny(refusal, 'Use Stop job to end the job.');
+  const system = zeroSystem(s);
   if (system === null) return deny('The active work coordinate system is not known (or is G53).', 'Select G54 to G59 first.');
-  // G10 L20 in the ACTIVE system, saved on the controller (C16); then its offsets are read back.
+  // G10 L20 in the ACTIVE system (at a tool change the one the file goes on in, toolZero.ts), saved on the controller
+  // (C16); then its offsets are read back.
   return startChange(t, 'setZero', setZeroLine(request.axes.map((a) => LETTER[a]), system), 'setWorkZero', request.axes);
 }
 
