@@ -36,8 +36,18 @@
     .canvas-column { grid-area: 1 / 2 / 3 / 3; }
     .job-work-panel { grid-area: 1 / 1; min-height: 0; max-height: calc(100vh - 250px); }
     /* Run again and Start share one corner. Room for the plan comparison above Start. */
-    .job-work-panel:has(.run-mode) { height: 542px; max-height: 100%; }
+    .job-work-panel:has(.run-mode) { height: auto; max-height: 100%; }
     .job-work-panel:has(.job-step-actions > .job-controls) { height: 474px; max-height: 100%; }
+    &:not(:has(.dock[data-dock-sized])) .job-work-panel:has(.run-mode):is(:has([data-action="run-again"]), :has([data-action="start-job"])) {
+      min-height: min(var(--again-height, 0px), calc(100vh - 350px));
+    }
+    .job-panel-scroll.run-mode, .run-mode > section[data-job-panel="run"], .run-mode .run-panel { flex-basis: auto; }
+    .run-mode .run-panel { gap: 4px; }
+    .run-mode:has(.job-status) { padding-bottom: 22px; }
+    .run-mode .ready-item { min-height: 26px; padding-block: 1px; }
+    .run-mode .ready-footer { padding-top: 2px; gap: 3px; }
+    .run-mode .ready-tick { min-height: 24px; align-items: center; }
+    .job-work-panel:has(.run-mode) .job-panel-heading { height: 34px; padding-block: 3px; box-sizing: border-box; }
     /* Live needs its state line below the tabs even on a short screen. */
     &:has(#dock-tab-live[aria-selected="true"]):not(:has(.dock[data-dock-sized])) {
       grid-template-rows: minmax(0, auto) minmax(110px, 1fr);
@@ -131,7 +141,7 @@
 .job-view .dock .gcode-tools { padding-inline:4px; gap:4px; }
 .job-view .dock .gcode-jump input { width:71px; padding-inline:3px; }
 .job-view .dock .gcode-follow { padding-inline:5px; font-size:12px; }
-.job-view .dock .gcode-bp-note:not(.warn) { font-size:11px; }
+.job-view .dock .gcode-bp-note:not(.warn) { font-size:11px; font-family:var(--cond); }
 @media (max-width:650px) {
   .check-card .check-stat, .check-card .check-tool { min-height:26px; }
   .check-card .check-feeds { min-height:38px; }
