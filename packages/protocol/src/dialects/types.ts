@@ -345,6 +345,10 @@ export interface DialectGcode {
 export interface DialectJobGcode {
   /** Whether the host stops for a manual tool change at M6. */
   readonly manualToolChange: boolean;
+  /** G53 under G91. Distance interpretation is refused. Leave job null until verified. */
+  readonly g53UnderG91: 'distance' | 'machine';
+  /** Whether M2/M30 cancels a tool length offset. */
+  readonly toolOffsetEndsWithProgram: boolean;
   /** Stored returns move all axes unless a build with named-axis support is known. */
   readonly storedReturn: 'all' | { readonly namedFrom: number };
   /**

@@ -32,16 +32,18 @@ export function commitModal(ctx: ModelContext, { units, distance, arcDistance, p
       shift(ctx, a, before === null || applied === null ? null : before - applied, beforeUnc + (ROTARY.has(a) ? 0 : ctx.uTool[a]));
     }
   }
-  if (toolCancel) {
-    for (const a of AXES) {
-      const before = appliedTool(ctx, a);
-      const beforeUnc = ROTARY.has(a) ? 0 : ctx.uTool[a];
-      ctx.toolOffset[a] = 0;
-      ctx.uTool[a] = 0;
-      shift(ctx, a, before, beforeUnc);
-    }
-  }
+  if (toolCancel) clearToolOffset(ctx);
   selectWcs(ctx, wcs);
+}
+
+export function clearToolOffset(ctx: ModelContext): void {
+  for (const a of AXES) {
+    const before = appliedTool(ctx, a);
+    const beforeUnc = ROTARY.has(a) ? 0 : ctx.uTool[a];
+    ctx.toolOffset[a] = 0;
+    ctx.uTool[a] = 0;
+    shift(ctx, a, before, beforeUnc);
+  }
 }
 
 interface CommitModalInput {

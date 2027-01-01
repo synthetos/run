@@ -18,7 +18,7 @@ export function interpretMove(ctx: InterpreterContext, ...[axisWords, params, g5
   if (ctx.motion === 'G80') return;
   if (ctx.motion !== 'G0') ctx.notes.cut(!g53);
   if (ctx.motion !== 'G0' && !g53) ctx.cuts.cut();
-  if (axisWords.has('Z')) ctx.notes.move(src, to.Z, to.Z - ctx.machine.Z, { g53, relative: ctx.distance === 'G91' });
+  if (axisWords.has('Z')) ctx.notes.move(src, to.Z, to.Z - ctx.machine.Z, { g53, relative: !g53 && ctx.distance === 'G91' });
   if (ctx.motion !== 'G0' && ctx.feed === undefined) {
     addFinding(ctx, src, n, 'block', 'feed-not-set', `${ctx.motion} before any F word: the board would use whatever feed rate it has (SAFETY §4.5)`);
   }

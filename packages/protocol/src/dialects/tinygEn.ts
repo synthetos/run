@@ -189,6 +189,7 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
     // responses) and M400 (the host's own barrier). M48-M51 answer 132 (@cite EN gcode_parser.c:504-506),
     // so they are not listed either and a job containing them is blocked.
     job: {
+      g53UnderG91: 'distance', toolOffsetEndsWithProgram: false,
       manualToolChange: true, storedReturn: { namedFrom: 450.07 },
       codes: [
         'G0', 'G1', 'G2', 'G3', 'G4', 'G10', 'G17', 'G18', 'G19', 'G20', 'G21', 'G28', 'G28.1', 'G30', 'G30.1',

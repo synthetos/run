@@ -47,11 +47,11 @@ export function checkAxisActions(ctx: ModelContext, { codes, units, distance, pl
   }
 }
 
-export function checkAxisModeConflicts({ g53, action, distance, findings, axisWords, toolSet, motionMode }: CheckAxisModeConflictsInput): void {
+export function checkAxisModeConflicts(ctx: ModelContext, { g53, action, distance, findings, axisWords, toolSet, motionMode }: CheckAxisModeConflictsInput): void {
 
   // TinyG applies G53 only by dropping the work offset: under G91 the values are still distances
   // (@cite EN canonical_machine.c:535-541; TG canonical_machine.c:448-451), not machine coordinates.
-  if (g53 && action === undefined && distance === 'G91') {
+  if (g53 && action === undefined && distance === 'G91' && ctx._job.g53UnderG91 !== 'machine') {
     findings.push(block('modal-conflict', 'G53 under G91: TinyG moves by these values as distances, not to machine coordinates; use G90'));
   }
   if (g53 && action === undefined && distance === null) {
