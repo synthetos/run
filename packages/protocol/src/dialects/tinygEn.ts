@@ -198,6 +198,7 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
       g53UnderG91: 'distance', toolOffsetEndsWithProgram: false,
       controllerName: 'TinyG',
       manualToolChange: true, storedReturn: { namedFrom: 450.07 },
+      dropsAxisWords: ['G4', 'G28.1', 'G30.1', 'G92.1', 'G92.2', 'G92.3'], // only NEXT_ACTION_DEFAULT moves (450.07-450.09 `_execute_gcode_block`)
       codes: [
         'G0', 'G1', 'G2', 'G3', 'G4', 'G10', 'G17', 'G18', 'G19', 'G20', 'G21', 'G28', 'G28.1', 'G30', 'G30.1',
         'G40', 'G43.1', 'G49', 'G53', 'G54', 'G55', 'G56', 'G57', 'G58', 'G59', 'G61', 'G61.1', 'G64', 'G80',

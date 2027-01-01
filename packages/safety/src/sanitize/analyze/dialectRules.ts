@@ -47,6 +47,16 @@ export function checkAxisActions(ctx: ModelContext, { codes, units, distance, pl
   }
 }
 
+/** Axis words beside a code that takes the line for itself: the board carries out the code and says nothing of the move. */
+export function checkDroppedMove(ctx: ModelContext, { action, axisWords, toolSet, g53, findings }: CheckDroppedMoveInput): void {
+  // G43.1 uses the axis words itself. A line with G53 and such a code is refused by the board, and above.
+  if (action === undefined || axisWords.length === 0 || toolSet || g53 || !ctx._job.dropsAxisWords.includes(action)) return;
+  const letters = [...new Set(axisWords.map((w) => w.letter))];
+  const last = letters.pop() as string;
+  const named = letters.length === 0 ? `${last} is` : `${letters.join(', ')} and ${last} are`;
+  findings.push(block('modal-conflict', `${named} beside ${action}. The board would skip the move. Put ${action} on its own line.`));
+}
+
 export function checkAxisModeConflicts(ctx: ModelContext, { g53, action, distance, findings, axisWords, toolSet, motionMode }: CheckAxisModeConflictsInput): void {
 
   // TinyG applies G53 only by dropping the work offset: under G91 the values are still distances
@@ -105,6 +115,14 @@ interface CheckAxisActionsInput {
   explicitMotion: "G0" | "G1" | "G2" | "G3" | undefined;
   g53: boolean;
   motionMode: "G0" | "G1" | "G2" | "G3" | "G80" | null
+}
+
+interface CheckDroppedMoveInput {
+  action: string | undefined;
+  axisWords: readonly Word[];
+  toolSet: boolean;
+  g53: boolean;
+  findings: Finding[];
 }
 
 interface CheckAxisModeConflictsInput {
