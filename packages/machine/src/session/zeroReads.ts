@@ -7,6 +7,7 @@
  */
 import type { Dialect } from '@synthetos/protocol';
 import { isReadAllowed } from '@synthetos/schema';
+import { activeSystem } from './motion/model.ts';
 import type { SessionState } from './types.ts';
 
 /**
@@ -44,9 +45,25 @@ export function offsetsUnread(s: SessionState): boolean {
   return unread(s).length > 0 && (!givenUp(s) || heardAgain(s));
 }
 
-/** After the second try: the reads without an answer that no press waits for. */
+/**
+ * What the zero of the open file is made of besides `ofs`, when it cuts in a system the board is not in: that system's
+ * offset, the one of the board's own system, and the G92 (apps/web cutZero.ts).
+ */
+function fileTokens(s: SessionState): readonly string[] {
+  const own = activeSystem(s);
+  const cuts = (s.job?.report?.zeros ?? []).flatMap(({ system }) => (system === null ? [] : [Number(system.slice(1)) - 53]));
+  if (cuts.every((system) => system === own)) return [];
+  return ['g92', ...[...cuts, own].filter((system) => system !== null).map((system) => `g${String(53 + system)}`)];
+}
+
+/** After the second try: the reads without an answer that neither a press nor Start waits for. */
 export function unanswered(s: SessionState): readonly string[] {
-  return givenUp(s) ? unread(s).filter((token) => !ZERO_TOKENS.includes(token)) : [];
+  return givenUp(s) ? unread(s).filter((token) => !ZERO_TOKENS.includes(token) && !fileTokens(s).includes(token)) : [];
+}
+
+function waitFor(s: SessionState, tokens: readonly string[]): 'read' | 'silent' | null {
+  if (!s.base.startsWith('IDLE_') || s.overlays.length > 0 || !unread(s).some((token) => tokens.includes(token))) return null;
+  return givenUp(s) ? 'silent' : 'read';
 }
 
 /**
@@ -54,7 +71,7 @@ export function unanswered(s: SessionState): readonly string[] {
  * while the board is heard from, and a new connection or the check of a file reads it too. Only at rest with nothing
  * wrong: otherwise a press is refused for that reason.
  */
-export function zeroUnread(s: SessionState): 'read' | 'silent' | null {
-  if (!s.base.startsWith('IDLE_') || s.overlays.length > 0 || !unread(s).some((token) => ZERO_TOKENS.includes(token))) return null;
-  return givenUp(s) ? 'silent' : 'read';
-}
+export const zeroUnread = (s: SessionState): 'read' | 'silent' | null => waitFor(s, ZERO_TOKENS);
+
+/** The same for the rest of the open file's zero, which Start alone waits for (startReads.ts). */
+export const fileZeroUnread = (s: SessionState): 'read' | 'silent' | null => waitFor(s, fileTokens(s));

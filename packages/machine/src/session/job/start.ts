@@ -1,13 +1,15 @@
+import { otherLinesWait } from '../afterJobReads.ts';
 import { allSwitchHomed } from '../homedAxes.ts';
 import {
   type Decision
 } from '@synthetos/safety';
 import { inhibitedBlock } from '../inhibitedAxes.ts';
-import { ACTIVE_PHASES,jobEvent, patchJob } from '../jobState.ts';
+import { ACTIVE_PHASES, jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
+import { READS_REFUSAL } from '../connectionReads.ts';
 import { POLL_TOKENS } from '../motion.ts';
-import { savePending } from '../offsetSave.ts';
 import { settlingPolls } from '../owedLines.ts';
+import { startReads } from '../startReads.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { startBlock } from '../zeroBlock.ts';
 import { type JobLayerTx } from './contract.ts';
@@ -35,7 +37,8 @@ export function onStartJob(t: JobLayerTx, request: Extract<SessionIntent, { inte
   t.set({
     live,
     base: 'PREAMBLE',
-    queue: [...s.queue, ...settlingPolls(s, POLL_TOKENS), ...prepReads(s)],
+    // Only reads after the last job can still wait here (startBusy): this check reads the same values itself.
+    queue: [...settlingPolls(s, POLL_TOKENS), ...prepReads(s)],
     job: {
       ...review,
       phase: 'checking',
@@ -120,18 +123,24 @@ function startRefusal(t: JobLayerTx): Decision | null {
 
 /** What the board and its zeros say against a start now. */
 function boardRefusal(s: SessionState, j: JobState): Decision | null {
-  if (savePending(s)) return deny('Wait a moment.', '');
-  if (startBusy(s)) return deny('The machine is busy.', 'Wait until it is idle.');
+  const busy = startBusy(s);
+  if (busy !== null) return busy;
   const inhibited = inhibitedBlock(s);
   if (inhibited !== null) return deny(inhibited.reason, inhibited.remedy);
   const zero = startBlock(s, j.report);
-  if (zero !== null) return deny(zero.text, '');
-  if (s.reports.phase === 'seeding' || s.reports.phase === 'pending' || s.reports.phase === 'configuring') return deny('The connection is still being set up.', 'Wait a moment.');
-  return null;
+  return zero === null ? null : deny(zero.text, '');
 }
 
-function startBusy(s: SessionState): boolean {
-  return s.positionCount.look !== undefined || s.motion !== null || s.rxm.step !== null || s.queue.length > 0 || s.expected.some((e) => !e.late) || s.writing !== null;
+/**
+ * Start waits while the board saves a zero of the last job (offsetSave.ts) and for the reads that say where the file's
+ * zero is, both in startReads, and goes before the other reads (afterJobReads.ts).
+ */
+function startBusy(s: SessionState): Decision | null {
+  const reads = startReads(s);
+  if (reads !== null) return deny(...READS_REFUSAL[reads]);
+  // `pending`: the report configuration is next, which startReads leaves to the person while the position is unknown.
+  const busy = s.motion !== null || s.rxm.step !== null || otherLinesWait(s) || s.reports.phase === 'pending';
+  return busy ? deny('The machine is busy.', 'Wait until it is idle.') : null;
 }
 
 function confirmStart(s: SessionState, j: JobState, confirm: Extract<SessionIntent, { intent: 'startJob' }>['confirm']): Decision | null {

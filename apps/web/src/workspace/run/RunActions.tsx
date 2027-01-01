@@ -11,6 +11,7 @@ import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
 import { panelFooter } from '../views/run/PanelShell.tsx';
 import { missingCutter, openMissingTool } from '../views/check/verdict.ts';
 import { jobStep } from '../jobWorkflow.ts';
+import { startLine } from '../pressWait.ts';
 import { ReadyList } from './ReadyList.tsx';
 import { refusedBody } from './runCopy.ts';
 import { askUnknownAgain } from '../unknownModal.ts';
@@ -100,7 +101,8 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
 type Actions = ReturnType<typeof actions>;
 
 function footer(panel: PanelState, begin: Actions['begin']): ComponentChild {
-  const { ready, note, canStart, pressWaits, starting } = panel;
+  const { ready, canStart, startWaits, starting } = panel;
+  const note = startLine(startWaits) ?? panel.note;
   return h(
     'div',
     { class: 'ready-footer' },
@@ -115,7 +117,7 @@ function footer(panel: PanelState, begin: Actions['begin']): ComponentChild {
           'data-action': 'start-job',
           'data-machine-control': 'start',
           ...(canStart ? { onClick: begin } : { disabled: true }),
-          title: canStart || starting ? 'Start the job' : pressWaits ?? (ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.'),
+          title: canStart || starting ? 'Start the job' : startWaits ??(ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.'),
         },
         'Start job',
       ),

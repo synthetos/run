@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { canStartAwake, screenLock, WAKE_REFUSAL } from '../../machine-worker/wakeLock.ts';
 import { loadBreakpoints } from '../../preview/gcodeList.ts';
 import { jobStep, jobViewShown } from '../jobWorkflow.ts';
+import { startReads } from '../pressWait.ts';
 import { switchHomed } from '../switchEvidence.ts';
 import { captureRun } from './reviewedRun.ts';
 import type { PanelState } from './runPanelState.ts';
@@ -85,7 +86,8 @@ function settle(panel: PanelState, wait: Wait, here: boolean, setWait: (wait: nu
  * the card says that the job did not start.
  */
 function useAskAgain({ model, sent, setSent, starting, job, ready, modal, setModal, s, board }: PanelState, here: boolean): void {
-  const reading = s?.connectionReads === 'read' || s?.connectionReads === 'setup';
+  const reads = startReads(s);
+  const reading = reads === 'read' || reads === 'setup';
   // While the question stands, the job card behind it does not say yet that the job did not start (JobStatusCard.ts).
   useLayoutEffect(() => {
     if (!model) return;
