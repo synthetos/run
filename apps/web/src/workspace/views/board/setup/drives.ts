@@ -1,3 +1,5 @@
+export const drives = { screws: [2, 4, 5, 8, 10], teeth: [16, 20], pitch: 2, ratios: [1, 3, 4, 6] } as const;
+
 type Drive =
   | { kind: 'screw'; lead: number }
   | { kind: 'belt'; teeth: number; pitch: number }
