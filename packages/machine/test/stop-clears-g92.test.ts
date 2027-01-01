@@ -10,6 +10,7 @@ import { clearsAfterStop } from '../src/session/motion/clearFirst.ts';
 import { loseOne } from './droppedPressHarness.ts';
 import { confirmFor, EN_APPROVED, JOBS_RELEASE, runUntil, start, writes } from './jobHarness.ts';
 import { cutting as liftCutting, DOWN, liftBoard, liftOf } from './liftHarness.ts';
+import { pulled } from './restartHarness.ts';
 import { harness, type Harness } from './sessionHarness.ts';
 import { PORT } from './simTransport.ts';
 
@@ -188,6 +189,28 @@ it('a board that reset in the job gets nothing', async () => {
   h.device.receive(0x18, false);
   await h.run(8000);
   expect(lines(h, from)).not.toContain('G92.1');
+});
+
+it('a connection lost between the stop and its G92.1: nothing is sent after it, and the G92 is shown', async () => {
+  const h = await cutting(['G0 X2 Y2', SHIFT]);
+  const from = writes(h).length;
+  expect(h.session.request(STOP)).toEqual({ allowed: true });
+  expect(await runUntil(h, () => lines(h, from).at(-1) === 'G90', 5000, 0.5)).toBe(true);
+  expect(lines(h, from)).not.toContain('G92.1');
+  // The log of the written lines begins again with the new connection.
+  await pulled(h);
+  await h.run(5000);
+  expect(writes(h).length).toBeGreaterThan(0);
+  expect(lines(h, 0)).toEqual([]);
+  expect(g92(h)).toMatchObject({ x: expect.not.closeTo(0, 3) });
+});
+
+it('stopped before the board came to the G92 of the file: the G92.1 goes out all the same', async () => {
+  const h = await cutting(['G1 X200 F100', SHIFT]);
+  expect((await press(h)).slice(-4)).toEqual(['M5', 'M9', 'G90', 'G92.1']);
+  expect(place(h)[0]).toBeLessThan(150);
+  expectGoodStop(h);
+  expect(g92(h)).toMatchObject(NONE);
 });
 
 const read = (x: number, status = 0) => ({ g92: { value: { x, y: 0, z: 0, a: 0 }, status, at: 10 } });
