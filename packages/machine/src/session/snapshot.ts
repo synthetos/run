@@ -7,6 +7,7 @@ import { overrideView, type OverrideView } from './overrides/model.ts';
 import { interruptedRest } from './motion/model.ts';
 import { motionStopApplies } from './motion/stops.ts';
 import { pressWaits } from './motion/unsent.ts';
+import { outputsMayBeOn } from './outputsDropped.ts';
 import { liftView, type LiftView } from './stopLift/view.ts';
 import type { SessionConfig, SessionState } from './types.ts';
 export { SNAPSHOT_STRING_MAX } from './snapshotCore.ts';
@@ -16,6 +17,8 @@ export type SessionSnapshot = import('./snapshotCore.ts').SessionSnapshot & {
   /** Reads run that a motion or zero press would wait behind, so it is refused (SAFETY §4.5b). */
   readonly connectionReads?: ReadsRunning | null;
   readonly lift?: LiftView;
+  /** Run has no answer that the spindle and coolant are off: the sentence that says so. */
+  readonly outputsMayBeOn?: string;
 };
 export const snapshotOf = (state: SessionState, config?: SessionConfig) => {
   const fullStop = !!config && motionStopApplies(state, config, 'stopJob');
@@ -31,6 +34,7 @@ export const snapshotOf = (state: SessionState, config?: SessionConfig) => {
     fullStop,
     ...(motionUnjudged(state) ? { motionUnjudged: true as const } : {}),
     ...liftView(state, config),
+    ...outputsMayBeOn(state),
   });
 };
 

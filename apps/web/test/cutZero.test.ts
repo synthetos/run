@@ -2,7 +2,7 @@
  * Run's Work zero row, the plan comparison and the start question use the system the file cuts in (ZR-1, ZR-2).
  * The real session on the simulated board; the page's own functions on its snapshots.
  */
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { startFingerprint } from '../src/workspace/run/startConfirmation.ts';
 import { confirmFor, EN_APPROVED, JOBS_RELEASE, load, runUntil } from '../../../packages/machine/test/jobHarness.ts';
 import { harness } from '../../../packages/machine/test/sessionHarness.ts';
@@ -97,7 +97,7 @@ it('a file that names none cuts in the board\'s own system; its M30 puts the boa
   await r.run();
   // The board still prints G55's offset (WZ-3): no number, and nothing matches, until its next G-code line.
   expect(r.from()).toMatchObject({ systems: ['G54'], known: false, each: [{ system: 'G54', zero: null }] });
-  expect(cutZeroText(r.from())).toBe('G54 not read');
+  expect(cutZeroText(r.from())).toBe('G54 not known');
   for (const plan of [HERE, OLD_G54]) expect(r.against(plan)).toMatchObject({ state: 'differs', comparable: false });
   expect(r.setHere()).toBe(false);
   await r.ask({ intent: 'selectCoordSystem', system: 1 });
@@ -133,12 +133,12 @@ it.each([
   expect(r.setHere()).toBe(false);
 });
 
-it('a system the board has not reported yet is not compared, and is said to be not read', async () => {
+it('a system the board has not reported yet is not compared, and is said to be not known', async () => {
   const r = await rig(PLAIN);
   const cuts = { systems: ['G55'], known: true } as const;
   const s = r.h.session.snapshot as unknown as Snapshot;
   expect(cutZero(s, cuts)).toMatchObject({ systems: ['G55'], known: false });
-  expect(cutZeroText(cutZero(s, { ...cuts, systems: ['G54', 'G55'] }))).toMatch(/^G54 X .*, G55 not read$/);
+  expect(cutZeroText(cutZero(s, { ...cuts, systems: ['G54', 'G55'] }))).toMatch(/^G54 X .*, G55 not known$/);
   expect(cutZero(null)).toMatchObject({ zero: null });
   expect(cutZeroText(cutZero(null))).toBeNull();
 });
@@ -213,11 +213,21 @@ it('a G92 for a rotary axis only leaves the comparison as it is', async () => {
   expect(r.against(OLD_G54).state).toBe('match');
 });
 
+type Three = readonly [number, number, number];
+
 /** What the board of 2026-12-31 answered: G54 at 3, 11, G55 at -4.978, -6.606, in mm or in inches. */
-function readings(coor: number, ofs: readonly [number, number, number], g92: readonly [number, number, number] | null, inch = false) {
-  const group = ([x, y, z]: readonly [number, number, number], k = 1) => ({ status: 0, value: { x: Number((x / k).toFixed(3)), y: Number((y / k).toFixed(3)), z: Number((z / k).toFixed(3)) } });
+function readings(coor: number, ofs: Three, g92: Three | null, inch = false) {
+  const group = ([x, y, z]: Three, k = 1) => ({ status: 0, value: { x: Number((x / k).toFixed(3)), y: Number((y / k).toFixed(3)), z: Number((z / k).toFixed(3)) } });
   const k = inch ? 25.4 : 1;
-  return { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], positionCount: { trusted: true, zeros: {}, start: null }, values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
+  const s = { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], positionCount: { trusted: true, zeros: {}, start: null }, values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
+  return counting(s, ofs, inch);
+}
+
+/** The same board at machine 40, 30, 20, counting its work position from `from`; `mpo` is mm, `pos` in the reports' units. */
+function counting(s: Snapshot, from: Three, inch = false): Snapshot {
+  const at = [40, 30, 20] as const;
+  const [x, y, z] = at.map((m, i) => Number(((m - from[i]!) / (inch ? 25.4 : 1)).toFixed(3)));
+  return { ...s, live: { ...s.live, unit: inch ? 0 : 1, mpo: { x: at[0], y: at[1], z: at[2] }, pos: { x, y, z } } } as unknown as Snapshot;
 }
 const IN_G54 = { x: 3, y: 11, z: 0 };
 const IN_G55 = { x: -4.978, y: -6.606, z: 0 };
@@ -247,11 +257,67 @@ it.each([
     const cuts = { systems: [system], known: true };
     expect(cutZero(s, cuts).known).toBe(false);
     for (const plan of [IN_G54, IN_G55, cutZero(s, cuts).zero!]) expect(boardZeroCheck(s, plan, cuts).zero).toMatchObject({ state: 'differs', comparable: false });
-    expect(cutZeroText(cutZero(s, cuts))).toBe(`${system === 'board' ? 'G54' : system} not read`);
+    expect(cutZeroText(cutZero(s, cuts))).toBe(`${system === 'board' ? 'G54' : system} not known`);
   }
   // The drawing goes by the board's position, which is right.
   expect(cutShift(s, { systems: ['G54'], known: true })).toEqual([0, 0, 0]);
   expect(cutShift(s, { systems: ['G55'], known: true })[0]).toBeCloseTo(-7.978, 1);
+});
+
+describe('a tool length of 2 mm kept from the last job (WZ-4)', () => {
+  const KEPT = { x: 3, y: 11, z: 2 };
+  const kept = (workZeros: object, g92: readonly [number, number, number] = [0, 0, 0], ofs: readonly [number, number, number] = [3, 11, 2]) => ({ ...readings(1, ofs, g92), notices: { workZeros } }) as unknown as Snapshot;
+  const g54 = { systems: ['G54'], known: true } as const;
+
+  it('X, Y and Z zeroed here: compared again, with the length in it, in the other system too', () => {
+    const s = kept({ 1: KEPT });
+    expect(cutZero(s, g54)).toMatchObject({ zero: KEPT, known: true });
+    expect(zeroedHere(s, g54)).toBe(true);
+    expect(boardZeroCheck(s, KEPT, g54).zero).toMatchObject({ state: 'match' });
+    expect(cutZero(s, { systems: ['G55'], known: true })).toMatchObject({ zero: { ...IN_G55, z: 2 }, known: true });
+    // The file takes the length away itself (G49): where it then cuts is not known.
+    expect(cutZero(s, { ...g54, clears: true }).known).toBe(false);
+  });
+
+  it.each([
+    ['Z was not zeroed', kept({ 1: { x: 3, y: 11 } })],
+    ['another system was', kept({ 2: KEPT })],
+    ['the total is no longer the one read back', kept({ 1: KEPT }, [0, 0, 0], [3, 11, 4])],
+    ['a G92 is in force that the total leaves out', kept({ 1: KEPT }, [5, 0, 0])],
+    // A job with G49 and G92 X0 Y0 Z0 at that zero: the total stays the same, and its M30 takes the G92 away.
+    ['a job took the length away and the total is old (WZ-8)', counting(kept({ 1: KEPT }), [3, 11, 0])],
+  ])('still nothing to compare when %s', (_name, s) => {
+    expect(cutZero(s, g54).known).toBe(false);
+    expect(zeroedHere(s, g54)).toBe(false);
+  });
+});
+
+it('zeroed while a temporary offset was in force: after the M30 of a job nothing is compared (WZ-8)', async () => {
+  const r = await rig(G54);
+  await r.ask({ intent: 'tempOffset', axes: ['x'] });
+  await r.zero('x', 'y', 'z');
+  expect(r.setHere()).toBe(true);
+  await r.run();
+  // The M30 took the temporary offset away: X zero is at -3 again, and `ofs` still prints 50.
+  expect(r.setHere()).toBe(false);
+  expect(r.from().known).toBe(false);
+  expect(r.against(HERE)).toMatchObject({ state: 'differs', comparable: false });
+});
+
+it('readings that add up are not enough: G43.1 Z5 and G92 X0 Y0 Z0 in one job leave a length that none of them shows', () => {
+  const plain = readings(1, [3, 11, 0], [0, 0, 0]);
+  const g54 = { systems: ['G54'], known: true } as const;
+  expect(cutZero(plain, g54).known).toBe(true);
+  expect(cutZero(counting(plain, [3, 11, 5]), g54).known).toBe(false);
+  // Nor without a position.
+  expect(cutZero({ ...plain, live: { ...plain.live, pos: {} } }, g54).known).toBe(false);
+});
+
+it('a board read in mm while a file in inches runs: the work position is in the units of the reports', () => {
+  const s = counting(readings(1, [3, 11, 0], [0, 0, 0]), [3, 11, 0], true);
+  const inMm = { ...s, values: { ...s.values, unit: { status: 0, value: 1, at: 1 } } } as Snapshot;
+  expect(inMm.live.unit).toBe(0);
+  expect(cutZero(inMm, { systems: ['G54'], known: true }).known).toBe(true);
 });
 
 it('a G92 that was not read leaves nothing to compare, and the numbers stay', () => {

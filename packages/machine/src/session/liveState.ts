@@ -168,7 +168,12 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly offsetsMissed?: number;
   /** When the last of them was given up. */
   readonly offsetsMissedAt?: number;
+  /** The M5 and M9 of a stop or a press that the board has not taken (outputsDropped.ts). For the words only. */
+  readonly offOwed?: readonly OffLine[];
 }
+
+/** Spindle off and coolant off. */
+export type OffLine = 'M5' | 'M9';
 
 export type ZeroAxis = 'x' | 'y' | 'z';
 export type WorkZeros = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, number>>>>>;
