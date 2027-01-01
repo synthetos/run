@@ -42,6 +42,8 @@ test('each terminal selects its own card without a machine command', async ({pag
   await page.mouse.move(1,1);
   await page.locator('.bp-label').focus();
   await page.keyboard.press('Tab');
+  await expect(page.getByRole("button",{name:"Turn in 3D"})).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(pins.first()).toBeFocused();
   await expect(page.getByRole('tooltip')).toContainText('Amax');
   await capture(page,'focus');
