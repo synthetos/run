@@ -33,8 +33,8 @@ export const COUNT_TRUSTED: PositionCount = Object.freeze({ zeros: Object.freeze
 /**
  * The board's clock against the computer's: whole seconds on both sides, and a share of the time passed. The board's
  * seconds come from its chip's own RC oscillator, not from a crystal (450.08 xmega_rtc.c:42), which is set to 1 % at the
- * factory and moves with the temperature. One test board ran 0.023 % slow, steadily (2027-01-01); other boards may be
- * further off. The rate of a board is not learned: in whole seconds most connections are too short to measure it.
+ * factory and moves with the temperature. Two test boards ran 0.022 % and 0.44 % slow, steadily (2027-01-01); others may
+ * be further off. The rate of a board is not learned: in whole seconds most connections are too short to measure it.
  */
 const ALLOWANCE = Object.freeze({ seconds: 3, share: 0.01 });
 /** `up` starts again after 2^32 ticks of 1/1024 s (450.08 runtime.c:196), 48.5 days. Across that, less is no restart. */
@@ -186,7 +186,8 @@ function passed(last: RunningTime, at: number): { readonly away: number; readonl
 function byRunningTime(last: RunningTime | undefined, up: number | undefined, at: number): Verdict {
   if (up === undefined || last === undefined) return 'unknown';
   const { away, slack, wraps } = passed(last, at);
-  if (wraps) return 'unknown';
+  // No time passes backwards: a clock set back by as long as the board had been on would hide its restart.
+  if (wraps || away < 0) return 'unknown';
   if (up < last.up + away - slack) return 'restarted';
   // On for no longer than Run was away: it may just as well have restarted right after the last look.
   return up > away + slack && up <= last.up + away + slack ? 'same' : 'unknown';

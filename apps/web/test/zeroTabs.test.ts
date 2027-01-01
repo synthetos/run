@@ -182,6 +182,16 @@ describe('a page opened new', () => {
     expect(await next.start()).toMatchObject(refused);
   });
 
+  it('asks for them after a restart also when the computer\'s clock was set back by as long as the board had been on', async () => {
+    const { board, kept } = await used(HOUR);
+    await power(board);
+    kept.set.by = -1000 * (kept.store.get(ID)?.look?.up as number);
+    await board.run(MINUTE);
+    const next = kept.tab();
+    await next.open();
+    expect(await next.start()).toMatchObject(DOUBT);
+  });
+
   it('a board that this browser never saw starts without a question', async () => {
     const board = await boardOn();
     const next = browser(board).tab();
