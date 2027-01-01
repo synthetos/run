@@ -95,7 +95,12 @@
 .bs-ports button[aria-pressed=true] { color:var(--blue); }
 .bs-ports button::after { content:"";height:12px;border-left:2px solid var(--muted); }
 .bs-ports .bs-switch { transform:scale(.8); }
-.bs-issue { margin-top:12px;color:var(--danger); }
+.bs-issue { flex:none; max-height:42%; overflow:auto; padding:8px 18px; color:var(--danger); font-size:14px; }
+.bs-portrait { display:grid;place-items:center;height:80px;margin:8px auto; }
+.bs-portrait img { width:100%;height:inherit;object-fit:contain; }
+.bs-panel .bs-match { display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap; font-size:13px; }
+.bs-match button { flex:none; }
+.bs-panel:has(.bs-issue) .bs-body { padding-bottom:8px; }
 .bs-issue button { display:flex;margin-top:8px; }
 
 .bs-flat[data-ports=true] .bs-drawing { width:min(92cqw,62cqh);margin-bottom:0; }
@@ -115,7 +120,14 @@
 .bs-ports button::after { display:none; }
 .bs-ports:has(:nth-child(6)) button { font-size:11px;padding:2px 0; }
 .bs-ports:has(:nth-child(6)) button span { max-width:100%; }
-.bs-panel .coolant-wiring:disabled { display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px; }
+.bs-panel .coolant-wiring { display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;min-width:0; }
+.bs-panel .coolant-wiring p { grid-column:1/-1; }
+.bs-panel .coolant-choice { position:relative; justify-content:center; min-height:44px; font-weight:600;
+  border:1px solid var(--rule);border-radius:6px;background:var(--paper); }
+.bs-panel .coolant-choice input { position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:inherit; }
+.bs-panel .coolant-choice:has(:checked) { background:var(--blue);color:var(--on-blue); }
+.bs-panel .coolant-choice:has(:focus-visible) { outline:2px solid var(--blue);outline-offset:2px; }
+.bs-panel .coolant-wiring:enabled .coolant-choice:hover { border-color:var(--blue); }
 .bs-panel .coolant-wiring:disabled .coolant-choice { color:var(--muted);cursor:default; }
 .bs-panel .coolant-wiring:disabled + button { min-height:40px; }
 .bs-flat { display:contents; }
@@ -146,13 +158,16 @@
   .bs-room button[data-place] b { font-size:11px; }
   .bs-room button[data-place] strong { font-size:20px; }
 }
+.bs-flat .bs-held { position:absolute;transform:translate(-50%,-50%);margin:0;pointer-events:none;z-index:2; }
+.bs-flat .bs-held.bs-motor { width:15cqh; }
+.bs-flat:has(.bs-held) button[data-flat-place] { border:2px dashed var(--blue); }
 .bs-flat button[data-over=true] { outline:3px solid var(--blue); }
 .bs-room button[data-refused=true] b { color:var(--danger); }
 .bs-room .bs-outline { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 5; }
 .bs-room[data-open=true] .bs-outline { stroke:var(--blue); }
 .bs-room .bs-outline[data-active=true] { fill:none;stroke-dasharray:none; }
 .bs-room button[data-place][data-free=true]:not(:hover) { border-color:transparent;background:transparent!important; }
-.bs-room button[data-over=true] b { visibility:hidden; }
+.bs-room button[data-over=true] b { color:var(--blue); }
 .bs-room .bs-target { font:600 20px var(--cond);color:var(--blue); }
 
 .bs-parts button[aria-pressed=true] { outline:2px solid var(--blue); }
@@ -176,7 +191,9 @@
   .bs-body:has(.bs-parts img) p { margin-top:4px; }
 }
 @media(max-width:760px) {
-  .bs-room .bs-target { left:8px;transform:none;font-size:15px; }
+  .bs-room .bs-target { left:auto;right:8px;transform:none;font-size:15px; }
+  .bs-room[data-drag=true] button[data-kind=switch] b { bottom:calc(100% + 7px); }
+  .bs-room[data-focus=true] button:is([data-kind=switch],[data-kind=probe],[data-kind=spindle]) b { bottom:calc(100% + 9px); }
   .bs-room button[data-kind=switch] b { font-size:10px;transform:translateX(-50%) scaleX(.86); }
 }
 
@@ -188,6 +205,18 @@
     min-height:0; height:clamp(118px,calc(100% - 200px),320px);
   }
   .bs-foot { flex:none; }
+  .bs-panel .bs-body { padding:6px 12px 20px; }
+  .bs-panel .bs-portrait { width:58px;height:38px;position:absolute;top:4px;right:52px;margin:0; }
+  .bs-body:has(.bs-portrait) { position:relative; }
+  .bs-panel .bs-issue { padding:4px 12px; }
+  .bs-panel .bs-issue button { margin-top:3px; }
+  .bs-panel:has(.bs-issue) .bs-body > p { font-size:13px; line-height:1.2; }
+  .bs-panel:has(.bs-issue) .bs-body .bs-picks button { min-height:36px; }
+  .bs-panel .coolant-wiring { margin:2px 0;gap:4px; }
+  .bs-panel .coolant-wiring legend { margin:0 0 3px; }
+  .bs-panel .coolant-wiring:disabled + button { min-height:36px; }
+  .bs-panel .coolant-choice { min-height:38px; }
+  .bs-panel .bs-body:has(.bs-portrait) :is(h3,p) { margin-block:5px 3px; }
   .bs-panel:has(.bs-parts) .bs-body { padding:6px 10px; }
   .bs-panel:has(.bs-parts) h2 { display:none; }
   .bs-panel:has(.bs-parts) p { margin:0; }

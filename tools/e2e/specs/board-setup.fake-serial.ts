@@ -2,7 +2,7 @@ import { connect as jobBoard, open, zigzag } from "./jobFlow.ts";
 import type { Page, Worker } from '@playwright/test';
 import { buttonContrast } from './buttonContrast.ts';
 import { test,expect } from './fixtures.ts';
-import { connect } from './boardSetup.ts';
+import { connect, useMesh } from './boardSetup.ts';
 
 // Run against apps/web/test/setupPreview.mjs until the Setup tab is live.
 test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
@@ -114,6 +114,8 @@ test('two homing ends offer one way out without a board write', async({page})=>{
   await panel.getByRole('button',{name:/Limit switch/}).click();
   await capture(page,'place');
   await panel.getByRole('button',{name:'X max',exact:true}).click();
+  await expect(panel.locator('.bs-picks').first().locator('[aria-pressed=true]')).toHaveCount(0);
+  await expect(panel.locator('.bs-write')).toHaveCount(0);
   await panel.getByRole('button',{name:'Homing',exact:true}).click();
   await expect(panel.getByRole('button',{name:'Stop homing at X min'})).toHaveCount(1);
   await expect(panel.locator('.bs-issue')).toContainText("X has a homing switch on both ends, so X can't be homed.");
@@ -201,16 +203,6 @@ for (const colorScheme of ['dark','light'] as const) test('Homing label contrast
 
 async function nextFrame(page:Page) {
   await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>done())));
-}
-
-async function useMesh(page:Page) {
-  await page.addInitScript(()=>{
-    const original=WebGL2RenderingContext.prototype.getParameter;
-    WebGL2RenderingContext.prototype.getParameter=function(key:number) {
-      if(key===this.RENDERER||key===0x9246) return 'Test GPU';
-      return original.call(this,key);
-    };
-  });
 }
 
 test('placing Motor 4 by drag uses the same draft as a press',async({page})=>{

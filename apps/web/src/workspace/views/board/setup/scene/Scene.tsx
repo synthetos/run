@@ -8,9 +8,10 @@ import { freePlaces, items, partners } from '../parts.ts';
 import { type StageProps } from '../Stage.tsx';
 import { Outline } from './Outline.tsx';
 import { portraits } from './portraits.ts';
+import { shapes } from './shapes.ts';
 import { watchDrag } from './drag.ts';
 import { assemble, type Drag } from './assembly.ts';
-import { floor, nearest, room, setupView, type Kind, type Place } from './places.ts';
+import { dragView, floor, nearest, room, setupView, type Kind, type Place } from './places.ts';
 
 function inputKind(id: string) {
   return id === 'switch' || id === 'probe' ? id : 'motor';
@@ -30,18 +31,26 @@ export function Scene(props: StageProps & { ready: () => void; fail: () => void 
   const [drag, setDrag] = useState<Drag>();
   const parts = connected(props);
   const focus = parts.find((p) => p.item.id === id)?.item;
-  const view = setupView(size.width, size.height, drag ? undefined : focus);
+  const view = drag ? dragView(size.width, size.height, drag.kind) : setupView(size.width, size.height, focus);
   const kind = drag?.kind ?? inputKind(id);
   const free = freePlaces(board, values, kind);
   const move = useRef(handle);
   move.current = handle;
   function handle(k: Kind, x: number, y: number, drop: boolean) {
     const rect = canvas.current!.getBoundingClientRect();
-    const at = room(setupView(rect.width, rect.height), x - rect.left, y - rect.top);
+    const projection = dragView(rect.width, rect.height, k);
+    const pixel = [x - rect.left, y - rect.top] as const;
+    const point = room(projection, ...pixel);
     const inside = canvas.current!.parentElement!.contains(document.elementFromPoint(x, y));
-    const over = inside ? nearest(k, freePlaces(board, values, k), at) : undefined;
-    if (!drop) setDrag({ kind: k, at, over });
-    else if (over) place(k, over.id);
+    const over = inside ? nearest(k, freePlaces(board, values, k), point) : undefined;
+    if (drop) {
+      if (over) place(k, over.id);
+      return;
+    }
+    // Hit test on the table, but centre the raised part on the same screen pixel.
+    const half = shapes[k].height * shapes[k].scale / 2;
+    const [u, h, z] = room(projection, ...pixel, 18 + half);
+    setDrag({ kind: k, at: [u, h - half, z], over });
   }
   useEffect(
     () =>

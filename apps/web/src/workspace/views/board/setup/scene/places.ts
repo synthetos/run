@@ -20,6 +20,13 @@ export function setupView(width: number, height: number, focus?: Place): View {
   };
 }
 
+// Frame the input row on a phone so each name sits over its own drop target.
+export function dragView(width:number, height:number, kind:Kind): View {
+  const view = setupView(width,height);
+  if (width >= 480 || (kind !== 'switch' && kind !== 'probe')) return view;
+  return {...view, zoom:185/145, middle:-31, center:-15};
+}
+
 // Inverse projection at the table where the targets are drawn.
 export function room(view: View, x: number, y: number, h = floor): Point {
   const l = lens(view);

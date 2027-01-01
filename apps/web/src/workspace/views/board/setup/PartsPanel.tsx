@@ -33,7 +33,7 @@ export function PartsPanel({editor,choose,icons,picking}: {picking?:boolean;icon
     </button>;
   return <>
     <h2>{n?'Your machine':'Add a part'}</h2>
-    {n>0 && <p>Press a part on the board to change it.</p>}
+    <p>{n ? 'Press a part on the board to change it.' : 'Drag it onto the board, or press it.'}</p>
     <div class="bs-parts">
       {add('motor','Stepper motor',(n===board.motors.length?'All':n+' of')+' '+board.motors.length+' in use', !freeSlot(editor,'motor'))}
       {board.inputs.length>0 && add('switch','Limit switch',count?count+' in use':'None yet',!freeSlot(editor,'switch'))}

@@ -29,16 +29,7 @@ export function Outline({
       .map(([u, z]) => project(view, [u!, h, z!]).join(','))
       .join(' ');
   }
-  // Frame the snapped motor from the front of its base to its back edge at the lid.
-  const raised = active && kind === 'motor' ? 16 : 0;
-  const outline = [
-    [x - r, d - r, raised],
-    [x + r, d - r, raised],
-    [x + r, d + r, 0],
-    [x - r, d + r, 0],
-  ]
-    .map(([u, z, h]) => project(view, [u!, floor + h!, z!]).join(','))
-    .join(' ');
+  const outline = square([x - r, x + r], floor, d - r, d + r);
   const pins = connectorPins(picture, item);
   const first = pins[0]?.at;
   const last = pins.at(-1)?.at;

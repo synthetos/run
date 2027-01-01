@@ -45,6 +45,14 @@ function Problems({editor}: {editor:Editor}) {
   })}</div>;
 }
 
+function Portrait({part,icons}: {part:Part|undefined;icons:Partial<Record<Part['kind'],string>>}) {
+  if (!part || part.kind==='motor') return null;
+  const src = icons[part.kind];
+  return <div class="bs-portrait" aria-hidden="true">
+    {src ? <img src={src} alt="" draggable={false}/> : <span class={'bs-'+part.kind}/>}
+  </div>;
+}
+
 function motorOf(part?:Part) {
   return part?.kind==='motor' ? part.item : undefined;
 }
@@ -97,6 +105,7 @@ function Setup({editor}: {editor:Editor}) {
     <aside class="bs-panel">
       <div class="bs-body" key={id}>
         {!parts && <h2>{heading(id,selected)}<button type="button" aria-label="Close" onClick={close}>×</button></h2>}
+        <Portrait part={selected} icons={icons}/>
         {motor && <MotorPanel {...{editor,motor,close}}/>}
         {selected?.kind==='switch' && <SwitchPanel editor={editor} input={selected.item} close={close}
           fresh={values[selected.item.key]===board.modes.off}/>}
@@ -105,8 +114,8 @@ function Setup({editor}: {editor:Editor}) {
         {selected?.kind==='coolant' && <section data-pin-card={coolantPinRef()}><CoolantPanel/></section>}
         {(id==='switch'||id==='probe') && <PlacePanel editor={editor} kind={id} choose={i=>id==='probe'?moveProbe(i):select(i.id)}/>}
         {parts && <PartsPanel picking={id==='motor'} icons={icons} editor={editor} choose={chooseKind}/>}
-        <Problems editor={editor}/>
       </div>
+      <Problems editor={editor}/>
       <SetupFoot view={editor.view} dragging={dragging} inlineIssues/>
     </aside>
   </div>;

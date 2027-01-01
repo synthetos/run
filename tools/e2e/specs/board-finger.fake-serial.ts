@@ -43,6 +43,11 @@ for(const mesh of [false,true]) for(const width of [1280,390]){
       await touch('touchMove',{x:from.x,y:from.y-15});
       await touch('touchMove',to);
       await expect(target).toHaveAttribute('data-over','true');
+      if(!mesh) {
+        const held=await centre(stage.locator('.bs-held'));
+        expect(Math.abs(held.x-to.x)).toBeLessThan(2);
+        expect(Math.abs(held.y-to.y)).toBeLessThan(2);
+      }
     };
     await begin();
     await page.evaluate(()=>{
