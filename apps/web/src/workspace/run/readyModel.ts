@@ -13,7 +13,7 @@ import type { Mark, TickPart } from './runCopy.ts';
 import type { ToolIn } from './toolIn.ts';
 import { zeroTooHighText } from './zeroTooHigh.ts';
 
-export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
+export type ReadyItemId = 'cut' | 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
 
 /** What an item's button does. Block actions reuse the Position panel's (ControlBlockCard.ts). */
 export type ReadyActionId = BlockActionId | 'recheck' | 'connect' | 'verify' | 'home' | 'machine-zero' | 'analyze' | 'tools' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
@@ -36,6 +36,7 @@ export type TravelAsk =
   | { readonly kind: 'unchecked'; readonly why: string; readonly text: string };
 
 export interface ReadyInput {
+  readonly stockWarning?: string | null;
   readonly connected: boolean;
   /** The worker's jobs switch (bench and staging). */
   readonly jobsOn: boolean;
@@ -128,6 +129,16 @@ function fileItem(input: ReadyInput): ReadyItem {
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
 }
 
+/** `zeroRows`: what the list says of the zero. One Go to Zero is enough. */
+function cutItem(input: ReadyInput, zeroRows: readonly ReadyItem[]): ReadyItem[] {
+  if (!input.stockWarning) return [];
+  const leadsToZero = zeroRows.some(row => row.actions.includes(GO_TO_ZERO));
+  return [{
+    id: 'cut', label: 'Cut', mark: 'needs', summary: input.stockWarning.replace(/^The cut goes /, 'Goes '),
+    actions: leadsToZero ? [] : [GO_TO_ZERO],
+  }];
+}
+
 function zeroItem(input: ReadyInput): ReadyItem[] {
   const z = input.zero;
   if (z === null) return [{ id: 'zero', label: 'Work zero', mark: 'needs', summary: 'Compared when you connect.', actions: [] }];
@@ -217,9 +228,12 @@ function tickParts(input: ReadyInput): TickPart[] {
  */
 function fileItems(input: ReadyInput): { readonly first: ReadyItem[]; readonly zero: ReadyItem[] } {
   const { zeroAgain, check } = input;
-  if (!zeroAgain) return { first: [fileItem(input), travelItem(input)], zero: zeroItem(input) };
+  if (!zeroAgain) {
+    const rows = zeroItem(input);
+    return { first: [fileItem(input), travelItem(input)], zero: [...rows, ...cutItem(input, rows)] };
+  }
   const again: ReadyItem = { id: 'zero', label: 'Work zero', mark: 'blocked', summary: zeroAgain, actions: [GO_TO_ZERO] };
-  return { first: check.state === 'blocked' && check.lowerZero ? [again] : [again, fileItem(input)], zero: [] };
+  return { first: check.state === 'blocked' && check.lowerZero ? [again] : [again, fileItem(input)], zero: cutItem(input, [again]) };
 }
 
 /** The list and what Start needs, from what the page knows now. */

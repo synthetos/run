@@ -304,3 +304,12 @@ it('a file with no single zero: "Can’t compare." stays, on a machine without s
     expect(model.tick).toEqual(['workZero']);
   }
 });
+
+it('puts an overhanging cut on the Run list without adding a Start condition', () => {
+  const model = readyModel({ ...READY, stockWarning: 'The cut goes 2 mm past the left edge.' });
+  expect(model.items.find(row => row.id === 'cut')).toMatchObject({
+    label: 'Cut', mark: 'needs', summary: 'Goes 2 mm past the left edge.', actions: [{ id: 'place', label: 'Go to Zero' }],
+  });
+  expect(model.blocked).toBe(false);
+  expect(model.tick).toEqual([]);
+});

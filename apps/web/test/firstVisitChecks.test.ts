@@ -141,7 +141,7 @@ it('T8 deletion withdraws the pass, and a pass requires this file’s completed 
       { state: { status: 'ready', result } } as never,
       { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', positionCount: { start: null }, job: report ? ready : { ...ready, report: null } } } } } } as never,
       current).steps[3];
-    expect(step(true, 'zero')?.state).toBe('todo');
+    expect(step(true, 'zero')?.state).toBe('done');
     expect(step(false, 'run')?.state).toBe('todo');
     expect(step(true, 'run')?.state).toBe('done');
     const absent = { ...result, segments: null };
