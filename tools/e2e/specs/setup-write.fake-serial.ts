@@ -12,6 +12,19 @@ async function values(worker:Worker) {
   });
 }
 
+async function proof(page:Page,state:string) {
+  const dir = process.env['SETUP_WRITE_PROOF'];
+  if (!dir) return;
+  for (const [width,height] of [[390,844],[1280,800]] as const) {
+    await page.setViewportSize({width,height});
+    for (const colorScheme of ['light','dark'] as const) {
+      await page.emulateMedia({colorScheme});
+      await page.evaluate(()=>document.fonts.ready.then(()=>true));
+      await page.screenshot({animations:'disabled',path:dir+'/'+state+'-'+width+'-'+colorScheme+'.png'});
+    }
+  }
+}
+
 async function confirm(page:Page) {
   await page.locator('[data-action=apply-settings]').click();
   const dialog = page.locator('[data-dialog=apply-confirm]');
@@ -43,11 +56,13 @@ async function review(page:Page) {
 test('three drafts, confirmed backup and write, verified read-back, confirmed revert',async({page})=>{
   test.setTimeout(90_000);
   const {worker,before} = await review(page);
+  await proof(page,'review');
   const download = page.waitForEvent('download');
   await confirm(page);
   await download;
   await expect(page.locator('[data-apply=done]')).toBeVisible({timeout:20_000});
   await expect(page.locator('[data-step-status=verified]')).toHaveCount(3);
+  await proof(page,'done');
   expect(await values(worker)).toEqual([8,8,8]);
   await page.locator('[data-action=revert-settings]').click();
   await expect(page.locator('[data-source=stored]')).toHaveCount(3);
