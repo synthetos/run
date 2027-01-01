@@ -34,7 +34,12 @@ async function atBreakpoint(page: Page): Promise<Worker> {
   return worker;
 }
 
-const spindleOff = (page: Page) => page.locator('[data-output-off]:visible').first().click();
+/** In Advanced the spindle has a tab of its own beside the picture. */
+async function spindleOff(page: Page): Promise<void> {
+  const tab = page.getByRole('tab', { name: 'Spindle', exact: true });
+  if (await tab.isVisible()) await tab.click();
+  await page.getByRole('button', { name: 'Off', exact: true }).click();
+}
 
 /** At every size: the heading, the tile and the button are whole, and nothing of the card is cut. */
 async function everySize(page: Page, name: string): Promise<void> {
@@ -104,11 +109,13 @@ test('switched off and on again: one press, one M3 with its speed, then the next
 test('the button takes no press in its first second', async ({ page }) => {
   test.setTimeout(90_000);
   const worker = await atBreakpoint(page);
+  await page.getByRole('button', { name: 'Simple', exact: true }).click();
   const early = pressAsDrawn(page);
   await spindleOff(page);
   expect(await early).toBe(5);
   expect(await phase(worker)).toBe('breakpoint');
   expect((await sent(worker)).filter((x) => /^M3\b/.test(x))).toEqual(['M3 S16000']);
+  await everySize(page, 'simple-off');
 });
 
 test('on another step the card beside it has the same button', async ({ page }) => {

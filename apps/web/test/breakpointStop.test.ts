@@ -31,7 +31,7 @@ describe('what the card and the strip say', () => {
     ['switched off, and the file starts it', { spe: 0 }, { restartsSpindle: true }, 'Paused', '|Spindle|Off|'],
     ['switched off, the speed not known', { spe: 0 }, { speed: null }, 'Paused', '|Spindle|Off|'],
     ['off in the file', { spe: 0 }, undefined, 'Paused', '|Spindle|Off|'],
-  ] as const)('%s', (_, live, off, title, tile) => {
+  ] as const)('%s', (...[, live, off, title, tile]) => {
     const s = shown(live, at(off));
     expect(stripStatus(view(s), null)).toMatchObject({ title, tone: 'hold', text: null });
     const { model } = liveModel(s);
