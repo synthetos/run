@@ -40,7 +40,7 @@ export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generat
   const { units, distance, plane, arcDistance } = candidateUnits(ctx, { has });
   const { isArcMove, axisWords, action, explicitMotion, g53, motionMode, toolSet, arcWords, isLinearMove, toolCancel, wcs } = candidateMotion(ctx, { codes: first, has, words, params });
   checkAxisActions(ctx, { codes: first, units, distance, plane, isArcMove, findings, params, axisWords, action, explicitMotion, g53, motionMode });
-  checkAxisModeConflicts({ g53, action, distance, findings, axisWords, toolSet, motionMode });
+  checkAxisModeConflicts(ctx, { g53, action, distance, findings, axisWords, toolSet, motionMode });
   checkArcParameters(ctx, { arcWords, isArcMove, findings, params, action });
   const { feed } = deriveFeed(ctx, { F, isArcMove, isLinearMove, motionMode, findings });
   checkMoveModes(ctx, { isLinearMove, axisWords, findings, isArcMove });

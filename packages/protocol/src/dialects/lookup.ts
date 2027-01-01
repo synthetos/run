@@ -11,6 +11,11 @@ import { TINYG_EN } from './tinygEn.ts';
 import type { ClassifiedLine, Footer } from '../types.ts';
 import type { Dialect, DialectFlow, DialectId, MachineClass, StatusClass, StopSequence } from './types.ts';
 
+export function namedReturn(job: NonNullable<Dialect['gcode']['job']>, build: number | undefined): boolean {
+  return job.storedReturn !== 'all' && build !== undefined && Number.isFinite(build)
+    && Math.round(build * 100) >= Math.round(job.storedReturn.namedFrom * 100);
+}
+
 /** Every dialect that has data, in classification-table order. */
 export const DIALECTS: readonly Dialect[] = Object.freeze([TINYG_EN, TINYG_440, TINYG_449_STOCK, G2CORE_EDGE]);
 

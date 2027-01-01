@@ -3,11 +3,12 @@
  * §4.7 step 4): a GRBL homing or unlock line names GRBL and the fix; the line stays a block, never stripped.
  */
 import { describe, expect, it } from 'vitest';
-import { controllerLineMessage } from '../src/sanitize/controllerLine.ts';
+import { controllerLineMessage as messageFor } from '../src/sanitize/controllerLine.ts';
 import { TINYG_EN } from '@synthetos/protocol';
 import { run } from './sanitizeHelpers.ts';
 
 const EN = TINYG_EN;
+const controllerLineMessage = (code: string) => messageFor(code, 'TinyG');
 
 describe('controller command lines', () => {
   it('an Estlcam/GRBL file ending in $HZ is blocked at that line, with what it is and what to do', () => {

@@ -1,3 +1,5 @@
+import type { GcodeRule } from '@synthetos/protocol';
+
 /** Display text only: H35 and the dialect's mid-file rule still decide whether a file is blocked. */
 export function programEndBlockText(line: number): string {
   return `Program end (M2/M30) at line ${line}, but the file continues after it. A queued program end can clear an alarm on this firmware and let later lines run, so Run will not send this file. Fix: remove the extra M2/M30 (often from joining files), or split the file.`;
@@ -5,17 +7,16 @@ export function programEndBlockText(line: number): string {
 
 /** Keep the specific offending value from the checker, followed by an actionable repair. */
 export const BLOCK_FIXES: Readonly<Record<string, string>> = {
+  m100: 'Remove M100; change board settings through Board instead.',
   'read-only-dialect': 'Use firmware that Run supports for sending jobs.',
   'control-byte': 'Remove the control byte and export the file as plain-text G-code.',
   'unclosed-comment': 'Close the comment with a right parenthesis, or remove it.',
-  'text-after-comment': 'Move the commands after the comment onto a separate line.',
   'first-character': 'Remove the controller command, or export the file with a post-processor for this controller.',
   'realtime-character': 'Remove the realtime command from the file; use Run’s controls instead.',
   'non-ascii': 'Replace the non-ASCII character with plain ASCII text.',
   'invalid-character': 'Correct or remove the invalid character in your source file.',
   malformed: 'Correct the syntax or arc geometry, then export the file again.',
   'parse-error': 'Correct the G-code syntax, then open the corrected file.',
-  m100: 'Remove M100; change board settings through Board instead.',
   probe: 'Remove the probing operation from this file and use the supported probing controls.',
   'unsupported-code': 'Export using a postprocessor for this firmware, or replace the unsupported command.',
   'unsupported-word': 'Remove the unsupported word or put the unsupported combined move on its own line.',
@@ -37,13 +38,6 @@ export const BLOCK_FIXES: Readonly<Record<string, string>> = {
   'split-impossible': 'Export shorter moves in CAM or correct the stated move parameters.',
   'too-long': 'Shorten the line or export shorter moves so each numbered line fits the controller.',
   'end-state': 'End the file with M5 and M9 before its final M2/M30; remove any output-on commands from that last line.',
-  'g18-arc': 'Export the XZ arc as short straight moves for this firmware.',
-  'g28-g30-g20-g91': 'Replace this return move with explicit moves in a supported units and distance mode.',
-  'g28.4': 'Remove G28.4; establish the machine position through the supported homing controls.',
-  'e-word': 'Remove E words or export with a postprocessor for this controller.',
-  'e088-queued-per-line': 'Put queued commands on separate lines, with at most three queued commands plus motion per line.',
-  g93: 'Export with G94 feed per minute instead of G93 inverse-time feed.',
-  'm201.3': 'Remove M201.3 and configure acceleration smoothness (jerk) through Board before the job.',
   'barrier-mismatch': 'Recheck the file with the current optional-stop and firmware settings.',
   'out-of-bounds': 'Correct the job placement, stock zero or toolpath so the move stays inside travel.',
   'arc-out-of-bounds': 'Correct the arc or job placement so its entire path stays inside travel.',
@@ -51,17 +45,11 @@ export const BLOCK_FIXES: Readonly<Record<string, string>> = {
 };
 
 const EXPLANATIONS: Readonly<Record<string, string>> = {
+  'm100': 'M100 runs controller commands inside the file, which Run cannot safely allow in a job',
   'unclosed-comment': 'An opening parenthesis has no closing parenthesis, so the controller would ignore the rest of this line',
-  'text-after-comment': 'Commands follow a comment on this line, but this firmware ignores them',
   'negative-feed': 'The feed rate is negative, which the controller rejects',
   'negative-speed': 'The spindle speed is negative, which the controller rejects',
   'arc-ambiguous': 'Number rounding could make this arc take an unintended path on this firmware',
-  'm201.3': 'M201.3 changes acceleration smoothness as the file is read, before earlier queued moves finish',
-  'g93': 'Run cannot verify the requested speed with G93 inverse-time feed on this firmware',
-  'e088-queued-per-line': 'This line queues too many controller actions at once and can shut the controller down',
-  'g28.4': 'G28.4 changes the recorded machine position without homing, so later moves could go to the wrong place',
-  'e-word': 'E is read as part of a number rather than as an axis or command on this firmware',
-  'm100': 'M100 runs controller commands inside the file, which Run cannot safely allow in a job',
   'probe': 'This file includes probing, which Run cannot safely stream as an ordinary job',
 };
 
@@ -69,14 +57,15 @@ const EXPLANATIONS: Readonly<Record<string, string>> = {
 // an instruction at a sentence/clause boundary, not a verb inside an explanation.
 const HAS_REPAIR = /(?:^|[.;:]\s+)(?:Fix:|(?:remove|export|set|use|write|move|check|read|correct|replace|add|close|separate|resolve|reopen|recheck|shorten|split|reduce|increase|choose|put)\b)/i;
 
-export function blockFindingText(rule: string, detail: string, line: number): string {
+export function blockFindingText(rule: string, detail: string, line: number, rules?: readonly GcodeRule[]): string {
+  const local = rules?.find(entry => entry.id === rule);
   if (rule === 'mid-file-program-end') return programEndBlockText(line);
   // Engineering references remain in the source and Advanced rule details, not the repair sentence.
   const hasRepair = HAS_REPAIR.test(detail);
-  const plain = (hasRepair ? detail : EXPLANATIONS[rule] ?? detail).replace(/\s*\((?:H\d|E\d|NIST|PN §)[^)]*\)/g, '').replace(/; accept C22 to add M5 and M9/g, '').replace(/[.;\s]+$/, '');
+  const plain = (hasRepair ? detail : local?.explanation ?? EXPLANATIONS[rule] ?? detail).replace(/\s*\((?:H\d|E\d|NIST|PN §)[^)]*\)/g, '').replace(/; accept C22 to add M5 and M9/g, '').replace(/[.;\s]+$/, '');
   const sentence = plain.charAt(0).toUpperCase() + plain.slice(1);
   if (hasRepair) return `${sentence}.`;
-  return `${sentence}. Fix: ${BLOCK_FIXES[rule] ?? 'Correct this line in the source file and check it again before running.'}`;
+  return `${sentence}. Fix: ${local?.fix ?? BLOCK_FIXES[rule] ?? 'Correct this line in the source file and check it again before running.'}`;
 }
 
 /** A sentence continuation for callers supplying their own context and next action.
