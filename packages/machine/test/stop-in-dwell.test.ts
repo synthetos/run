@@ -28,7 +28,13 @@ async function dwelling(fb: number, body: readonly string[]): Promise<Harness> {
   return h;
 }
 
-/** Loses the next `n` hold bytes. `held`: whether the board held when the `%` went out; M5 comes only after that. */
+/** At speed 0 with a hold, or with nothing left to run. */
+function still(h: Harness): boolean {
+  const d = h.device.snapshot();
+  return d.velocity === 0 && (d.hold !== 0 || d.cycleState === 'off');
+}
+
+/** Loses the next `n` hold bytes. `held`: whether the board was still when the first `%`, M5 or M9 went out. */
 function watch(h: Harness, n: number): { lost: number; held: boolean | null } {
   const seen: { lost: number; held: boolean | null } = { lost: 0, held: null };
   const send = h.endpoint.hostWrite.bind(h.endpoint);
@@ -38,8 +44,7 @@ function watch(h: Harness, n: number): { lost: number; held: boolean | null } {
       return;
     }
     const text = new TextDecoder().decode(bytes);
-    if (text === '%') seen.held ??= h.device.snapshot().hold !== 0 && h.device.snapshot().velocity === 0;
-    if (/^(M5|M9)/.test(text)) expect(seen.held).toBe(true);
+    if (/^(%|M5|M9)/.test(text)) seen.held ??= still(h);
     send(bytes);
   };
   return seen;
@@ -90,6 +95,20 @@ describe.each(BUILDS)('on %d', (fb) => {
     expect(h.session.snapshot.fault?.cause).toBe('stopNotConfirmed');
     expect(writes(h).slice(mark).filter((w) => /^(M5|M9|%)/.test(w))).toEqual([]);
   });
+});
+
+it.each([0, 1, Infinity])('the last dwell is over and the board rests, its wait still runs; %d lost: stopped, no fault, nothing left held', async (lost) => {
+  const h = await dwelling(450.09, ['M3 S500', 'G4 P2']);
+  // The M30 behind the dwell has turned the spindle off.
+  const over = (): boolean => h.device.snapshot().spindle === 'off' && h.device.snapshot().cycleState === 'off';
+  expect(await runUntil(h, over, 5000)).toBe(true);
+  expect(h.session.state.dwellWait).not.toBeNull();
+  const seen = watch(h, lost);
+  expect(await stop(h)).toBeLessThan(3000);
+  await h.run(6000);
+  expect(seen.held).toBe(true);
+  expect(h.session.snapshot.fault).toBeNull();
+  expect(h.device.snapshot()).toMatchObject({ velocity: 0, hold: 0, spindle: 'off' });
 });
 
 it('a board that takes no `!` in a dwell holds at the first move after it, with the one that came again', async () => {
