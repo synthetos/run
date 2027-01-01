@@ -115,6 +115,12 @@ review. But both run from the same PR: do not rely on the check alone. With
 a second maintainer, Code Owner review of `.github/` and `tools/gates/` is
 what stops it.
 
+The check skips drafts (owner, 2027-01-01). GitHub does not merge a draft, and
+its review record is written only after the review. Marking the PR ready runs
+the check in full. GitHub counts a skipped check as passed, so after marking a
+PR ready wait for that run before merging. `safety-review-job` fixes the
+workflow from `on:` to the job's `steps:`, and this is the only condition in it.
+
 ### Safety-path PRs under D40: the recorded independent review
 
 GitHub cannot require a different number of approvals for different paths,

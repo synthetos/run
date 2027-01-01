@@ -328,7 +328,7 @@ export function w29(): string {
   return 'NO TAB CONTROLS THIS MACHINE — the controlling tab closed or crashed. The machine may still be moving and the spindle may still be running. Use your E-stop.';
 }
 
-export { STOP_TEXT, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6CutJobStrip, w6ReloadBody, w6ReloadLater, w6ReloadQuestion, w6ReloadVerify, w6SpindleOn } from './stopText.ts';
+export { STOP_TEXT, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6CutJobStrip, w6NotVerified, w6ReloadBody, w6ReloadLater, w6ReloadQuestion, w6ReloadVerify, w6SpindleOn } from './stopText.ts';
 
 /** W30: state band during a hold, every TinyG dialect. */
 export function w30(): string {

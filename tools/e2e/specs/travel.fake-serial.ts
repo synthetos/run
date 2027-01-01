@@ -56,6 +56,49 @@ test('a file past the X travel on a board not homed: Start asks it as one questi
   await expect(page.locator('[role="alertdialog"]').filter({ visible: true })).toHaveCount(0);
 });
 
+test('once the zero is set here and there is no plan to compare it with, no button leads: Cancel keeps the focus, and Enter starts nothing (WK-3)', async ({ page }) => {
+  const worker = await connect(page);
+  await open(page, 'G21 G90\nG1 X200 F600\nM30\n', 'past-x.nc');
+  await page.locator('[data-job-step="zero"]').click();
+  await page.getByRole('button', { name: 'Set X, Y and Z work zero here', exact: true }).click();
+  await expect.poll(async () => (await session(worker)) as unknown).toMatchObject({ motion: null, notices: { workZeros: { 1: { x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) } } } });
+  await page.locator('[data-job-step="run"]').click();
+  await expect(page.locator('[data-ready-item="travel"]')).toHaveAttribute('data-mark', 'needs', { timeout: 15_000 });
+  await page.locator('[data-job="confirm-start-box"]').check();
+  await page.locator('[data-action="start-job"]').click();
+  const modal = page.locator('[data-safety="C41"]');
+  await expect(modal.locator('.motion-confirm-actions button')).toHaveText(['Cancel', 'Start anyway']);
+  await expect(modal.locator('button.primary')).toHaveCount(0);
+  await expect(modal).not.toContainText('where you planned it');
+  await expect(modal.locator('[data-action="travel-cancel"]')).toBeFocused();
+  await shots(page, 'no-lead');
+  await modal.locator('[data-action="travel-cancel"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(modal).toHaveCount(0);
+  expect(await phase(worker)).toBe('ready');
+});
+
+test('an axis that can be homed, and no plan to compare the zero with: Home X leads, and Cancel keeps the focus (WK-3)', async ({ page }) => {
+  const worker = await connect(page, { eeprom: { __layout: 10003, xsx: 1, xsv: 1500 } });
+  // Home is offered once the board's settings are read.
+  await page.getByRole('tab', { name: 'Home', exact: true }).click();
+  await expect(page.locator('.sec-home button', { hasText: /^Home all$/ })).toBeEnabled({ timeout: 15_000 });
+  await open(page, 'G21 G90\nG1 X200 F600\nM30\n', 'past-x.nc');
+  await page.locator('[data-job="confirm-start-box"]').check();
+  await page.locator('[data-action="start-job"]').click();
+  const modal = page.locator('[data-safety="C41"]');
+  // The main button stands on the right, as in the other cases.
+  await expect(modal.locator('.motion-confirm-actions button')).toHaveText(['Cancel', 'Start anyway', 'Home X']);
+  await expect(modal.locator('button.primary')).toHaveText('Home X');
+  await expect(modal).not.toContainText('where you planned it');
+  await expect(modal.locator('[data-action="travel-cancel"]')).toBeFocused();
+  await shots(page, 'home-lead');
+  await modal.locator('[data-action="travel-home"]').click();
+  // Home asks its own question, as everywhere; nothing moves before it is answered.
+  await expect(page.locator('[data-safety="C4"]').first()).toBeVisible();
+  expect((await session(worker)).base).toBe('IDLE_UNHOMED');
+});
+
 test('a jog after the file was opened: Start asks with the travel as it is now, and Start anyway starts the job (SR-1)', async ({ page }) => {
   const worker = await connect(page);
   await open(page, 'G21 G90\nG1 Y5 F600\nG1 X5\nM30\n', 'after-jog.nc');

@@ -11,6 +11,7 @@ import type { BlockActionId, ControlBlock } from '../controlBlock.ts';
 import type { MissingTool } from '../views/check/verdict.ts';
 import type { Mark, TickPart } from './runCopy.ts';
 import type { ToolIn } from './toolIn.ts';
+import type { ZeroLead } from './zeroLead.ts';
 import { zeroTooHighText } from './zeroTooHigh.ts';
 
 export type ReadyItemId = 'cut' | 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
@@ -32,7 +33,7 @@ export interface ReadyItem {
 
 /** A move past the travel of an axis that is not homed (C41), or a travel that could not be checked (C40). */
 export type TravelAsk =
-  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; /** Only another work zero can help (travelHelp.ts). */ readonly toZero?: boolean; readonly zeroFirst?: boolean; /** The file's system, when the board is in another: it comes before the zero. */ readonly select?: string | null }
+  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; /** Only another work zero can help (travelHelp.ts). */ readonly toZero?: boolean } & Partial<ZeroLead>
   | { readonly kind: 'unchecked'; readonly why: string; readonly text: string };
 
 export interface ReadyInput {

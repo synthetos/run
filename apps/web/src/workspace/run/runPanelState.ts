@@ -3,7 +3,7 @@ import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
 import { blockedZero } from '../blockedZero.ts';
 import { boardZeroCheck } from '../boardZeroCheck.ts';
-import { systemToSelect, zeroedHere } from '../cutZero.ts';
+import { zeroedHere } from '../cutZero.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
@@ -26,6 +26,7 @@ import { setUpWithoutSwitches } from '../setupHoming.ts';
 import { toolIn } from './toolIn.ts';
 import { travelHelp, type TravelHelp } from './travelHelp.ts';
 import { systemAtLine } from './lineSystem.ts';
+import { zeroLead } from './zeroLead.ts';
 import { zeroTooHigh } from './zeroTooHigh.ts';
 import { missingCutter } from '../views/check/verdict.ts';
 import { runTools } from './reviewedRun.ts';
@@ -46,12 +47,14 @@ function speedRange(session: Session): string {
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
-function travelAskOf({ view, job, s, result }: Session, help: (axis: string) => TravelHelp, zeroFirst: boolean): TravelAsk | null {
+function travelAskOf({ view, job, s, result }: Session, help: (axis: string) => TravelHelp, zero: ReturnType<typeof position>['zero']): TravelAsk | null {
   const f = job?.report?.travel?.confirm ?? null;
   if (f === null) return null;
   if (f.kind === 'outside' && f.past !== undefined && f.line !== null) {
     const p = f.past;
-    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, ...help(p.axis), zeroFirst, select: systemToSelect(s, result?.cutSystems) };
+    const cure = help(p.axis);
+    const lead = zero === null ? {} : zeroLead(s, result?.cutSystems, { zero, homeable: cure.homeable });
+    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, ...cure, ...lead };
   }
   return { kind: 'unchecked', why: f.text, text: f.text };
 }
@@ -246,7 +249,8 @@ function boardHolds({ s }: Session) {
 
 function checklist(session: Session, facts: Facts) {
   const { ui, state } = session;
-  const { block, wait, canHome, canSetZero, report, help, zero, firstMismatch, mismatches } = facts;
+  const { block, wait, canHome, canSetZero, report, help, firstMismatch, mismatches } = facts;
+  const where = position(session, facts);
   const input: ReadyInput = {
     connected: ui.connected,
     jobsOn: ui.enabled,
@@ -255,14 +259,14 @@ function checklist(session: Session, facts: Facts) {
     fileName: state.fileName,
     check: fileCheck(session, facts),
     stockWarning: state.status === 'ready' ? stockWarning(plannedJob(activeJob.value)) : null,
-    ...position(session, facts),
+    ...where,
     zeroAgain: zeroAgain(ui, session.result)?.text ?? null,
     canHome,
     noSwitches: setUpWithoutSwitches(),
     canSetZero,
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
-    // leads with setting it (owner, 2026-11-09), Start anyway comes after.
-    travel: report === null ? null : (travelAskOf(session, help, zero.state !== 'match') ?? { kind: 'fits' }),
+    // leads with setting it (owner, 2026-11-09), Start anyway comes after (zeroLead.ts).
+    travel: report === null ? null : (travelAskOf(session, help, where.zero) ?? { kind: 'fits' }),
     ...boardHolds(session),
     feeds: advisorSummary.value,
     unknownTool: session.result && missingCutter(session.result),

@@ -210,6 +210,38 @@ describe('safety-review-job', () => {
   });
 });
 
+describe('safety-review-job and drafts', () => {
+  it('skips drafts with one exact condition, and starts again when a draft is marked ready', () => {
+    const condition = '    if: github.event.pull_request.draft == false\n';
+    expect(REVIEW.split(condition)).toHaveLength(2);
+    expect(REVIEW).toContain('    types: [opened, synchronize, reopened, edited, ready_for_review]\n');
+    expect(rules(REVIEW, 'safety-review.yml')).toEqual([]);
+    expect(rules(mutate(REVIEW, condition, ''), 'safety-review.yml')).toEqual([]);
+    const step = '      - name: Check the review record and the approvals of reviewers with write access\n';
+    const variants: Record<string, string> = {
+      draftsOnly: mutate(REVIEW, condition, '    if: github.event.pull_request.draft == true\n'),
+      wider: mutate(REVIEW, condition, "    if: github.event.pull_request.draft == false && github.actor != 'x'\n"),
+      never: mutate(REVIEW, condition, '    if: false\n'),
+      block: mutate(REVIEW, condition, '    if: >-\n      github.event.pull_request.draft == false\n'),
+      onAStep: mutate(REVIEW, step, `${step}        if: github.event.pull_request.draft == false\n`),
+      twice: mutate(REVIEW, condition, condition + condition),
+      withoutReady: mutate(REVIEW, ', ready_for_review]', ']'),
+      // YAML joins a deeper line to the one before it: the condition would never hold.
+      continued: mutate(REVIEW, condition, `${condition}      && false\n`),
+      readyOnTheWrongTrigger: mutate(mutate(REVIEW, ', ready_for_review]', ']'), '    types: [submitted, edited, dismissed]\n', '    types: [opened, synchronize, reopened, edited, ready_for_review]\n'),
+      pathsIgnore: mutate(REVIEW, '    branches: [main]\n', "    branches: [main]\n    paths-ignore: ['**']\n"),
+      otherBranch: mutate(REVIEW, '    branches: [main]\n', '    branches: [other]\n'),
+      escapedKey: mutate(REVIEW, condition, `${condition}    "\\x69f": false\n`),
+      explicitKey: mutate(REVIEW, condition, '    ? if\n    : false\n'),
+      needsSkipped: mutate(REVIEW, condition, `${condition}    needs: [other]\n`),
+      otherName: mutate(REVIEW, '    name: safety-review\n', '    name: other\n'),
+      secondJob: `${REVIEW}  other:\n    name: safety-review\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n`,
+      quotedStepKey: mutate(REVIEW, step, `${step}        "if": false\n`),
+    };
+    for (const [name, bad] of Object.entries(variants)) expect(rules(bad, 'safety-review.yml'), name).toContain('safety-review-job');
+  });
+});
+
 describe('the staging pre-deploy Access check without credentials (the regression, end to end)', () => {
   /** Runs the real CLI with outbound fetch replaced by a stub that records and refuses. */
   function preDeploy(env: Record<string, string>): { status: number | null; output: string; apiCalls: number } {
