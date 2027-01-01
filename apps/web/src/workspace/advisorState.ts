@@ -1,4 +1,6 @@
-import { computed, signal } from '@preact/signals';
+import { batch, computed, signal } from '@preact/signals';
+import { activeToolAt, changeAt } from '@synthetos/gcode';
+import { UNNAMED_TOOL } from '../preview/activeTool.ts';
 import { analysisFile } from './analysisFile.ts';
 import { jobTools } from './demoTools.ts';
 import { currentFile } from './fileBridge.ts';
@@ -46,22 +48,30 @@ export const advisorRows = computed(() => {
 });
 export const advisorSummary = computed(() => currentFile.value === null ? advisorCheck([]) : advisorOperations.value.problem === null ? advisorCheck(advisorRows.value) : 'Feeds: fix the blocked lines in Analyze before reviewing cutting speeds.');
 
+/** The operations cut with the tool already in the spindle: before the first tool change, or after a change to T0. */
+const spindleOperations = computed(() => {
+  const tools = currentFile.value?.preview?.tools;
+  if (tools === undefined) return [];
+  return advisorOperations.value.operations.filter(({ tool, line }) =>
+    tool === null && (changeAt(tools, line) < 0 || activeToolAt(tools, line) === UNNAMED_TOOL));
+});
+
 /**
- * The tool the user said is already in the spindle (Analyze, "Tool already in the spindle") for the open file's
- * cuts before its first tool change, or null: one T number when every such choice agrees, null when none is made
- * or two disagree. The 3D preview carves the lines before the first tool change with it (preview/carveTools.ts):
- * the user's own statement, never a guess. Display only.
+ * The tool the user said is already in the spindle (Check or Analyze) for the cuts the open file names no tool for,
+ * or null: one T number when every such choice agrees, null when none is made or two disagree. The 3D preview
+ * carves those lines with it (preview/carveTools.ts): the user's own statement, never a guess. Display only.
  */
 export const spindleToolChoice = computed<number | null>(() => {
-  const preview = currentFile.value?.preview;
-  if (preview === undefined) return null;
-  const firstChange = preview.tools.lines[0] ?? Infinity;
   const picks = new Set<number>();
-  for (const o of advisorOperations.value.operations) {
-    if (o.tool !== null || o.line >= firstChange) continue;
+  for (const o of spindleOperations.value) {
     const t = Number(operationFields(o.id)['tool']);
     if (Number.isInteger(t) && t > 0) picks.add(t);
   }
   return picks.size === 1 ? ([...picks][0] ?? null) : null;
 });
+
+/** Check's one answer for all of those cuts. Analyze shows it on each operation. */
+export function chooseSpindleTool(number: string): void {
+  batch(() => { for (const o of spindleOperations.peek()) setOperationField(o.id, 'tool', number); });
+}
 

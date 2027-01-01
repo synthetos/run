@@ -11,7 +11,7 @@
  */
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { open, phase } from './jobFlow.ts';
+import { open, phase, startQuestion } from './jobFlow.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
 import { openPoweredBoard } from './poweredBoard.ts';
 
@@ -187,13 +187,10 @@ test('stock M30 clears the temporary offset and returns to the default work syst
     const tick = page.locator('[data-job="confirm-start-box"]');
     if (await tick.count()) await tick.check();
     await page.locator('[data-action="start-job"]').click();
-    const travel = page.locator('[data-action="travel-start"]');
-    const dialog = page.locator('[data-safety="C30"]');
-    await expect(dialog.or(travel)).toBeVisible();
-    if (await travel.isVisible()) await travel.click();
-    await expect(dialog).toContainText(expected);
+    const { words, go } = startQuestion(page);
+    await expect(words).toContainText(expected);
     const before = (await writes(worker)).length;
-    await dialog.locator('[data-action="motion-confirm"]').click();
+    await go.click();
     await expect.poll(async () => (await writes(worker)).slice(before).some(line => line.includes('M30'))).toBe(true);
     await expect.poll(() => phase(worker), { timeout: 15000 }).toBe('done');
     await expect.poll(async () => (await session(worker)).live.coor).toBe(1);

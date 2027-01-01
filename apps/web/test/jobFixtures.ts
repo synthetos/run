@@ -85,7 +85,7 @@ export function snap(extra: Record<string, unknown> = {}): Snapshot {
 
 export function view(s: Snapshot | null, jobs = true): LiveView {
   if (s === null) return INITIAL_LIVE_VIEW;
-  return { ...INITIAL_LIVE_VIEW, message: { v: 3, kind: 'snapshot', snapshot: s, motion: true, jobs, jobElapsedMs: 4000 } as unknown as LiveView['message'] };
+  return { ...INITIAL_LIVE_VIEW, message: { v: 3, kind: 'snapshot', snapshot: s, dro: { axes: [] }, motion: true, jobs, jobElapsedMs: 4000 } as unknown as LiveView['message'] };
 }
 
 /** A workspace model showing `s`, with a spy for the job actions. */
