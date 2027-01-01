@@ -22,6 +22,7 @@ import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
 import { pressWait, startReads, startWait } from '../pressWait.ts';
+import type { GuardTick } from '../pressGuard.ts';
 import { setUpWithoutSwitches } from '../setupHoming.ts';
 import { toolIn } from './toolIn.ts';
 import { travelHelp, type TravelHelp } from './travelHelp.ts';
@@ -289,6 +290,12 @@ function liveMachine({ send, ui }: Session): boolean {
   return send !== undefined && ui.connected && ui.enabled;
 }
 
+/** `clear`: nothing but the tick can still be missing. `startTick` tells Start's guard whether the tick alone turned it on. */
+function tickGate(clear: boolean, asked: boolean, ticked: boolean): { readonly mayStart: boolean; readonly startTick: GuardTick } {
+  if (!clear || !asked) return { mayStart: clear, startTick: undefined };
+  return { mayStart: ticked, startTick: ticked ? 'set' : 'missing' };
+}
+
 export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | null) {
   const session = useSession(parts, model);
   // Refresh in the background on review entry. Start and Stop never await I/O.
@@ -309,12 +316,12 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
   const pressWaits = pressWait(session.s);
   const startWaits = startWait(session.s);
-  const mayStart = liveMachine(session) && startWaits === null && !ready.blocked && (ready.tick.length === 0 || ticked);
+  const { mayStart, startTick } = tickGate(liveMachine(session) && startWaits === null && !ready.blocked, ready.tick.length > 0, ticked);
   // A Start that waits for the screen lock (startJob.ts) ends when this no longer holds, so never past an unread board.
   const eligible = mayStart && modal === null;
   const canStart = !session.starting && eligible;
   const note = session.note ?? syncNote();
-  return { ...session, ...facts, note, tools, machine: bound ?? null, model, ready, startsSpindle, zeroDone, fingerprint, mayStart, eligible, canStart, pressWaits, startWaits };
+  return { ...session, ...facts, note, tools, machine: bound ?? null, model, ready, startsSpindle, zeroDone, fingerprint, startTick, mayStart, eligible, canStart, pressWaits, startWaits };
 }
 
 export type PanelState = ReturnType<typeof useRunPanelState>;

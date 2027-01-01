@@ -118,7 +118,7 @@ function footer(panel: PanelState, begin: Actions['begin']): ComponentChild {
           class: 'primary start-job',
           'data-action': 'start-job',
           'data-machine-control': 'start',
-          ...pressGuard(canStart, begin),
+          ...pressGuard(canStart, begin, { tick: panel.startTick }),
           ...(canStart ? {} : { disabled: true, onClick: undefined }),
           title: canStart || starting ? 'Start the job' : startWaits ?? (ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.'),
         },

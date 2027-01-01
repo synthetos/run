@@ -79,6 +79,7 @@ export function startQuestion(panel: PanelState, onHome: () => void): ComponentC
       modal === 'again' && ready.tick.length > 0 ? confirmTick(panel) : null),
     texts,
     wait: !panel.mayStart,
+    tick: panel.startTick,
     ...(ask.kind === 'past' && ask.homeable ? { onHome } : {}),
     onZero: () => {
       setModal(null);

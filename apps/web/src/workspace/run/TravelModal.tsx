@@ -7,6 +7,7 @@
 import { h, type ComponentChild } from 'preact';
 import { c40, c41, c41ZeroFirst } from '@synthetos/safety';
 import { selectFirstLabel } from '../zeroSystem.ts';
+import type { GuardTick } from '../pressGuard.ts';
 import type { TravelAsk } from './readyModel.ts';
 import { ChoiceModal, Details, type Choice } from './ChoiceModal.ts';
 import { travelPastText, travelUncheckedText } from './runCopy.ts';
@@ -19,6 +20,7 @@ export interface TravelModalProps {
   readonly texts?: readonly { readonly safety?: string; readonly text: string }[];
   /** Start anyway is off until everything Start needs is there. */
   readonly wait?: boolean;
+  readonly tick?: GuardTick;
   readonly onHome?: () => void;
   readonly onZero?: () => void;
   readonly onStart: () => void;
@@ -37,7 +39,7 @@ function zeroChoice(system: string | null): Pick<Choice, 'id' | 'label'> {
   return system === null ? { id: 'travel-zero', label: 'Set work zero first' } : { id: 'travel-select', label: selectFirstLabel(system) };
 }
 
-export function TravelModal({ ask, start, texts = [], wait = false, onHome, onZero, onStart, onCancel }: TravelModalProps): ComponentChild {
+export function TravelModal({ ask, start, texts = [], wait = false, tick, onHome, onZero, onStart, onCancel }: TravelModalProps): ComponentChild {
   const past = ask.kind === 'past';
   // The board's work zero is not the plan's: that is the likely cause, so setting it leads (zeroLead.ts).
   const zeroFirst = past && ask.zeroFirst === true && onZero !== undefined;
@@ -49,7 +51,7 @@ export function TravelModal({ ask, start, texts = [], wait = false, onHome, onZe
   const choices: Choice[] = [
     { id: 'travel-cancel', label: 'Cancel', onClick: onCancel },
     ...(homeFirst ? [] : home),
-    { id: 'travel-start', label: 'Start anyway', primary: !zeroFirst && compared, disabled: wait, guarded: true, onClick: onStart },
+    { id: 'travel-start', label: 'Start anyway', primary: !zeroFirst && compared, disabled: wait, guarded: true, tick, onClick: onStart },
     ...(homeFirst ? home : []),
     ...(zeroFirst ? [{ ...zeroChoice(ask.select ?? null), primary: true, onClick: onZero }] : []),
   ];

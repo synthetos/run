@@ -14,10 +14,10 @@ function control(tagName = 'BUTTON', ms?: number) {
     clock = at;
     return { timeStamp: at, currentTarget: el, target: el, preventDefault: vi.fn(), ...more };
   };
-  const draw = (at: number, enabled = true) => {
+  const draw = (at: number, enabled = true, tick?: 'missing' | 'set') => {
     clock = at;
     now?.ref(null);
-    now = pressGuard(enabled, act, { now: () => clock, ...(ms === undefined ? {} : { ms }) });
+    now = pressGuard(enabled, act, { now: () => clock, tick, ...(ms === undefined ? {} : { ms }) });
     now.ref(el);
   };
   const click = (at: number, detail: number, more: object = {}) => {
@@ -87,6 +87,33 @@ it('the time starts again when the control becomes enabled, not at every other d
   c.draw(5520, true);
   c.click(5560, 1);
   expect(c.act).toHaveBeenCalledOnce();
+});
+
+it('the person\'s own tick makes no new wait; the time since the first drawing still counts', () => {
+  const c = control();
+  c.draw(0, false, 'missing');
+  c.draw(300, true, 'set');
+  // Carried over from the screen before.
+  c.click(310, 1);
+  c.down(400);
+  c.click(420, 1);
+  expect(c.act).not.toHaveBeenCalled();
+  c.draw(600, false, 'missing');
+  c.draw(700, true, 'set');
+  c.down(720);
+  c.click(740, 1);
+  expect(c.act).toHaveBeenCalledOnce();
+});
+
+it('a tick that was not the only thing missing, or is no longer asked, makes a new wait', () => {
+  for (const [before, after] of [[undefined, 'set'], ['missing', undefined]] as const) {
+    const c = control();
+    c.draw(0, false, before);
+    c.draw(5000, true, after);
+    c.down(5100);
+    c.click(5120, 1);
+    expect(c.act).not.toHaveBeenCalled();
+  }
 });
 
 it('keyboard and screen reader: nothing within the time, then a click without a pointer takes', () => {

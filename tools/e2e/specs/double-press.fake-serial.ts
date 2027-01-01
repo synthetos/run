@@ -5,7 +5,7 @@
  */
 import type { Locator, Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, open, phase, press, session, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, press, session, settled, start, zigzag } from './jobFlow.ts';
 import { motion, request } from './machineWorker.ts';
 
 test.use({ hasTouch: true });
@@ -214,6 +214,17 @@ test('a screen reader: its click without a pointer starts nothing at first, and 
   await nothingTaken(page, worker, 'stopped');
   await click(startButton(page));
   await expect.poll(() => phase(worker)).toBe('running');
+});
+
+for (const input of ['mouse', 'touch'] as const) test(`Start pressed right after the person's own tick is taken, ${input}`, async ({ page }) => {
+  const worker = await asksTick(page);
+  await expect(startButton(page)).toBeDisabled();
+  const places = [await middle(await settled(box(page))), await middle(startButton(page))];
+  await quickly(page, async () => {
+    for (const [x, y] of places) await (input === 'mouse' ? page.mouse.click(x, y) : page.touchscreen.tap(x, y));
+  });
+  await expect(page.locator('[role="alertdialog"]').filter({ visible: true })).toHaveCount(1);
+  expect(await phase(worker)).toBe('ready');
 });
 
 test('Stop job acts at once, in its first moment too', async ({ page }) => {
