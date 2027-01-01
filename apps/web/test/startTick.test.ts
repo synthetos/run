@@ -90,6 +90,21 @@ it('Start is off with a title only while the connection is read, and the tick st
   expect(page.ticked()).toBe(true);
 });
 
+it('Start alone waits for the rest of the file\'s zero, and says so in its title', async () => {
+  const page = await panel();
+  await page.setZero();
+  await page.report(adopted);
+  await page.tick();
+  await page.report(adopted);
+  for (const [startReads, title] of [['read', 'Wait a moment.'], ['silent', 'No status from the machine. Wait for it to answer.']]) {
+    await page.report({ ...adopted, connectionReads: null, startReads });
+    expect(page.start()).toEqual({ disabled: true, title });
+  }
+  await page.report({ ...adopted, connectionReads: null, startReads: null });
+  expect(page.start()).toEqual({ disabled: undefined, title: 'Start the job' });
+  expect(page.ticked()).toBe(true);
+});
+
 it.each([['ready-home', 'xmin'], ['ready-machine-zero', 'none']])('%s in the list is off with a title only while the connection is read', async (action, homing) => {
   selectedMachineStore.value.value = 'm1';
   const { record } = setupView.value;

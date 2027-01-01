@@ -22,6 +22,14 @@ export function pressWait(s: Snapshot | null | undefined): string | null {
   return readsWait(s) ?? (s?.job?.phase === 'loading' ? CHECKING_FILE : null);
 }
 
+/** What Start waits for: also the rest of the open file's zero, and a change that is still being checked. */
+export const startReads = (s: Snapshot | null | undefined): keyof typeof WAITS | null => s?.startReads ?? s?.connectionReads ?? null;
+
+export function startWait(s: Snapshot | null | undefined): string | null {
+  const reads = startReads(s);
+  return reads === null ? pressWait(s) : WAITS[reads];
+}
+
 /** The connection's reads alone: Spindle on and coolant on stay available while a file is checked. */
 export function readsWait(s: Snapshot | null | undefined): string | null {
   return s?.connectionReads ? WAITS[s.connectionReads] : null;

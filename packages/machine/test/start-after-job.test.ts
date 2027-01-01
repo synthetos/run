@@ -40,8 +40,8 @@ it('is taken at any moment of the other reads, and the job runs to its end', asy
 
 it('reads every offset again before the first line, and the board keeps its own values', async () => {
   const h = await ended(INCHES);
-  await zeroRead(h);
-  await h.run(20);
+  // It cuts in G55 and the board is back in G54 (start-reads.test.ts).
+  await runUntil(h, () => h.session.snapshot.startReads === null, 1000, 1);
   const from = writes(h).length;
   const at = h.clock.now();
   expect(start(h)).toEqual({ allowed: true });

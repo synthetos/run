@@ -5,11 +5,12 @@ import {
 } from '@synthetos/safety';
 import { ACTIVE_PHASES, jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
+import { READS_REFUSAL } from '../connectionReads.ts';
 import { POLL_TOKENS } from '../motion.ts';
 import { settlingPolls } from '../owedLines.ts';
+import { startReads } from '../startReads.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { startBlock } from '../zeroBlock.ts';
-import { zeroUnread } from '../zeroReads.ts';
 import { type JobLayerTx } from './contract.ts';
 import type { ToolInConfirm } from './holdTypes.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -129,10 +130,11 @@ function boardRefusal(s: SessionState, j: JobState): Decision | null {
   return null;
 }
 
-/** After a job Start waits for the reads that say where zero is, and goes before the others (afterJobReads.ts). */
+/** Start waits for the reads that say where the file's zero is, and goes before the others (afterJobReads.ts). */
 function startBusy(s: SessionState): Decision | null {
-  if (zeroUnread(s) === 'read') return deny('Wait a moment.', '');
-  const busy = s.positionCount.look !== undefined || s.motion !== null || s.rxm.step !== null || otherLinesWait(s);
+  const reads = startReads(s);
+  if (reads !== null) return deny(...READS_REFUSAL[reads]);
+  const busy = s.motion !== null || s.rxm.step !== null || otherLinesWait(s);
   return busy ? deny('The machine is busy.', 'Wait until it is idle.') : null;
 }
 

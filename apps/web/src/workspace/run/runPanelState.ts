@@ -21,7 +21,7 @@ import { activeJob } from '../jobModel.ts';
 import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
-import { pressWait } from '../pressWait.ts';
+import { pressWait, startReads, startWait } from '../pressWait.ts';
 import { setUpWithoutSwitches } from '../setupHoming.ts';
 import { toolIn } from './toolIn.ts';
 import { travelHelp, type TravelHelp } from './travelHelp.ts';
@@ -296,7 +296,7 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const tools = runTools.value;
   const bound = activeJob.value?.machine;
   const profile = bound && machineStore.value.value.find(m => m.id === bound.id);
-  const confirmed = useKnownZero({ board: facts.board, each: facts.cut.each, zero: facts.zero }, session.s?.connectionReads === 'read');
+  const confirmed = useKnownZero({ board: facts.board, each: facts.cut.each, zero: facts.zero }, startReads(session.s) === 'read');
   const fingerprint = startFingerprint({ ...confirmed, profile, file: session.key, job: plannedJob(activeJob.value), tools, report: facts.report, tick: ready.tick });
   useSessionEffects(session, fingerprint);
   const { ticked, modal } = session;
@@ -304,12 +304,13 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const startsSpindle = report?.startsSpindle === true;
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
   const pressWaits = pressWait(session.s);
-  const mayStart = liveMachine(session) && pressWaits === null && !ready.blocked && (ready.tick.length === 0 || ticked);
+  const startWaits = startWait(session.s);
+  const mayStart = liveMachine(session) && startWaits === null && !ready.blocked && (ready.tick.length === 0 || ticked);
   // A Start that waits for the screen lock (startJob.ts) ends when this no longer holds, so never past an unread board.
   const eligible = mayStart && modal === null;
   const canStart = !session.starting && eligible;
   const note = session.note ?? syncNote();
-  return { ...session, ...facts, note, tools, machine: bound ?? null, model, ready, startsSpindle, zeroDone, fingerprint, mayStart, eligible, canStart, pressWaits };
+  return { ...session, ...facts, note, tools, machine: bound ?? null, model, ready, startsSpindle, zeroDone, fingerprint, mayStart, eligible, canStart, pressWaits, startWaits };
 }
 
 export type PanelState = ReturnType<typeof useRunPanelState>;
