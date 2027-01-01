@@ -243,6 +243,21 @@ describe('Pause while the zero is under way (TZ-1)', () => {
   });
 });
 
+it.each([{ intent: 'stopJob' }, { intent: 'spindleOffNow' }] as const)('$intent while the zero is under way: the job ends, and the zero is read back after the stop', async (stop) => {
+  const h = await atChange(file(...CUT('G55')));
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+  await h.run(3);
+  const from = writes(h).length;
+  expect(h.session.request(stop)).toEqual({ allowed: true });
+  await h.run(12_000);
+  const sent = writes(h).slice(from);
+  expect(sent[0]).toBe('!');
+  expect(sent.indexOf('M5')).toBeGreaterThan(0);
+  expect(sent.indexOf('{"g55":null}')).toBeGreaterThan(sent.indexOf('M9'));
+  expect(h.session.state.notices.change).toMatchObject({ kind: 'done' });
+  expect(h.session.state).toMatchObject({ motion: null, queue: [], overlays: [], job: { phase: 'stopped' } });
+});
+
 it('only a zero at a tool change is noted', async () => {
   const { session: { state } } = await atChange(file(...CUT('G54')));
   const job = state.job as JobState;
