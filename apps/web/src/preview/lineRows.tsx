@@ -8,6 +8,7 @@ import { shownFinding } from './gcodeList.ts';
 export const VERDICT_WORD = ['', 'info', 'change', 'warn', 'block'] as const;
 
 export interface ListData {
+  readonly addedUnits?: boolean;
   readonly bytes: Uint8Array;
   readonly spans: Uint32Array;
   /** Verdict per line as the list shows it (the result's `verdicts`: routine renumbering left out). */
@@ -80,7 +81,7 @@ export function listRows(data: ListData, win: ListWindow, highlightLine: number,
         breakpointGutter(line, bp, toggle),
         h('span', { class: 'preview-row-n' }, String(line)),
         h('span', { class: 'verdict-badge' }, word === '' ? h('span', { class: 'sr-only' }, 'no findings') : [h('span', { class: 'sr-only', key: 'v' }, 'verdict '), word]),
-        h('code', { class: 'preview-row-text' }, lineText(data.bytes, data.spans, i)),
+        sourceCode(data, i),
         finding === undefined ? h('span', { class: 'preview-row-finding' }) : h('button', { type: 'button', class: 'preview-row-finding link', title: finding.message, onClick: () => options.onExplain?.(line) }, finding.message),
         report === undefined
           ? null
@@ -93,4 +94,10 @@ export function listRows(data: ListData, win: ListWindow, highlightLine: number,
     );
   }
   return rows;
+}
+
+function sourceCode(data: ListData, index: number) {
+  const added = index === 0 && data.addedUnits;
+  return h('code', { class: 'preview-row-text', title: added ? 'G20 · added by Run' : undefined },
+    lineText(data.bytes, data.spans, index), added ? h('small', { class: 'muted' }, ' · added by Run') : null);
 }

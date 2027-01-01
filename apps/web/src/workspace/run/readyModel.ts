@@ -46,6 +46,7 @@ export interface ReadyInput {
   readonly block: ControlBlock | null;
   /** A passing reason Start must wait for (the connection being set up, a move running), or null. */
   readonly wait: string | null;
+  readonly awaitingUnits?: boolean;
   readonly fileName: string | null;
   readonly check:
     | { readonly state: 'none' | 'checking' }
@@ -119,6 +120,7 @@ function machineItem(input: ReadyInput): ReadyItem | null {
 
 function fileItem(input: ReadyInput): ReadyItem {
   const c = input.check;
+  if (input.awaitingUnits) return { id: 'file', label: 'File', mark: 'needs', summary: 'This looks like inches', actions: [] };
   if (input.fileName === null) return { id: 'file', label: 'File', mark: 'blocked', summary: 'Open a G-code file.', actions: [] };
   if (c.state === 'none' || c.state === 'checking') {
     // Behind a machine block nothing is checked yet: say when it will be, not "checking" forever.

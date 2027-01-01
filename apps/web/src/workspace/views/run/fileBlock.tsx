@@ -1,9 +1,11 @@
 /** Keep the picker mounted across steps. Only File shows the card and its controls. */
+import { unitsReady } from '../../../gcode-worker/fileUnits.ts';
+import { UnitButtons } from './UnitChoice.tsx';
 import { FileCard, FileReadout } from './fileReadout.tsx';
 import { MoreRow } from './MoreRow.tsx';
 import { sampleFile, SAMPLES } from '../../samples.ts';
 import { h, type ComponentChild } from 'preact';
-import { useState, type Dispatch, type StateUpdater } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState, type Dispatch, type StateUpdater } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { on, type PreviewViewActions, type PreviewViewState } from '../../../preview/PreviewView.tsx';
@@ -36,6 +38,13 @@ export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewPa
   const { loading, locked, disabled, result, here, open, busy, empty } = fileState(state, model, step);
   const [note, setNote] = useState<string | null>(null);
   const advanced = uiLevel.value.value === 'advanced';
+  const focus = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!here || !open || state.status === 'error') focus.current = null;
+    if (!focus.current || !result?.fileUnits?.choice) return;
+    document.querySelector<HTMLElement>(focus.current)?.focus();
+    focus.current = null;
+  }, [here, open, result, state.status]);
   const choose = picker({ actions, disabled, result, setNote, hidden: !here });
   return h(
     'section',
@@ -50,8 +59,11 @@ export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewPa
     ),
     fileError(state, here),
     empty ? sampleButtons(actions, disabled, setNote) : null,
-    here && result ? h(FileReadout, { result, advanced }) : null,
-    projectRow({ advanced, here, fileOpen: result !== null, onNote: setNote }),
+    readout(here ? result : null, advanced, locked, actions.onUnits && (unit => {
+      focus.current = result?.fileUnits?.choice ? '.unit-size button' : '[data-action=job-step-next]';
+      actions.onUnits?.(unit);
+    })),
+    !showProject(result) ? null : projectRow({ advanced, here, fileOpen: result !== null, onNote: setNote }),
     note === null ? null : h('p', { class: 'fine tone-warn', role: 'status', 'data-job': 'note' }, note),
   );
 }
@@ -154,4 +166,13 @@ function closeButton({ actions, locked, setNote, model }: { readonly model: Work
       }
     },
   }, 'Close');
+}
+
+function showProject(result: PreviewResult | null) { return result === null || unitsReady(result); }
+
+function readout(result: PreviewResult | null, advanced: boolean, locked: boolean, choose: PreviewViewActions['onUnits']) {
+  if (!result) return null;
+  const info = result.fileUnits;
+  if (!info || info.choice) return h(FileReadout, { result, advanced, choose: locked ? undefined : choose });
+  return !info.ask && choose ? h(UnitButtons, { info, choose }) : null;
 }

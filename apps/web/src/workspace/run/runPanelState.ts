@@ -1,3 +1,4 @@
+import { unitsReady } from '../../gcode-worker/fileUnits.ts';
 import { motorHelp, zeroRemedy } from './motorHelp.ts';
 import { stockWarning } from '../views/placementCut.ts';
 import { plannedJob } from '../zeroAdoption.ts';
@@ -65,11 +66,13 @@ type Modal = null | 'start' | 'again' | { readonly home: Asking } | { readonly r
 
 function useSession(parts: PreviewParts, model: WorkspaceModel | null) {
   const { state } = parts;
-  const result = state.status === 'ready' ? state.result : null;
+  const result = state.status === 'ready' && unitsReady(state.result) ? state.result : null;
   const view = model?.live.value ?? null;
   const ui = jobUi(view);
   const send = model?.actions.value?.job;
   const motion = model?.actions.value?.motion;
+  // Dismissing the size comparison does not answer it. Do not check or
+  // match a previously checked copy until the user has picked a unit.
   const text = result?.text ?? null;
   const hash = result?.hash ?? null;
   const key = useMemo(() => (result === null || state.fileName === null ? null : fileKey(state.fileName, result.bytes, result.hash)), [result, state.fileName]);
@@ -271,6 +274,7 @@ function checklist(session: Session, facts: Facts) {
     jobsOn: ui.enabled,
     block,
     wait,
+    awaitingUnits: state.status === 'ready' && !unitsReady(state.result),
     fileName: state.fileName,
     check: fileCheck(session, facts),
     stockWarning: state.status === 'ready' ? stockWarning(plannedJob(activeJob.value)) : null,

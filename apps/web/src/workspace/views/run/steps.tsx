@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { unitsReady } from '../../../gcode-worker/fileUnits.ts';
 import { useEffect, useState } from 'preact/hooks';
 import { currentBlock } from '../../ControlBlockCard.tsx';
 import { CheckCard } from '../check/CheckCard.tsx';
@@ -43,7 +44,7 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const current = currentFacts(result, ui);
   const ask = zeroAsk(ui.snapshot, block);
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
-  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: tooHigh || ask.press === 'check' || zeroComesNext(ui.snapshot, again) },
+  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: unitsReady(result), zeroOpen: tooHigh || ask.press === 'check' || zeroComesNext(ui.snapshot, again) },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui, result), tooHigh, again, ask }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),

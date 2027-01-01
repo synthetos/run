@@ -177,7 +177,7 @@ function useScrub(scrubTo: PreviewPanelProps['scrubTo'], { state, result }: Prev
 function usePreviewLines({ scrubTo, reportedLine = null, job = null, planner }: PreviewPanelProps, file: PreviewFile) {
   const { state, result } = file;
   const { range, highlight, highlightLine, finding } = useScrub(scrubTo, file);
-  const listData = useMemo(() => (result === null ? null : { bytes: result.bytes, spans: result.spans, verdicts: result.verdicts }), [result]);
+  const listData = useMemo(() => (result === null ? null : { bytes: result.bytes, spans: result.spans, verdicts: result.verdicts, addedUnits: result.fileUnits?.choice === 'in' }), [result]);
   const listKey = useMemo(() => (result === null || state.fileName === null ? null : fileKey(state.fileName, result.bytes, result.hash)), [result, state.fileName]);
   const executingLine = result === null ? null : job !== null ? job.executing : executingFileLine(reportedLine, result.sourceLines);
   const jobPlanner = result === null || planner === undefined ? null : planner(result.sourceLines);
@@ -289,6 +289,7 @@ function svgDrawing(props: PreviewPanelProps, file: PreviewFile, toolInPath: Vec
 function previewActions({ analysisLocked = false, analysisDialect }: PreviewPanelProps, fileState: PreviewFile, play: PlayView): PreviewViewActions {
   const { state, setState, client, lastFile, load, setView, setFitRequest } = fileState;
   return {
+    onUnits: fileState.onUnits,
     onFile: (file) => { load(file, analysisLocked ? state.dialect : analysisDialect ?? state.dialect, state.mode); },
     onDialect: (dialect) => {
       if (lastFile.current !== null) load(lastFile.current, dialect, state.mode);
