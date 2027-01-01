@@ -26,7 +26,6 @@ import { openToolNumber } from '../../toolNumbers.ts';
 import { type StopHooks } from '../JobViews.ts';
 import { RunBridge } from './bridge.ts';
 import { RunInspector, type InspTab } from './inspector.tsx';
-import { StepBar } from './StepBar.tsx';
 import { JobWorkPanel } from './steps.tsx';
 import { TraverseToggle } from './traverses.tsx';
 
@@ -75,11 +74,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
       // The top "No file open" bar is gone (spec §7): the file opens at step 1, projects live in the Projects view.
       // The bar carried the page's level-one heading; the page keeps one for the document outline, unseen.
       h('h1', { class: 'sr-only', id: 'run-title' }, 'Job'),
-      h(StepBar, { parts, model }),
-      h(
-        'div',
-        { class: 'workspace-grid run-grid job-grid' },
-        h(JobWorkPanel, { parts, model, stops, onView, onZeroZ: () => setTab('zero') }),
+      h(JobWorkPanel, { parts, model, stops, onView, onZeroZ: () => setTab('zero') },
         h(
           'div',
           { class: 'canvas-column' },

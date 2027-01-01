@@ -14,6 +14,7 @@ import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
 import { jobStep, uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
+import { StepBar } from './StepBar.tsx';
 import { RunPanel } from '../../run/RunPanel.ts';
 import { fileSpeedRanges } from '../../run/boardSpeed.ts';
 import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
@@ -28,7 +29,7 @@ import { ToolResumeButton } from './toolResume.ts';
 import { JobSetupPanel } from '../SetupView.tsx';
 import { JobFileBlock } from './fileBlock.tsx';
 
-export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ?: () => void; readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly onView: (view: string) => void }): ComponentChild {
+export function JobWorkPanel({ parts, model, stops, onView, onZeroZ, children }: { children?: ComponentChild; onZeroZ?: () => void; readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly onView: (view: string) => void }): ComponentChild {
   const step = jobStep.value;
   const result = parts.state.status === 'ready' ? parts.state.result : null;
   const facts = result?.facts ?? null;
@@ -43,14 +44,25 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const current = currentFacts(result, ui);
   const ask = zeroAsk(ui.snapshot, block);
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
-  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: tooHigh || ask.press === 'check' || zeroComesNext(ui.snapshot, again) },
+  return h(RunPanel, { parts, model, receipt: receipt.show, onView, place: (card, bar, dialog) => <>
+    <div class={bar ? 'job-steps-head with-ready' : 'job-steps-head'}>
+      <StepBar parts={parts} model={model} />
+      {bar}
+    </div>
+    <div class="workspace-grid run-grid job-grid">
+    {h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: tooHigh || ask.press === 'check' || zeroComesNext(ui.snapshot, again) },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui, result), tooHigh, again, ask }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
-        h(RunPanel, { parts, model, receipt: receipt.show, onView }),
+        card,
         step === 'run' ? h(JobStopCard, { model, ...stops, onZeroZ: zero, facts: current }) : null,
-        !receipt.reviewing ? h(JobStatus, { model, ...stops, facts: current, compact: tool, footer:true }) : null));
+        !receipt.reviewing ? h(JobStatus, { model, ...stops, facts: current, compact: tool, footer:true }) : null))}
+      {children}
+    </div>
+    {dialog}
+  </> });
+
 }
 
 /** Re-zero Z… on the tool change card: in Advanced, while nothing blocks the machine. */

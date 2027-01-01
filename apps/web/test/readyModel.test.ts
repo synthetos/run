@@ -210,7 +210,7 @@ describe('competing Start checks', () => {
 it('lists the tools and optional feed check before the tick items, without changing confirmation order', () => {
   const model = readyModel({ ...READY, homed: false, zero: { state: 'differs', comparable: true, hasPlan: true },
     spindle: { starts: true, speeds: '8000 rpm' }, feeds: 'Feeds: needs review in Analyze' });
-  expect(model.items.filter(i => i.mark !== 'done').map(i => i.id)).toEqual(['tool','feeds','position','zero','spindle']);
+  expect(model.items.filter(i => i.mark !== 'done').map(i => i.id)).toEqual(['tool','feeds','position','zero']);
   expect(model.items.find(i => i.id === 'zero')?.actions).toEqual([{ id:'place', label:'Go to Zero' }]);
   expect(model.tick).toEqual(['workZero','unhomed','spindle']);
 });
@@ -329,4 +329,13 @@ it('puts an overhanging cut on the Run list without adding a Start condition', (
   // The cut was worked out with the old zero: its row waits for the new one.
   expect(again.items.find(row => row.id === 'cut')).toBeUndefined();
   expect(again.items.find(row => row.id === 'zero')).toMatchObject({ mark: 'blocked', actions: [{ id: 'place', label: 'Go to Zero' }] });
+});
+
+it('folds ordinary spindle and feed facts, keeping overrides visible and the spindle tick required', () => {
+  const spindle = { starts: true, speeds: '8000 rpm' };
+  expect(marks({ ...READY, spindle }).spindle).toBe('done');
+  expect(readyModel({ ...READY, spindle }).tick).toEqual(['spindle']);
+  expect(marks({ ...READY, spindle, overrides: { spindle: 110, feed: 90 } })).toMatchObject({
+    spindle: 'needs', feeds: 'needs',
+  });
 });

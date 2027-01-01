@@ -1,5 +1,6 @@
 /** Only a work zero confirmed during this job can replace its plan (H73). */
 import type { Page, Worker } from '@playwright/test';
+import { ownTools } from './ownTools.ts';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, motion, request } from './machineWorker.ts';
 import { PORT, session, startQuestion, zigzag } from './jobFlow.ts';
@@ -131,11 +132,29 @@ test('machine zero never moves the workpiece, and a typed corner does', async ({
 
 for (const key of ['Enter', 'Space']) {
   test(`a matching plan with no warnings starts directly from ${key}`, async ({ page }) => {
-    const { worker } = await placeJob(page, zigzag(24), true);
+    test.setTimeout(90_000);
+    await ownTools(page);
+    const path = zigzag(24).replace(/([XY])([0-9.]+)/g, (_,axis,n)=>axis+String(Number(n)+5));
+    const { worker } = await placeJob(page, path, true);
+    await expect(page.locator('[data-ready-item=tool]')).toBeVisible();
+    await page.locator('[data-job-step=check]').click();
+    await page.getByRole('combobox', {name:'Tool in the spindle'}).selectOption('1');
+    await page.locator('[data-job-step=run]').click();
     await expect(page.locator('[data-job="confirm-start"]')).toHaveCount(0);
     const start = page.locator('[data-action="start-job"]');
     // A disabled button takes no focus, and the key would go elsewhere.
     await expect(start).toBeEnabled();
+    const bar = page.locator('.ready-bar');
+    await expect(bar).toBeVisible();
+    await expect(bar.locator('summary')).toHaveText(/^\d+ checks passed$/);
+    await expect(page.locator('.job-work-panel')).toBeHidden();
+    await start.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(bar.locator('summary')).toBeFocused();
+    await expect(bar.locator('[data-ready-summary="zero"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(bar.locator('[data-ready-summary="zero"]')).toBeHidden();
+    if (key === 'Enter') await barPictures(page);
     await start.focus();
     await page.keyboard.press(key);
     await expect.poll(async () => (await session(worker)).job?.phase).toBe('running');
@@ -255,3 +274,15 @@ test('an outside offset change needs C31 until another confirmed Zero in Run', a
   await expect(page.locator('[data-ready-summary="zero"]')).toHaveText('Matches your plan.');
   await expect(tick).not.toContainText("the board's work zero");
 });
+
+async function barPictures(page: Page) {
+  const dir = process.env['READY_PROOF'];
+  if (!dir) return;
+  for (const [width,height] of [[1280,800],[1280,700],[760,1024],[390,844]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const colorScheme of ['light','dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({ animations:'disabled', path:dir+'/ready-'+width+'-'+height+'-'+colorScheme+'.png' });
+    }
+  }
+}
