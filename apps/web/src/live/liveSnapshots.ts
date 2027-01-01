@@ -80,7 +80,7 @@ export function subscribeSnapshots(ctx: LiveContext): void {
   const worker = ctx.worker;
   if (worker === null) return;
   const bind = startPagePulse(worker);
-  tellLeaving(worker, { addEventListener: (type, listener) => addEventListener(type, listener) });
+  tellLeaving(worker, { addEventListener: (type, listener) => addEventListener(type, listener) }, typeof navigation === 'undefined' ? undefined : navigation);
   const channel = new MessageChannel();
   channel.port1.onmessage = (event: MessageEvent) => {
     const message = event.data as SnapshotMessage | FlashBackupsPost | { kind?: unknown };

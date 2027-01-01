@@ -1,4 +1,4 @@
-import type { BroadcastChannelLike } from '../machine-worker/stopChannel.ts';
+import { REST_PROOF_MS, type BroadcastChannelLike } from '../machine-worker/stopChannel.ts';
 
 /** Snapshot of rest locks from the same query as the controller locks.
  * Only the first poll observing a release decides its notice. */
@@ -43,5 +43,5 @@ export class ReleaseEvidence {
 
 function current(witness: string): boolean {
   const age = Date.now() - Number(witness.split(':')[3]);
-  return age >= 0 && age < 3000;
+  return age >= 0 && age < REST_PROOF_MS;
 }

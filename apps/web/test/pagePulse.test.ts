@@ -41,12 +41,35 @@ it('cancels the interval at disconnect and restarts on a new session', () => {
   } finally { vi.useRealTimers(); }
 });
 
-it('says once that the page is leaving, and nothing when it is only put aside', () => {
+function leavingPage(navigation: EventTarget | undefined) {
   const win = new EventTarget();
   const postMessage = vi.fn();
-  tellLeaving({ postMessage }, win);
-  win.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+  tellLeaving({ postMessage }, win, navigation);
+  return { postMessage, hide: (persisted: boolean) => win.dispatchEvent(Object.assign(new Event('pagehide'), { persisted })) };
+}
+const navigate = (sameDocument: boolean) => Object.assign(new Event('navigate'), { destination: { sameDocument } });
+
+it('says that the page is closing, and nothing when it is only put aside', () => {
+  const { postMessage, hide } = leavingPage(new EventTarget());
+  hide(true);
   expect(postMessage).not.toHaveBeenCalled();
-  win.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+  hide(false);
   expect(postMessage.mock.calls).toEqual([[{ kind: 'pageLeaving' }, []]]);
+});
+
+it('says nothing at a reload or a link to another page; a step within the page does not count', () => {
+  const navigation = new EventTarget();
+  const { postMessage, hide } = leavingPage(navigation);
+  navigation.dispatchEvent(navigate(false));
+  hide(false);
+  expect(postMessage).not.toHaveBeenCalled();
+  navigation.dispatchEvent(navigate(true));
+  hide(false);
+  expect(postMessage).toHaveBeenCalledTimes(1);
+});
+
+it('says nothing where a reload cannot be told from closing', () => {
+  const { postMessage, hide } = leavingPage(undefined);
+  hide(false);
+  expect(postMessage).not.toHaveBeenCalled();
 });

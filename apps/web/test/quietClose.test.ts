@@ -24,8 +24,10 @@ class OneHolder extends FakeLocks {
 /** A connected board at rest in one tab, and another tab that has seen it. */
 async function besideRest() {
   const h = harness('en', { device: { start: 'ready', rxm: 1, id: 'SIM-EN-0001' }, session: { manifest: EN_APPROVED, release: JOBS_RELEASE } } as Parameters<typeof harness>[1]);
-  vi.spyOn(Date, 'now').mockImplementation(() => 1_800_000_000_000 + Math.floor(h.clock.now()));
-  const listeners: ((event: { data: unknown }) => void)[] = [];
+  const clock = { shift: 0 };
+  vi.spyOn(Date, 'now').mockImplementation(() => 1_800_000_000_000 + clock.shift + Math.floor(h.clock.now()));
+  let taken = 0;
+  const listeners: ((event: { data: unknown }) => void)[] = [({ data }) => { if ((data as { kind?: unknown }).kind === 'rest-revoked') taken += 1; }];
   const channel: BroadcastChannelLike = { postMessage: (data) => listeners.forEach((l) => l({ data })), addEventListener: (_type, l) => listeners.push(l) };
   const locks = new OneHolder();
   const stops = new MachineStopService({ session: h.session, channel, locks, instance: 'w', owner: 'a' });
@@ -43,7 +45,8 @@ async function besideRest() {
     expect(watcher.role.released).toHaveLength(1);
     return watcher.role.quietRelease === true ? 'calm' : 'W29';
   };
-  return { h, stops, look, lost, gone };
+  taken = 0;
+  return { h, stops, look, lost, gone, clock, revoked: () => taken };
 }
 
 it('the tab is closing and its worker sees the port go: calm, also when the other tab looks in between', async () => {
@@ -71,17 +74,29 @@ it('a link lost before the tab closed is W29', async () => {
 
 it.each([
   ['a jog', { intent: 'jog', axes: { x: 1 }, distanceMm: 30, feed: 600 }],
+  ['a typed move', { intent: 'typedMove', line: 'G1 X5 F200', lowZ: 'asTyped' }],
   ['the spindle switched on', { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 1000 }],
-] as const)('%s before or after the tab says it is leaving is W29', async (_what, request) => {
-  for (const first of [true, false]) {
+  ['coolant switched on', { intent: 'spindleOn', output: 'flood' }],
+  ['a work zero', { intent: 'setWorkZero', axes: ['x'] }],
+] as const)('%s on its way, before or after the tab says it is leaving, is W29', async (_what, request) => {
+  for (const first of [true, false]) for (const ms of [0, 5, 30]) {
     const { h, stops, lost, gone } = await besideRest();
     if (first) stops.pageLeaving();
     expect(h.session.request(request)).toEqual({ allowed: true });
+    await h.run(ms);
     if (!first) stops.pageLeaving();
-    await h.run(30);
     await lost();
-    expect(await gone()).toBe('W29');
+    expect([first, ms, await gone()]).toEqual([first, ms, 'W29']);
   }
+});
+
+it('a proof that was too old when the page ended is taken back', async () => {
+  const { stops, lost, clock, revoked } = await besideRest();
+  clock.shift = 3000;
+  stops.pageLeaving();
+  clock.shift = 0;
+  await lost();
+  expect(revoked()).toBe(1);
 });
 
 it('a worker that does not end after all gives no calm line later', async () => {

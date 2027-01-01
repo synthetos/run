@@ -3,6 +3,7 @@ import type { SessionSnapshot } from '@synthetos/machine';
 import type { StopServiceOptions } from './stopService.ts';
 import type { LockState } from './machineLock.ts';
 import { confirmedOff } from './outputState.ts';
+import { REST_PROOF_MS } from './stopChannel.ts';
 
 export function confirmedRest(s: SessionSnapshot): boolean {
   const l = s.live;
@@ -61,10 +62,16 @@ export class RestWitness {
     return name;
   }
 
-  /** From now on the port going is this tab closing (onlyLinkGone), until the browser ends the worker and frees its locks. */
-  pageLeaving(): void { this.#leaving = true; }
+  /**
+   * The tab is being closed. With a fresh proof at this moment, the port going from now on is the browser's doing
+   * (onlyLinkGone). A port that went before has already ended the proof.
+   */
+  pageLeaving(): void { this.#leaving = this.#name !== '' && Date.now() - this.#at < REST_PROOF_MS; }
 
-  retire(): void { this.#revoke(this.#letGo()); }
+  retire(): void {
+    this.#leaving = false;
+    this.#revoke(this.#letGo());
+  }
 
   /** The other tabs keep the proof only if the port closes, in time. */
   async #quietIfClosed(name: string): Promise<void> {
