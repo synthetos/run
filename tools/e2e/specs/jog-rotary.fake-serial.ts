@@ -39,14 +39,18 @@ const spare = (page: Page) => page.locator('.run-inspector').evaluate((panel) =>
 for (const level of ['simple', 'advanced'] as const) {
   test(`${level}: A turns by its own step`, async ({ page }) => {
     await selectRotaryProfile(page);
-    await connect(page, { eeprom: { __layout: 10003, aam: 1 } });
+    // As the test board stands: no axis homed, and a speed range for the spindle.
+    await connect(page, { eeprom: { __layout: 10003, aam: 1, p1csl: 1000, p1csh: 2000, p1wsl: 1000, p1wsh: 2000 } });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator(`[data-action="ui-level-${level}"]`).click();
     await expect(turn(page, 'A+')).toBeEnabled();
+    await expect(page.locator('[data-position="homing"] .help-trigger')).toHaveText('Not homed');
+    await expect(page.getByRole('columnheader', { name: 'Work, mm' })).toBeVisible();
+    if (level === 'simple') await expect(page.getByLabel('Spindle speed, rpm (commanded)')).toHaveAttribute('title', 'Board limits: 1 000–2 000 rpm');
     // 760 and 759 are the two sides of the short-window style (position.css).
     for (const height of [700, 759, 760, 799, 800]) {
       await page.setViewportSize({ width: 1280, height });
-      await expect.poll(() => spare(page), { message: `spare room at ${height} px` }).toBeGreaterThanOrEqual(12);
+      await expect.poll(() => spare(page), { message: `spare room at ${height} px` }).toBeGreaterThanOrEqual(20);
     }
     const before = await places(page);
     await turn(page, 'A+').click();
@@ -66,9 +70,35 @@ test('A is off while the board counts it as a length, and X still jogs', async (
   await selectRotaryProfile(page);
   await connect(page, { eeprom: { __layout: 10003, aam: 3 } });
   await expect(page.getByRole('button', { name: 'X+', exact: true })).toBeEnabled();
-  await expect(turn(page, 'A+')).toBeDisabled();
-  await expect(turn(page, 'A+')).toHaveAttribute('title', 'The board counts A as a length. Set A to Standard on the Board page.');
-  await shots(page, 'a-length');
+  await expect(turn(page, 'A+')).toHaveCount(0);
+  const words = row(page).getByRole('button', { name: 'Set as a length: why A is off' });
+  for (const level of ['simple', 'advanced']) {
+    await page.locator(`[data-action="ui-level-${level}"]`).click();
+    for (const height of [700, 800]) {
+      await page.setViewportSize({ width: 1280, height });
+      await expect.poll(() => spare(page)).toBeGreaterThanOrEqual(20);
+      // The box keeps to its column and to the height of the buttons it stands for.
+      expect(await row(page).evaluate((n) => [n.getBoundingClientRect().height, n.scrollWidth - n.clientWidth])).toEqual([32, 0]);
+    }
+    await shots(page, `a-length-${level}`);
+  }
+  await words.hover();
+  const why = page.locator('#a-off-help');
+  await expect(why).toHaveText('The board counts A as a length. Set A to Standard on the Board page.');
+  const at = await why.boundingBox();
+  expect((at?.x ?? 0) + (at?.width ?? 9999)).toBeLessThanOrEqual(1280);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/a-length-why.png` });
+  await page.mouse.move(0, 0);
+  // A phone: the sheet behind "?" has the reason and the way out.
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The row is the last one here. The sheet opens under the mouse already, and must not lie over the "?".
+  await row(page).getByRole('button', { name: 'Why A is off' }).click();
+  const sheet = page.locator('#a-off-sheet');
+  await expect(sheet).toContainText('A is set as a length');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/a-length-sheet.png` });
+  await sheet.getByRole('button', { name: 'Set up A' }).click();
+  await expect(page.locator('#board-axes-tab-a')).toHaveAttribute('aria-selected', 'true');
+  await expect(sheet).toBeHidden();
 });
 
 test('a machine without an A axis has no A row', async ({ page }) => {

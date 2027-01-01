@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { machineStore, selectedMachineStore } from '../src/workspace/library.ts';
 import { createWorkspaceModel, type LiveActions } from '../src/workspace/model.ts';
 import { TC_JOG_A_REASON } from '../src/workspace/toolChangeControls.ts';
-import { rotaryJog } from '../src/workspace/views/run/jogRotary.tsx';
+import { boardTab, viewRequest } from '../src/workspace/boardNavigation.ts';
+import { librarySection } from '../src/workspace/jobWorkflow.ts';
+import { subTabChoice } from '../src/workspace/views/board/subTabs.tsx';
+import { openRotaryFix, rotaryJog } from '../src/workspace/views/run/jogRotary.tsx';
 import { STATIC_HOOKS } from '../src/workspace/views/run/motionHooks.tsx';
 import { JogSection } from '../src/workspace/views/RunView.tsx';
 import { snap, view } from './runMotionHarness.ts';
@@ -52,23 +55,31 @@ describe('the A row', () => {
   });
 
   it.each([
-    ['counted as a length', 3, {}, 'The board counts A as a length. Set A to Standard on the Board page.'],
-    ['disabled', 0, {}, 'A is off on the board. Set A to Standard on the Board page.'],
-    ['inhibited', 2, {}, 'A is off on the board. Set A to Standard on the Board page.'],
-    ['not read yet', null, {}, 'The board has not reported its A axis yet.'],
-    ['at a tool change', 1, { base: 'PROGRAM_PAUSED', job: { phase: 'toolChange' } }, TC_JOG_A_REASON],
-  ] as const)('is off with its reason when A is %s, and X stays on', (_, aam, extra, reason) => {
-    choose({ a: {} });
-    const { html, buttons, titles } = row(extra, aam);
-    expect(buttons).toHaveLength(6);
-    expect(buttons.some((b) => b.on)).toBe(false);
-    expect(titles).toEqual([reason]);
+    { when: 'counted as a length', aam: 3, words: 'Set as a length', reason: 'The board counts A as a length. Set A to Standard on the Board page.', fix: 'Set up A' },
+    { when: 'disabled', aam: 0, words: 'Off on the board', reason: 'A is off on the board. Set A to Standard on the Board page.', fix: 'Set up A' },
+    { when: 'inhibited', aam: 2, words: 'Off on the board', reason: 'A is off on the board. Set A to Standard on the Board page.', fix: 'Set up A' },
+    { when: 'set up for another board', aam: 1, board: 'OTHER', words: 'Different board', reason: 'A is set up for a different board.', fix: 'Choose machine' },
+    { when: 'not read yet', aam: null, words: 'Not read yet', reason: 'The board has not reported its A axis yet.', fix: null },
+    { when: 'at a tool change', aam: 1, extra: { base: 'PROGRAM_PAUSED', job: { phase: 'toolChange' } }, words: 'Off at a tool change', reason: TC_JOG_A_REASON, fix: null },
+  ])('gives way to the reason and the way out when A is $when, and X stays on', ({ aam, extra, board, words, reason, fix }) => {
+    choose({ a: {} }, board ?? BOARD);
+    const { html } = row(extra, aam);
+    const box = /<div class="jog-a off".*$/.exec(html)?.[0] ?? '';
+    expect(box).toContain(`help-words" data-action="context-help"`);
+    expect(box).toContain(`>${words}</button>`);
+    expect(box).toContain(reason);
+    expect(html).not.toMatch(/aria-label="A[−+]"/);
+    expect([...html.matchAll(/data-action="a-off-fix"[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual(fix === null ? [] : [fix, fix]);
     expect(/<button[^>]*aria-label="X\+"[^>]*>/.exec(html)?.[0]).not.toContain('disabled');
   });
 
-  it('is off on another board than the machine was set up with', () => {
-    choose({ a: {} }, 'OTHER');
-    expect(row().titles).toEqual(['A is set up for a different board.']);
+  it('the way out opens A on Board, Axes, or My machines in the Library', () => {
+    openRotaryFix('board');
+    expect([viewRequest.value, boardTab.value, subTabChoice.axes.value]).toEqual(['board', 'axes', 'a']);
+    librarySection.value = 'tools';
+    openRotaryFix('library');
+    expect([viewRequest.value, librarySection.value]).toEqual(['library', 'machines']);
+    viewRequest.value = null;
   });
 
   it('stays in its place, off, without a connection', () => {
