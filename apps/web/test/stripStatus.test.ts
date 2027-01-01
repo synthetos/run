@@ -62,7 +62,7 @@ it.each([1, 0])('names the cut-off job, and the spindle only while the board rep
 it.each([
   { board: 'done', machineClass: 'end', overlays: ['UNKNOWN'], title: 'Connected · state unknown', text: 'Position not verified: the last job was cut off. The spindle is on.' },
   { board: 'paused', machineClass: 'held', overlays: ['UNKNOWN'], title: 'Paused · spindle still on', text: null },
-  { board: 'paused with moves left', machineClass: 'held', overlays: ['ORPHANED_MOTION', 'UNKNOWN'], title: 'Job connection lost', text: 'Use Stop job to end the moves left in the board.' },
+  { board: 'paused with moves left', machineClass: 'held', overlays: ['ORPHANED_MOTION', 'UNKNOWN'], title: 'Job connection lost', text: 'Use "Stop job" to end them with the spindle off, or reset the controller.' },
   { board: 'offline', machineClass: 'end', overlays: ['LOST', 'UNKNOWN'], title: 'Connection lost', text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' },
 ] as const)('after a cable pull on this page cut a job off, on a board that is $board', ({ machineClass, overlays, title, text }) => {
   const s = snap({ base: 'CONNECTED_UNKNOWN', overlays, canStopOrphan: true, notices: { previousLiveSession: true },
@@ -151,13 +151,13 @@ it('gives a way to reach the bootloader for the old syntax reply without claimin
 it('offers Stop for classified queued moves only with full motion control and keeps the E-stop line', () => {
   const orphan = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['ORPHANED_MOTION'] });
   const text = stripStatus(view({ ...orphan, canStopOrphan: true }), null).text;
-  expect(text).toContain('Use Stop job to end them.');
+  expect(text).toContain('Use "Stop job" to end them with the spindle off, or reset the controller.');
   expect(text).toContain('use your E-stop');
   expect(text).not.toContain('reset or power-cycle');
   for (const v of [view(orphan, false), view({ ...orphan, classification: null }),
     view(snap({ ...orphan, overlays: ['ORPHANED_MOTION', 'READ_ONLY'] })),
     view(snap({ ...orphan, classification: { ...orphan.classification, mode: 'readOnly' } }))]) {
-    expect(stripStatus(v, null).text).toContain('reset or power-cycle');
+    expect(stripStatus(v, null).text).toContain('Reset or power-cycle');
   }
 });
 

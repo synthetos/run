@@ -1,3 +1,4 @@
+import { w32 } from '@synthetos/safety';
 import { linkHistory } from '../src/live/linkHistory.ts';
 import { expect, it } from 'vitest';
 import { h } from 'preact';
@@ -8,6 +9,8 @@ import { createWorkspaceModel } from '../src/workspace/model.ts';
 import { UnknownModal } from '../src/workspace/unknownModal.ts';
 import { snap, view } from './runMotionHarness.ts';
 
+const stopAdvice = 'Use "Stop job" to end them with the spindle off, or reset the controller.';
+it('uses the approved W32 action', () => expect(w32().endsWith(stopAdvice)).toBe(true));
 const lostJob = { boardId: 'SIM-EN-0001', reported: 10, sent: 36, total: 83 };
 const ctx = { observing: false, trustOffered: false };
 it('reconnect with the same board keeps the block and offers a fresh check, not Resume', () => {
@@ -40,10 +43,10 @@ it('retires the receipt after the machine check so a later interruption cannot i
 it.each([4, undefined])('does not loop through reconnect when hold is %s', hold => {
   const s = snap({ base: 'CONNECTED_UNKNOWN', canStopOrphan: true, overlays: ['ORPHANED_MOTION'], live: { ...snap().live, hold, machineClass: 'held' } });
   const v = { ...view(s), lostJob };
-  expect(controlBlock(v, ctx)?.lines).toContain('Use Stop job at the top first.');
+  expect(controlBlock(v, ctx)?.lines).toContain(stopAdvice);
   expect(controlBlock(v, ctx)?.lines.join(' ')).toContain('Last sent N36');
   expect(controlBlock(v, ctx)?.actions).toEqual([]);
-  expect(stripStatus(v, null).text).toContain('Use Stop job to end the moves left in the board.');
+  expect(stripStatus(v, null).text).toContain(stopAdvice);
   expect(stripStatus(v, null).text).not.toContain('disconnect and connect again');
 });
 
@@ -67,14 +70,14 @@ it('keeps owed restore advice and Stop ahead of history on a classified orphan',
   expect(stripStatus(owed, null).title).toContain('Restore your settings');
   expect(stripStatus(owed, null).text).toContain('if it moves, use your E-stop');
   expect(controlBlock(owed, ctx)?.title).toContain('Restore your settings');
-  expect(controlBlock(owed, ctx)?.lines).toContain('Use Stop job at the top first.');
+  expect(controlBlock(owed, ctx)?.lines).toContain(stopAdvice);
   expect(controlBlock(owed, ctx)?.actions).toEqual([]);
 });
 
 it('offers Stop without losing the E-stop advice after reconnect to our classified paused job', () => {
   const s = snap({ base: 'CONNECTED_UNKNOWN', canStopOrphan: true, overlays: ['ORPHANED_MOTION'], live: { ...snap().live, hold: 6, qr: 11 } });
   const text = stripStatus({ ...view(s), lostJob }, null).text;
-  expect(text).toContain('Use Stop job to end the moves left in the board.');
+  expect(text).toContain(stopAdvice);
   expect(text).toContain('E-stop');
   expect(text).not.toContain('reset or power-cycle');
 });
@@ -93,8 +96,8 @@ it.each([
   const v = { ...view(s), lostJob };
   const card = controlBlock(v, ctx);
   const strip = stripStatus(v, null);
-  expect(card?.lines.join(' ')).toContain(recheck ? 'disconnect and connect' : 'Use Stop job');
-  expect(strip.text).toContain(recheck ? 'disconnect and connect' : 'Use Stop job to end the moves left in the board.');
+  expect(card?.lines.join(' ')).toContain(recheck ? 'disconnect and connect' : stopAdvice);
+  expect(strip.text).toContain(recheck ? 'disconnect and connect' : stopAdvice);
   expect(strip.text).toContain('E-stop');
   expect(card?.actions.map(a => a.id)).toEqual(recheck ? ['disconnect'] : []);
 });
@@ -121,5 +124,29 @@ it('a refused closing line leaves outputs to turn off after the queue is empty',
   const v = view(snap({ canStopOrphan: true, overlays: ['ORPHANED_MOTION'], notices: { motion: { kind: 'failed', outputsPending: true } } }));
   for (const advice of [controlBlock(v, ctx)?.lines.join(' '), stripStatus(v, null).text]) {
     expect(advice).toContain('Use Stop job to turn the spindle and coolant off.');
+  }
+});
+
+it('offers Stop during interrupted identification without promising to turn off the spindle', () => {
+  const s = snap({ base: 'IDENTIFYING', classification: null, identity: null, canStopOrphan: false,
+    overlays: ['ORPHANED_MOTION'], live: { ...snap().live, stat: 3, vel: 0, spe: 1 },
+    probe: { motionReported: true, answered: 1, of: 10, banner: 'bare-sr', restarts: 0 } });
+  const v = view(s);
+  const card = controlBlock(v, ctx);
+  expect(card?.title).not.toContain('moving');
+  for (const text of [stripStatus(v, null).text, card?.lines[0]]) {
+    expect(text).toMatch(/^Use Stop job at the top first\./);
+    expect(text).not.toContain('spindle off');
+  }
+  expect(stripStatus(view(s, false), null).text).not.toContain('Use Stop job');
+});
+
+it.each([{ spe: 1 }, { spe: undefined, spc: 2 }, { com: 1 }, { cof: 1 }])('puts W32 before reconnect at rest with an output on: %j', output => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', canStopOrphan: true, overlays: ['ORPHANED_MOTION'],
+    live: { ...snap().live, stat: 3, machineClass: 'programStop', vel: 0, hold: 0, qr: 32, ...output } });
+  for (const v of [view(s), { ...view(s), lostJob }]) {
+    expect(controlBlock(v, ctx)?.lines[0]).toBe(stopAdvice);
+    expect(stripStatus(v, null).text).toMatch(/^Use "Stop job"/);
+    expect(stripStatus(v, null).text).toContain('E-stop');
   }
 });

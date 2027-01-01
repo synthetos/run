@@ -63,8 +63,14 @@ export function canRecheckOrphan(s: Snapshot): boolean {
   const id = s.classification?.dialectId;
   const capacity = id ? dialectById(id)?.limits.plannerBlocks : undefined;
   const { vel, hold, qr } = s.live;
+  // An empty planner does not mean the spindle and coolant are off.
+  if (outputReportedOn(s.live)) return false;
   return restingClass(s, id) && vel === 0 && hold === 0 && capacity !== undefined && qr === capacity &&
     !s.motion && !s.overlays.includes('STALE') && s.notices.motion?.kind !== 'failed';
+}
+
+function outputReportedOn({ spe, spc, cof, com }: Snapshot['live']): boolean {
+  return spe === 1 || (spe === undefined && !!spc) || cof === 1 || com === 1;
 }
 
 function restingClass(s: Snapshot, id: string | null | undefined): boolean {
@@ -80,11 +86,18 @@ export function silentAdvice(view: Source | null): string {
   return view?.lostJob && !view.message?.observer ? first + ' ' + RESET_AND_RECONNECT : first;
 }
 
-/** The worker alone knows whether Stop will do more than send a feedhold. */
-export function orphanAdvice(s: Snapshot, history: boolean, card = false): string {
-  // After a lost job an alarm may already have emptied the board's queue, so do not name moves here.
-  if (!s.canStopOrphan) return card || history ? RESET_AND_RECONNECT : 'To clear them, reset or power-cycle the controller, then reload this page and connect again.';
-  if (s.notices.motion?.outputsPending) return 'Use Stop job to turn the spindle and coolant off.';
-  if (card) return 'Use Stop job at the top first.';
-  return history ? 'Use Stop job to end the moves left in the board.' : 'Use Stop job to end them.';
+/** A Stop during interrupted identification holds first. Only the worker can
+ * establish that the remaining steps, including M5 and M9, are available. */
+export function orphanAdvice(s: Snapshot, view: Source | null): string {
+  if (view?.message?.observer) return silentAdvice(view);
+  if (s.canStopOrphan) {
+    if (s.notices.motion?.outputsPending) return 'Use Stop job to turn the spindle and coolant off.';
+    return 'Use "Stop job" to end them with the spindle off, or reset the controller.';
+  }
+  return view?.message?.motion && interruptedProbe(s) ? 'Use Stop job at the top first.' : RESET_AND_RECONNECT;
+}
+
+function interruptedProbe({ base, probe, overlays }: Snapshot): boolean {
+  return (base === 'IDENTIFYING' || base === 'READING') && probe?.motionReported === true &&
+    !probe.silentTimeout && !probe.legacySyntax && !overlays.includes('READ_ONLY');
 }

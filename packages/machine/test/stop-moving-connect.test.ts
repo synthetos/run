@@ -44,6 +44,7 @@ function interruptedAt(token: string, report = SLOWING, refused?: string, answer
 function endsByItself(d: Driver): void {
   d.answer(BOARD, flushing(d));
   expect(d.state.classification).toMatchObject({ dialectId: 'tinyg-en', mode: 'full' });
+  expect(snapshotOf(d.state, d.config).canStopOrphan).toBe(true);
   expect(realtimeNames(d)).toContain('flush');
   d.answer(answers());
   expect(motionLines(d)).toEqual(['M5', 'M9', 'G90']);
@@ -298,4 +299,18 @@ it.each([false, true])('a reset ends the wish: the board is identified again and
   d.answer(answers());
   expect(realtimeNames(d)).toEqual(['feedhold']);
   expect(motionLines(d)).toEqual([]);
+});
+
+it('stat 3 before Stop does not classify the board or prove spindle shutdown', () => {
+  const d = interruptedAt('fb');
+  d.line(FINISHED);
+  expect(snapshotOf(d.state, d.config)).toMatchObject({
+    base: 'IDENTIFYING', classification: null, canStopOrphan: false,
+    probe: { motionReported: true }, live: { stat: 3, vel: 0, spe: 1 },
+  });
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  expect(realtimeNames(d)).toEqual(['feedhold']);
+  d.line(FINISHED);
+  endsByItself(d);
 });
