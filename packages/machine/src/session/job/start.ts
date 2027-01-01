@@ -2,7 +2,8 @@ import { allSwitchHomed } from '../homedAxes.ts';
 import {
   type Decision
 } from '@synthetos/safety';
-import { ACTIVE_PHASES, jobEvent, patchJob } from '../jobState.ts';
+import { inhibitedBlock } from '../inhibitedAxes.ts';
+import { ACTIVE_PHASES,jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
 import { POLL_TOKENS } from '../motion.ts';
 import { settlingPolls } from '../owedLines.ts';
@@ -119,6 +120,8 @@ function startRefusal(t: JobLayerTx): Decision | null {
 /** What the board and its zeros say against a start now. */
 function boardRefusal(s: SessionState, j: JobState): Decision | null {
   if (startBusy(s)) return deny('The machine is busy.', 'Wait until it is idle.');
+  const inhibited = inhibitedBlock(s);
+  if (inhibited !== null) return deny(inhibited.reason, inhibited.remedy);
   const zero = startBlock(s, j.report);
   if (zero !== null) return deny(zero.text, '');
   if (s.reports.phase === 'seeding' || s.reports.phase === 'pending' || s.reports.phase === 'configuring') return deny('The connection is still being set up.', 'Wait a moment.');

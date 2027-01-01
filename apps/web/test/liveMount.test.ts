@@ -34,6 +34,7 @@ function snapshot(epoch = 1, base = 'IDLE_HOMED', feed = 0) {
     snapshot: {
       epoch, base, live: { feed }, overlays: [] as string[], classification: { mode: 'full', dialectId: 'tinyg-440' },
       identity: { id: 'board' }, rxm: { memoryKnown: true, restore: 1, pending: true },
+      positionCount: {} as { inhibited?: string[] },
     },
     dro: { marker: point as typeof point | null, axes: [{ axis: 'a', machine: 30 }], machineSource: { ageMs: 10 } },
   };
@@ -164,7 +165,7 @@ it('ages the preview marker on 250 ms ticks and clears it when unavailable', asy
   expect(h.view().staleSince).toBeNull();
 });
 
-it('resets inhibited-axis history and line-mode reads and writes on a new link epoch', async () => {
+it('shows the inhibited axes that the session remembers, and reads and writes the line mode on a new link epoch', async () => {
   const h = harness();
   await h.mount();
   const early = snapshot();
@@ -173,12 +174,20 @@ it('resets inhibited-axis history and line-mode reads and writes on a new link e
   expect(h.store.set).not.toHaveBeenCalled();
   expect(h.view().axisModes).toMatchObject({ facts: [{ code: 'inhibited-away-from-zero' }] });
   h.settings.aam = 1;
-  h.emit(snapshot());
-  h.emit(snapshot());
+  const left = (epoch: number) => {
+    const message = snapshot(epoch);
+    message.snapshot.positionCount = { inhibited: ['a'] };
+    return message;
+  };
+  h.emit(left(1));
+  h.emit(left(1));
   expect(h.view().axisModes).toMatchObject({ facts: [{ code: 'left-inhibited-this-session' }] });
   expect(h.store.set).toHaveBeenCalledExactlyOnceWith('rxm/board', { from: 1, pending: true });
-  h.emit(snapshot(2));
+  // A new connection does not count the motor's steps again: the page says so as long as the session does.
+  h.emit(left(2));
   await Promise.resolve();
+  expect(h.view().axisModes).toMatchObject({ facts: [{ code: 'left-inhibited-this-session' }] });
+  h.emit(snapshot(2));
   expect(h.view().axisModes).toMatchObject({ kind: 'facts', facts: [] });
   expect(h.store.set).toHaveBeenCalledTimes(2);
   expect(vi.mocked(h.store.get).mock.calls.filter(([key]) => key === 'rxm/board')).toHaveLength(2);

@@ -5,7 +5,7 @@ import { CheckCard } from '../check/CheckCard.tsx';
 import { systemToSelect } from '../../cutZero.ts';
 import { switchHomed } from '../../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
-import { jobControls } from '../JobStatusCard.ts';
+import { jobControls, receiptJob } from '../JobStatusCard.ts';
 import { PanelShell, panelFooter } from './PanelShell.tsx';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
@@ -90,7 +90,7 @@ function RunningFooter({ job, stops, model }: {
 
 function useReceipt(ui: JobUi, result: PreviewResult | null) {
   const [reviewed, review] = useState<string | null>(null);
-  const job = ui.job;
+  const job = receiptJob(ui.job);
   if (!job || job.startedAt === null || job.endedAt === null || job.hash !== result?.hash ||
       !['done','stopped','failed'].includes(job.phase)) return { reviewing:false, show:false, actions:null };
   const id = [ui.snapshot?.epoch,job.hash,job.startedAt,job.endedAt].join('/');

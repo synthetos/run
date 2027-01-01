@@ -5,7 +5,7 @@
  */
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, phase, session, tickAndStart } from './jobFlow.ts';
+import { connect, phase, session, start, tickAndStart } from './jobFlow.ts';
 import { motion } from './machineWorker.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
@@ -68,12 +68,29 @@ async function zero(page: Page): Promise<void> {
   await button.click();
 }
 
-test('two zeros, the first too high: its system is offered again, and the job can start', async ({ page }) => {
+const TWO = file('G54', ...CUT, 'G55', ...CUT);
+
+test('two zeros, the first too high: that one is set again before the other system is offered', async ({ page }) => {
   test.setTimeout(120_000);
-  const worker = await opened(page, file('G54', ...CUT, 'G55', ...CUT));
+  const worker = await opened(page, TWO);
+  await zero(page);
+  await expect(card(page)).toContainText('beyond its travel limit');
+  await expect(card(page)).toContainText('Jog the tool');
+  await expect(offer(page)).toHaveCount(0);
+  await expect(next(page)).not.toHaveClass(/primary/);
+  await shots(page, 'two-stays-in-first');
+  await jog(worker, { z: -1 }, 20);
   await zero(page);
   await expect(offer(page)).toHaveText('Select G55 first');
-  await offer(page).click();
+});
+
+test('two zeros, both set and the first too high: its system is offered again, and the job can start', async ({ page }) => {
+  test.setTimeout(120_000);
+  const worker = await opened(page, TWO);
+  await zero(page);
+  await expect(card(page)).toContainText('beyond its travel limit');
+  // Refused while the zero is still read back.
+  await expect.poll(async () => (await motion(worker, { op: 'selectCoord', system: 2 })).ok, { timeout: 15_000 }).toBe(true);
   await jog(worker, { z: -1 }, 20);
   await jog(worker, { x: 1 }, 30);
   await zero(page);
@@ -160,4 +177,27 @@ test('after Home the travel of the open file is judged again, without a new zero
   await homed(worker);
   await expect(row(page, 'travel').getByRole('button', { name: /^Home / })).toHaveCount(0);
   await expect(row(page, 'file')).toContainText('beyond its travel limit');
+});
+
+test('Home after a job has run: its result stays while the file is checked again', async ({ page }) => {
+  test.setTimeout(90_000);
+  const worker = await opened(page, file('G1 X5 F600', 'G1 Y5'));
+  await step(page, 'run').click();
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('done');
+  await expect(page.locator('[data-action="run-again"]')).toBeVisible();
+  // Every change of the page counts: the check is over before a look from outside lands.
+  const gone = await page.evaluateHandle(() => {
+    const seen = { gone: 0 };
+    new MutationObserver(() => { if (document.querySelector('[data-action="run-again"]') === null) seen.gone++; })
+      .observe(document.body, { subtree: true, childList: true, attributes: true });
+    return seen;
+  });
+  expect(await motion(worker, { op: 'home', axes: ['x', 'y', 'z'] })).toMatchObject({ ok: true });
+  await expect.poll(async () => (await session(worker)).base).not.toBe('IDLE_HOMED');
+  await expect.poll(async () => (await session(worker)).base, { timeout: 40_000 }).toBe('IDLE_HOMED');
+  // The check starts after the reads and takes about a third of a second.
+  await page.waitForTimeout(2000);
+  expect(await phase(worker)).toBe('done');
+  expect(await gone.jsonValue()).toEqual({ gone: 0 });
 });
