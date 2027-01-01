@@ -174,7 +174,7 @@ function Labels({
     if (kind !== 'switch' && kind !== 'probe') continue;
     const [x,z] = item.spot;
     const [left] = project(view,[x,floor,z]);
-    const label = Math.min(right - (view.width < 480 ? 18 : 24),left);
+    const label = Math.min(right - (view.width < 480 ? 21 : 26),left);
     offset.set(item.id,label-left);
     right = label;
   }

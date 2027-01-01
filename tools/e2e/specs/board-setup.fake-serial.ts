@@ -11,6 +11,7 @@ async function capture(page:Page,state:string) {
   const dir = process.env['BOARD_PROOF'];
   for (const [width,height] of [[1280,800],[1280,700],[390,844]] as const) {
     await page.setViewportSize({width,height});
+    if (state === "mesh") await nextFrame(page);
     for (const colorScheme of ['dark','light'] as const) {
       await page.emulateMedia({colorScheme});
       await page.evaluate(()=>document.fonts.ready.then(()=>true));
