@@ -32,11 +32,11 @@ async function board() {
 }
 type Board = Awaited<ReturnType<typeof board>>;
 
-/** The job has started and the board is on its G1. */
+/** The job has started and the board is on its G1, at F700. A faster report is of its G0, with the line of the job before. */
 function cutting({ h }: Board, text: string): boolean {
   const { job, live } = h.session.snapshot;
   const line = text.split('\n').findIndex((l) => l.startsWith('G1')) + 1;
-  return job !== null && job.startedAt !== null && job.endedAt === null && live.line === line && live.vel !== 0;
+  return job !== null && job.startedAt !== null && job.endedAt === null && live.line === line && live.vel !== 0 && (live.vel ?? 0) <= 700;
 }
 
 /** Every state of the hint while the G1 of the job runs. */

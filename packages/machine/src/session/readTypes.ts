@@ -6,9 +6,16 @@ import type { LiveState } from './liveState.ts';
 export interface ReadValue {
   readonly feedCheck?: { readonly at: number };
   readonly travelUnit?: number;
+  /** On `pos`: the machine position read just before and just after it, the same both times (restOffset.ts). */
+  readonly machine?: JsonValue | null;
   readonly value: JsonValue | null;
   readonly status: number;
   readonly at: number;
+}
+
+/** The position reads since the last line that could change the offset or the position (restOffset.ts). */
+export interface PositionReads {
+  readonly restReads?: { readonly mpo: ReadValue; readonly pos?: ReadValue };
 }
 
 export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };

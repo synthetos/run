@@ -12,6 +12,7 @@
  */
 import { refreshJog } from './motion/jogTravel.ts';
 import { JOB_LIMITS } from './job/limits.ts';
+import { liveStart } from './job/model.ts';
 import { prepReads } from './job/shared.ts';
 import { jobActive, patchJob, type JobTx } from './jobState.ts';
 import type { PendingRead } from './types.ts';
@@ -63,7 +64,9 @@ function reviewStop(t: JobTx, job: NonNullable<JobTx['s']['job']>): void {
   // An incomplete endpoint is no basis for a new preview. Start always checks again.
   patchJob(t, { offsetsReread: true });
   if (canReviewStop(t.s, job.endedAt as number)) {
-    patchJob(t, { previousEnd: 'stopped', phase: 'loading', check: { purpose: 'load', epoch: t.s.epoch, source: job.source } });
+    // With an old `ofs`, or a tool length kept, the offset in force needs the full prep reads (refreshPrep).
+    const check = liveStart(t.s).toolOffset === undefined ? undefined : { purpose: 'load' as const, epoch: t.s.epoch, source: job.source };
+    patchJob(t, { previousEnd: 'stopped', phase: 'loading', check });
   }
 }
 

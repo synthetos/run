@@ -99,13 +99,22 @@ function* replayValues(s: SessionState, j: JobState, system: number | null): Gen
   const written = yield* fileWritesOffset(j, system, start['coor']?.value);
   if (written !== null) return cannot(`line ${written} of the file sets the ${token.toUpperCase()} offset before the tool change`);
   // Which axes are homed is a fact of now, not of Start (homedAxes.ts).
-  let values: Values = { ...withZ(start, token, newZ), ...(s.values['hom'] === undefined ? {} : { hom: s.values['hom'] }) };
-  if (start['coor']?.value === system) {
-    const ofsZ = zOf(start, 'ofs');
-    if (ofsZ === null) return cannot('the total offset was not read at Start');
-    values = withZ(values, 'ofs', ofsZ + (newZ - oldZ));
-  }
-  return { values };
+  const values: Values = { ...withZ(start, token, newZ), ...(s.values['hom'] === undefined ? {} : { hom: s.values['hom'] }) };
+  if (start['coor']?.value !== system) return { values };
+  const moved = withTotal(values, newZ - oldZ, tc.units === 0);
+  return moved === null ? cannot('the total offset was not read at Start') : { values: moved };
+}
+
+/**
+ * The offset in force at Start, moved by `up` (in the board's units): `ofs`, which is always mm, and the work position
+ * it is proven with, in the board's units as the saved offsets are (restOffset.ts). Null when `ofs` was not read.
+ */
+function withTotal(values: Values, up: number, inInches: boolean): Values | null {
+  const total = zOf(values, 'ofs');
+  const work = zOf(values, 'pos');
+  if (total === null) return null;
+  const moved = withZ(values, 'ofs', total + up * (inInches ? 25.4 : 1));
+  return work === null ? moved : withZ(moved, 'pos', work - up);
 }
 
 /**

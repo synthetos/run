@@ -178,6 +178,17 @@ it('no shift without one known system, and none in a job whose reports leave the
   expect(cutShift(s)).toEqual([0, 0, 0]);
 });
 
+it('no shift for a file that takes away the G92 the board has (WZ-5)', async () => {
+  const r = await rig(G54);
+  await r.ask(G55);
+  const now = () => r.h.session.snapshot as unknown as Snapshot;
+  const clears = { systems: ['G54'], known: true, clears: true } as const;
+  expect(cutShift(now(), clears)).toEqual([3, 3, 3]);
+  await r.ask({ intent: 'tempOffset', axes: ['z'] });
+  expect(cutShift(now(), clears)).toEqual([0, 0, 0]);
+  expect(cutShift(now(), { systems: ['G54'], known: true })).toEqual([3, 3, 3]);
+});
+
 it('a plan from the stock is not compared either', async () => {
   const r = await rig(G54.replace('M30', 'G55\nG1 X1\nM30'));
   activeJobStore.value.value = reviseJob(SEED_JOB, {});
