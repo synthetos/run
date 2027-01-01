@@ -289,7 +289,7 @@ it.each([1,2,3])('sends end %i once and only to a session that saw the job',asyn
     expect(await report(second,sample)).toMatchObject([{id:71},{id:72},{id:65,jobRun:1}]);
   }finally{host.close();controller.abort();await held;}
 });
-it('negotiates Direct only and keeps the confirmed session after losing its relay',async()=>{
+it.each([4,36])('keeps Direct after losing the relay with features %i',async features=>{
   const {owner,book,controller,held}=fixture();
   const pc=await generate(),mobile=await generate();
   await book.create(pc);
@@ -306,7 +306,7 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
   try{
     await host.restore(await book.load(Date.now()));
     const socket=sockets[0]!;
-    const phoneSide=await phone(socket,mobile,pc.pub,4);
+    const phoneSide=await phone(socket,mobile,pc.pub,features);
     expect(await phoneSide.read()).toMatchObject([{id:82}]);
     const rt=new Socket('https://run.example/rt');
     sockets.pop();
@@ -318,7 +318,7 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
     expect(await phoneSide.read()).toMatchObject([{id:84,kind:1,negotiation:1}]);
     await phoneSide.write({id:37,negotiation:1,kind:2,part:0,parts:1,text:'v=0\r\n',length:5});
     page.onmessage!({data:{pairOk:true}} as MessageEvent);
-    const ctx={axes:7,features:4,channel:'rt' as const};
+    const ctx={axes:7,features,channel:'rt' as const};
     async function keep(probe:number){
       const bytes=await phoneSide.tx.send({...ctx,from:'phone'},[{id:1,probe,tickSeq:0,challenge:[0,0]}]);
       if(typeof bytes==='string') throw Error(bytes);
@@ -441,4 +441,26 @@ it('repeats stop grants once after the first machine on pairing, reconnect and p
     host.close();controller.abort();await held;
     port1.close();port2.close();
   }
+});
+
+it.each([0,32])('only a viewer offering stop detail gets the companion, features %i',async features=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const host=watchHost(owner,()=>{},()=>{throw Error('packing');});
+  try{
+    await host.restore(await book.load(Date.now()));
+    const sample=await firstReport(0);
+    const client=await phone(sockets[0]!,mobile,pc.pub,features);
+    await client.read();
+    const report={...sample,status:{...sample.status,state:4},stopKind:{kind:2,tool:12}};
+    host.publish(report,0);
+    await vi.advanceTimersByTimeAsync(100);
+    const rows=await client.read();
+    expect(rows.at(-1)).toMatchObject({id:65,state:4});
+    if(features) expect(rows.at(-2)).toEqual({id:74,statusSeq:(rows.at(-1) as {seq:number}).seq,kind:2,tool:12});
+    else expect(rows).toMatchObject([{id:71},{id:72},{id:65}]);
+  }finally{host.close();controller.abort();await held;}
 });
