@@ -33,7 +33,8 @@ it('keeps the stationary XYZ through idle heartbeats, retires it when motion sta
     d.at += 1000;
     d.line('{"hb":{"stat":1,"hold":0}}');
   }
-  d.line('{"sr":{"mpox":0}}');
+  // Not 0: all axes at 0 without a move is a restart (position-after-restart.test.ts).
+  d.line('{"sr":{"mpox":1}}');
   expect(d.intent({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 100 }).allowed).toBe(true);
   expect(d.state.live.xyzAt).toBeUndefined();
   expect(d.state.live.posAt).toBe(0);

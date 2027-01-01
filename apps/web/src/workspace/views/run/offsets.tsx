@@ -12,6 +12,7 @@ import { type LiveView, type WorkspaceModel } from '../../model.ts';
 import { liveAxes, motionUi, offsetsView, type MotionUi, type OffsetsView } from '../../motion.ts';
 import { coord, UNKNOWN } from '../../status.ts';
 import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, toolZero, zeroBlocked } from '../../toolChangeControls.ts';
+import { goWaits } from '../../zeroAgain.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 import { unsentNote } from './unsentNote.ts';
 
@@ -144,7 +145,7 @@ function offsetsTable({ view, system, work, off, button, choose, safe, snap, tc 
         h('th', { scope: 'row' }, a.toUpperCase()),
         h('td', { class: 'num' }, coord(work(a))),
         h('td', { class: 'num', 'data-zero-offset': a }, coord(off.saved?.[a])),
-        h('td', { class: 'zero-actions' }, button('Zero', `Set work zero for ${a.toUpperCase()} here, saved in ${system}`, () => choose({ op: 'setZero', axes: [a] }), { control: 'zero', ok: true, blocked: zeroBlocked(snap, [a]) ?? viewWait(view) }), button('Go', `Go to ${a.toUpperCase()} zero`, () => choose({ op: 'goToZero', safeZ: safe, axes: [a] }), { control: 'zero', ok: true, blocked: tc ? TC_GO_REASON : viewWait(view) ?? positionReason(view) }))
+        h('td', { class: 'zero-actions' }, button('Zero', `Set work zero for ${a.toUpperCase()} here, saved in ${system}`, () => choose({ op: 'setZero', axes: [a] }), { control: 'zero', ok: true, blocked: zeroBlocked(snap, [a]) ?? viewWait(view) }), button('Go', `Go to ${a.toUpperCase()} zero`, () => choose({ op: 'goToZero', safeZ: safe, axes: [a] }), { control: 'zero', ok: true, blocked: tc ? TC_GO_REASON : viewWait(view) ?? goWaits(snap, [a]) ?? positionReason(view) }))
       )
       )
     )

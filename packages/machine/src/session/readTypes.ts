@@ -76,6 +76,8 @@ export interface ChangeReceipt {
   /** Only when the change itself got no answer: it is done only if the read-back shows this. Null: no read can. */
   readonly expected?: ChangeExpectation | null;
   /** A Zero: the system it writes (1 = G54 .. 6 = G59) and its axes. */
+  readonly zeroed?: { readonly system: number; readonly axes: readonly string[] };
+  /** The same, only when that system is the active one. */
   readonly settingWorkZero?: { readonly system: number; readonly axes: readonly string[] };
   readonly settingTemporary?: boolean;
   readonly temporaryBefore?: ReadValue | undefined;

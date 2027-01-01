@@ -197,6 +197,12 @@ function reduceDriftResolved(t: Tx, message: Omit<EventMessage, 'event'> & { eve
   }
 }
 
+function reduceRestoreEnded(t: Tx, epoch: number, deps: ReducerDeps): void {
+  // Without motion nothing was left open (onPositionVerify).
+  const open = t.s.ready && t.s.positionCount.check === 'refused' && deps.features.motionCapable?.(t.s, t.config) === true;
+  if (epoch === t.s.epoch && deps.linkUp(t.s) && open) t.requirePositionCheck();
+}
+
 function reduceLineModeMemory(t: Tx, message: Omit<EventMessage, 'event'> & { event: Extract<SessionEvent, { type: 'lineModeMemory'; }>; }, deps: ReducerDeps): void {
   const { event } = message;
   const { linkUp, features } = deps;
@@ -257,6 +263,9 @@ function reduceFamily2(t: Tx, message: EventMessage, deps: ReducerDeps): void {
       return;
     case 'driftResolved':
       reduceDriftResolved(t, { ...message, event }, deps);
+      return;
+    case 'restoreEnded':
+      reduceRestoreEnded(t, event.epoch, deps);
       return;
     case 'rotary':
       if (deps.linkUp(t.s)) bindRotary(t, event);

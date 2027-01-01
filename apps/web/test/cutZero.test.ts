@@ -66,14 +66,14 @@ it('only X zeroed: the row stays until Y and Z are zeroed too (ZR-1a)', async ()
   expect(r.setHere()).toBe(true);
 });
 
-it('a reset, Acknowledge and "It hasn\'t moved" bring the row back for good (ZR-1b)', async () => {
+it('a reset, Acknowledge and Set position bring the row back for good (ZR-1b)', async () => {
   const r = await rig(PLAIN);
   await r.zero('x', 'y', 'z');
   expect(r.setHere()).toBe(true);
   r.h.device.receive(0x18, false);
   await r.h.run(4000);
   await r.ask({ intent: 'ackFault' });
-  await r.ask({ intent: 'positionVerify' });
+  await r.ask({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] });
   expect(r.h.session.snapshot.overlays).toEqual([]);
   expect(r.setHere()).toBe(false);
 });
@@ -219,7 +219,7 @@ type Three = readonly [number, number, number];
 function readings(coor: number, ofs: Three, g92: Three | null, inch = false) {
   const group = ([x, y, z]: Three, k = 1) => ({ status: 0, value: { x: Number((x / k).toFixed(3)), y: Number((y / k).toFixed(3)), z: Number((z / k).toFixed(3)) } });
   const k = inch ? 25.4 : 1;
-  const s = { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
+  const s = { live: { coor, unit: inch ? 0 : 1 }, notices: {}, overlays: [], positionCount: { trusted: true, zeros: {}, start: null }, values: { ofs: group(ofs), ...(g92 && { g92: group(g92, k) }), g54: group([3, 11, 0], k), g55: group([-4.978, -6.606, 0], k) } } as unknown as Snapshot;
   return counting(s, ofs, inch);
 }
 

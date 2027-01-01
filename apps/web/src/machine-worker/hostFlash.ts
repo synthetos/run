@@ -2,6 +2,7 @@ import type { HostRole } from './hostRole.ts';
 import { RPC_VERSION, refusal, type MachineReply } from './rpc.ts';
 import type { SessionExecutor } from '@synthetos/machine';
 import type { FlashService, FlashReply } from './flashService.ts';
+import type { PostFlashPhase } from './flashTypes.ts';
 import type { FlashCommand } from './rpc.ts';
 
 function flashCommand(flash: FlashService, session: SessionExecutor, c: FlashCommand): Promise<FlashReply> | FlashReply {
@@ -36,10 +37,20 @@ function flashCommand(flash: FlashService, session: SessionExecutor, c: FlashCom
       return { ok: true };
   }
 }
+/** The phases in which settings may be written after an update, with everything that moves locked. */
+const WRITING: ReadonlySet<PostFlashPhase | undefined> = new Set(['restoreRequired', 'switchCheck']);
+
+/** Nothing of the update is left to do: the session asks about the position now, if it still has to. */
+export function restoreOver(flash: FlashService): boolean {
+  const phase = flash.postFlash?.phase;
+  return phase === undefined || phase === 'clear';
+}
+
+/** "I've checked the machine": for writing the settings back. The position stays as unknown as it was. */
 function verifyPosition(flash: FlashService, session: SessionExecutor): FlashReply {
   const post = flash.postFlash;
-  if (post?.phase !== 'restoreRequired' || post.boardId !== session.snapshot.identity?.id) return { ok: false, message: 'Restore confirmation is offered only for this board’s required restore.' };
-  const decision = session.request({ intent: 'positionVerify' });
+  if (!WRITING.has(post?.phase) || post?.boardId !== session.snapshot.identity?.id) return { ok: false, message: 'Restore confirmation is offered only for this board’s required restore.' };
+  const decision = session.request({ intent: 'positionVerify', forRestore: true });
   return decision.allowed ? { ok: true } : { ok: false, message: decision.reason };
 }
 

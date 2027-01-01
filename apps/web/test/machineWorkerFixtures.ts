@@ -96,7 +96,7 @@ export class BoardTransport implements Transport {
     // The status report list (amendment 2026-11-02): replaced, answered with its values, read back by {"sr":null}.
     const list = /^\{sr:\{(.*)\}\}\n$/.exec(text);
     if (list !== null && !this.silent) {
-      const body = `{${(list[1] as string).split(',').map((p) => p.split(':')[0] as string).map((k) => `"${k}":${k === 'coor' || k === 'unit' || k === 'stat' ? 1 : k === 'qr' ? 32 : 0}`).join(',')}}`;
+      const body = `{${(list[1] as string).split(',').map((p) => p.split(':')[0] as string).map((k) => `"${k}":${k === 'coor' || k === 'unit' || k === 'stat' ? 1 : k === 'qr' ? 32 : k === 'mpox' ? 3.5 : 0}`).join(',')}}`;
       this.#answers['sr'] = `{"r":{"sr":${body}},"f":[3,0,10]}`;
       queueMicrotask(() => this.feed(`{"r":{"sr":${body}},"f":[3,0,10]}\n`));
       return;

@@ -77,6 +77,11 @@ async function putBack(repo: BackupRepository, updater: FirmwareUpdater, id: str
   return updater.start({ source: { kind: 'backup', boardId: record.boardId, fb: facts.fb }, hex: record.hex, name: `firmware backup ${record.takenAt}` });
 }
 
+/** "I've checked the machine" in the restore and the switch check: the worker opens the settings by it, nothing else. */
+function withMachineCheck(actions: Omit<FirmwareActions, 'machineChecked'>, flash: FirmwareHubDeps['flash']): FirmwareActions {
+  return { ...actions, machineChecked: () => flash({ op: 'restorePositionVerify' }) };
+}
+
 export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub> {
   const repo = await backupRepository(deps.requirePersistent === true);
   const catalog = await openFirmwareCatalog(approvalEnvironment(location.origin), deps.onChange);
@@ -139,7 +144,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
   };
 
 
-  const actions: FirmwareActions = {
+  const actions: Omit<FirmwareActions, 'machineChecked'> = {
     retryCatalog: catalog.retry,
     downloadRelease: async (release) => {
       if (download !== null && download.phase === 'fetching') return { ok: false, message: 'A download is already running.' };
@@ -242,7 +247,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
   void reload();
   return {
     updater,
-    actions,
+    actions: withMachineCheck(actions, deps.flash),
     record,
     view: () => ({ releases: catalog.releases, step: updater.step, settings, firmware, trust, installed, pollingSwitches: updater.pollingSwitches, notice, download }),
     onSnapshot(m, readoutDone, readoutSeq) {

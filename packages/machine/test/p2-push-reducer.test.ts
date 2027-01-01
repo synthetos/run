@@ -371,7 +371,9 @@ it.each([true, false])('retires the limit when verification finds a resting boar
   d.fire('verify');
   d.answer(BASE);
   expect(d.state.notices.limitHit).toBeUndefined();
-  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(true);
+  // After a restart the board counts from 0 again: the answer is not taken (SAFETY H19).
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(!banner);
+  if (banner) return;
   d.line('{"sr":{"stat":2}}');
   expect(d.state.base).toBe('ALARM');
   expect(d.state.notices.limitHit).toBeUndefined();
@@ -588,7 +590,8 @@ it.each(['home', 'setMachinePosition'] as const)('a Z-only %s resolves the searc
   const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
   d.state = { ...d.state, unknownOnNextConnect: true };
   d.open(null, new Map([['EN-1', ['z']]]));
-  d.answer(BASE);
+  // X still reads as homed: the board did not restart.
+  d.answer({ ...BASE, hom: '{"r":{"hom":{"x":1,"y":0,"z":0}},"f":[3,0,10]}' });
   req(d, { intent: 'read', tokens: ['z'] });
   d.answer({ ...BASE, z: '{"r":{"z":{"am":1,"sn":0,"sx":1,"sv":500,"tn":0,"tm":100,"lb":2}},"f":[3,0,10]}' });
   expect(d.state.live.interruptedHome).toEqual(['z']);

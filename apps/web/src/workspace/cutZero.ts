@@ -42,7 +42,7 @@ function value(s: Snapshot, token: string): unknown {
 }
 
 /** The board's system now, `G54` to `G59`, or null (G53, not read). */
-function activeCode(s: Snapshot): string | null {
+export function activeCode(s: Snapshot): string | null {
   const coor = s.live.coor ?? value(s, 'coor');
   return typeof coor === 'number' && Number.isInteger(coor) && coor >= 1 && coor <= 6 ? `G${String(53 + coor)}` : null;
 }

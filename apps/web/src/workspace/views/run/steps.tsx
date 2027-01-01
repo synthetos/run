@@ -15,6 +15,7 @@ import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
 import { fileSpeedRanges } from '../../run/boardSpeed.ts';
 import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
+import { zeroAgain } from '../../zeroAgain.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
 import type { FileFacts } from '../../samples.ts';
 import { JobStatus, JobStopCard, type StopHooks } from '../JobViews.ts';
@@ -32,11 +33,12 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const tool = ui.job?.phase === 'toolChange' && ui.job.toolChange !== null;
   const zero = uiLevel.value.value === 'advanced' && !currentBlock(model) ? onZeroZ : undefined;
   const receipt = useReceipt(ui, result);
+  const again = zeroAgain(ui, result);
   const current = currentFacts(result, ui);
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
-  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null },
+  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: again !== null },
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui), tooHigh: zeroTooHighFor(ui.job, result) }),
+      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui), tooHigh: zeroTooHighFor(ui.job, result), again }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onView }),
@@ -88,7 +90,8 @@ export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase
 function setupTravel(ui: JobUi): string | null {
   const travel = ui.job?.report?.travel;
   // A block is about an axis that is homed, whatever the others are.
-  if (!ui.connected || !travel || (travel.block === null && !switchHomed(ui.snapshot))) return null;
+  // With a zero to set again, the check was made at the old one.
+  if (!ui.connected || ui.snapshot?.positionCount.start || !travel || (travel.block === null && !switchHomed(ui.snapshot))) return null;
   return placeTravelText({ connected: true, homed: true, travel });
 }
 

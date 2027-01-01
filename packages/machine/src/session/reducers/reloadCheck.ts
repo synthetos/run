@@ -8,35 +8,38 @@
  * always keeps its own check.
  */
 import { rotaryConfigured } from '../homedAxes.ts';
+import { settleCount } from '../positionCount.ts';
 import type { SessionState } from '../types.ts';
 import type { Tx } from './transaction.ts';
 
 /** Decided once, at the end of the first READING pass. */
 export function resolveReload(t: Tx, resting: boolean, capable: boolean): void {
-  const { previousBoards: prior, settledBoards: settled = [], reloadFlags } = t.s;
+  const { previousBoards: prior, settledBoards: settled = [], homingFlags: read } = t.s;
   if (!prior) return;
-  t.set({ previousBoards: undefined, settledBoards: undefined, reloadFlags: undefined });
+  t.set({ previousBoards: undefined, settledBoards: undefined });
   const board = resting && capable ? onlyReload(t.s, prior) : null;
   if (board === null) return;
-  const flags = homingFlags(t.s, reloadFlags);
+  const flags = homingFlags(t.s, read);
   // An absent flag cannot stand in for a confirmed zero.
   if (!flags.every(v => v === 0 || v === 1)) return;
   // This board's own marker always counts. Another board's is absent once this one was settled while it was there.
   const counts = prior.some(p => p === board || !settled.some(([marked, by]) => marked === p && by === board));
-  if (!counts || flags.every(v => v === 0)) t.removeOverlay('UNKNOWN');
-  else t.set({ notices: { ...t.s.notices, reloadBoard: prior.includes(board) ? 'same' : 'different' } });
+  if (!counts || flags.every(v => v === 0)) {
+    t.removeOverlay('UNKNOWN');
+    settleCount(t);
+  } else t.set({ notices: { ...t.s.notices, reloadBoard: prior.includes(board) ? 'same' : 'different' } });
 }
 
 /** This board's id, when both boards are known by id and nothing but the reload puts the position in doubt; else null. */
 function onlyReload(s: SessionState, prior: readonly string[]): string | null {
   const id = s.identity?.id;
   if (!id?.trim() || prior.length === 0 || !prior.every(p => !!p.trim())) return null;
-  const alone = s.notices.previousLiveSession === true && !s.live.interruptedHome && !s.live.interruptedJob &&
+  const alone = s.positionCount.check !== 'refused' && s.notices.previousLiveSession === true &&!s.live.interruptedHome && !s.live.interruptedJob &&
     s.overlays.length === 1 && s.overlays[0] === 'UNKNOWN';
   return alone ? id : null;
 }
 
-function homingFlags(s: SessionState, read: SessionState['reloadFlags']): readonly unknown[] {
+function homingFlags(s: SessionState, read: SessionState['homingFlags']): readonly unknown[] {
   const raw = read?.hom;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [undefined];
   const hom = raw as Record<string, unknown>;

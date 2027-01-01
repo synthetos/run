@@ -33,6 +33,7 @@ import { selectedMachine } from '../library.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { spindleSpeeds, zeroComparison } from './readyFacts.ts';
 import { zeroDistance } from './zeroNote.ts';
+import { zeroAgain } from '../zeroAgain.ts';
 import { fileSpeedRanges } from './boardSpeed.ts';
 
 function speedRange(session: Session): string {
@@ -248,6 +249,7 @@ function checklist(session: Session, facts: Facts) {
     fileName: state.fileName,
     check: fileCheck(session, facts),
     ...position(session, facts),
+    zeroAgain: zeroAgain(ui, session.result)?.text ?? null,
     canHome,
     noSwitches: setUpWithoutSwitches(),
     canSetZero,

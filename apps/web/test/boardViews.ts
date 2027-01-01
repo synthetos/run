@@ -35,6 +35,7 @@ export function boardSnapshot(o: BoardOptions = {}): Snapshot {
     ackVerifying: false,
     blocked: null,
     notices: { adviseEstop: false },
+    positionCount: { trusted: true, zeros: {}, start: null },
     xoff: false,
     lastAckAt: null,
     stale: null,

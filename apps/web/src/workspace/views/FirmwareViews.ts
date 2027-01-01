@@ -41,7 +41,6 @@ import { FlashFailedCard, RecoveryCard } from './flashCards.tsx';
 
 import { flashBlocked, knownBootloader, useFirmwareUpdate, type InspectorPanels, type BootloaderControls, type HardwarePicker } from './firmwareUpdate.ts';
 import type { FlashView } from '../../machine-worker/flashService.ts';
-import type { MotionCommand } from '../../machine-worker/rpc.ts';
 
 const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
 
@@ -81,19 +80,25 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
             h('thead', null, h('tr', null, h('th', null, 'Setting'), h('th', null, 'Your backup'), h('th', null, 'Board now'))),
             h('tbody', null, post.differences.map((d) => h('tr', { key: d.key }, h('td', null, h('code', null, d.key)), h('td', null, String(d.backup)), h('td', null, d.board === null ? 'not read' : boardText(String(d.board)))))),
           )),
-          view.message?.snapshot.overlays.includes('UNKNOWN') === true
-            ? h(
-                'div',
-                { class: 'post-flash-unknown', 'data-region': 'post-flash-unknown' },
-                h('p', { class: 'fine' }, "First, check the machine. The board restarted, so Run doesn't trust its position. Check that nothing is moving and the machine is where you expect. This moves nothing."),
-                h('button', { type: 'button', class: 'small', 'data-machine-control': 'verify', 'data-action': 'post-flash-verify', onClick: () => void MOTION.current?.({ op: 'positionVerify' }) }, 'I’ve checked the machine'),
-              )
-            : null,
+          h(CheckMachine, { view }),
           h(RestoreButton, { view }),
         )
       : null,
     post.phase === 'switchCheck' ? h(SwitchCheck, { view, hub }) : null,
     uiLevel.value.value === 'advanced' ? comparisonDetails(post) : post.restoreNotes?.map(note => h('p', { key: note }, note)),
+  );
+}
+
+/** Lets settings be written while the position is unknown. It answers nothing about the position (hostFlash.ts). */
+function CheckMachine({ view }: { readonly view: LiveView }): ComponentChild {
+  const [msg, setMsg] = useState<string | null>(null);
+  if (view.message?.snapshot.overlays.includes('UNKNOWN') !== true) return null;
+  return h(
+    'div',
+    { class: 'post-flash-unknown', 'data-region': 'post-flash-unknown' },
+    h('p', { class: 'fine' }, "First, check the machine. The board restarted, so Run doesn't trust its position. Check that nothing is moving and the machine is where you expect. This moves nothing."),
+    h('button', { type: 'button', class: 'small', 'data-machine-control': 'verify', 'data-action': 'post-flash-verify', onClick: () => void FIRMWARE_ACTIONS.current?.machineChecked().then(setMsg) }, 'I’ve checked the machine'),
+    msg === null ? null : h('p', { class: 'backup-progress danger', role: 'alert' }, msg),
   );
 }
 
@@ -136,6 +141,8 @@ function SwitchCheck({ view, hub }: { readonly view: LiveView; readonly hub: Fir
     { 'data-region': 'switch-check' },
     h('p', { class: 'flash-warn', role: 'alert', 'data-safety': 'W46' }, ...signalText(w46())),
     post.inputs.length === 0 ? h('p', { class: 'fine' }, 'No limit switches are configured on this board, so there is nothing to press. Confirm to finish.') : null,
+    // "Not fitted" writes a setting.
+    post.inputs.some((i) => i.disableKey) ? h(CheckMachine, { view }) : null,
     h(
       'ul',
       { class: 'switch-list' },
@@ -155,8 +162,6 @@ function SwitchCheck({ view, hub }: { readonly view: LiveView; readonly hub: Fir
 
 /** The firmware actions of the page, set by the views (preact hooks cannot reach the model inside PostFlash's children). */
 const FIRMWARE_ACTIONS: { current: FirmwareActions | null } = { current: null };
-/** The page's motion action (positionVerify after the board restarted), set by the views like FIRMWARE_ACTIONS. */
-const MOTION: { current: ((command: MotionCommand) => Promise<string | null>) | null } = { current: null };
 
 function TrustOffer({ view, hub }: { readonly view: LiveView; readonly hub: FirmwareHubView }): ComponentChild {
   const [open, setOpen] = useState(false);
@@ -281,7 +286,6 @@ export function FirmwareTab({ model, view: viewProp }: { readonly model?: Worksp
   const view = model?.live.value ?? viewProp ?? null;
   const actions = model?.actions.value ?? null;
   FIRMWARE_ACTIONS.current = actions?.firmware ?? null;
-  MOTION.current = actions?.motion ?? null;
   const { confirmation, board, releases, inspector } = useFirmwareUpdate(view, actions);
   const { target, setTarget, start } = confirmation;
   // C6 takes the Update part's whole area while it is open, the releases and the side column set aside, so every

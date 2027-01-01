@@ -14,6 +14,7 @@ import { jobStep } from '../jobWorkflow.ts';
 import { ReadyList } from './ReadyList.tsx';
 import { refusedBody } from './runCopy.ts';
 import { askUnknownAgain } from '../unknownModal.ts';
+import { showZeroAgain } from '../zeroAgain.ts';
 import { ChoiceModal } from './ChoiceModal.ts';
 import { confirmTick, startQuestion, type PanelState } from './StartQuestion.tsx';
 
@@ -75,7 +76,7 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
         return checkAgain(panel);
       case 'place':
         jobStep.value = 'zero';
-        return;
+        return showZeroAgain();
       case 'analyze':
         onView?.(id);
         return;

@@ -10,6 +10,7 @@ import {
 } from '@synthetos/protocol';
 import { isReadAllowed } from '@synthetos/schema';
 import { recallCutJob } from '../cutJob.ts';
+import { countFromFlags, recallCount } from '../positionCount.ts';
 import { resolveReload } from './reloadCheck.ts';
 import { homeRecordKey } from '../homedAxes.ts';
 import { writeLineCapFor } from '../../writeShape.ts';
@@ -82,6 +83,7 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
     t.set({ base: 'BLOCKED', blocked: { expected: t.s.expectedDeviceId, reported: result.id ?? null } });
     return;
   }
+  recallCount(t);
   const interruptedHome = t.s.interruptedHomes?.get(homeRecordKey(identity));
   if (interruptedHome) {
     t.set({ live: { ...t.s.live, interruptedHome } });
@@ -135,6 +137,7 @@ export function finishReading(t: Tx, at: number, deps: ReducerDeps): void {
   if (!resting && !alarmed) t.addOverlay('ORPHANED_MOTION');
   checkFlowControl(t, live, deps);
   const capable = features.motionCapable?.(t.s, t.config) === true;
+  countFromFlags(t);
   resolveReload(t, resting, capable);
   t.set({ base: 'CONNECTED_UNKNOWN', queue: t.s.queue.filter((q) => q.purpose !== 'reading') });
   // A motion session with nothing in the way goes to idle (or ALARM). UNKNOWN (after a reconnect) waits
@@ -158,7 +161,9 @@ function beginReading(t: Tx, c: Classification, deps: ReducerDeps): void {
   const { READING_TOKENS, MOTION_READING_TOKENS, REPORTS_IDLE, checkUnclassifiedResting } = deps;
   const dialect = c.dialect;
   const tokens = t.config.release.motion ? [...READING_TOKENS, ...MOTION_READING_TOKENS] : [...READING_TOKENS];
-  if (t.s.previousBoards?.length) tokens.push('hom');
+  // The homed flags say whether the board restarted since (positionCount.ts, reloadCheck.ts).
+  if (t.config.release.motion && t.s.overlays.includes('UNKNOWN')) tokens.push('hom');
+  t.set({ homingFlags: undefined });
   const reads = dialect === null ? [] : tokens.filter((tok) => isReadAllowed(dialect.id, tok, t.s.identity?.fb));
   if (reads.length === 0 || t.s.overlays.includes('ORPHANED_MOTION')) {
     t.set({ base: 'CONNECTED_UNKNOWN', reports: { ...REPORTS_IDLE, phase: 'off' } });

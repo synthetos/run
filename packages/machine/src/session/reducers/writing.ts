@@ -197,8 +197,12 @@ function configuredLine(s: SessionState, read: PendingRead, deps: ReducerDeps): 
     /* c8 ignore next -- the steps are built from the shapes the gate admits; a mismatch is a bug and becomes a writeRefused FAULT */
     return reportLineShape(line) ? line : undefined;
   }
-  if (!readableNow(s, read.token)) return undefined;
-  const dialect = dialectOf(s);
-  if (dialect === null) return PROBE_STEPS.find((step) => step.key === read.token)?.line;
-  return getLineFor(dialect.id, read.token, s.identity?.fb);
+  // The running time after a silence (afterSilence.ts): a group of its own, on no read allowlist.
+  if (read.purpose === 'liveness' && read.line !== undefined) return read.line;
+  return readableNow(s, read.token) ? getLine(s, read.token, dialectOf(s)) : undefined;
+}
+
+function getLine(s: SessionState, token: string, dialect: ReturnType<ReducerDeps['dialectOf']>): string | undefined {
+  if (dialect === null) return PROBE_STEPS.find((step) => step.key === token)?.line;
+  return getLineFor(dialect.id, token, s.identity?.fb);
 }

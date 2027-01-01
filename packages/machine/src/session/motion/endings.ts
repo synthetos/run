@@ -15,6 +15,7 @@ import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeExpectation } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx } from '../types.ts';
+import { setByHand } from '../positionCount.ts';
 import { forgetWorkZeros } from '../workZeros.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, dropPolls, message, queueLine, readBack, setMotion } from './effects.ts';
@@ -114,6 +115,7 @@ function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const axes = ctx.axes as readonly JogAxis[];
   if (change === 'setPosition') {
     noteSetByHand(t, axes);
+    setByHand(t, axes);
     forgetWorkZeros(t, axes);
   }
   const tokens = CHANGE_READBACK[change](ctx);
@@ -124,6 +126,7 @@ function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(axes)), at);
   readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
     ...receipt, settingTemporary: change === 'tempOffset',
+    ...(system === null ? {} : { zeroed: { system, axes } }),
     ...(system !== null && !elsewhere ? { settingWorkZero: { system, axes } } : {}),
     ...(ctx.changeUnanswered || zeroPaused(ctx) ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),
   });

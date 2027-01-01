@@ -67,10 +67,10 @@ it('the answer settles the position; an unhomed board that ends the check does n
   expect((await reloaded([])).session.snapshot.notices.positionSettled).toBeUndefined();
 });
 
-it('after an update the answer ends UNKNOWN and settles no earlier session; Set position still does', async () => {
+it('after an update the check for the restore ends UNKNOWN and settles no earlier session; Set position still does', async () => {
   const h = await reloaded(XYZ, { unknown: 'update' });
   expect(h.session.snapshot.notices.previousLiveSession).toBeUndefined();
-  expect(h.session.request({ intent: 'positionVerify' })).toEqual({ allowed: true });
+  expect(h.session.request({ intent: 'positionVerify', forRestore: true })).toEqual({ allowed: true });
   expect(h.session.snapshot.overlays).toEqual([]);
   expect(h.session.snapshot.notices.positionSettled).toBeUndefined();
   expect(h.session.request({ intent: 'setMachinePosition', axes: [...XYZ] })).toEqual({ allowed: true });

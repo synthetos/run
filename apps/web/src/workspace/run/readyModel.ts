@@ -50,6 +50,8 @@ export interface ReadyInput {
     | { readonly state: 'done'; readonly lines: number; readonly toolChanges: number; readonly seconds: number | null };
   /** Plan versus board work zero: `match`, `differs` (C31), `unknown` (not read), or null before connecting. */
   readonly zero: { readonly comparison?: readonly string[]; /** How far from the plan, null without one (zeroNote.ts). */ readonly distance?: string | null; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean; /** X, Y and Z were zeroed here, in the system the file cuts in (cutZero.ts zeroedHere). */ readonly setHere?: boolean; /** The file has no single zero to compare. */ readonly several?: boolean } | null;
+  /** Why the session refuses Start until a zero is set again (zeroAgain.ts), or null. */
+  readonly zeroAgain?: string | null;
   /** All of X, Y and Z homed (or set), false when not, null when not known. */
   readonly homed: boolean | null;
   readonly homedBy: 'homing' | 'hand' | undefined;
@@ -209,20 +211,31 @@ function tickParts(input: ReadyInput): TickPart[] {
   return [...before, ...tool, ...spindle];
 }
 
+/**
+ * The file and its zero. With a zero to set again that comes first, in place of the plan's comparison, and what was
+ * worked out with the old zero (the travel, a Z zero that is too high) waits for the new one.
+ */
+function fileItems(input: ReadyInput): { readonly first: ReadyItem[]; readonly zero: ReadyItem[] } {
+  const { zeroAgain, check } = input;
+  if (!zeroAgain) return { first: [fileItem(input), travelItem(input)], zero: zeroItem(input) };
+  const again: ReadyItem = { id: 'zero', label: 'Work zero', mark: 'blocked', summary: zeroAgain, actions: [GO_TO_ZERO] };
+  return { first: check.state === 'blocked' && check.lowerZero ? [again] : [again, fileItem(input)], zero: [] };
+}
+
 /** The list and what Start needs, from what the page knows now. */
 export function readyModel(input: ReadyInput): ReadyModel {
   const machine = machineItem(input);
-  const tick = input.check.state !== 'done' || machine !== null ? [] : tickParts(input);
+  const tick = input.check.state !== 'done' || machine !== null || input.zeroAgain ? [] : tickParts(input);
   const inSpindle = tick.includes('tool');
+  const { first, zero } = fileItems(input);
   const items: ReadyItem[] = [
     ...(machine === null ? [] : [machine]),
-    fileItem(input),
-    travelItem(input),
+    ...first,
     ...(input.modes === null ? [] : [{ id: 'modes' as const, label: 'Board modes', mark: 'done' as const, summary: `${input.modes}.`, actions: [], note: 'modes' }]),
     ...toolItems(input, inSpindle),
     feedsItem(input),
     positionItem(input),
-    ...zeroItem(input),
+    ...zero,
     ...spindleItem(input),
   ];
   const blocked = items.some((i) => i.mark === 'blocked' || i.mark === 'waiting');

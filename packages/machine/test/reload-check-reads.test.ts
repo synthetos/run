@@ -75,7 +75,7 @@ it.each<[string, Answers, ConstructorParameters<typeof Driver>[0]?]>([
 function resolved(patch: Partial<SessionState>, resting = true, capable = true): SessionState {
   const d = reloaded({ home: answer('{"home":1}') });
   const s = d.state;
-  const t = new Tx(d.config, { ...s, previousBoards: [A], reloadFlags: { home: 0, hom: { x: 0, y: 0, z: 0 } }, ...patch });
+  const t = new Tx(d.config, { ...s, previousBoards: [A], homingFlags: { home: 0, hom: { x: 0, y: 0, z: 0 } }, ...patch });
   resolveReload(t, resting, capable);
   return t.s;
 }
@@ -96,7 +96,7 @@ it('holds every guard on its own', () => {
 });
 
 it('a settled marker of another board ends the check under the same guards, homed or not', () => {
-  const homed = { previousBoards: ['EN-2'], settledBoards: [['EN-2', A]] as const, reloadFlags: { home: 1, hom: { x: 1, y: 1, z: 1 } } };
+  const homed = { previousBoards: ['EN-2'], settledBoards: [['EN-2', A]] as const, homingFlags: { home: 1, hom: { x: 1, y: 1, z: 1 } } };
   const kept = (patch: Partial<SessionState>, resting = true, capable = true): boolean =>
     resolved({ ...homed, ...patch }, resting, capable).overlays.includes('UNKNOWN');
   expect(kept({})).toBe(false);
@@ -105,14 +105,14 @@ it('a settled marker of another board ends the check under the same guards, home
   expect(kept({ overlays: ['STALE', 'UNKNOWN'] })).toBe(true);
   expect(kept({ overlays: ['UNKNOWN', 'ORPHANED_MOTION'] })).toBe(true);
   expect(kept({ identity: null })).toBe(true);
-  expect(kept({ reloadFlags: { home: 1, hom: { x: 1, y: 1 } } })).toBe(true);
+  expect(kept({ homingFlags: { home: 1, hom: { x: 1, y: 1 } } })).toBe(true);
   expect(resolved(homed).settledBoards).toBeUndefined();
 });
 
 it('a rotary profile needs an A flag as well', () => {
   const rotary = { epoch: 1, board: A, sequence: 1 };
   const flags = (a?: number) => ({ home: 0, hom: { x: 0, y: 0, z: 0, ...(a === undefined ? {} : { a }) } });
-  const kept = (a?: number): boolean => resolved({ rotary, reloadFlags: flags(a) }).overlays.includes('UNKNOWN');
+  const kept = (a?: number): boolean => resolved({ rotary, homingFlags: flags(a) }).overlays.includes('UNKNOWN');
   expect([kept(), kept(1), kept(0)]).toEqual([true, true, false]);
 });
 
