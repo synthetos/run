@@ -40,11 +40,16 @@ function drawn(el: HTMLElement, enabled: boolean, now: () => number): void {
 const endsPress = (event: MouseEvent): boolean =>
   (event.currentTarget as Element).tagName !== 'LABEL' || (event.target as Element).tagName === 'INPUT';
 
-function takes(event: MouseEvent, state: Seen): boolean {
+function takes(event: MouseEvent, state: Seen, ms: number): boolean {
   // No pointer: the keyboard or a screen reader.
   const began = event.detail === 0 ? event.timeStamp : state.pressed;
   if (endsPress(event)) state.pressed = null;
-  return began !== null && began - state.since >= PRESS_GUARD_MS;
+  return began !== null && began - state.since >= ms;
+}
+
+interface GuardTimes {
+  readonly ms?: number;
+  readonly now?: () => number;
 }
 
 export interface GuardHandlers {
@@ -56,7 +61,7 @@ export interface GuardHandlers {
 }
 
 /** The handlers of a guarded control. New ones at every drawing: that is how `ref` sees it become enabled. */
-export function pressGuard(enabled: boolean, action: () => void = () => undefined, now: () => number = () => performance.now()): GuardHandlers {
+export function pressGuard(enabled: boolean, action: () => void = () => undefined, { ms = PRESS_GUARD_MS, now = () => performance.now() }: GuardTimes = {}): GuardHandlers {
   return {
     ref: (el) => { if (el !== null) drawn(el, enabled, now); },
     onPointerDown: (event) => {
@@ -66,7 +71,7 @@ export function pressGuard(enabled: boolean, action: () => void = () => undefine
     onKeyDown: (event) => { if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault(); },
     onClick: (event) => {
       const state = event && seen.get(event.currentTarget!);
-      if (event && state && !takes(event, state)) event.preventDefault();
+      if (event && state && !takes(event, state, ms)) event.preventDefault();
       else action();
     },
   };

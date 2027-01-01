@@ -843,7 +843,7 @@ export function c33(p: { readonly line: number; readonly text: string }): string
   );
 }
 
-/** C34: resume after a manual tool change (Phase 3, H74). */
+/** C34: resume after a manual tool change (Phase 3, H74). Not shown: one press goes on, on the button that C35 names. */
 export function c34(p: { readonly line: number; readonly tool: string }): string {
   return (
     `Resume with ${text('tool', p.tool)}? Run sends the tool change line ${count('line', p.line)}, returns to where the job stopped at a ` +
@@ -851,12 +851,9 @@ export function c34(p: { readonly line: number; readonly tool: string }): string
   );
 }
 
-/** C35: start the spindle again after a tool change the file does not restart it after (Phase 3, H74). */
-export function c35(p: { readonly direction: 'M3' | 'M4'; readonly rpm: number }): string {
-  return (
-    `The spindle was on before the tool change and the file does not start it again. Run starts it (${oneOf('direction', p.direction, ['M3', 'M4'])} ` +
-    `S${num('rpm', p.rpm)}) before the job continues. Hands clear?`
-  );
+/** C35: the button that goes on after a tool change when the spindle turns on after the press, by Run or by the file (H74). */
+export function c35(): string {
+  return 'Resume, spindle on';
 }
 
 /** C36: start a job on a machine that is not homed (Phase 3, H73). */

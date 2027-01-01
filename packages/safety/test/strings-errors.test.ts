@@ -101,7 +101,6 @@ const VALID: Record<string, Params> = {
   c32: { speeds: 'S12000' },
   c33: { line: 4, text: 'G1 X300' },
   c34: { line: 7, tool: 'T2' },
-  c35: { direction: 'M3', rpm: 12000 },
 };
 
 type Fn = (p: Params) => unknown;

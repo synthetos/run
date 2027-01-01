@@ -61,7 +61,7 @@ function zeroZ(block: ReturnType<typeof currentBlock>, onZeroZ: (() => void) | u
 
 /**
  * The fixed footer while a started job is active: Pause and Stop job. At a tool change on the Run step, where the stop
- * card asks C34, Resume… takes Start's old place to their right; they do not move (first walk, finding 9). `onRunStep`
+ * card is, Resume takes Start's old place to their right; they do not move (first walk, finding 9). `onRunStep`
  * is the model when the Run step is shown, else null.
  */
 function runningFooter(ui: JobUi, stops: StopHooks, onRunStep: WorkspaceModel | null): ComponentChild | null {
@@ -76,12 +76,12 @@ function RunningFooter({ job, stops, model }: {
   const send = model?.actions.value?.job;
   const paused = job.phase === 'programStop' || job.phase === 'breakpoint';
   useEffect(() => setNote(null), [job.phase, model]);
-  const tool = job.phase === 'toolChange' && job.toolChange !== null;
+  const tool = job.phase === 'toolChange' ? job.toolChange : null;
   return <>
     {paused && send && <p role="status" class="unavailable resume-reason">{note}</p>}
     <div class="job-step-actions">
       {jobControls(stops.onPause, stops.onStopJob)}
-      {tool && send && <ToolResumeButton />}
+      {tool && send && <ToolResumeButton tc={tool} send={send} />}
       {paused && send && <button key="job-resume" type="button" class="small primary" data-machine-control="resume" data-action="job-resume"
         {...pressGuard(true, () => void send({ op:'resume', skip:false, spindleRestart:false }).then(setNote))}>Resume</button>}
     </div>

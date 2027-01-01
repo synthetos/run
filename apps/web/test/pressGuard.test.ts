@@ -5,7 +5,7 @@ import { PRESS_GUARD_MS, pressGuard } from '../src/workspace/pressGuard.ts';
 type Handlers = ReturnType<typeof pressGuard>;
 
 /** One control in the page: drawn again at every render, as Preact does (the old ref gets null, the new one the element). */
-function control(tagName = 'BUTTON') {
+function control(tagName = 'BUTTON', ms?: number) {
   const el = { tagName } as unknown as HTMLElement;
   const act = vi.fn();
   let now: Handlers | undefined;
@@ -17,7 +17,7 @@ function control(tagName = 'BUTTON') {
   const draw = (at: number, enabled = true) => {
     clock = at;
     now?.ref(null);
-    now = pressGuard(enabled, act, () => clock);
+    now = pressGuard(enabled, act, { now: () => clock, ...(ms === undefined ? {} : { ms }) });
     now.ref(el);
   };
   const click = (at: number, detail: number, more: object = {}) => {
@@ -43,6 +43,16 @@ it('a press takes only when it began 500 ms after the control was drawn', () => 
     c.down(1000 + at);
     c.click(1000 + at + 80, 1);
     expect([at, c.act.mock.calls.length]).toEqual([at, taken]);
+  }
+});
+
+it('a control can ask for a longer time', () => {
+  const c = control('BUTTON', 1000);
+  c.draw(0);
+  for (const at of [500, 999, 1000]) {
+    c.down(at);
+    c.click(at, 1);
+    expect([at, c.act.mock.calls.length]).toEqual([at, at === 1000 ? 1 : 0]);
   }
 });
 

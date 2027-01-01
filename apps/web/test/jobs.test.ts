@@ -105,7 +105,7 @@ describe('T-S117: the Phase 3 controls', () => {
     expect(one(bare, byAttr('data-machine-control', 'job-pause')).props['disabled']).toBe(true);
   });
 
-  it('the tool-change card: W37, the tools, Resume behind C34 (and C35 when the file does not restart the spindle)', () => {
+  it('the tool-change card: W37, the tools, and no question before Resume', () => {
     withJobTools();
     const tc = { line: 5, tool: 2, spindle: 'cw' as const, speed: 12000, mist: false, flood: false, restartsSpindle: false, moved: true };
     const { model, job: jobFn } = live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'toolChange', startedAt: 0, toolChange: tc, message: 'x' }), live: { tool: 1, spe: 0, pos: {}, mpo: {} } }));

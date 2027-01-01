@@ -102,9 +102,9 @@ export async function start(page: Page): Promise<void> {
 }
 
 /** Start, its tick, Resume and "Open another file" take no press in their first 500 ms (pressGuard.ts). Waits that out. */
-export async function settled(control: Locator): Promise<Locator> {
+export async function settled(control: Locator, ms = 600): Promise<Locator> {
   await expect(control).toBeEnabled();
-  for (let since = Date.now(); Date.now() - since < 600;) {
+  for (let since = Date.now(); Date.now() - since < ms;) {
     await control.page().waitForTimeout(50);
     if (!(await control.isEnabled())) since = Date.now();
   }
@@ -112,6 +112,11 @@ export async function settled(control: Locator): Promise<Locator> {
 }
 
 export const press = async (control: Locator): Promise<void> => (await settled(control)).click();
+
+/** Resume at a tool change takes no press in its first second (toolResume.ts). One press goes on. */
+export async function resumeTool(page: Page): Promise<void> {
+  await (await settled(page.locator('.job-work-panel > .job-step-actions [data-action="tool-resume"]'), 1100)).click();
+}
 
 /** The tick, then Start; the question is left open. */
 export async function tickAndStart(page: Page): Promise<void> {

@@ -12,15 +12,10 @@ import { MachineStrip } from '../src/workspace/MachineStrip.ts';
 import { INITIAL_LIVE_VIEW } from '../src/workspace/model.ts';
 import { stripStatus } from '../src/workspace/status.ts';
 import { JobStopCard } from '../src/workspace/views/JobViews.ts';
-import { toolResumeAsked } from '../src/workspace/views/run/toolResume.ts';
+import { ToolResumeButton, newToolStop } from '../src/workspace/views/run/toolResume.ts';
 import { job, liveModel, snap, view } from './jobFixtures.ts';
 import { miniHost } from './miniDom.ts';
-
-// The confirmation needs a whole page (focus, the strip's height); here only its button matters.
-vi.mock('../src/workspace/ui.ts', async (original) => ({
-  ...(await original<object>()),
-  ConfirmCard: (props: { onConfirm: () => void }) => h('button', { 'data-action': 'confirm', onClick: props.onConfirm }),
-}));
+import { root } from './tree.ts';
 
 const NOT_VERIFIED = 'Position not verified. Set Z zero again or stop the job.';
 const REFUSAL = "The file uses G54 and G55 after this tool change, so Z can't be zeroed here.";
@@ -88,7 +83,7 @@ describe('a Pause while a change is on its way to the board (TW-1)', () => {
 });
 
 describe('why Resume was refused (TW-2)', () => {
-  afterEach(() => { vi.unstubAllGlobals(); toolResumeAsked.value = false; });
+  afterEach(() => { vi.unstubAllGlobals(); newToolStop(); });
 
   it('goes with the read-back of a new zero, not while it is awaited and not when it fails', async () => {
     const { model, job: send } = liveModel(atChange({ kind: 'failed', text: 'Position not verified.', at: 1 }));
@@ -99,9 +94,8 @@ describe('why Resume was refused (TW-2)', () => {
       render(h(JobStopCard, { model }), host as unknown as Element);
     });
     await draw({ kind: 'failed', text: 'Position not verified.', at: 1 });
-    await act(() => { toolResumeAsked.value = true; });
-    await draw({ kind: 'failed', text: 'Position not verified.', at: 1 });
-    await act(async () => { host.find('data-action', 'confirm')!.dispatchEvent(new Event('click')); await Promise.resolve(); });
+    // The Run step's Resume, in the panel's footer.
+    await act(async () => { (root(h(ToolResumeButton, { tc: toolChange() as never, send: send as never })).props['onClick'] as () => void)(); await Promise.resolve(); });
     expect(send).toHaveBeenCalledOnce();
     expect(host.textContent).toContain(NOT_VERIFIED);
     for (const change of [{ kind: 'pending', text: '', at: 2 }, { kind: 'failed', text: 'Position not verified.', at: 3 }, { kind: 'pending', text: '', at: 4 }]) {

@@ -1,7 +1,7 @@
-import { request } from './machineWorker.ts';
+import { motion, request } from './machineWorker.ts';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, open, phase, press, settled, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, settled, start, zigzag } from './jobFlow.ts';
 
 const board = { build:{fb:450.07,fv:0.97,hv:8,layout:10003}, eeprom:{__layout:10003,p1csh:12000} };
 const screens = [[1280,800],[1280,700],[760,1024],[390,844]] as const;
@@ -58,20 +58,22 @@ for (const [word,stop] of [['M0','programStop'],['T2 M6','toolChange'],['','brea
     expect(boxes).toHaveLength(3);
     before.push(boxes);
   }
-  // A real feed override occupies the controller when Resume is pressed.
+  await settled(resume,1100);
   if(stop==='toolChange'){
-    await press(resume);
-    await page.locator('[data-safety=C34] [data-action=motion-confirm]').click();
+    // A jog still moves the machine when Resume is pressed.
+    expect(await motion(worker,{op:'jog',axes:{z:1},distanceMm:3,feed:60})).toMatchObject({ok:true});
+    await resume.evaluate(el=>{(el as HTMLElement).click();});
+    await expect(panel.locator('.tool-reason')).toHaveText('The job is not paused. Wait for the pause to complete.');
+    await expect(resume).toBeEnabled();
   } else {
-    await settled(resume);
+    // A real feed override occupies the controller when Resume is pressed.
     await panel.evaluate(el=>{
       const feed=document.querySelector('[data-override=feed]')!;
       [...feed.querySelectorAll('button')].at(-1)!.click();
       el.querySelector<HTMLButtonElement>('[data-machine-control=resume]')!.click();
     });
+    await expect(panel.locator('.unavailable:visible').first()).toContainText('still answering');
   }
-  await expect(panel.locator('.unavailable:visible').first()).toContainText(stop==='toolChange'?'spindle':'still answering');
-  if (stop === 'toolChange') await expect(panel.locator('.tool-reason')).toContainText('Hands clear?');
   for(const [width,height] of screens){
     await page.setViewportSize({width,height});
     await room(page, stop);
