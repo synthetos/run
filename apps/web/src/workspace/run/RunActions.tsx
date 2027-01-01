@@ -22,7 +22,7 @@ import { ReadyList } from './ReadyList.tsx';
 import { refusedBody, tickText } from './runCopy.ts';
 import { TravelModal } from './TravelModal.tsx';
 import { askUnknownAgain } from '../unknownModal.ts';
-import { setWorkZeroFirst } from './zeroFirst.ts';
+import { selectSystemFirst, setWorkZeroFirst } from './zeroFirst.ts';
 import { ChoiceModal, Details } from './ChoiceModal.ts';
 
 /** `start`: Start itself (startJob.ts), after the questions here are answered. */
@@ -143,6 +143,7 @@ function footer({ ready, ticked, setTicked, note, canStart, pressWaits, starting
 }
 
 function travelDialog({ modal, ready, setModal, setTravelOk, travelText }: PanelState, act: Actions['act']): ComponentChild {
+  const select = ready.travelAsk?.kind === 'past' ? ready.travelAsk.select : null;
   return modal === 'travel' && ready.travelAsk !== null
     ? h(TravelModal, {
         ask: ready.travelAsk,
@@ -150,7 +151,7 @@ function travelDialog({ modal, ready, setModal, setTravelOk, travelText }: Panel
         onZero: () => {
           setModal(null);
           // Wait for the dialog to release inert and restore its opener.
-          requestAnimationFrame(() => setWorkZeroFirst());
+          requestAnimationFrame(() => select ? selectSystemFirst(select) : setWorkZeroFirst());
         },
         onStart: () => {
           setTravelOk(travelText);

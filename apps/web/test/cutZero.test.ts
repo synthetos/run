@@ -6,12 +6,13 @@ import { afterEach, expect, it } from 'vitest';
 import { confirmFor, EN_APPROVED, JOBS_RELEASE, load, runUntil } from '../../../packages/machine/test/jobHarness.ts';
 import { harness } from '../../../packages/machine/test/sessionHarness.ts';
 import { PORT } from '../../../packages/machine/test/simTransport.ts';
+import type { CutSystems } from '@synthetos/gcode';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { boardZeroCheck } from '../src/workspace/boardZeroCheck.ts';
 import { pathZero, toolInPath } from '../src/preview/livePlacement.ts';
 import { PLANNED_FRAME } from '../src/preview/pathFrame.ts';
 import { liveFrame, type LiveFrame } from '../src/preview/sceneModel.ts';
-import { cutShift, cutZero, cutZeroText, pathInSystem, zeroedHere } from '../src/workspace/cutZero.ts';
+import { cutShift, cutZero, cutZeroText, pathInSystem, systemToSelect, zeroedHere } from '../src/workspace/cutZero.ts';
 import { activeJobStore, reviseJob, SEED_JOB } from '../src/workspace/jobModel.ts';
 import type { ZeroPoint } from '../src/workspace/jobUi.ts';
 import type { Snapshot } from './jobFixtures.ts';
@@ -85,6 +86,19 @@ it('zeroed in G55, the file cuts in G54: the zero, the plan and the row are G54\
   expect(r.setHere()).toBe(false);
   expect(r.against(HERE).state).toBe('differs');
   expect(r.against(OLD_G54).state).toBe('match');
+});
+
+it('names the system to select only while the board is in another one than the file\'s single one (SY-4)', async () => {
+  const r = await rig(G54);
+  const select = (systems: CutSystems['systems']) => systemToSelect(r.h.session.snapshot as unknown as Snapshot, { systems, known: true });
+  expect(select(['G54'])).toBeNull();
+  await r.ask(G55);
+  expect(select(['G54'])).toBe('G54');
+  expect(select(['G55'])).toBeNull();
+  expect(select(['board'])).toBeNull();
+  expect(select([])).toBeNull();
+  expect(select(['G54', 'G55'])).toBeNull();
+  expect(systemToSelect(null, { systems: ['G54'], known: true })).toBeNull();
 });
 
 it('a file that names none cuts in the board\'s own system; its M30 puts the board back in G54 for the second start', async () => {

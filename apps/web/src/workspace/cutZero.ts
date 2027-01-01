@@ -107,6 +107,13 @@ export function cutZeroText({ zero, each }: CutZero): string | null {
   return each.map((e) => `${e.system} ${e.zero === null ? 'not read' : zeroText(e.zero)}`).join(', ');
 }
 
+/** The one system the file cuts in while the board is in another: a zero set now would go into the board's (SY-4). */
+export function systemToSelect(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_OWN): string | null {
+  const [system, ...more] = cuts.systems;
+  const active = s === null ? null : activeCode(s);
+  return active === null || system === undefined || system === 'board' || more.length > 0 || system === active ? null : system;
+}
+
 /**
  * X, Y and Z were all zeroed in the system the file cuts in, on this connection (the session's `workZeros`: read back,
  * and dropped with a reset, a homing or a set position), and the board still has those offsets.
