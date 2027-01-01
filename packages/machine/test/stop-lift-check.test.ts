@@ -69,6 +69,10 @@ describe('with everything known', () => {
   });
 });
 
+it('Z stays put when a motor may not be where its position says', () => {
+  expect(check({ ...stopped, positionCount: { ...stopped.positionCount, inhibited: ['y'] } })).toEqual(NO);
+});
+
 describe('Z stays put', () => {
   it.each(LIFT_TOKENS)('when %s is missing, refused or older than the last closing answer', (token) => {
     const { [token]: _gone, ...values } = stopped.values;

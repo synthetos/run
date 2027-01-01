@@ -42,7 +42,6 @@ import { ConsoleReader } from './consoleRead.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { installLiveLifecycle, previousSessionEnded, previousSessions, trackLive } from './liveMarker.ts';
 import type { StopControls } from './stopControls.ts';
-import { AxisModeTracker } from './axisModeTracker.ts';
 import { LineModeSync } from './lineModeSync.ts';
 import { liveActions } from './liveActions.ts';
 import { backupDeps, runFirmwareBackup, saveBackupBeforeApply } from './liveBackups.ts';
@@ -212,7 +211,6 @@ export async function mountLiveEntry(options: MountOptions): Promise<LiveEntry> 
     consoleReader: new ConsoleReader(),
     samples: new SampleWindow(),
     lineMode: new LineModeSync(worker, store),
-    axes: new AxisModeTracker(),
   };
   ctx = live;
   state.firmwareHub = await openFirmwareHub(live);

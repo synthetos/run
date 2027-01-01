@@ -86,6 +86,8 @@ export interface ChangeReceipt {
   readonly zeroed?: { readonly system: number; readonly axes: readonly string[] };
   /** The same, only when that system is the active one. */
   readonly settingWorkZero?: { readonly system: number; readonly axes: readonly string[] };
+  /** A Set machine position: its axes, whose step counts the board took from the new position. */
+  readonly positioned?: readonly string[];
   readonly settingTemporary?: boolean;
   readonly temporaryBefore?: ReadValue | undefined;
   readonly pending: ChangeNotice;
