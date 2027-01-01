@@ -8,6 +8,7 @@ import { demoGcode } from '../src/wizard/demoProject.ts';
 import { describe, expect, it } from 'vitest';
 import { SEED_SETUP } from '../src/workspace/library.ts';
 import { datumPickedByUser, datumPoint, effectiveZero, fixtureTop, isJob, jobFromSetup, plannedZero, reviseJob, withDatum, withMachineZero, withOffset, type Job, type JobClock } from '../src/workspace/jobModel.ts';
+import { zeroText } from '../src/workspace/jobUi.ts';
 import { SAMPLES } from '../src/workspace/samples.ts';
 import { guessFileZero, headerHints, type CutBox } from '../src/workspace/fileZero.ts';
 import { fitSuggestion } from '../src/workspace/placeFit.ts';
@@ -237,7 +238,9 @@ describe('C30’s work zero in plain words (lead, 2026-11-10)', () => {
     expect(c30ZeroWords(board, check('differs', 'none'), null, true)).toBe('the board’s work zero');
     expect(c30ZeroWords(null, check('differs', 'none'), null, true)).toBe('not read');
     expect(c30ZeroWords(board, check('match', 'setup'), machine, true)).not.toMatch(/\d/);
-    expect(c30ZeroNumbers(board)).toBe('Work zero on the board: X 140.000 Y 95.000 Z −20.000 (machine).');
+    // Two systems have no single zero: nothing says it is, or is not, the plan's.
+    expect(c30ZeroWords(board, { ...(check('differs', 'saved') as object), comparable: false } as never, null, true)).toBe('the board’s work zero');
+    expect(c30ZeroNumbers(zeroText(board))).toBe('Work zero on the board: X 140.000 Y 95.000 Z −20.000 (machine).');
     expect(c30ZeroNumbers(null)).toBeNull();
   });
 });

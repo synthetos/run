@@ -16,7 +16,7 @@ export function executeStep(ctx: InterpreterContext, { i, has, params, src, n, a
   if (ctx.uncertain) ctx.flags[i] = (ctx.flags[i] as number) | LINE_FLAG.UNCERTAIN;
   outputsAndDwell(ctx, { has, params });
   unitsAndPlane(ctx, { has, src, n });
-  offsetsAndModes(ctx, { has, axisWords });
+  offsetsAndModes(ctx, { has, axisWords, src });
   feedAndWords(ctx, { params, codes });
 
   // The dialect's block rules, with this line's modes (TG: G28/G30 under G20 or G91).
