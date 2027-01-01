@@ -136,7 +136,7 @@ export function finishModes(t: JobLayerTx, at: number, needs: NonNullable<ModesF
   }
   // OD-24 (review M1): the values this check uses, kept for the Resume re-check after a Z re-zero.
   const source = t.s.job!.source;
-  patchJob(t, { axisReadings: t.s.values, startValues: t.s.values, check: { purpose: 'start', epoch: t.s.epoch, source } });
+  patchJob(t, { axisReadings: t.s.values, startValues: t.s.values, lastZero: undefined, check: { purpose: 'start', epoch: t.s.epoch, source } });
 }
 
 export function finishStart(t: JobLayerTx, at: number, result: NonNullable<LoadFinished['plan']>): void {

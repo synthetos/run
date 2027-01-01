@@ -1,5 +1,6 @@
 import { sanitizeSteps, type OffsetsAtChange, type Wcs } from '@synthetos/safety';
-import { resumeTravel, type ZeroedChange } from '../jobTravel.ts';
+import { resumeTravel } from '../jobTravel.ts';
+import type { ZeroedChange } from '../toolZeroTypes.ts';
 import type { SessionIntent, SessionState } from '../types.ts';
 import type { LoadTicket } from './loadTicket.ts';
 import { liveMotion, liveStart } from './model.ts';
@@ -28,8 +29,8 @@ export function resumeSteps(s: SessionState) {
 }
 
 /** The offsets read back after the zero, in the units of Start (jobTravel.ts has refused anything else). */
-function rezeroOf(state: SessionState, { line, system, offsets }: ZeroedChange): OffsetsAtChange {
+function rezeroOf(state: SessionState, { line, system, offsets, resumed }: ZeroedChange): OffsetsAtChange {
   const code = `G${53 + system}` as Wcs;
   const { wcsOffsets, g92 } = liveStart({ ...state, values: { ...state.values, ...offsets } });
-  return { line, system: code, z: wcsOffsets![code]!.Z!, g92: g92!.offsets };
+  return { line, system: code, z: wcsOffsets![code]!.Z!, g92: g92!.offsets, ...(resumed === undefined ? {} : { resumed }) };
 }

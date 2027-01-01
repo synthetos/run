@@ -6,7 +6,7 @@ export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, PendingRead, ProbeProgress, ReadValue, StopUnderFault } from './readTypes.ts';
-import type { ToolZeroState } from './toolZeroTypes.ts'; import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
+import type { JobZero, ToolZeroState } from './toolZeroTypes.ts'; import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts'; import type { LiftContext, LiftSettingEvent, StopSource } from './stopLift/types.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
@@ -340,7 +340,7 @@ export interface JobReportSummary extends ToolReport {
 
 export type LoadFinished = LoadResult<Pick<JobState, 'lines' | 'secondsFrom' | 'startModes'> & { report: NonNullable<JobState['report']> }>;
 
-export interface JobState extends LoadSource, JobLocationState, JobHold {
+export interface JobState extends LoadSource, JobLocationState, JobHold, JobZero {
   readonly phase: JobPhase;
   /** The sanitised lines, frozen (SAFETY §4.7 single source of truth). Empty until sanitised. */
   readonly lines: readonly SentLine[];

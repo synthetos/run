@@ -172,6 +172,8 @@ export interface OffsetsAtChange {
   readonly z: number;
   /** The G92 offsets in force, mm and degrees; all 0 when there is none. */
   readonly g92: AxisValues;
+  /** The line of the later tool change the job resumes at, where Z was not zeroed again; absent at the zero's own. */
+  readonly resumed?: number;
 }
 
 /** Where a sent line came from. */
