@@ -5,7 +5,9 @@ import { jobStopped } from '../jobState.ts';
 import {
   restoreLine
 } from '../motionLines.ts';
+import { unanswered } from '../stopNotice.ts';
 import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
+import { beginLift } from '../stopLift/sequence.ts';
 import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeExpectation } from '../readTypes.ts';
@@ -15,11 +17,8 @@ import { type MotionTx } from './contract.ts';
 import { changeNotice, message, queueLine, readBack, setMotion } from './effects.ts';
 import { activeSystem, axisNames, returnBase } from './model.ts';
 
-/** Queues the closing lines (SAFETY §4.4 Phase 2 step 5, §4.5b). */
-export function finish(t: MotionTx, at: number): void {
-  const ctx = t.s.motion as MotionCtx;
-  const stop = ctx.reason === 'stopJob';
-  const lines = stop ? ['M5', 'M9'] : [];
+function closingLines(ctx: MotionCtx, stop: boolean): readonly string[] {
+  const lines = stop && !ctx.lift?.paused ? ['M5', 'M9'] : [];
   // A jog used G21 G91 and go to zero G90 G21 (R1, R2): put back the units read before them (modes.ts). A jog, go to
   // zero and a Stop job end in absolute distance (§4.4, §4.5b; go to zero since OD-19, 2026-11-08); only a jog during
   // a job's tool change puts back the job's own distance mode (Phase 3, H74). A mode that was not read is not put back.
@@ -27,12 +26,21 @@ export function finish(t: MotionTx, at: number): void {
   if (ctx.op === 'jog' || ctx.op === 'goToZero' || stop) lines.push(restoreLine(ctx.units, dist));
   // OD-31: a typed move's raise that did not finish puts the board's own modes back (a typed G91 or G20 stays).
   else lines.push(...raiseRestore(ctx));
+  return lines;
+}
+
+/** Queues the closing lines (SAFETY §4.4 Phase 2 step 5, §4.5b). */
+export function finish(t: MotionTx, at: number): void {
+  const ctx = t.s.motion as MotionCtx;
+  const stop = ctx.reason === 'stopJob';
+  const lines = closingLines(ctx, stop);
   setMotion(t, { phase: 'finish', confirmed: 0, deadline: null });
   // Phase 3: the hold and the flush are confirmed, so every job line the board still had is gone (`%` dropped its
   // line buffers) and every one it ran has been answered: none is owed any more, and M5's answer is M5's.
   if (stop) t.set({ expected: t.s.expected.filter((e) => e.purpose !== 'job') });
-  for (const line of lines) queueLine(t, line, stop ? 'stopJob' : ctx.op === 'goToZero' ? 'goToZero' : 'jog');
-  t.cancel('motion');
+  for (const line of lines) queueLine(t, line, stop || ctx.lostAnswer ? 'stopJob' : ctx.op === 'goToZero' ? 'goToZero' : 'jog');
+  // The lift must know that this program never stood still since the press (stopLift/doubt.ts).
+  if (t.s.job?.lift?.state !== 'open') t.cancel('motion');
   if (lines.length === 0) complete(t, at);
 }
 
@@ -80,6 +88,7 @@ function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
 }
 
 export function complete(t: MotionTx, at: number): void {
+  if (beginLift(t, at)) return;
   const ctx = t.s.motion as MotionCtx;
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
@@ -95,6 +104,10 @@ export function complete(t: MotionTx, at: number): void {
     t.set({ live });
   }
   if (ctx.op === 'typed') typedEnded(t, ctx, at);
+  if (ctx.lostAnswer) {
+    clearRetriedWarning(t, ctx, at);
+    return;
+  }
   if (ctx.reason === 'stopJob') stopEnded(t, ctx, at);
   else if (ctx.reason === 'keepalive') message(t, 'failed', 'Jog stopped: the button was let go, or the page lost touch with it.', at);
   else if (ctx.refusal !== null) message(t, 'refused', ctx.refusal, at);
@@ -124,4 +137,13 @@ function releaseOrphan(t: MotionTx, ctx: MotionCtx, at: number): boolean {
   const overlays = OVERLAYS.filter(o => o !== 'ORPHANED_MOTION' && (o === 'UNKNOWN' || t.s.overlays.includes(o)));
   t.set({ base: 'CONNECTED_UNKNOWN', overlays, notices: { ...notices, homedAxes: [] } });
   return true;
+}
+
+
+function clearRetriedWarning(t: MotionTx, ctx: MotionCtx, at: number): void {
+  // A successful retry clears the earlier output warning, never the latched fault.
+  if (ctx.reason === 'stopJob' && !ctx.outputsUnconfirmed && !ctx.refusal && t.s.notices.motion?.outputWarning) {
+    t.set({ notices: { ...t.s.notices, adviseEstop: false } });
+    message(t, 'failed', unanswered, at);
+  }
 }

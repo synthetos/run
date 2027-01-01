@@ -4,6 +4,7 @@ import type { LiveState } from './liveState.ts';
 
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
+  readonly feedCheck?: { readonly at: number };
   readonly travelUnit?: number;
   readonly value: JsonValue | null;
   readonly status: number;
@@ -61,8 +62,8 @@ export type ReadPurpose =
 /** Who a `modes` read is for: a jog, go to zero or Stop job (`motion`), the probe, or a job's tool change. */
 export type ModesOwner = 'motion' | 'probe' | 'toolChange';
 
-/** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). */
-export type FollowUp = 'homed' | 'positionSet' | 'typedCheck';
+/** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). `lift`: on every read of the lift after Stop job. */
+export type FollowUp = 'homed' | 'positionSet' | 'typedCheck' | 'lift';
 
 /** What the read-back must hold: `value` in `token`, for a group on each of `axes` (absent: on all it has). */
 export interface ChangeExpectation {
@@ -85,9 +86,16 @@ export interface ChangeReceipt {
 }
 
 export interface PendingRead {
+  /** Local proof that this mfo request was queued after the last override answer or job end. */
+  readonly feedCheck?: { readonly at: number };
+  /** One of the reads after a job (jobOffsets.ts): a press goes before it (afterJobReads.ts). */
+  readonly afterJob?: true;
   /** Shared only by a jog and its first piece, including while a stop awaits the answer. */
   readonly firstJogPiece?: object;
+  /** Queue time, only on travel lines belonging to a phone hold. */
+  readonly phonePieceAt?: number;
   /** Capacity only, never evidence of rest. */
+  readonly phoneCapacity?: true;
   readonly jogStart?: true;
   readonly jogTravel?: boolean;
   /** Local identity retained when a queued output-off line becomes the active write. */
@@ -118,6 +126,10 @@ export interface PendingRead {
 /** Progress of the capability probe (PN §2.3). */
 export interface ProbeProgress {
   readonly motionReported?: true;
+  /** Reports of motion stopped the questions; after a Stop job they go on once the hold is reported (stopWish.ts). */
+  readonly stoppedByMotion?: true;
+  /** They go on: Stop job was pressed and the board reported the hold. */
+  readonly askAfterStop?: true;
   /** Index into `PROBE_STEPS` of the next GET to send. */
   readonly next: number;
   readonly answers: readonly (readonly [ProbeKey, Response])[];
@@ -154,4 +166,11 @@ export interface Expected extends PendingRead {
   readonly late: boolean;
   /** A late G-code line: complete polls at rest since, in a row. The second one drops it as lost (owedLines.ts). */
   readonly restPolls?: number;
+  /** A timed-out move or closing line which needs a verified stop barrier. */
+  readonly stopBarrier?: true;
+}
+
+export interface MotionRecovery {
+  /** Only a confirmed flush can retire a missing travel answer. Never report success. */
+  readonly lostAnswer?: true;
 }

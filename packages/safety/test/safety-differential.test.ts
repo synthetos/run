@@ -105,11 +105,22 @@ const dialect = fc.oneof(
   fc.integer({ min: 8, max: 32 }).map(maxLineBytes => ({ ...TINYG_EN, limits: { ...TINYG_EN.limits, maxLineBytes } })),
 );
 
+/** The one change since a16f520d (H74, C42, 2026-12-31): the note at the first change that Start can confirm. */
+const CONFIRMABLE = /^(Tool change \(T\d+\): Run stops here), unless you confirm this bit at Start\.$/;
+
+/** The job with a16f520d's words at that one entry. A second such entry, or any other difference, stays. */
+function withPreviousNote(job: current.SanitizeResult): current.SanitizeResult {
+  const at = job.report.entries.findIndex(e => e.rule === 'tool-change-stop' && CONFIRMABLE.test(e.message));
+  const entries = job.report.entries.map((e, i) => i === at
+    ? { ...e, message: e.message.replace(CONFIRMABLE, '$1 for a manual tool change.') } : e);
+  return { ...job, report: { ...job.report, entries } };
+}
+
 it('matches a16f520d job lines, split metadata, extents, report order and end state', () => {
   expect(DEFAULT_K).toBe(previousK);
   fc.assert(fc.property(jobInput, dialect, jobOptions, (input, board, options) => {
     const expected = outcome(() => previousSanitize(input, board, options));
-    expect(outcome(() => sanitizeJob(input, board, options))).toStrictEqual(expected);
+    expect(outcome(() => withPreviousNote(sanitizeJob(input, board, options)))).toStrictEqual(expected);
   }), { seed: 0x47c1422, numRuns: runs(600) });
 });
 

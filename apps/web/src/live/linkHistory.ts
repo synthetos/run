@@ -1,5 +1,5 @@
 import { dialectById } from '@synthetos/protocol';
-import { RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
+import { RESET_AND_RECONNECT } from '@synthetos/safety';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 
 /** Display only. These are sender N numbers, not file rows, completion
@@ -77,13 +77,13 @@ export const RECHECK = 'Use your E-stop if anything is unsafe. Once the machine 
 
 export function silentAdvice(view: Source | null): string {
   const first = 'Look at the machine: if it moves, use your E-stop.';
-  return view?.lostJob && !view.message?.observer ? first + ' ' + RESET_AFTER_INTERRUPTED_HOME : first;
+  return view?.lostJob && !view.message?.observer ? first + ' ' + RESET_AND_RECONNECT : first;
 }
 
 /** The worker alone knows whether Stop will do more than send a feedhold. */
 export function orphanAdvice(s: Snapshot, history: boolean, card = false): string {
   // After a lost job an alarm may already have emptied the board's queue, so do not name moves here.
-  if (!s.canStopOrphan) return card || history ? RESET_AFTER_INTERRUPTED_HOME : 'To clear them, reset or power-cycle the controller, then reload this page and connect again.';
+  if (!s.canStopOrphan) return card || history ? RESET_AND_RECONNECT : 'To clear them, reset or power-cycle the controller, then reload this page and connect again.';
   if (s.notices.motion?.outputsPending) return 'Use Stop job to turn the spindle and coolant off.';
   if (card) return 'Use Stop job at the top first.';
   return history ? 'Use Stop job to end the moves left in the board.' : 'Use Stop job to end them.';

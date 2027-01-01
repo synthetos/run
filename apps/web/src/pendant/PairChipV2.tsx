@@ -5,17 +5,17 @@ import {words} from './pairWords.ts';
 import {PairPopover} from './PairPopover.tsx';
 import type {PageState,PairTicket} from './pairPage.ts';
 
-function Dialog({state,close,trigger,retry,connected,available,owner}:{owner:string|null|undefined;retry:()=>void;connected:boolean;available:boolean;state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
+function Dialog({state,close,trigger,retry,connected,available,owner,needsFirmware}:{needsFirmware:boolean;owner:string|null|undefined;retry:()=>void;connected:boolean;available:boolean;state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
   const {ref}=useDialogDismiss(close,false,trigger);
   return <div class="dialog-wrap pendant-wrap" role="presentation" ref={ref}>
-    <PairPopover owner={owner} state={state} act={close} retry={retry} connected={connected} available={available}/>
+    <PairPopover needsFirmware={needsFirmware} owner={owner} state={state} act={close} retry={retry} connected={connected} available={available}/>
   </div>;
 }
 
 // undefined until the indicator is installed. null reserves the same space
 // while watching or during a handover. Only confirmed ownership supplies an id.
-type Chip={owner?:string|null|undefined;subject:string;pair:PairTicket;connected?:boolean;available?:boolean};
-export function PairChipV2({owner,subject,pair,connected=false,available=false}:Chip){
+type Chip={needsFirmware?:boolean;owner?:string|null|undefined;subject:string;pair:PairTicket;connected?:boolean;available?:boolean};
+export function PairChipV2({needsFirmware=false,owner,subject,pair,connected=false,available=false}:Chip){
   const [state,setState]=useState<PageState|null>(null);
   const [phones,setPhones]=useState(false);
   const title=owner?words.controlling:phones?words.phones:words.pair;
@@ -68,7 +68,7 @@ export function PairChipV2({owner,subject,pair,connected=false,available=false}:
       aria-label={title} title={title}>
       {pairLabel(title)}
     </button>
-    {state && <Dialog owner={owner} retry={()=>open(true)} connected={connected} available={available} state={state} close={close} trigger={trigger.current}/>}
+    {state && <Dialog needsFirmware={needsFirmware} owner={owner} retry={()=>open(true)} connected={connected} available={available} state={state} close={close} trigger={trigger.current}/>}
   </div>;
 }
 

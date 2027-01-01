@@ -68,6 +68,13 @@ const LIVE = {
 const MATRIX: Readonly<Record<Intent, Row>> = Object.freeze({
   feedhold: stopRow('SAFETY §4.1 normative rule; Feedhold row'),
   stopJob: stopRow('SAFETY §4.1 normative rule; Stop job row'),
+  postStopLift: {
+    kind: 'motion',
+    states: ['STOPPING_JOB'],
+    overlays: [],
+    denied: { reason: 'Safe Z lift unavailable.', remedy: 'Check clearance before restarting.' },
+    citation: 'SAFETY §4.1 Post-stop lift row and §4.4a Safe Z',
+  },
   spindleOffNow: stopRow('SAFETY §4.1 normative rule; Spindle/coolant off now row'),
   read: {
     kind: 'read',

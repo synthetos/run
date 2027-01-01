@@ -46,7 +46,9 @@ export function feedAndWords(ctx: InterpreterContext, { params, codes }: FeedAnd
   // F is read in the units in force for this line.
   const f = params.get('F');
   if (f !== undefined) ctx.feed = f * unitScale(ctx);
-  ctx.events.words(codes, params.get('S'), params.get('T'));
+  // With optional stop off the firmware does nothing at an M1: the tool does not slow down there.
+  const skipped = ctx.options.optionalStop !== true && codes.includes('M1');
+  ctx.events.words(skipped ? codes.filter((c) => c !== 'M1') : codes, params.get('S'), params.get('T'));
 }
 
 interface UnitsAndPlaneInput {

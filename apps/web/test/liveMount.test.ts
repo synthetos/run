@@ -263,12 +263,13 @@ it('drops "Disconnecting now would leave the machine running" when the job it na
   expect(h.view().disconnectRefused).toBeNull();
 });
 
-it('preserves the unclean-session marker while disconnecting to recheck orphaned motion', async () => {
+it.each(['orphaned motion', 'motion not judged yet'])('preserves the unclean-session marker while disconnecting to recheck %s', async state => {
   const h = harness();
   await h.mount();
   await h.store.set('liveSession', { since: 'cut' });
   const orphan = snapshot(3, 'CONNECTED_UNKNOWN');
-  orphan.snapshot.overlays.push('ORPHANED_MOTION');
+  if (state === 'orphaned motion') orphan.snapshot.overlays.push('ORPHANED_MOTION');
+  else Object.assign(orphan.snapshot, { motionUnjudged: true });
   h.emit(orphan);
   await vi.advanceTimersByTimeAsync(0);
   vi.mocked(callMachineWorker).mockClear().mockResolvedValueOnce({ ok: true } as Awaited<ReturnType<typeof callMachineWorker>>);

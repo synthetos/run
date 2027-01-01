@@ -140,8 +140,14 @@ function canPump(s: SessionState, allowedNow: boolean): boolean {
   return true;
 }
 
+/** C42 (H74): the first tool change, confirmed at Start for its tool, with no stop before it and no breakpoint at it. */
+function alreadyIn(j: JobState, index: number): boolean {
+  const first = j.report?.firstTool;
+  return first !== undefined && first.index === index && first.tool === j.toolIn && j.passed === null && !isBreakpoint(j, index);
+}
+
 function stopBefore(j: JobState, next: number, line: SentLine): JobState['stop'] {
-  if (j.passed !== next && line.toolChange !== undefined) {
+  if (j.passed !== next && line.toolChange !== undefined && !alreadyIn(j, next)) {
     return { kind: 'toolChange', index: next };
   }
   if (j.passed !== next && isBreakpoint(j, next)) {

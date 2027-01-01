@@ -45,3 +45,12 @@ export function expectIdle(h: Harness): void {
   const { motion, base, queue, overlays } = h.session.state;
   expect({ motion, base, queue, overlays }).toEqual({ motion: null, base: 'IDLE_UNHOMED', queue: [], overlays: [] });
 }
+
+/** §4.4: the release finished, but motion stays locked until fault recovery. */
+export function expectLostMove(h: Harness): void {
+  const { motion, base, queue, overlays, fault } = h.session.state;
+  expect({ motion, base, queue, overlays }).toEqual({ motion: null, base: 'IDLE_UNHOMED', queue: [], overlays: ['FAULT'] });
+  expect(fault?.cause).toBe('stopNotConfirmed');
+  expect(h.session.snapshot.notices.motion?.kind).toBe('failed');
+  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(false);
+}

@@ -229,6 +229,26 @@ describe('Overlay restrictions and local cleanup', () => {
   });
 });
 
+describe('T-S86: after Stop job and a reported hold, on an unclassified board', () => {
+  it('reads as well, and nothing else, over every state and overlay', () => {
+    let opened = 0;
+    for (const { s, intent } of cells()) {
+      const before = allowed(s, intent, OPEN).allowed;
+      const after = allowed({ ...s, identifyAfterStop: true }, intent, OPEN).allowed;
+      if (after === before) continue;
+      opened++;
+      expect({ intent, classified: s.classified, orphaned: s.overlays.includes('ORPHANED_MOTION') }).toEqual({ intent: 'read', classified: false, orphaned: true });
+    }
+    expect(opened).toBeGreaterThan(0);
+  });
+
+  it('IDENTIFYING with ORPHANED_MOTION: the whole list', () => {
+    const s = { ...snap('IDENTIFYING', ['ORPHANED_MOTION'], false, false), identifyAfterStop: true as const };
+    const ok = INTENTS.filter((i) => allowed(s, i, OPEN).allowed && intentKind(i) !== 'cloud');
+    expect(ok.sort()).toEqual(['disconnect', 'feedhold', 'read', 'resetController', 'spindleOffNow', 'stopJob', 'unloadJob']);
+  });
+});
+
 describe('T-S58: account intents are denied in every LIVE state', () => {
   it('sign-out, account switch, armed-file delete and profile switch, generated over the matrix', () => {
     for (const release of [CURRENT_RELEASE, OPEN]) {
@@ -487,6 +507,18 @@ describe('Phase 3 release gate (owner 2026-11-02: jobs; SAFETY §4.4a)', () => {
       expect(allowed(s, intent, noJobs).allowed).toBe(false);
       expect(allowed(s, intent, PHASE_2_RELEASE).allowed).toBe(false);
     }
+  });
+
+  it('the lift after Stop job: only in STOPPING_JOB, on an identified board, with motion and jobs, under no overlay', () => {
+    const where = new Set<string>();
+    for (const { s, intent } of cells()) {
+      if (intent !== 'postStopLift') continue;
+      expect(allowed(s, intent, PHASE_2_RELEASE).allowed).toBe(false);
+      expect(allowed(s, intent, { ...JOBS, motion: false }).allowed).toBe(false);
+      if (allowed(s, intent, JOBS).allowed) where.add(`${s.base} [${s.overlays.join('+')}] ${s.classified}`);
+    }
+    expect([...where]).toEqual(['STOPPING_JOB [] true']);
+    expect(allowed(snap('IDLE_HOMED'), 'postStopLift', JOBS)).toEqual({ allowed: false, reason: 'Safe Z lift unavailable.', remedy: 'Check clearance before restarting.', citation: 'SAFETY §4.1 Post-stop lift row and §4.4a Safe Z' });
   });
 
   it('with jobs: Start from idle only, job lines while RUNNING only, the line mode only while nothing moves, never under FAULT', () => {
