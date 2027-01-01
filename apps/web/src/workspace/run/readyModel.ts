@@ -26,7 +26,7 @@ export interface ReadyItem {
   readonly mark: Mark;
   /** A few words. */
   readonly summary: string;
-  readonly moreAboutModes?: string;
+  readonly moreAboutModes?: readonly string[];
   readonly actions: readonly { readonly id: ReadyActionId; readonly label: string }[];
   /** The note in the Notes tab that says more, if any. */
   readonly note?: string;
@@ -67,7 +67,7 @@ export interface ReadyInput {
   /** The travel check: null until the file is checked; `fits` when nothing is asked. */
   readonly travel: null | { readonly kind: 'fits' } | TravelAsk;
   readonly modes: string | null;
-  readonly modeBlock?: { readonly summary: string; readonly moreAboutModes: string; readonly onFile: boolean; readonly findings: readonly { readonly line: number; readonly message: string; readonly rule: string }[] } | null;
+  readonly modeBlock?: { readonly summary: string; readonly moreAboutModes: readonly string[]; readonly findings: readonly { readonly line: number; readonly message: string }[] } | null;
   /** The Analyze summary ("Feeds: within range", "Feeds: needs review in Analyze"). */
   readonly feeds: string;
   readonly toolSequence?: readonly number[];
@@ -133,17 +133,19 @@ function fileItem(input: ReadyInput): ReadyItem {
 }
 
 function blockedItem(c: Extract<ReadyInput['check'], { state: 'blocked' }>, modes: ReadyInput['modeBlock']): ReadyItem {
-  const reason = modes?.findings[0]?.rule === 'inhibited-axis' ? modes.summary : findingReason(c.message);
   const where = c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}${c.system ? ` (${c.system})` : ''}: `;
   const actions = [...(c.recheck ? [{ id: 'recheck', label: 'Check again' } as const] : []), ...(c.system || c.atZero ? [GO_TO_ZERO] : [])];
-  const others = modes?.findings.slice(1).map(b => {
-    const text = b.rule === 'inhibited-axis' ? modes.summary : findingReason(b.message);
-    return `Line ${b.line.toLocaleString('en-US')}: ${text}`;
-  }) ?? [];
-  const more = c.more - others.length;
-  const summary = [where + reason, ...others].join('\n') + (more > 0 ? ` (+${more} more)` : '');
-  return { id: 'file', label: 'File', mark: 'blocked', summary, actions, note: 'file-check',
-    ...(modes?.onFile ? { moreAboutModes: modes.moreAboutModes } : {}) };
+  const item = { id: 'file', label: 'File', mark: 'blocked', actions, note: 'file-check' } as const;
+  if (!modes) return { ...item, summary: where + findingReason(c.message) + (c.more > 0 ? ` (+${c.more} more)` : '') };
+  const other = modes.findings.map(b => {
+    const prefix = b.line === c.line ? where : `Line ${b.line.toLocaleString('en-US')}: `;
+    return prefix + findingReason(b.message);
+  });
+  // A failed load has a message but no report or source line.
+  if (c.line === null) other.push(c.message);
+  const count = other.length;
+  const summary = modes.summary + (count ? ` +${count} other problem${count === 1 ? '' : 's'}` : '');
+  return { ...item, summary, moreAboutModes: [...modes.moreAboutModes, ...other] };
 }
 
 /** `zeroRows`: what the list says of the zero. One Go to Zero is enough. */
@@ -260,8 +262,8 @@ function fileItems(input: ReadyInput): { readonly first: ReadyItem[]; readonly z
   return { first: check.state === 'blocked' && check.lowerZero ? [again] : [again, fileItem(input)], zero: [] };
 }
 
-function boardModeItems({ modes, modeBlock }: ReadyInput): ReadyItem[] {
-  if (modeBlock?.onFile) return [];
+function boardModeItems({ modes, modeBlock, check }: ReadyInput): ReadyItem[] {
+  if (modeBlock && check.state === 'blocked' && !check.lowerZero) return [];
   if (modeBlock) return [{ id: 'modes', label: 'Board modes', mark: 'blocked', summary: modeBlock.summary, moreAboutModes: modeBlock.moreAboutModes, actions: [] }];
   return modes === null ? [] : [{ id: 'modes', label: 'Board modes', mark: 'done', summary: `${modes}.`, actions: [], note: 'modes' }];
 }

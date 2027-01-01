@@ -488,6 +488,10 @@ it('keeps an unrelated file refusal alongside a blocked motor', () => {
   const node = root(panel('IDLE_HOMED', 'blocked', false, { s: state })());
   expect(text(node)).toContain('Line 2: unsupported command');
   expect(text(node)).toContain(reason.cause);
+  const refused = snapshot('IDLE_HOMED', 'refused-load');
+  const failed = root(panel('IDLE_HOMED', 'refused-load', false, { s: { ...refused, positionCount: state.positionCount } })());
+  expect(text(failed)).toContain('Board refused');
+  expect(text(failed)).toContain('X must read 0.');
 });
 
 it('keeps a different file finding beside the axis refusal in either order', () => {
@@ -502,6 +506,9 @@ it('keeps a different file finding beside the axis refusal in either order', () 
     expect(text(node)).toContain('Line 9: unsupported command');
     expect(text(node).split(reason.cause)).toHaveLength(2);
     expect(text(node)).not.toContain(motor.message);
+    expect(text(one(node, byAttr('data-ready-summary', 'file')))).toBe('X must read 0. +1 other problem');
+    expect(text(node).indexOf('Line 2: X is inhibited')).toBeGreaterThan(-1);
+    expect(text(node).indexOf(reason.until)).toBeLessThan(text(node).indexOf('Line 9:'));
     expect(text(one(node, byAttr('data-ready-item', 'file')))).toContain(reason.cause);
   }
 });

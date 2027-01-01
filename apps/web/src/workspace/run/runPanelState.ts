@@ -246,13 +246,15 @@ function position({ s, result }: Session, { zero, established }: Facts) {
 /** What the board keeps from one job to the next. */
 function boardHolds({ s, ui }: Session, { report, canHome, hv }: Facts) {
   const reasons = ui.active ? undefined : s?.positionCount.inhibitedReasons;
-  // The file check can have found the same risk on every move. Keep its line and count, once.
+  // The file check can have found the same risk on every move. Show the first line of each distinct cause.
   const blocks = report?.blocks ?? [];
   const distinct = blocks.filter((b, i) => blocks.findIndex(first => first.rule === b.rule) === i);
+  const line = distinct.find(b => b.rule === 'inhibited-axis')?.line;
+  const prefix = line === undefined ? '' : `Line ${line.toLocaleString('en-US')}: `;
   const modeBlock = reasons?.length ? {
     summary: motorHelp(reasons, canHome ? hv.configured : []),
-    moreAboutModes: reasons.map(r => r.cause + ' ' + r.until).join(' '),
-    onFile: distinct.some(b => b.rule === 'inhibited-axis'), findings: distinct,
+    moreAboutModes: reasons.flatMap(r => [prefix + r.cause, r.until]),
+    findings: distinct.filter(b => b.rule !== 'inhibited-axis'),
   } : null;
   return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing, modeBlock };
 }

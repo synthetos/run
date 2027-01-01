@@ -35,7 +35,7 @@ function modeReason(item: ReadyItem) {
   return h('details', { class: 'ready-text ready-modes', key: item.summary },
     h('summary', null, h('strong', { class: 'ready-label' }, item.label),
       h('span', { class: 'ready-summary', 'data-ready-summary': item.id }, item.summary)),
-    item.moreAboutModes);
+    item.moreAboutModes?.map(line => h('div', null, line)));
 }
 
 function Item({ item, onAction, wait }: Presses & { readonly item: ReadyItem }): ComponentChild {
