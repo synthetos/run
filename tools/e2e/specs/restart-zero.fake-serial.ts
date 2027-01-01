@@ -293,6 +293,7 @@ test('inhibited axes at file check appear in one refusal and clear after setting
   const ready = page.locator('[data-job=ready]');
   await expect(ready.locator('.mark-blocked')).toHaveCount(1);
   await expect(ready.locator('[data-ready-summary=file]')).toContainText('X and Y must read 0.');
+  await expect(ready.locator('[data-ready-summary=file]')).not.toContainText('other problem');
   await shot(page, 'inhibited-file');
   await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
   expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y'] })).toMatchObject({ ok: true });
@@ -330,9 +331,10 @@ test('inhibited motors and a different file error stay distinct through a new ch
     await expect(ready.locator('[data-ready-item=spindle]')).toBeInViewport({ ratio: 1 });
     await expect(start).toBeInViewport({ ratio: 1 });
   }
-  await expect(row).toContainText('Line 2: X and Y must read 0. +2 other problems');
+  await expect(row).toContainText('Line 2: X and Y must read 0. +1 other problem');
   await row.click();
-  await expect(ready.locator('.ready-modes')).toContainText(/Line 2: X is inhibited[\s\S]*Y is inhibited[\s\S]*Line 6:[\s\S]*Line 10:/);
+  await expect(ready.locator('.ready-modes')).toContainText(/Line 2: X is inhibited[\s\S]*Y is inhibited[\s\S]*Line 10:/);
+  await expect(ready.locator('.ready-modes')).not.toContainText('Line 6:');
   await shot(page, 'inhibited-mixed-open');
   await row.click();
   expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y'] })).toMatchObject({ ok: true });

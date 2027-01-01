@@ -1,4 +1,4 @@
-import { motorHelp } from './motorHelp.ts';
+import { motorHelp, zeroRemedy } from './motorHelp.ts';
 import { stockWarning } from '../views/placementCut.ts';
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
@@ -251,10 +251,13 @@ function boardHolds({ s, ui }: Session, { report, canHome, hv }: Facts) {
   const distinct = blocks.filter((b, i) => blocks.findIndex(first => first.rule === b.rule) === i);
   const line = distinct.find(b => b.rule === 'inhibited-axis')?.line;
   const prefix = line === undefined ? '' : `Line ${line.toLocaleString('en-US')}: `;
+  const configured = canHome ? hv.configured : [];
   const modeBlock = reasons?.length ? {
-    summary: prefix + motorHelp(reasons, canHome ? hv.configured : []),
-    moreAboutModes: reasons.flatMap(r => [prefix + r.cause, r.until]),
-    findings: distinct.filter(b => b.rule !== 'inhibited-axis'),
+    summary: prefix + motorHelp(reasons, configured),
+    moreAboutModes: [...reasons.flatMap(r => [prefix + r.cause, r.until]), ...zeroRemedy(reasons, configured)],
+    // A refused move cannot pass on its F. Defer downstream feed errors until the automatic recheck.
+    findings: distinct.filter(b => b.rule !== 'inhibited-axis' &&
+      !(b.rule === 'feed-not-set' && line !== undefined && b.line > line)),
   } : null;
   return { modes: s?.boardModes.text ?? null, overrides: s?.overrides?.standing, modeBlock };
 }

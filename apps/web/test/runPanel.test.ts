@@ -1,4 +1,4 @@
-import { motorHelp } from '../src/workspace/run/motorHelp.ts';
+import { motorHelp, zeroRemedy } from '../src/workspace/run/motorHelp.ts';
 import { useJobLock } from '../src/workspace/useJobLock.ts';
 import { pendingUnloads } from '../src/workspace/fileBridge.ts';
 import { screenLock, WAKE_REFUSAL } from '../src/machine-worker/wakeLock.ts';
@@ -513,11 +513,32 @@ it('keeps a different file finding beside the axis refusal in either order', () 
   }
 });
 
+it('defers only feed findings after an inhibited line until the file is rechecked', () => {
+  const s = snapshot('IDLE_HOMED', 'blocked');
+  const reason = { axis: 'x' as const, needsZero: true, remedy: 'Use Home or Set machine zero.', cause: 'X is inhibited.', until: 'Motion stays blocked until X reads 0.' };
+  const motor = { line: 2, message: reason.cause, rule: 'inhibited-axis' as const };
+  for (const line of [3, 2, 1]) {
+    const feed = { line, message: 'a feed move needs a feed rate', rule: 'feed-not-set' as const };
+    const blocks = line < motor.line ? [feed, motor] : [motor, feed];
+    const report = { ...s.job!.report!, blocks, counts: { ...s.job!.report!.counts, block: 2 } };
+    const state = { ...s, job: { ...s.job!, report }, positionCount: { ...s.positionCount, inhibitedReasons: [reason] } };
+    const node = root(panel('IDLE_HOMED', 'blocked', false, { s: state })());
+    const file = text(one(node, byAttr('data-ready-item', 'file')));
+    expect(file.includes(feed.message)).toBe(line <= motor.line);
+    expect(file.includes('+1 other problem')).toBe(line <= motor.line);
+    expect(file).toContain('Set machine zero.');
+  }
+});
+
 it('offers Home only for a fully configured group and keeps the worker’s rotary remedy', () => {
   const reasons = (['x', 'y'] as const).map(axis => ({ axis, needsZero: false, cause: '', until: '', remedy: '' }));
   expect(motorHelp(reasons, ['x', 'y'])).toBe('Home X and Y, or set their position.');
   expect(motorHelp(reasons, ['x'])).toBe('Set the position of X and Y.');
   expect(motorHelp(reasons.map(r => ({ ...r, needsZero: true })), ['x', 'y'])).toBe('X and Y must read 0.');
+  const zero = reasons.map(r => ({ ...r, needsZero: true, remedy: 'Use Home or Set machine zero.' }));
+  expect(zeroRemedy(zero, ['x', 'y'])).toEqual(['Use Home or Set machine zero.']);
+  expect(zeroRemedy(zero, ['x'])).toEqual(['Set machine zero.']);
+  expect(zeroRemedy(reasons, ['x', 'y'])).toEqual([]);
   const a = { axis: 'a' as const, needsZero: true, cause: '', until: '', remedy: 'Type G28.3 A0 in the Terminal.' };
   expect(motorHelp([a], ['a'])).toBe('A must read 0. Type G28.3 A0 in the Terminal.');
 });

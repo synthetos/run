@@ -24,3 +24,11 @@ export function motorHelp(reasons: Reasons, configured: readonly string[]): stri
   }
   return steps.join(' ');
 }
+
+/** Rotary remedies already appear in the summary. Give the linear axes one shared action. */
+export function zeroRemedy(reasons: Reasons, configured: readonly string[]): string[] {
+  const axes = reasons.filter(r => r.needsZero && 'xyz'.includes(r.axis));
+  const first = axes[0];
+  if (!first) return [];
+  return [axes.every(r => configured.includes(r.axis)) ? first.remedy : 'Set machine zero.'];
+}
