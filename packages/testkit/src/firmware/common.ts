@@ -51,6 +51,11 @@ export interface TinyGModelOptions {
    */
   readonly eepromWriteMs?: number;
   /**
+   * Edge-next model: how long the board saves one offset that a G10 L2 or L20 changed, and with it the whole late save
+   * (edgeOffsetSave.ts). Default 0: saved at once, and nothing is lost. The bench measured 30 to 40 ms.
+   */
+  readonly offsetSaveMs?: number;
+  /**
    * Edge-next model: the status report list on a fresh EEPROM (default: the firmware default list). Kept in
    * the EEPROM image afterwards, so a `{"sr":{...}}` write survives reset and boot.
    */

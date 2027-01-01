@@ -68,7 +68,7 @@ export function onLinkLost(t: Tx, at: number, deps: ReducerDeps): void {
   dropStopWish(t);
   t.addOverlay('LOST');
   invalidateStop(t);
-  t.set({ queue: [], expected: [], writing: null, ackVerify: null, xoff: false, enqOutstanding: false, liveness: null, unknownOnNextConnect: true });
+  t.set({ queue: [], expected: [], writing: null, offsetSave: undefined, ackVerify: null, xoff: false, enqOutstanding: false, liveness: null, unknownOnNextConnect: true });
   t.emit({ kind: 'close', epoch: t.s.epoch });
 }
 
@@ -96,7 +96,8 @@ export function onSilentReset(t: Tx, at: number, deps: ReducerDeps): void {
 export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: ReducerDeps): void {
   const { banner, at } = message;
   const { interruptSettingWrite } = deps;
-  t.set({ dwellWait: null, checkAnswerOwed: false }); // a board reset cancels its dwell timer, and drops a waiting `S`
+  // A board reset cancels its dwell timer, forgets zeros it has not saved, and drops a waiting `S`.
+  t.set({ dwellWait: null, offsetSave: undefined, checkAnswerOwed: false });
   dropStopWish(t);
   interruptSettingWrite(t, 'the board reset');
   // The board restarted: it boots in XON and never says so (@cite EN xio/xio_usart.c:128-130).

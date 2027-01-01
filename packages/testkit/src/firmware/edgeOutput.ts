@@ -88,6 +88,7 @@ export function textPrompt(board: EdgeState): void {
 
 export function println(board: EdgeState, s: string): void {
   board.hbQuietSince = boardTime(board); // a byte out restarts the heartbeat interval (@cite EN runtime.c:57-60)
+  board.lastByteAt = boardTime(board) + ((s.length + 1) * 10_000) / board.device.baudRate; // ten bits a byte
   transmit(board, Array.from(s + '\n', (ch) => ch.charCodeAt(0)));
   board.progress++;
 }
@@ -99,10 +100,14 @@ export function eepromBusy(board: EdgeState): boolean {
 /** A persisted write changed EEPROM: the board stalls; its answer goes out when the stall ends. */
 export function eepromStall(board: EdgeState, key: string): void {
   const ms = board.options.eepromWriteMs ?? 0;
-  if (ms <= 0) return;
+  if (ms > 0) stall(board, ms, key);
+}
+
+/** The board writes `what` to EEPROM for `ms`: it neither hears nor says anything. */
+export function stall(board: EdgeState, ms: number, what: string): void {
   board.device.eepromWrites++;
   board.eepromBusyUntil = boardTime(board) + ms;
-  recordEvent(board, `EEPROM write of ${key}: stalled for ${ms} ms`);
+  recordEvent(board, `EEPROM write of ${what}: stalled for ${ms} ms`);
   const clock = boardClock(board);
   const flush = (): void => {
     // A timer can wake early, or another write can extend the stall.
@@ -111,18 +116,23 @@ export function eepromStall(board: EdgeState, key: string): void {
       clock.setTimeout(flush, remaining);
       return;
     }
-    const held = board.eepromTx;
-    board.eepromTx = [];
-    if (held.length > 0) transmit(board, held);
-    board.wake();
+    releaseTx(board);
   };
   clock.setTimeout(flush, ms);
+}
+
+/** What the board wanted to say while it was busy goes out, unless it is busy again. */
+export function releaseTx(board: EdgeState): void {
+  const held = board.eepromTx;
+  board.eepromTx = [];
+  if (held.length > 0) transmit(board, held);
+  board.wake();
 }
 
 export function transmit(board: EdgeState, bytes: number[]): void {
   const io = board.io;
   if (io === undefined) return;
-  if (eepromBusy(board)) {
+  if (eepromBusy(board) || board.listening !== undefined) {
     board.eepromTx.push(...bytes);
     return;
   }

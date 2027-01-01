@@ -212,6 +212,16 @@ export interface DialectLimits {
   readonly plannerHeadroom: number;
   /** Line-mode headers (EN `rxm=1`). */
   readonly lineHeaders?: number;
+  /** A board that saves a zero set in motion late, at rest, and hears nothing meanwhile. */
+  readonly offsetSave?: OffsetSaveLimits;
+}
+
+/** When such a save is over: this long after the last byte in either direction. */
+export interface OffsetSaveLimits {
+  /** The save has begun for sure after this much silence. */
+  readonly silenceMs: number;
+  /** And it takes at most this much longer for each changed value. */
+  readonly perValueMs: number;
 }
 
 /** Polled-read cadence for stop verification and drain (SAFETY §4.2). */

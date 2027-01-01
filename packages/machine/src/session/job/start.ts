@@ -5,6 +5,7 @@ import {
 import { ACTIVE_PHASES, jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
 import { POLL_TOKENS } from '../motion.ts';
+import { savePending } from '../offsetSave.ts';
 import { settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { startBlock } from '../zeroBlock.ts';
@@ -118,6 +119,7 @@ function startRefusal(t: JobLayerTx): Decision | null {
 
 /** What the board and its zeros say against a start now. */
 function boardRefusal(s: SessionState, j: JobState): Decision | null {
+  if (savePending(s)) return deny('Wait a moment.', '');
   if (startBusy(s)) return deny('The machine is busy.', 'Wait until it is idle.');
   const zero = startBlock(s, j.report);
   if (zero !== null) return deny(zero.text, '');

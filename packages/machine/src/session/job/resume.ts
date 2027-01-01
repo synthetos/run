@@ -10,6 +10,7 @@ import { receipt, resumeSteps } from './resumeCheck.ts';
 import { clearUnsent, POLL_TOKENS, requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
 import { OVERRIDE_TOKENS, type OverrideState } from '../overrides/model.ts';
+import { savePending } from '../offsetSave.ts';
 import { lineGivenUp, settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { startBlock } from '../zeroBlock.ts';
@@ -77,6 +78,7 @@ function stillAnswering(t: JobLayerTx): boolean {
 
 /** What the board and its zeros say against going on now. */
 function boardRefusal(t: JobLayerTx, j: JobState, held: boolean): Decision | null {
+  if (savePending(t.s)) return deny('Wait a moment.', '');
   if (owesAnswer(t.s, held) || stillAnswering(t) || t.s.positionCount.look !== undefined) return deny('The controller is still answering.', 'Wait a moment.');
   const zero = startBlock(t.s, j.report);
   return zero === null ? null : deny(zero.text, 'Use Stop job to end the job.');

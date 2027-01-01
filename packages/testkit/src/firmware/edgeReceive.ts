@@ -2,7 +2,7 @@
 import '../marker.ts';
 import { wake } from './edgeController.ts';
 import { freezeThenReset } from './edgeBoot.ts';
-import { lossAtReader } from './edgeReader.ts';
+import { noteLoss } from './edgeReader.ts';
 import { requestFeedhold, requestEndHold, requestQueueFlush } from './edgeMachine.ts';
 import { transmit, drainTx, recordEvent } from './edgeOutput.ts';
 import { CHAR, XOFF_HI } from './edgeDefinitions.ts';
@@ -74,13 +74,7 @@ export function bufferByte(board: EdgeState, byte: number, overrun: boolean): vo
       transmit(board, [CHAR.XOFF]);
     }
   } else {
-    // @behaviour EN-E162: remember where input was lost (:265-271, :173-189)
-    if (!board.rxLost) {
-      board.rxLost = true;
-      board.lostFirst = board.ring.lastStoredSeq;
-    }
-    board.lostLast = board.ring.lastStoredSeq;
-    if (board.ring.count === 0) lossAtReader(board);
+    noteLoss(board);
   }
   wake(board);
 }

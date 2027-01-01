@@ -1,4 +1,5 @@
 import { failReadback } from '../changeReceipt.ts';
+import { onSaveTimer } from '../offsetSave.ts';
 import { noteOffMissed } from '../outputsDropped.ts';
 import { onAnswerMissed } from '../owedLines.ts';
 import {
@@ -30,6 +31,10 @@ export function onTimer(t: Tx, message: { id: TimerId; at: number; }, deps: Redu
   }
   if (id === 'job') {
     features.onJobTimer?.(t, JOB_DEPS, at);
+    return;
+  }
+  if (id === 'save') {
+    onSaveTimer(t, deps.watchdogMs(t));
     return;
   }
   if (id === 'probe') {

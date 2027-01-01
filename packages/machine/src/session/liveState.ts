@@ -183,6 +183,17 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly offsetsMissedAt?: number;
   /** The M5 and M9 of a stop or a press that the board has not taken (outputsDropped.ts). For the words only. */
   readonly offOwed?: readonly OffLine[];
+  /** Zeros the board has yet to save (offsetSave.ts). Forgotten at a restart of the board. */
+  readonly offsetSave?: OffsetSave | undefined;
+}
+
+/** `phase`: waiting for the save to begin (`silence`), or to be over (`save`). Without it the board is not at rest. */
+export interface OffsetSave {
+  /** As `54x`. */
+  readonly values: readonly string[];
+  readonly phase?: 'silence' | 'save';
+  /** The one zero line Run has sent at rest, and the realtime bytes sent before it. */
+  readonly alone?: { readonly line: string; readonly realtime: number };
 }
 
 /** Spindle off and coolant off. */
