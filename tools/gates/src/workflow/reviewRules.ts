@@ -1,5 +1,5 @@
 import type { AddFinding, Flag } from './policyTypes.ts';
-import type { Job } from './workflowSyntax.ts';
+import type { Job, Line } from './workflowSyntax.ts';
 
 /** Lines safety-review.yml must contain, in this order (each a whole line, `- ` prefix ignored). */
 export const SAFETY_REVIEW_LINES: readonly string[] = [
@@ -27,7 +27,7 @@ export const SAFETY_REVIEW_LINES: readonly string[] = [
  * protected environment, and with a second maintainer required approvals and
  * Code Owner review; docs/ops/branch-protection.md).
  */
-export function checkSafetyReviewJob(jobs: readonly Job[], add: AddFinding): void {
+export function checkSafetyReviewJob(jobs: readonly Job[], lines: readonly Line[], add: AddFinding): void {
   const job = jobs.find((j) => j.name === 'safety-review');
   if (job === undefined) {
     add(1, 'safety-review-job', "safety-review.yml must define the 'safety-review' job");
@@ -44,7 +44,7 @@ export function checkSafetyReviewJob(jobs: readonly Job[], add: AddFinding): voi
       add(l.no, 'safety-review-job', 'the safety-review job may check out only the base commit');
     }
   }
-  checkSafetyReviewShape(job, add);
+  checkSafetyReviewShape(job, lines, add);
 }
 
 /** The whole run block of the safety-review gate step, line for line. */
@@ -65,7 +65,7 @@ export const SAFETY_REVIEW_STEP_COUNT = 6;
 
 /**
  * Keeping the required lines is not enough: `|| true` on the gate, an
- * `exit 0` before it, an `if:` on the job or a step, a custom `shell:`, a
+ * `exit 0` before it, any other `if:` than SAFETY_REVIEW_DRAFT_IF, a custom `shell:`, a
  * step that fabricates the API answers, or NODE_OPTIONS / $GITHUB_ENV /
  * $GITHUB_PATH steering `node` would all leave them in place and pass. So
  * the gate step is the last step and its run block is exactly
@@ -75,10 +75,10 @@ export const SAFETY_REVIEW_STEP_COUNT = 6;
  * enforcement trips first). Still a consistency check: the fetch steps'
  * other lines are not pinned, and a PR can edit this policy too.
  */
-function checkSafetyReviewShape(job: Job, add: AddFinding): void {
+function checkSafetyReviewShape(job: Job, lines: readonly Line[], add: AddFinding): void {
   const flag = (line: number, message: string): void => add(line, 'safety-review-job', message);
+  checkDraftCondition(job, lines, flag);
   for (const l of job.lines) {
-    if (!l.inBlock && /^(?:-\s+)?if:/.test(l.text)) flag(l.no, 'the safety-review job and its steps may not have an if: (the gate must always run)');
     if (!l.inBlock && /^(?:-\s+)?shell:/.test(l.text)) flag(l.no, 'the safety-review job may not set a shell: (it could neutralise the gate)');
     if (/\bNODE_OPTIONS\b|\bGITHUB_ENV\b|\bGITHUB_PATH\b/.test(l.text)) {
       flag(l.no, 'the safety-review job may not use NODE_OPTIONS, $GITHUB_ENV or $GITHUB_PATH (they can change what the gate runs)');
@@ -90,6 +90,25 @@ function checkSafetyReviewShape(job: Job, add: AddFinding): void {
     flag(job.line, `the safety-review job must have exactly ${SAFETY_REVIEW_STEP_COUNT} steps (found ${steps.length}); a new step changes this policy too`);
   }
   checkGateBlock(job, flag);
+}
+
+/** The one condition the job may carry (owner, 2027-01-01): a draft cannot be merged, so its review waits until it is marked ready. */
+export const SAFETY_REVIEW_DRAFT_IF = 'if: github.event.pull_request.draft == false';
+/** The trigger that runs the gate when a draft is marked ready. Without it the skipped check, which GitHub counts as passed, would stand. */
+export const SAFETY_REVIEW_TYPES = 'types: [opened, synchronize, reopened, edited, ready_for_review]';
+
+/** The draft condition stands at most once, on the job and never on a step, and only together with its trigger. */
+function checkDraftCondition(job: Job, lines: readonly Line[], flag: Flag): void {
+  const conditions = job.lines.filter((l) => !l.inBlock && /^(?:-\s+)?["']?if["']?\s*:/.test(l.text));
+  conditions.forEach((l, i) => {
+    if (i > 0 || l.indent !== 4 || l.text !== SAFETY_REVIEW_DRAFT_IF) {
+      flag(l.no, `the safety-review job may have no if: but '${SAFETY_REVIEW_DRAFT_IF}' on the job, and its steps none (the gate must run on every pull request that is not a draft)`);
+    }
+  });
+  const first = conditions[0];
+  if (first !== undefined && !lines.some((l) => !l.inBlock && l.indent === 4 && l.text === SAFETY_REVIEW_TYPES)) {
+    flag(first.no, `skipping drafts needs the trigger '${SAFETY_REVIEW_TYPES}', or the gate would not run when a draft is marked ready`);
+  }
 }
 
 function checkGateBlock(job: Job, flag: Flag): void {

@@ -203,6 +203,25 @@ describe('safety-review-job', () => {
     }
   });
 
+  it('skips drafts with one exact condition, and starts again when a draft is marked ready', () => {
+    const condition = '    if: github.event.pull_request.draft == false\n';
+    expect(REVIEW.split(condition)).toHaveLength(2);
+    expect(REVIEW).toContain('    types: [opened, synchronize, reopened, edited, ready_for_review]\n');
+    expect(rules(REVIEW, 'safety-review.yml')).toEqual([]);
+    expect(rules(mutate(REVIEW, condition, ''), 'safety-review.yml')).toEqual([]);
+    const step = '      - name: Check the review record and the approvals of reviewers with write access\n';
+    const variants: Record<string, string> = {
+      draftsOnly: mutate(REVIEW, condition, '    if: github.event.pull_request.draft == true\n'),
+      wider: mutate(REVIEW, condition, "    if: github.event.pull_request.draft == false && github.actor != 'x'\n"),
+      never: mutate(REVIEW, condition, '    if: false\n'),
+      block: mutate(REVIEW, condition, '    if: >-\n      github.event.pull_request.draft == false\n'),
+      onAStep: mutate(REVIEW, step, `${step}        if: github.event.pull_request.draft == false\n`),
+      twice: mutate(REVIEW, condition, condition + condition),
+      withoutReady: mutate(REVIEW, ', ready_for_review]', ']'),
+    };
+    for (const [name, bad] of Object.entries(variants)) expect(rules(bad, 'safety-review.yml'), name).toContain('safety-review-job');
+  });
+
   it('applies to the workflow file however it is named on the command line', () => {
     const index = REVIEW.lastIndexOf('        run: |');
     const bad = `${REVIEW.slice(0, index)}        run: true\n`;
