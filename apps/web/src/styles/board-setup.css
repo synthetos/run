@@ -48,9 +48,9 @@
 .bs-foot button { min-height:40px;padding:8px 14px;background:none;border-color:transparent; }
 .bs-two > div { min-width:0;flex:1; }
 @media(max-width:760px) {
-  .configure-grid.bs-grid { display:flex; flex-direction:column;overflow:auto;padding-bottom:20px; }
-  .bs-grid .bs-stage { flex:none;height:300px; }
-  .bs-grid .bs-panel { flex:none; }
+  .configure-grid.bs-grid { display:flex; flex-direction:column;overflow:hidden;min-height:0;padding-bottom:0; }
+  .bs-grid .bs-stage { flex:none; }
+  .bs-grid .bs-panel { flex:1; min-height:0; }
   .bs-axes button { width:clamp(40px,16vw,66px); }
 }
 @media(max-width:760px) {
@@ -103,7 +103,7 @@
 .bs-ports button { top:auto; }
 @media (max-width:760px) {
   .bs-flat[data-ports=true][data-selected=true] .bs-drawing { width:82cqw; margin:0; }
-  .bs-stage[data-selected=false] { height:360px; }
+
 }
 @media(max-width:760px) {
   .bs-grid .bs-stage[data-port-selected=true] { height:128px; min-height:128px; }
@@ -143,10 +143,6 @@
 .bs-parts [data-part=motor] img { height:96px; }
 .bs-parts small { font:400 12.5px var(--sans);color:var(--muted); }
 @media(max-width:760px) {
-  .bs-parts:has(img) { grid-template-columns:repeat(5,minmax(0,1fr));gap:4px; }
-  .bs-parts:has(img) button[data-part] { grid-column:auto;padding:6px 1px;font-size:12px; }
-  .bs-parts button[data-part] img { height:46px; }
-  .bs-parts:has(img) small { display:none; }
   .bs-room button[data-place] b { font-size:11px; }
   .bs-room button[data-place] strong { font-size:20px; }
 }
@@ -180,13 +176,37 @@
   .bs-body:has(.bs-parts img) p { margin-top:4px; }
 }
 @media(max-width:760px) {
-  .bs-grid .bs-stage[data-3d=true][data-selected=false][data-port-selected=false] { height:clamp(240px,32dvh,320px); }
-  .bs-panel:has(.bs-parts img) .bs-body { padding:8px 12px 12px; }
-  .bs-panel:has(.bs-parts img) h2 { display:none; }
-  .bs-panel:has(.bs-parts img) p { margin:0; }
-  .bs-parts:has(img) { margin-top:8px; }
-  .bs-parts:has(img) button[data-part] { white-space:normal;font-size:11px; }
-  .bs-parts button[data-part] img { height:39px; }
   .bs-room .bs-target { left:8px;transform:none;font-size:15px; }
   .bs-room button[data-kind=switch] b { font-size:10px;transform:translateX(-50%) scaleX(.86); }
+}
+
+/* A paired drive can have two extra rows before the travel drawing. */
+.bs-body:has(.bs-axes + p) :is(p,h3) { margin-block:5px 3px; }
+.bs-body:has(.bs-axes + p) .bs-turn { margin-block:2px; }
+@media(max-width:760px) {
+  .bs-grid .bs-stage[data-selected=false][data-port-selected=false] {
+    min-height:0; height:clamp(118px,calc(100% - 200px),320px);
+  }
+  .bs-foot { flex:none; }
+  .bs-panel:has(.bs-parts) .bs-body { padding:6px 10px; }
+  .bs-panel:has(.bs-parts) h2 { display:none; }
+  .bs-panel:has(.bs-parts) p { margin:0; }
+  .bs-panel .bs-parts { grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px; }
+  .bs-panel .bs-parts button[data-part] {
+    grid-column:auto; padding:3px 1px;min-height:76px;font-size:12px;
+    white-space:normal;overflow-wrap:anywhere;gap:2px;
+  }
+  .bs-parts button[data-part] img { height:36px; }
+  .bs-parts .bs-motor { width:40px; }
+  .bs-parts small { display:none; }
+  .bs-flat[data-ports=true][data-selected=false][data-port-selected=false] .bs-drawing {
+    width:min(92cqw,53cqh);
+    .bs-ports .bs-spindle { height:28px; }
+    margin-top:5cqh;
+  }
+}
+@media(max-width:760px) {
+  .bs-stage button[data-flat-place] { font-size:15px;padding:0; }
+  .bs-grid .bs-stage button b[data-short] { font-size:0; }
+  .bs-stage b[data-short]::after { content:attr(data-short);font:600 12px/1 var(--cond); }
 }

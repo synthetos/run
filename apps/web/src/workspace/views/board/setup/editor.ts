@@ -29,7 +29,7 @@ export function setupFor(view: LiveView | null) {
   }
   function change(patch: Patch | null) {
     if (!patch || editBlocked(view)) return false;
-    const {edits,remember} = axisDraft(board!,plannedDrafts(view),patch);
+    const {edits,remember} = axisDraft(board!,plannedDrafts(view),patch,read);
     if (!Object.entries(edits).every(([k,v]) => v === null || (editable(k) && Number.isFinite(v)))) return false;
     applyPatch(read,edits,setDraft);
     remember(plannedDrafts(view));

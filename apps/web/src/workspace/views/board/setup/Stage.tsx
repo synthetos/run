@@ -69,7 +69,7 @@ function FlatStage({editor,motor,choose,id,select,place,busy}:StageProps) {
           aria-pressed={m===motor||shared.includes(m)} style={{left:50+m.spot[0]/1.14+'%'}}
           onClick={()=>choose(m)}>
           {active ? <><span class="bs-leads"/><span class="bs-motor"/></> : empty?'＋':'–'}
-          <b>{active && axis ? axis.name : m.name}</b>
+          <b data-short={empty ? m.connector : undefined}>{active && axis ? axis.name : m.name}</b>
         </button>;
       })}
     </div>

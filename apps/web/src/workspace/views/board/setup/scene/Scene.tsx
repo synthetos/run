@@ -135,6 +135,8 @@ function Labels({
   const plan = pendingPlan(editor.view);
   const conflicts = new Set(plan && !plan.ok ? plan.refused.map((issue) => issue.key) : []);
   const shared = motor ? partners(board, values, motor) : [];
+  // Space adjacent input labels without moving the projected hit targets.
+  const offset = new Map<string, number>();
   function button(k: Kind, item: Place, empty: boolean) {
     const [x, z] = item.spot;
     const isMotor = 'connector' in item;
@@ -158,14 +160,23 @@ function Labels({
         onClick={() => (empty ? place(k, item.id) : isMotor ? choose(item) : select(item.id))}
       >
         {empty && !drag && '＋'}
-        <b>{!empty && axis ? <strong>{axis.name}</strong> : item.name}</b>
+        <b style={{marginLeft:offset.get(item.id)}} data-short={empty && isMotor ? item.connector : undefined}>{!empty && axis ? <strong>{axis.name}</strong> : item.name}</b>
       </button>
     );
   }
-  return (
-    <>
-      {parts.map((p) => button(p.kind, p.item, false))}
-      {free.filter((p) => !parts.some((q) => q.item === p)).map((p) => button(kind, p, true))}
-    </>
-  );
+  const buttons = [
+    ...parts.map(p => ({kind:p.kind,item:p.item,empty:false})),
+    ...free.filter(p=>!parts.some(q=>q.item===p)).map(item=>({kind,item,empty:true})),
+  ];
+  buttons.sort((a,b)=>a.item.spot[0]-b.item.spot[0]);
+  let right = Infinity;
+  for (const {item,kind} of [...buttons].reverse()) {
+    if (kind !== 'switch' && kind !== 'probe') continue;
+    const [x,z] = item.spot;
+    const [left] = project(view,[x,floor,z]);
+    const label = Math.min(right - (view.width < 480 ? 18 : 24),left);
+    offset.set(item.id,label-left);
+    right = label;
+  }
+  return <>{buttons.map(p=>button(p.kind,p.item,p.empty))}</>;
 }

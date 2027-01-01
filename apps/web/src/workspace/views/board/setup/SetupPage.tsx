@@ -3,7 +3,7 @@ import { AllSettings } from '../../../settings/AllSettings.tsx';
 import { pictureState } from '../picture/pictures.ts';
 import { pinRequest } from '../../../boardNavigation.ts';
 import { coolantPinRef } from '../../../boardFacts.ts';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { LiveView } from '../../../model.ts';
 import { pendingPlan } from '../../../settings/pending.ts';
 import { OverviewTab } from '../overview.tsx';
@@ -77,7 +77,11 @@ function Setup({editor}: {editor:Editor}) {
       select(board.inputs.find(i=>values[i.key]===board.modes.probe)?.id ?? 'probe');
     } else select(kind);
   }
-  const close = ()=>select('');
+  const grid = useRef<HTMLDivElement>(null);
+  const close = ()=>{
+    select('');
+    requestAnimationFrame(()=>grid.current?.querySelector<HTMLButtonElement>('[data-part]:enabled')?.focus());
+  };
   const moveProbe = (item:Input)=>{
     if (editor.change(put(board,read,values,{kind:'probe',item}))) select(item.id);
   };
@@ -88,7 +92,7 @@ function Setup({editor}: {editor:Editor}) {
     select(target);
   }
   const parts = !id || id==='motor';
-  return <div class="configure-grid bs-grid">
+  return <div ref={grid} class="configure-grid bs-grid">
     <Stage busy={busy} icons={setIcons} {...{editor,motor,choose,id,select,place}}/>
     <aside class="bs-panel">
       <div class="bs-body" key={id}>

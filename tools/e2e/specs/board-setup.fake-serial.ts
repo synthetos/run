@@ -9,14 +9,14 @@ test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
 
 async function capture(page:Page,state:string) {
   const dir = process.env['BOARD_PROOF'];
-  if (!dir) return;
   for (const [width,height] of [[1280,800],[1280,700],[390,844]] as const) {
     await page.setViewportSize({width,height});
     for (const colorScheme of ['dark','light'] as const) {
       await page.emulateMedia({colorScheme});
       await page.evaluate(()=>document.fonts.ready.then(()=>true));
       if (state==='blocked') await page.locator('.bs-foot').scrollIntoViewIfNeeded();
-      await page.screenshot({animations:'disabled',path:dir+'/'+state+'-'+width+'x'+height+'-'+colorScheme+'.png'});
+      if(state!=='no-picture') await checkRoom(page,state,width,height);
+      if(dir) await page.screenshot({animations:'disabled',path:dir+'/'+state+'-'+width+'x'+height+'-'+colorScheme+'.png'});
     }
     expect(await page.evaluate(()=>document.body.scrollWidth<=innerWidth)).toBeTruthy();
   }
@@ -232,10 +232,11 @@ test('placing Motor 4 by drag uses the same draft as a press',async({page})=>{
   }
   await page.emulateMedia({colorScheme:'dark'});
   await expect(grid.locator('[data-kind=motor][data-free=false]')).toHaveCount(4);
-  await shot('new');
+  await capture(page,'mesh');
   await expect(grid.locator('[data-place=motor4]')).toBeInViewport();
   const target=grid.locator('[data-place="motor4"]');
   await target.click();
+  await capture(page,'mesh-motor');
   await grid.getByRole("button",{name:"Fine settings"}).click();
   await grid.getByRole('button',{name:'Take away'}).click();
   await expect(target).toHaveAttribute('data-free','true');
@@ -316,3 +317,50 @@ test('keyboard placement can choose either free motor without changing the other
   await expect(grid.locator('[data-flat-place=motor4],[data-place=motor4][data-free=true]').first()).toBeVisible();
   expect(await writes(worker)).toEqual(before);
 });
+
+test('keyboard follows motor positions then the panel and returns to parts after removal', async({page})=>{
+  await connect(page);
+  const grid=page.locator('.bs-grid');
+  const button=(name:string)=>grid.getByRole('button',{name,exact:true});
+  await button('Motor 4').focus();
+  for(const n of [3,2,1]){
+    await page.keyboard.press('Tab');
+    await expect(button('Motor '+n)).toBeFocused();
+  }
+  await page.keyboard.press('Enter');
+  await button('Fine settings').click();
+  await button('Take away').press('Enter');
+  await expect(grid.locator('[data-part=motor]')).toBeFocused();
+  await grid.locator('[data-part=coolant]').focus();
+  await page.keyboard.press('Tab');
+  await expect(button('Discard')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(grid.locator('.bs-write')).toBeFocused();
+});
+async function checkRoom(page:Page,state:string,width:number,height:number) {
+  const metrics=await page.locator('.bs-grid').evaluate(grid=>{
+    const panel=grid.querySelector('.bs-body')!;
+    const last=panel.lastElementChild!.getBoundingClientRect();
+    const foot=grid.querySelector('.bs-foot')!.getBoundingClientRect();
+    const rail=document.querySelector('[data-region="rail"]')!.getBoundingClientRect();
+    return {height:document.documentElement.scrollHeight,foot:foot.bottom,
+      nav:rail.top,spare:foot.top-last.bottom-panel.scrollTop};
+  });
+
+  if(state==='mesh'){
+    const gap=await page.locator('.bs-room button[data-kind=switch] b').evaluateAll(labels=>{
+      const boxes=labels.map(label=>label.getBoundingClientRect());
+      return Math.min(...boxes.slice(1).map((box,index)=>box.left-boxes[index]!.right));
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+  }
+  if (height===800) {
+    expect.soft(metrics.height,state).toBe(height);
+    expect.soft(metrics.foot,state).toBeLessThanOrEqual(height);
+    expect.soft(metrics.spare,state).toBeGreaterThanOrEqual(20);
+  }
+  if(width===390) {
+    expect.soft(metrics.foot,state).toBeLessThanOrEqual(metrics.nav);
+    if(state==='mesh'||state==='new'||state==='empty') expect.soft(metrics.spare,state).toBeGreaterThanOrEqual(0);
+  }
+}
