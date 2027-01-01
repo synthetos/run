@@ -29,7 +29,7 @@
 @media (min-width: 1051px) {
   .run-inspector:not(.simple) .jog:has(.jog-a) {
     .jog-settings { gap: 4px; }
-    .jog-settings .seg button { min-width: 22px; padding-inline: 6px; }
+    .jog-settings .seg button { min-width: 24px; padding-inline: 4px; }
     .jog-feed { gap: 4px; }
     .jog-feed input { width: 57px; padding-inline: 3px; }
   }
@@ -40,7 +40,7 @@
   }
 }
 
-/* The short window of position.css stops at 759 px. With the A row the panel needs less room from 799 px down. */
+/* The short window of position.css stops at 760 px. With the A row the panel needs less room from 799 px down. */
 @media (min-width: 1051px) and (max-height: 799px) {
   .job-view .run-inspector:has(.jog-a) {
     .sec-position, .sec-jog, .simple-pane > .insp { padding-block: 5px; }
@@ -52,7 +52,7 @@
   }
 }
 
-@media (min-width: 1051px) and (max-height: 759px) {
+@media (min-width: 1051px) and (max-height: 760px) {
   .job-view .run-inspector:not(.simple):has(.jog-a) {
     .sec-position, .sec-jog { padding-block: 4px; }
     .probe-z { margin-top: 3px; }

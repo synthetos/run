@@ -25,7 +25,8 @@ for (const rotary of [false, true]) for (const level of ['simple', 'advanced'] a
       await page.setViewportSize({ width, height });
       const size = await plus.boundingBox();
       const [wide, high] = SIZES[level][width];
-      expect(Math.abs((size?.width ?? 0) - wide), `width at ${width}x${height}: ${size?.width}`).toBeLessThanOrEqual(2);
+      // A short window has narrower margins beside the pad, which gives each button up to 3 px.
+      expect(Math.abs((size?.width ?? 0) - wide), `width at ${width}x${height}: ${size?.width}`).toBeLessThanOrEqual(3);
       expect(Math.round(size?.height ?? 0), `height at ${width}x${height}`).toBe(high);
       if (width === 1280) {
         await expect.poll(() => panelSpare(page), { message: `spare room at ${height} px` }).toBeGreaterThanOrEqual(20);

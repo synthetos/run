@@ -137,7 +137,8 @@ button.icon-btn.with-text { width: auto; padding: 0 10px 0 8px; display: inline-
   #insp-pane-zero .temp-offset, #insp-pane-zero .jog-feed { margin-block: 0; }
   .job-view .run-inspector:not(.simple) {
     .probe-z { margin-top: 2px; }
-    .pos-status-line { line-height: 1.15; }
+    /* The system and "Not homed" under it can both be pressed: 24 px apart. */
+    .pos-status-line { line-height: 1.15; row-gap: 3px; }
     .insp-tabs .utabs [role=tab] { min-height: 26px; }
   }
   /* Keep the setup link's row when Home becomes unavailable during a job. */
