@@ -397,3 +397,35 @@ async function checkRoom(page:Page,state:string,width:number,height:number) {
     if(state==='mesh'||state==='new'||state==='empty') expect.soft(metrics.spare,state).toBeGreaterThanOrEqual(0);
   }
 }
+
+test('Simple can select motors while 3D loads and after both picture requests fail', async ({ page }) => {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const scene = /\/Scene-[^/]+\.js$/;
+  const image = /\/tinyg-v8h-top-[^/]+\.webp$/;
+  await page.route(scene, async route => {
+    await wait;
+    await route.abort('internetdisconnected');
+  });
+  await page.route(image, route => route.abort('internetdisconnected'));
+  const loading = page.waitForRequest(scene);
+  const missing = page.waitForEvent('requestfailed', request => image.test(request.url()));
+  const worker = await connect(page);
+  const before = await writes(worker);
+  const flat = page.locator('.bs-flat');
+  const select = (name: string) => flat.getByRole('button', { name, exact: true });
+  const failed = page.waitForEvent('requestfailed', request => scene.test(request.url()));
+  try {
+    await Promise.all([loading, missing]);
+    await select('Motor 1').click();
+    await expect(select('Motor 1')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Travel for one turn')).toBeVisible();
+  } finally {
+    release();
+  }
+  await failed;
+  await select('Motor 2').click();
+  await expect(select('Motor 2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(select('Motor 1')).toHaveAttribute('aria-pressed', 'false');
+  expect(await writes(worker)).toEqual(before);
+});

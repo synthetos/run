@@ -47,7 +47,6 @@ for (const theme of ['dark', 'light'] as const) {
       await connect(page);
       await page.locator('[data-action=ui-level-advanced]').click();
       for (const id of TABS) await everyPart(page, 'approved', id, theme);
-      await page.locator('[data-action="ui-level-advanced"]').click();
       await tab(page, 'settings');
       await page.locator('#board-pane-settings [data-group-chip="communications"]').click();
       await shoot(page, `approved-settings-advanced-${theme}`);
@@ -55,6 +54,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     test(`approved board, a pending switch change and the review panel, ${theme}`, async ({ page }) => {
       await connect(page);
+      await page.locator('[data-action=ui-level-advanced]').click();
       await tab(page, 'inputs');
       await page.locator('#board-pane-inputs [data-setting-control="xsn"] [data-value][aria-checked="false"]').nth(2).click();
       await expect(page.locator('[data-region="pending-bar"]')).toBeVisible();
@@ -79,6 +79,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     test(`approved board, a change the plan refuses, ${theme}`, async ({ page }) => {
       await connect(page);
+      await page.locator('[data-action=ui-level-advanced]').click();
       await tab(page, 'axes');
       await page.locator('#board-pane-axes [data-subtab="x"]').click();
       const field = page.locator('#board-pane-axes [data-setting-control="xvm"] input');
@@ -93,6 +94,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     test(`read-only board with a change left from before: Discard only, ${theme}`, async ({ page }) => {
       await connect(page);
+      await page.locator('[data-action=ui-level-advanced]').click();
       await tab(page, 'inputs');
       await page.locator('#board-pane-inputs [data-setting-control="xsn"] [data-value][aria-checked="false"]').nth(2).click();
       await expect(page.locator('[data-region="pending-bar"]')).toBeVisible();
