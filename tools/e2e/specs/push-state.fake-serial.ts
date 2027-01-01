@@ -130,7 +130,10 @@ for (const theme of ['light', 'dark'] as const) test('Position alone offers Home
   const worker = await connect(page, { unknown: true, board: { eeprom: { ...HOMING_EEPROM, aam: 0, ysx: 1, ysv: 1500, ytm: 20 } } });
   await page.setViewportSize({ width: 1280, height: 800 });
   const banner = page.locator('[data-region="unknown-exits"]');
-  await expect(banner.locator('[data-action="unknown-later"]')).toHaveText('Not sure');
+  // No answer that trusts the position is left, so the question is a statement and its way out is Later (WK-10).
+  await expect(banner).toContainText('Position not verified');
+  await expect(banner.locator('[data-action="unknown-verify"]')).toHaveCount(0);
+  await expect(banner.locator('[data-action="unknown-later"]')).toHaveText('Later');
   await expect(banner.locator('[data-action="unknown-position"]')).toHaveCount(0);
   const folder = process.env['CAPTURE_HOME'];
   if (folder) await page.screenshot({ path: folder + '/' + theme + '.png' });

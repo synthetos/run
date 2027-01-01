@@ -13,7 +13,7 @@ import { noteZeroed } from '../toolZero.ts';
 import { offsetToken, zeroedSystem } from '../toolZeroBoard.ts';
 import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
-import type { ChangeExpectation } from '../readTypes.ts';
+import type { ChangeExpectation, ChangeReceipt } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx } from '../types.ts';
 import { setByHand } from '../positionCount.ts';
 import { forgetWorkZeros } from '../workZeros.ts';
@@ -132,6 +132,11 @@ function setHere(t: MotionTx, axes: readonly JogAxis[]): void {
   forgetWorkZeros(t, axes);
 }
 
+/** A G28.3 that the board answered. After a stop the read-back alone does not say that its step counts were taken. */
+function positioned({ change, axes, reason, changeUnanswered }: MotionCtx): Pick<ChangeReceipt, 'positioned'> {
+  return change === 'setPosition' && reason === null && !changeUnanswered ? { positioned: axes as readonly JogAxis[] } : {};
+}
+
 /** The change was sent and not refused, or may have been sent: read back what it changed. */
 function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   const change = ctx.change as ChangeKind;
@@ -146,6 +151,7 @@ function changeEnded(t: MotionTx, ctx: MotionCtx, at: number): void {
   if (stopped && !stopAnswered(t, ctx)) return failReceipt(t, receipt, at);
   readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
     ...receipt, settingTemporary: change === 'tempOffset', temporaryBefore: ctx.temporaryBefore,
+    ...positioned(ctx),
     ...(system === null ? {} : { zeroed: { system, axes } }),
     ...(system !== null && !elsewhere ? { settingWorkZero: { system, axes } } : {}),
     ...(ctx.changeUnanswered || stopped ? { expected: elsewhere ? null : CHANGE_SHOWS[change](ctx) } : {}),

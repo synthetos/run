@@ -4,12 +4,12 @@ import { jobScalar, readLines, type Job, type Line } from './workflowSyntax.ts';
 // As with mutationJob, pin the executable shape. An extra step, shell override,
 // skipped check or matrix override could otherwise turn a partial run green.
 const SHARD = [
-  "    name: e2e-fake-serial-shard (${{ matrix.shard }}/6)",
+  "    name: e2e-fake-serial-shard (${{ matrix.shard }}/8)",
   "    needs: [build]",
   "    strategy:",
   "      fail-fast: false",
   "      matrix:",
-  "        shard: [1, 2, 3, 4, 5, 6]",
+  "        shard: [1, 2, 3, 4, 5, 6, 7, 8]",
   "    runs-on: ubuntu-24.04",
   "    timeout-minutes: 20",
   "    permissions:",
@@ -68,8 +68,8 @@ const SHARD = [
   "      - name: Playwright fake-serial suite against wrangler dev serving the test artifact",
   "        env:",
   "          SHARD: ${{ matrix.shard }}",
-  '          PWTEST_SHARD_WEIGHTS: "2:3:4:6:6:4"',
-  '        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/6"',
+  '          PWTEST_SHARD_WEIGHTS: "4:3:4:6:6:7:7:5"',
+  '        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/8"',
 ].join('\n');
 
 const AGGREGATE = [
@@ -95,8 +95,8 @@ function checkWeights(lines: readonly Line[], add: AddFinding): void {
   // The exact job shape below fixes the location and values. Reject overrides elsewhere too.
   const weights = lines.filter(line => line.text.includes('PWTEST_SHARD_WEIGHTS'));
   const values = weights[0]?.text.match(/^PWTEST_SHARD_WEIGHTS: "([\d:]+)"$/)?.[1];
-  if (weights.length !== 1 || values?.split(':').length !== 6) {
-    add(weights[0]?.no ?? 1, 'fake-serial-job', "'e2e-fake-serial-shard' needs six weights on its test step only");
+  if (weights.length !== 1 || values?.split(':').length !== 8) {
+    add(weights[0]?.no ?? 1, 'fake-serial-job', "'e2e-fake-serial-shard' needs eight weights on its test step only");
   }
 }
 
@@ -106,7 +106,7 @@ export function checkSerialJobs(lines: readonly Line[], jobs: readonly Job[], ad
     const matches = jobs.filter(j => j.name === id);
     const job = matches[0];
     if (matches.length !== 1 || !job || shape(job.lines) !== shape(readLines(expected))) {
-      add(job?.line ?? 1, 'fake-serial-job', `'${id}' must match the reviewed six-shard workflow in serialJobs.ts`);
+      add(job?.line ?? 1, 'fake-serial-job', `'${id}' must match the reviewed eight-shard workflow in serialJobs.ts`);
     }
   }
   // A status function such as always() would bypass the implicit success check.

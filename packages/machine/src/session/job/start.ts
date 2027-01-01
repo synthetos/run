@@ -3,6 +3,7 @@ import { allSwitchHomed } from '../homedAxes.ts';
 import {
   type Decision
 } from '@synthetos/safety';
+import { inhibitedBlock } from '../inhibitedAxes.ts';
 import { ACTIVE_PHASES, jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
 import { READS_REFUSAL } from '../connectionReads.ts';
@@ -124,17 +125,18 @@ function startRefusal(t: JobLayerTx): Decision | null {
 function boardRefusal(s: SessionState, j: JobState): Decision | null {
   const busy = startBusy(s);
   if (busy !== null) return busy;
+  const inhibited = inhibitedBlock(s);
+  if (inhibited !== null) return deny(inhibited.reason, inhibited.remedy);
   const zero = startBlock(s, j.report);
-  if (zero !== null) return deny(zero.text, '');
-  if (s.reports.phase === 'seeding' || s.reports.phase === 'pending' || s.reports.phase === 'configuring') return deny('The connection is still being set up.', 'Wait a moment.');
-  return null;
+  return zero === null ? null : deny(zero.text, '');
 }
 
 /** Start waits for the reads that say where the file's zero is, and goes before the others (afterJobReads.ts). */
 function startBusy(s: SessionState): Decision | null {
   const reads = startReads(s);
   if (reads !== null) return deny(...READS_REFUSAL[reads]);
-  const busy = s.motion !== null || s.rxm.step !== null || otherLinesWait(s);
+  // `pending`: the report configuration is next, which startReads leaves to the person while the position is unknown.
+  const busy = s.motion !== null || s.rxm.step !== null || otherLinesWait(s) || s.reports.phase === 'pending';
   return busy ? deny('The machine is busy.', 'Wait until it is idle.') : null;
 }
 

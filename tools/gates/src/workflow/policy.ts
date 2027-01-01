@@ -133,6 +133,6 @@ export function checkWorkflow(file: string, source: string): PolicyFinding[] {
       if (!jobs.some((j) => j.name === required)) add(1, 'deploy-gate', `ci.yml must define the '${required}' job`);
     }
   }
-  if (name === 'safety-review.yml') checkSafetyReviewJob(jobs, add);
+  if (name === 'safety-review.yml') checkSafetyReviewJob(jobs, lines, add);
   return findings;
 }

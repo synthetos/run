@@ -131,7 +131,8 @@ test('at a tool change the Z step is ticked once Z is zeroed, and its button is 
   await expect(done).toHaveCount(0);
   await expect(zeroButton(page, 'Z')).toHaveClass(/primary/);
   expect(await motion(worker, { op: 'jog', axes: { z: 1 }, distanceMm: 3, feed: 500 })).toMatchObject({ ok: true });
-  await expect(zeroButton(page, 'Z')).toBeEnabled({ timeout: 15_000 });
+  // The jog's own end, not the button: the page still shows the button on for a moment after the jog was taken.
+  await expect.poll(async () => (await session(worker) as unknown as { motion: unknown }).motion, { timeout: 15_000 }).toBeNull();
   await zeroButton(page, 'Z').click();
   await expect(done).toContainText('Zero Z');
   await expect(zeroButton(page, 'Z')).not.toHaveClass(/primary/);

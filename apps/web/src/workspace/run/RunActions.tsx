@@ -11,6 +11,7 @@ import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
 import { panelFooter } from '../views/run/PanelShell.tsx';
 import { missingCutter, openMissingTool } from '../views/check/verdict.ts';
 import { jobStep } from '../jobWorkflow.ts';
+import { startLine } from '../pressWait.ts';
 import { ReadyList } from './ReadyList.tsx';
 import { refusedBody } from './runCopy.ts';
 import { askUnknownAgain } from '../unknownModal.ts';
@@ -100,7 +101,8 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
 type Actions = ReturnType<typeof actions>;
 
 function footer(panel: PanelState, begin: Actions['begin']): ComponentChild {
-  const { ready, note, canStart, startWaits, starting } = panel;
+  const { ready, canStart, startWaits, starting } = panel;
+  const note = startLine(startWaits) ?? panel.note;
   return h(
     'div',
     { class: 'ready-footer' },

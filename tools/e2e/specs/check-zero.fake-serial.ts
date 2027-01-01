@@ -31,9 +31,9 @@ async function openFile(page: Page, name: string, text: string): Promise<void> {
   await expect(page.locator('[data-preview="file-name"]')).toHaveText(name);
 }
 
-async function board(page: Page) {
+async function board(page: Page, withTools = true) {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await ownTools(page);
+  if (withTools) await ownTools(page);
   const worker = await machineWorker(page);
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).reports.phase, { timeout: 10_000 }).toBe('done');
@@ -245,4 +245,30 @@ test('Check keeps Next above the phone navigation with two tools',async({page})=
   await expect(page.locator('.check-tool')).toHaveCount(2);
   await shots(page,'next-390');
   await expect(page.locator('[data-action="job-step-next"]')).toBeInViewport({ratio:1});
+});
+
+test('Check opens My tools directly when the spindle question has no choices', async ({ page }) => {
+  await board(page, false);
+  await openFile(page, 'unnamed.nc', square('', 12));
+  await step(page, 'check').click();
+  const verdict = page.locator('[data-check="verdict"]');
+  await expect(verdict).toContainText('Which tool is in the spindle?');
+  await verdict.getByRole('button', { name: 'Library' }).click();
+  await expect(page.getByRole('tab', { name: 'My tools' })).toHaveAttribute('aria-selected', 'true');
+  const empty = page.getByText('No tools yet. Choose Add a tool.', { exact: true });
+  await expect(empty).toBeVisible();
+  const inset = await empty.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().left - el.closest('.list-panel')!.getBoundingClientRect().left;
+  });
+  expect(inset).toBeGreaterThanOrEqual(12);
+  await shots(page, 'check-my-tools');
+
+  // A direct link also overrides a previous visit to Machines.
+  await page.getByRole('tab', { name: 'Machines', exact: true }).click();
+  await page.locator('[data-region="rail"] [data-view="job"]').click();
+  await verdict.getByRole('button', { name: 'Library' }).click();
+  await expect(page.getByRole('tab', { name: 'My tools' })).toHaveAttribute('aria-selected', 'true');
+  await expect(empty).toBeVisible();
 });
