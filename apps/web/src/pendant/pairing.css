@@ -137,3 +137,11 @@
 .pair-who, .pendant-list li > div { min-width: 0; overflow-wrap: anywhere; }
 .pair-field[data-error="true"]:focus-within { box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 18%,transparent); }
 .pair-stack .dial-busy { width:168px; height:168px; }
+/* A wrapped name needs a taller row, not four equally tall rows. */
+.pendant-list:has(+ .pair-capacity) { grid-template-rows:repeat(4,auto); }
+@media (max-height:760px) {
+  .pair-body:has(.pair-capacity) { padding-block:0 4px; }
+  .pendant-list:has(+ .pair-capacity) { gap:4px; }
+  .pendant-list:has(+ .pair-capacity) li { padding-block:1px; }
+  .pendant-list + .pair-capacity { margin-top:6px; }
+}

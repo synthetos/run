@@ -58,3 +58,26 @@ for (const width of [1280, 390]) {
     await fits();
   });
 }
+
+test('a two-line phone name leaves the full list and its capacity visible', async ({ page, context, baseURL }) => {
+  await localPairing(context, baseURL);
+  await context.route('**/pair.worker-*', r => r.fulfill({ contentType: 'text/javascript', body: `
+    onmessage = ({data}) => {
+      if (data.summary) return postMessage({phones: true});
+      if (data.subject) return postMessage({ready: true});
+      if (!data.start) return;
+      const rows = ['Samsung Galaxy S24 Ultra in the workshop', 'Pixel 5', 'iPhone', 'Galaxy A54']
+        .map(name => ({name, createdAt: Date.now(), lastUsedAt: Date.now()}));
+      postMessage({ticket:data.ticket, phase:'list', revision:1, full:true, rows});
+    };` }));
+  await fakeRecords(page, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
+  await page.goto('/');
+  await page.locator('.pendant-chip').click();
+  const body = page.locator('.pair-body');
+  await expect(body).toContainText('Remove a phone first.');
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  for (const [width, height] of [[1280, 800], [390, 844], [390, 700]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => body.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  }
+});
