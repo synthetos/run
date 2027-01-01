@@ -113,11 +113,6 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .dock-resizer::before { content: ''; width: 36px; height: 3px; border-radius: 2px; background: var(--rule); }
 .dock-resizer:hover::before, .dock-resizer:focus-visible::before { background: var(--blue); }
 .dock-resizer:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-/* A panel the user (or the Terminal) made taller takes room from the 3D view, down to 160 px (dockSize.ts VIEWER_MIN_PX). */
-@media (min-width: 651px) {
-  .job-view:has(.dock[data-dock-sized]) .viewer { min-height: 160px; }
-}
-
 /* ---------------------------------------------------------------- console */
 @media (min-height: 820px) {
   .dock[data-dock-tab="terminal"] .dock-panel { height: 272px; }

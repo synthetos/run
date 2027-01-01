@@ -26,7 +26,7 @@ function verdictRows(s: PreviewResult['summary'], stock: string | null, changes:
   const rows: ComponentChild[] = [];
   if (s.blocked) rows.push(h(CheckRow, { key: 'v', tone: 'danger', label: `Blocked: ${num(Math.max(1, s.counts.block))} ${s.counts.block === 1 ? 'finding stops' : 'findings stop'} this file`, attr: 'verdict' }));
   else if (board) rows.push(board);
-  else if (!changes && stock === null && !s.counts.warn) rows.push(h(CheckRow, { key: 'v', tone: 'ok', label: checked ? 'File check passed' : 'No problems in the file', attr: 'verdict' }));
+  else if (!checked && !changes && stock === null && !s.counts.warn) rows.push(h(CheckRow, { key: 'v', tone: 'ok', label: 'No problems in the file', attr: 'verdict' }));
   if (stock !== null) rows.push(h(CheckRow, { key: 'stock', tone: 'warn', label: stock, attr: 'stock' }));
   return rows;
 }

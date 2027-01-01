@@ -22,38 +22,56 @@
 .job-view[data-preview-expanded="true"] .job-grid { grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; }
 .job-view[data-preview-expanded="true"] .viewer { border-radius: var(--r) var(--r) 0 0; }
 
-/* ---------- Laptop heights: compact header, the drawing keeps its height, no page scroll ---------- */
+/* The drawing and timeline keep the full right column. The card sets the
+   left split until the person chooses a height with the dock handle. */
 @media (min-width: 651px) {
   .job-view .job-main { min-height: 0; overflow: hidden; }
   .job-view .job-grid { flex: 1 1 auto; min-height: 0; }
   .job-view .canvas-column { min-height: 0; overflow: hidden; }
-  .job-view .viewer { flex: 1 1 auto; min-height: 280px; }
-  .job-view .dock { flex: 0 1 auto; min-height: 0; }
-  .job-view .dock-panel { min-height: 0; flex: 0 1 auto; }
+  .job-view .viewer { flex: 1 1 auto; min-height: 0; }
+  .job-view:not([data-preview-expanded="true"]) .job-grid {
+    grid-template-columns: 352px minmax(0, 1fr);
+    grid-template-rows: auto minmax(86px, 1fr);
+    row-gap: 10px;
+    .canvas-column { grid-area: 1 / 2 / 3 / 3; }
+    .job-work-panel { grid-area: 1 / 1; min-height: 0; max-height: calc(100vh - 250px); }
+    .viewer { height: auto; }
+    .timeline { border-radius: 0 0 var(--r) var(--r); }
+    .dock { grid-area: 2 / 1; min-width: 0; min-height: 0; border: 1px solid var(--rule); border-radius: var(--r); }
+    .dock:not([data-dock-sized]) .dock-panel { flex: 1; height: auto; min-height: 0; }
+    &:has(.dock[data-dock-sized]) { grid-template-rows: minmax(0, 1fr) auto; }
+    .dock-summary { display: none; }
+    .job-file-drop { height: 150px; }
+  }
 }
 @media (min-width: 651px) and (max-height: 920px) {
   .job-view .dock-tabs { height: 32px; }
-  .job-view .dock-panel { height: 130px; }
 }
-@media (min-width: 651px) and (max-height: 800px) {
-  .job-view .dock-panel { height: 96px; }
+@media (min-width: 651px) and (max-width: 1050px) {
+  .run-view.job-view > .job-main { flex: 1 0 610px; }
+  .job-view:not([data-preview-expanded="true"]) .job-grid {
+    grid-template-columns: 322px minmax(0, 1fr);
+    .job-work-panel { max-height: 500px; }
+    .job-controls { flex-wrap: nowrap; }
+    .override-buttons button { min-width: 44px; padding: 0 5px; }
+  }
 }
 
 /* ---------- Phone (B3): one column that scrolls, nothing on top of anything ---------- */
 @media (max-width: 650px) {
-  /* The Job view is the scroll container; each part takes its own height, in order: the job card, the steps, the
-     3D view and its list, the job panel, then Position and the jog controls. */
+  /* The Job view is the scroll container; each part takes its own height, in order: the steps, the job card, the
+     3D view and its list, the dock, then Position and the jog controls. */
   .run-view.job-view { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; gap: 0; }
   .job-view .job-main { flex: none; min-height: auto; overflow: visible; }
   .job-view .job-grid { display: flex; flex-direction: column; flex: none; overflow: visible; gap: 10px; padding: 0 12px; }
-  .job-view .job-grid .canvas-column { order: 0; flex: none; min-height: 0; }
+  .job-view .job-grid .canvas-column { flex: none; min-height: 0; }
   /* The drawing keeps its 320 px clear: the row with the key sits under it. */
   .job-view .job-grid .viewer { flex: none; height: auto; min-height: 0; }
   .job-view .viewer .preview-drawing { inset: 0 0 auto 0; height: 320px; }
   .job-view .viewer { display: block; padding: 320px 0 0; }
   .job-view .viewer > .viewer-top { position: absolute; top: 10px; left: 10px; right: 10px; }
   .job-view .viewer-tools { flex-wrap: wrap; }
-  .job-view .job-work-panel { order: 1; flex: none; }
+  .job-view .job-work-panel { flex: none; }
   .job-view .job-panel-scroll { max-height: none; overflow: visible; }
   .job-view > .run-inspector { flex: none; position: static; max-height: none; margin: 12px; overflow: visible; }
 

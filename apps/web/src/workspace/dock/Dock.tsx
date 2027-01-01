@@ -12,7 +12,7 @@ import { fileSummary } from '../lineWords.ts';
 import type { DockContext, DockTab } from './dockTab.ts';
 import type { StopHooks } from '../views/JobStatusCard.ts';
 import { dockTabRequest, dockTabs } from './registry.ts';
-import { DOCK_MIN_PX, VIEWER_MIN_PX, clampDock, dockMax, loadDockHeight, saveDockHeight, terminalHeight } from './dockSize.ts';
+import { CARD_MIN_PX, DOCK_MIN_PX, clampDock, dockMax, loadDockHeight, saveDockHeight, terminalHeight } from './dockSize.ts';
 import { DockResizer } from './DockResizer.tsx';
 
 function TabButton({ tab, ctx, selected, onSelect }: { readonly tab: DockTab; readonly ctx: DockContext; readonly selected: boolean; readonly onSelect: () => void }): ComponentChild {
@@ -25,6 +25,12 @@ function TabButton({ tab, ctx, selected, onSelect }: { readonly tab: DockTab; re
     badge === null ? null : h('span', { class: 'dock-badge', 'data-dock-badge': id }, ` (${badge})`),
     tab.dot === undefined ? null : h('span', { class: `live-dot${tab.dot(ctx) ? ' on' : ''}`, 'aria-hidden': 'true' }),
   );
+}
+
+function roomForPanel(grid: Element, chrome: number): number {
+  const style = getComputedStyle(grid);
+  const available = grid.clientHeight - parseFloat(style.paddingBottom) - parseFloat(style.rowGap);
+  return Math.max(DOCK_MIN_PX, Math.floor(available - chrome - CARD_MIN_PX));
 }
 
 export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops?: StopHooks }): ComponentChild {
@@ -51,7 +57,7 @@ export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewPart
   useLayoutEffect(() => { if (loaded) setUserHeight(loadDockHeight()); }, [loaded]);
   const [viewPx, setViewPx] = useState(0);
   const [cssPx, setCssPx] = useState(0);
-  // On a laptop the 3D view and the panel share the column: the panel may take what the view has above its minimum.
+  // Keep the card usable when the dock below it is enlarged.
   const [fitPx, setFitPx] = useState(Number.POSITIVE_INFINITY);
   useLayoutEffect(() => {
     const view = dock.current?.closest('.job-view') ?? null;
@@ -63,23 +69,20 @@ export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewPart
       const d = dock.current;
       if (p === null || d === null) return;
       const ph = p.getBoundingClientRect().height;
-      if (p.style.height === '') setCssPx(ph);
-      const column = d.closest('.canvas-column');
-      const viewer = column?.querySelector('.viewer') ?? null;
-      if (!wide || column === null || viewer === null) {
+      if (p.style.height === '' && ph > 0) setCssPx(ph);
+      const column = d.closest('.job-grid');
+      if (!wide || column === null || !ph) {
         setFitPx(Number.POSITIVE_INFINITY);
         return;
       }
-      // What the column holds besides the 3D view and the dock (the timeline), from its content height, so the fit is
-      // the same whatever the split is now, even while the column overflows.
-      const dh = d.getBoundingClientRect().height;
-      const rest = column.scrollHeight - viewer.getBoundingClientRect().height - dh;
-      setFitPx(Math.max(DOCK_MIN_PX, Math.round(column.clientHeight - rest - (dh - ph) - VIEWER_MIN_PX)));
+      const chrome = d.getBoundingClientRect().height - ph;
+      setFitPx(roomForPanel(column, chrome));
     };
     measure();
     if (typeof ResizeObserver === 'undefined' || view === null) return;
     const watch = new ResizeObserver(measure);
     watch.observe(view);
+    if (panel.current) watch.observe(panel.current);
     return () => watch.disconnect();
   }, []);
   const max = Math.min(dockMax(viewPx), fitPx);

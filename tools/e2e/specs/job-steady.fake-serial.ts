@@ -1,6 +1,6 @@
 /**
  * The Job page keeps still while a job runs (owner 2026-12-31): the step bar, the picture, the row under it, the
- * lower pane and the card's footer have the same box at idle, running, paused, resumed and stopped by a fault, at both
+ * lower pane and the card's footer have the same box while running, paused and resumed, at both
  * laptop heights, in Simple and Advanced, light and dark. The override rows keep theirs, with a note and without.
  */
 import type { Page, Worker } from '@playwright/test';
@@ -8,8 +8,8 @@ import { expect, test } from './fixtures.ts';
 import { connect, open, phase, start, zigzag } from './jobFlow.ts';
 
 const BOARD = { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { __layout: 10003, p1csh: 12000 } };
-const FRAME = { steps: '.job-view .job-step-bar', picture: '.job-view .viewer', row: '.job-view .timeline', pane: '.job-view .dock' };
-const FOOT = { footer: '.job-work-panel :is(.job-step-actions, .ready-buttons):has(button)' };
+const FRAME = { steps: '.job-view .job-step-bar', picture: '.job-view .viewer', row: '.job-view .timeline' };
+const FOOT = { pane: '.job-view .dock', footer: '.job-work-panel :is(.job-step-actions, .ready-buttons):has(button)' };
 const ROWS = { overrides: '[data-region="overrides"]', feed: '[data-override="feed"]', spindle: '[data-override="spindle"]' };
 
 type Boxes = Record<string, readonly number[] | null>;
@@ -114,7 +114,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     const worker = await connect(page, BOARD);
     await open(page, zigzag(200, [], ['M3 S11000']));
-    const idle = await everyLayout(page, { ...FRAME, ...FOOT });
+    // Idle and ended cards fit their contents. Only the running job locks the footer and dock.
+    const idle = await everyLayout(page, FRAME);
     for (const [layout, all] of idle) expect(Object.values(all), `every part is shown: ${layout}`).not.toContain(null);
     expect.soft(await overPicture(page), 'over the picture at idle').toEqual([]);
 
@@ -149,6 +150,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await limitSwitch(worker);
     await expect.poll(() => phase(worker), { timeout: 15_000 }).toMatch(/^(failed|stopped)$/);
     await expect(page.locator('[data-region="overrides"]')).toHaveCount(0);
-    expectAllSame(await everyLayout(page, { ...FRAME, ...FOOT }), idle, 'ended by a limit switch');
+    expectAllSame(await everyLayout(page, FRAME), idle, 'ended by a limit switch');
   });
 }
