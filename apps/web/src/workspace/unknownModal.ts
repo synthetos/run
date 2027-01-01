@@ -17,7 +17,7 @@ import { homingView } from './motion.ts';
 import { POSITION_AXES, positionLabel } from './homeControls.ts';
 import { viewWait } from './pressWait.ts';
 import { displayReadouts } from './spindleReadout.ts';
-import { POSITION_NOT_VERIFIED, cutShort, positionQuestion } from './unknownQuestion.ts';
+import { POSITION_NOT_VERIFIED, cutShort, positionQuestion, type PositionQuestion } from './unknownQuestion.ts';
 
 /** The connection (snapshot epoch) the question was put off for, or null. */
 const laterFor = signal<number | null>(null);
@@ -80,7 +80,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   const available = question.setPosition && hv.enabled;
   const wait = viewWait(view);
   const history = historyLine(view);
-  const { reading, status } = positionStatus(s, question.body, note);
+  const { reading, status } = positionStatus(s, question, note);
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
     'div',
@@ -122,9 +122,16 @@ function canRetryHome(view: LiveView | null): boolean {
   return hv.enabled && hv.configured.length > 0;
 }
 
-function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, body: string | null, note: string | null) {
+/** What the last press came to, unless the question's title or sentence says just that already (TN-2). */
+function outcomeOf(s: NonNullable<ReturnType<typeof unknownSnapshot>>, { title, body }: PositionQuestion, note: string | null): string | null {
+  const text = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
+  return text === `${title}.` || text === body ? null : text;
+}
+
+function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, question: PositionQuestion, note: string | null) {
+  const { body } = question;
   const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
-  const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
+  const outcome = outcomeOf(s, question, note);
   const status = h('div', null,
     body === null ? null : h('p', null, body),
     reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
