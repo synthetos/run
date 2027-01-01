@@ -1,7 +1,7 @@
 import { request } from './machineWorker.ts';
 import type {Page} from '@playwright/test';
 import { expect,test } from './fixtures.ts';
-import { connect, open, phase, start, zigzag } from './jobFlow.ts';
+import { connect, open, phase, settled, start, zigzag } from './jobFlow.ts';
 
 const tablets = [[651,800],[760,1024],[1050,800]] as const;
 const sizes = [...tablets,[1280,700],[1280,800]] as const;
@@ -50,11 +50,13 @@ for(const reason of ['stop','limit'] as const) test('a tall terminal leaves the 
   await page.locator('.dock-resizer').press('End');
   await start(page);
   await expect.poll(()=>phase(worker),{timeout:20000}).toBe('breakpoint');
+  const resume=await settled(page.locator('.job-work-panel [data-machine-control=resume]'));
   for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     await expect(page.locator('.job-work-panel [data-safety=W43]')).toBeInViewport({ratio:0.99});
   }
-  await page.locator('.job-work-panel [data-machine-control=resume]').click();
+  // At once: another window size does not make the button a new one (pressGuard.ts).
+  await resume.click();
   await expect.poll(()=>phase(worker),{intervals:[50]}).toBe('running');
   if(reason==='stop'){
     expect(await request(worker,{v:3,kind:'intent',intent:'stopJob'})).toMatchObject({ok:true});
