@@ -201,7 +201,11 @@ for (const exerciseMesh of [false,true]) test('turning the picture keeps the ter
     const before = await mark.getAttribute('cx');
     await canvas.press('ArrowLeft');
     await expect(mark).not.toHaveAttribute('cx',before!);
+    const context = await canvas.evaluateHandle(el=>(el as HTMLCanvasElement).getContext('webgl2')!);
     await page.getByRole('button',{name:'From above'}).click();
+    await expect.poll(()=>context.evaluate(gl=>gl.isContextLost())).toBe(true);
+    await context.dispose();
+    await expect(page.locator('.bp-unavailable')).toHaveCount(0);
   }
   await expect(page.locator('[data-pin="M2.1"]')).toHaveAttribute('aria-pressed','true');
 });
@@ -241,7 +245,29 @@ for (const width of [1280,390]) test('power heads at low tilt and fallback clear
   await canvas.evaluate(el=>el.dispatchEvent(new Event('webglcontextlost')));
   const notice = page.locator('.bp-unavailable');
   await expect(notice).toBeVisible();
+  await expect(notice).toHaveText("The 3D board didn't load.");
   const face = (await page.locator('.bp-face').boundingBox())!;
   expect((await notice.boundingBox())!.y).toBeGreaterThanOrEqual(face.y+face.height-1);
   await capture(page,'unavailable');
+});
+
+test('the 3D module waits for the press and a failed load keeps one flat board',async({page})=>{
+  const errors: string[] = [];
+  page.on('pageerror',error=>errors.push(error.message));
+  let requests = 0;
+  await page.route('**/Board3D-*.js',async route=>{
+    requests++;
+    await route.abort('internetdisconnected');
+  });
+  await connect(page);
+  const pin = page.locator('[data-pin="M2.1"]');
+  await pin.click();
+  expect(requests).toBe(0);
+  await page.getByRole('button',{name:'Turn in 3D'}).click();
+  await expect(page.locator('.bp-unavailable')).toBeVisible();
+  expect(requests).toBe(1);
+  await expect(page.locator('.configure-grid')).toHaveCount(1);
+  await expect(pin).toHaveAttribute('aria-pressed','true');
+  expect(errors).toEqual([]);
+  await expect(page.locator('.bp-unavailable')).toHaveText("The 3D board didn't load.");
 });

@@ -12,7 +12,7 @@ function LoadViewer(props: Parameters<Viewer>[0]) {
     let active = true;
     void import('./Board3D.tsx').then(module=>{
       if (active) setViewer(()=>module.Board3D);
-    },()=>{if (active) props.fallback();});
+    },()=>{if (active) props.fallback('loadFailed');});
     return ()=>{active=false;};
   },[]);
   return Viewer ? <Viewer {...props}/> : <span role="status">Loading the 3D board…</span>;
@@ -93,8 +93,14 @@ function tip(node: SVGElement, pin: Terminal, detail: string): Tip {
   return {name:pin.name, detail, x:center.x-box.left, y:(above ? hit.top-6 : hit.bottom+6)-box.top, above};
 }
 
+const fallbackMessage = {
+  top: '', '3d': '',
+  unavailable: "The 3D board can't be shown in this browser.",
+  loadFailed: "The 3D board didn't load.",
+};
+
 export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
-  const [mode,setMode] = useState<'top'|'3d'|'unavailable'>('top');
+  const [mode,setMode] = useState<'top'|'3d'|'unavailable'|'loadFailed'>('top');
   const [failed,setFailed] = useState(false);
   const [hint,show] = useState<Tip | null>(null);
   const mask = useId();
@@ -124,8 +130,8 @@ export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
       show(null);
       setMode(mode==='3d'?'top':'3d');
     }}>{mode==='3d'?'From above':'Turn in 3D'}</button> : null}
-    {mode==='unavailable' && <span class="bp-unavailable" role="status">The 3D board can't be shown in this browser.</span>}
-    {mode==='3d' ? <LoadViewer drawing={drawing} selected={selected} select={choose} fallback={()=>setMode('unavailable')}/> : <div class={'bp-face'+(close?' bp-near':'')} data-picture={failed?'fallback':'render'}>
+    {fallbackMessage[mode] && <span class="bp-unavailable" role="status">{fallbackMessage[mode]}</span>}
+    {mode==='3d' ? <LoadViewer drawing={drawing} selected={selected} select={choose} fallback={setMode}/> : <div class={'bp-face'+(close?' bp-near':'')} data-picture={failed?'fallback':'render'}>
     <svg viewBox={view.join(' ')} role="group" aria-label={drawing.label}>
       {failed ? <rect {...rect(drawing.outline)} class="bp-outline" /> :
         <image href={drawing.image} width={drawing.width} height={drawing.height} onError={() => setFailed(true)} />}

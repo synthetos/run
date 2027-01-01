@@ -11,7 +11,7 @@ interface Props {
   drawing:BoardPicture;
   selected:string|null;
   select(ref:string|null):void;
-  fallback():void;
+  fallback(reason:'unavailable'|'loadFailed'):void;
 }
 
 function fit(canvas:HTMLCanvasElement) {
@@ -35,10 +35,18 @@ export function Board3D({drawing,selected,select,fallback}: Props) {
   useEffect(()=>{
     const el = canvas.current!;
     const gl = el.getContext('webgl2',{antialias:true,alpha:true});
-    if (!gl || isSoftwareRenderer(rendererName(gl))) { callbacks.current.fallback();return; }
+    if (!gl) { callbacks.current.fallback('unavailable');return; }
+    const release = () => {
+      if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
+    };
+    if (isSoftwareRenderer(rendererName(gl))) {
+      release();
+      callbacks.current.fallback('unavailable');
+      return;
+    }
     const request = new AbortController();
     const {signal} = request;
-    const fail = () => { if (!signal.aborted) callbacks.current.fallback(); };
+    const fail = () => { if (!signal.aborted) callbacks.current.fallback('loadFailed'); };
     el.addEventListener('webglcontextlost',fail,{signal});
     const observer = new ResizeObserver(()=>{
       const size = fit(el);
@@ -55,7 +63,13 @@ export function Board3D({drawing,selected,select,fallback}: Props) {
       setReady(true);
       el.focus({preventScroll:true});
     }).catch(fail);
-    return ()=>{request.abort();observer.disconnect();scene.current?.dispose();scene.current=null;};
+    return ()=>{
+      request.abort();
+      observer.disconnect();
+      scene.current?.dispose();
+      scene.current=null;
+      release();
+    };
   },[drawing]);
   useEffect(()=>{ if (ready && view.width && view.height) scene.current?.draw(view); },[ready,view]);
   const pin = pins.find(p=>p.ref===(hover ?? selected));
