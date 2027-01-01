@@ -54,13 +54,19 @@ function Drive({editor,axis,token}: {editor:Editor;axis:Axis;token:string}) {
   </>;
 }
 
+function travelUnit(axis:Axis|undefined,inches:boolean) {
+  return axis?.turns?'°':inches?'in':'mm';
+}
+
 function Main({editor,motor,axis}: Props & {axis:Axis|undefined}) {
   const {board,values} = editor;
   const token = motor.keys.travel;
   const others = partners(board,values,motor);
   const odd = others.find(p=>p.keys.travel && token && values[p.keys.travel]!==values[token]);
   const otherTravel = odd?.keys.travel && values[odd.keys.travel];
-  const unit = axis?.turns?'°':editor.inches?'in':'mm';
+  const original = board.axes.find(a=>a.value===editor.read[motor.keys.axis]);
+  const previousUnit = travelUnit(original,editor.inches);
+  const unit = travelUnit(axis,editor.inches);
   return <>
     <h3>What does it move?</h3>
     <div class="bs-axes">{[false,true].map(turns=>{
@@ -72,7 +78,7 @@ function Main({editor,motor,axis}: Props & {axis:Axis|undefined}) {
     {axis && others.length>0 && <p>Moves {axis.name} together with {others.map(o=>o.name).join(' and ')}.</p>}
     {odd && typeof otherTravel==='number' && token && <p>{odd.name} moves {numberWords(otherTravel)} {unit} for one turn. <button type="button"
       disabled={!editor.editable(token)} onClick={()=>editor.change({[token]:otherTravel})}>Use the same</button></p>}
-    {axis && token && <><h3>One turn of the motor</h3><NumberEntry {...{editor,token,unit}} label="Travel for one turn"/>
+    {axis && token && <><h3>One turn of the motor</h3><NumberEntry {...{editor,token,unit,previousUnit}} label="Travel for one turn"/>
       <Drive {...{editor,axis,token}}/></>}
   </>;
 }

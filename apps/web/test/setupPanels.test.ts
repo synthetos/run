@@ -5,7 +5,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { boardView } from './boardViews.ts';
-import { clearDraft, draftStore } from '../src/workspace/boardFacts.ts';
+import { clearDraft, draftStore, setDraft } from '../src/workspace/boardFacts.ts';
 import { SetupPage } from '../src/workspace/views/board/setup/SetupPage.tsx';
 import { setupFor } from '../src/workspace/views/board/setup/editor.ts';
 
@@ -156,4 +156,25 @@ it('offers the homing fix instead of a primary Write that would only repeat the 
   expect(show()).toContain('class="primary">Stop homing at X min');
   setupFor(view)!.change({xsn:0});
   expect(show()).not.toContain('class="bs-write" disabled');
+});
+
+it('never presents a linear reading as degrees after switching to A',()=>{
+  const view = boardView({settings:{...settings,aam:1}});
+  setupFor(view)!.change({'1ma':3,'1tr':90});
+  const editor=setupFor(view)!;
+  const html=renderToString(h(MotorPanel,{editor,motor:editor.board.motors.find(m=>m.id==='motor1')!,close:()=>{}}));
+  expect(html).toContain('now 1.25 mm');
+  expect(html).not.toContain('now 1.25 °');
+});
+
+it('keeps the cause across an unrelated Board edit but respects an explicit mode edit',()=>{
+  const {edit,assign}=assignMotor();
+  assign(0,'X');
+  setDraft('1tr',8);
+  assign(0,'Y');
+  expect(edit().draft.xam).toBeUndefined();
+  expect(edit().draft['1tr']).toBe(8);
+  setDraft('yam',1);
+  assign(0,'X');
+  expect(edit().draft.yam).toBe(1);
 });

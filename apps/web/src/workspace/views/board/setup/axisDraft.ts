@@ -1,13 +1,7 @@
-import type { SetupBoard, Values } from './types.ts';
+import type { SetupBoard } from './types.ts';
 import type { Patch } from './changes.ts';
 
-interface Activation {
-  previous: number | null;
-  motors: Set<string>;
-}
-
-// A replaced draft (discard, reload, restore) never inherits automatic edits.
-const automatic = new WeakMap<Values, Map<string, Activation>>();
+import { automatic } from '../../../settings/axisOrigin.ts';
 
 export function axisDraft(board: SetupBoard, draft: Readonly<Record<string,number>>, patch: Patch) {
   const pending = new Map(automatic.get(draft));
@@ -35,5 +29,5 @@ export function axisDraft(board: SetupBoard, draft: Readonly<Record<string,numbe
       }
     }
   }
-  return {edits, remember: (next: Values) => automatic.set(next,pending)};
+  return {edits, remember: (next: Readonly<Record<string,number>>) => automatic.set(next,pending)};
 }

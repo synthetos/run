@@ -90,6 +90,7 @@ test('the last motor can be removed and put back without writing', async({page})
 test('a job keeps the settings write blocked with the existing explanation',async({page})=>{
   await jobBoard(page);
   await open(page,zigzag(8));
+  await page.locator('[data-job-step=run]').click();
   await page.locator('[data-region="rail"] [data-view="board"]').click();
   await page.locator('.bs-grid').getByRole('button',{name:'Motor 1',exact:true}).click();
   await page.locator('.bs-grid').getByRole('button',{name:'8',exact:true}).click();
@@ -98,6 +99,11 @@ test('a job keeps the settings write blocked with the existing explanation',asyn
   await capture(page,'blocked');
   await page.locator('.bs-foot').getByRole('button',{name:'Open Job'}).click();
   await expect(page.locator('.job-view')).toBeVisible();
+  const close = page.locator('[data-action=job-close]');
+  await expect(close).toBeVisible();
+  await close.click();
+  await page.locator('[data-region="rail"] [data-view="board"]').click();
+  await expect(page.locator('.bs-write')).toBeEnabled();
 });
 
 test('two homing ends offer one way out without a board write', async({page})=>{

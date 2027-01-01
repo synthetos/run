@@ -9,10 +9,11 @@ interface Props {
   token: string;
   label: string;
   unit: string;
+  previousUnit?: string;
   save?: (n:number) => boolean;
 }
 
-export function NumberEntry({editor,token,label,unit,save}: Props) {
+export function NumberEntry({editor,token,label,unit,previousUnit=unit,save}: Props) {
   const range = editor.defs.tokens.get(token)?.write?.range;
   const was = editor.read[token];
   const current = editor.values[token];
@@ -22,7 +23,7 @@ export function NumberEntry({editor,token,label,unit,save}: Props) {
     <input key={token} disabled={!editor.editable(token)} aria-label={label}
       {...numberInput({value,save:n=>save ? save(n) : editor.change({[token]:n})})} type="text" inputmode={keypad(range?.min)}/>
     {unit}
-    {changed && <small>now {numberWords(was)} {unit}</small>}
+    {changed && <small>now {numberWords(was)} {previousUnit}</small>}
   </div>;
 }
 
