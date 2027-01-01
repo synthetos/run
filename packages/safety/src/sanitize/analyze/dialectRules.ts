@@ -51,16 +51,17 @@ export function checkAxisModeConflicts(ctx: ModelContext, { g53, action, distanc
 
   // TinyG applies G53 only by dropping the work offset: under G91 the values are still distances
   // (@cite EN canonical_machine.c:535-541; TG canonical_machine.c:448-451), not machine coordinates.
-  if (g53 && action === undefined && distance === 'G91' && ctx._job.g53UnderG91 !== 'machine') {
+  if (action !== undefined) return;
+  if (g53 && distance === 'G91' && ctx._job.g53UnderG91 !== 'machine') {
     findings.push(block('modal-conflict', `G53 under G91: ${ctx._job.controllerName} moves by these values as distances, not to machine coordinates; use G90`));
   }
-  if (g53 && action === undefined && distance === null) {
+  if (g53 && distance === null) {
     findings.push(block('unknown-state', 'the distance mode in force is not known, so this G53 move cannot be modelled; set G90 first'));
   }
-  if (axisWords.length > 0 && action === undefined && !toolSet && motionMode === 'G80') {
+  if (axisWords.length > 0 && !toolSet && motionMode === 'G80') {
     findings.push(block('modal-conflict', 'axis words with G80 in effect are an error (NIST 3.5.15)'));
   }
-  if (axisWords.length > 0 && action === undefined && !toolSet && motionMode === null) {
+  if (axisWords.length > 0 && !toolSet && motionMode === null) {
     findings.push(block('unknown-state', 'the motion mode in force is not known, so this line cannot be modelled; set G0 or G1 first'));
   }
 }
