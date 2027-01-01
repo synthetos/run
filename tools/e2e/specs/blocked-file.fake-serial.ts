@@ -113,3 +113,24 @@ for (const [width,height] of [[390,844],[1280,800]] as const) {
     await expect(page.locator('[data-preview=file-name]')).toHaveText('other.nc');
   });
 }
+
+test('a blocked file keeps the whole rapid warning inside Check', async ({page}) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-job-step=file]').click();
+  await page.locator('[data-region=job] [data-preview=file]').setInputFiles({
+    name:'rapid.nc', mimeType:'text/plain', buffer:Buffer.from('G21 G90\nG1 X5 F500\nG0 Z-2\nG1 X7 F500\nG999 X5\nM30\n'),
+  });
+  await expect(page.locator('[data-preview=file-name]')).toHaveText('rapid.nc');
+  await page.locator('[data-job-step=check]').click();
+  const row = page.locator('.blocked-file .check-row').filter({hasText:'clears the stock'});
+  await expect(row).toBeVisible();
+  for (const [width,height] of [[390,844],[1280,700]] as const) {
+    await page.setViewportSize({width,height});
+    expect(await row.evaluate(el => {
+      const card = el.closest('.blocked-file')!.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      return rect.left >= card.left && rect.right <= card.right+1 && el.scrollWidth <= el.clientWidth+1;
+    })).toBe(true);
+  }
+});
