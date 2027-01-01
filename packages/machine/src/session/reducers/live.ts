@@ -2,7 +2,6 @@ import { invalidateStop } from '../stopNotice.ts';
 import { spindleReport } from '../spindleGuard.ts';
 import { speedEndpoint } from '../settingWrite.ts';
 import { forgetHomed } from '../homedAxes.ts';
-import { noteCarriedOut } from '../jobCommanded.ts';
 import { reportedMotion } from '../probeMotion.ts';
 import {
   mapStat,
@@ -54,7 +53,6 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
   const job = t.s.job;
   const n = fields['line'];
   if (typeof n === 'number' && job !== null && jobLineReport(job, n) && !job.stopping && deps.features.jobActive?.(t.s)) {
-    noteCarriedOut(t, job, n - 1); // the board is at line n, so the lines before it are done
     deps.features.patchJob?.(t, { reportedLine: n });
   }
 }
