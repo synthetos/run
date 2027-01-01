@@ -22,7 +22,7 @@ function distance(board: Differing['board'], plan: NonNullable<Differing['plan']
 
 /** The Run list's words for the same distance; null when there is nothing to measure. */
 export function zeroDistance(zero: RunZeroCheck): string | null {
-  if (zero.state !== 'differs' || zero.plan === null) return null;
+  if (zero.state !== 'differs' || zero.plan === null || zero.comparable === false) return null;
   const { far, z } = distance(zero.board, zero.plan);
   return `${far} from your plan${z}.`;
 }
@@ -31,6 +31,7 @@ export function zeroNote(zero: RunZeroCheck, established: boolean, canHome: bool
   const detail = zero.text;
   if (zero.state === 'match') return { id: 'zero', topic: 'Work zero', title: 'Work zero matches your plan.', body: 'The job cuts where you placed it.', detail, tone: 'info' };
   if (zero.state === 'unknown') return { id: 'zero', topic: 'Work zero', title: 'Work zero not read yet.', body: 'Run reads it from the board.', detail, tone: 'warn' };
+  if (zero.comparable === false) return { id: 'zero', topic: 'Work zero', title: 'Work zero not compared.', body: detail, detail, tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Go to Zero' } };
   if (zero.source === 'setup' && !established) {
     // A board with no homing set up can still set its position here (Set machine position); the note says that.
     if (!canHome) return { id: 'zero', topic: 'Work zero', title: 'Work zero not compared.', body: 'Can’t compare until the machine position is set.', detail, tone: 'warn' };

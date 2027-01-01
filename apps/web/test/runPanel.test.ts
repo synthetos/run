@@ -225,9 +225,9 @@ it('pins the questions, safety details and refusal dialogs', () => {
   const html = dialogs.map(([flag, modal]) => renderToString(h('div', null, panel('IDLE_UNHOMED', flag, true, { modal })())));
   expect(html.map(value => createHash('sha256').update(value).digest('hex'))).toMatchInlineSnapshot(`
     [
-      "741e06f2f0295423e03af156ef249f62d1ea36332c6cdae8672252844249f6ef",
-      "012f0e33297b458086433c7dbbfcd8e4adf089a19fff0a107a79ea68b239990a",
-      "768be40275b8b6433fb28771091fbb58f54234d6664fb7c36c7976bf463dc6b0",
+      "cbd45e0915365dc1588d1c61a92a1856462bb3027a96dd5cdb38b7068abbf3e3",
+      "2fc97b234833ef4d8bbe9bd63d955881bc2a9d14c0ca0f0c9b8e969d40d97e54",
+      "e32f230902af18e2b7576b0a6f3ec1cc1c1fafb9ac44fdc0e9a68f1f191fb134",
       "32fbe123c7ad68ddf5a970f857f170febfb3ce3272c7328f353e5b41db02f757",
       "86d6541480b376b954d955118079c8d14ffc446a3a895ef0202ee1ed4442b4a6",
     ]

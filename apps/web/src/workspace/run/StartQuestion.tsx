@@ -8,7 +8,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { c30, c31, c32, c36 } from '@synthetos/safety';
-import { zeroText } from '../jobUi.ts';
+import { cutZeroText } from '../cutZero.ts';
 import { offsetsView } from '../motion.ts';
 import { ConfirmCard } from '../ui.ts';
 import { fileSpeedRanges, speedList } from './boardSpeed.ts';
@@ -35,20 +35,22 @@ export function confirmTick({ ready, ticked, setTicked }: Pick<PanelState, 'read
 }
 
 function startWords(panel: PanelState, file: string): string {
-  const { startsSpindle, board, zero, sp, established, view } = panel;
+  const { startsSpindle, board, cut, zero, sp, established, view } = panel;
   // Plain words in C30 (where the job cuts from); the board's numbers under Details.
-  const { system, temporaryInForce } = offsetsView(view);
-  const active = [system, temporaryInForce ? 'G92' : null].filter(Boolean).join(' with ');
+  // The system is the one the file cuts in, not the one the board is in (cutZero.ts).
+  const { temporaryInForce } = offsetsView(view);
+  const active = [cut.systems.join(', '), temporaryInForce ? 'G92' : null].filter(Boolean).join(' with ');
   const where = c30ZeroWords(board, zero, sp, established);
   return c30({ file, workZero: active ? where + ' (' + active + ')' : where, spindle: startsSpindle ? `starts with ${speedsText(panel)}` : 'not used' });
 }
 
 function startTexts(panel: PanelState): { readonly safety?: string; readonly text: string }[] {
-  const { board, ready, startsSpindle, zero } = panel;
-  const zeroNumbers = c30ZeroNumbers(board);
+  const { cut, ready, startsSpindle, zero } = panel;
+  const numbers = cutZeroText(cut);
+  const zeroNumbers = c30ZeroNumbers(numbers);
   return [
     ...(zeroNumbers === null ? [] : [{ text: zeroNumbers }]),
-    ...(ready.tick.includes('workZero') && board !== null ? [{ safety: 'C31', text: c31({ board: zeroText(board), plan: zero.planText }) }] : []),
+    ...(ready.tick.includes('workZero') && numbers !== null ? [{ safety: 'C31', text: c31({ board: numbers, plan: zero.planText }) }] : []),
     ...(ready.tick.includes('unhomed') ? [{ safety: 'C36', text: c36() }] : []),
     ...(startsSpindle ? [{ safety: 'C32', text: c32({ speeds: speedsText(panel) }) }] : []),
   ];

@@ -34,8 +34,16 @@ export function workOffset(board: EdgeState): Vec {
  * moves reaches the runtime with the next move, not when the planner reaches its command.
  */
 export function reportOffset(board: EdgeState): Vec {
-  const runtime = board.cycle !== 'off' || board.motionState !== 'stop';
-  return runtime && board.runtimeOffset !== null ? board.runtimeOffset : workOffset(board);
+  return runtimeOffset(board) ?? workOffset(board);
+}
+
+function runtimeOffset(board: EdgeState): Vec | null {
+  return board.cycle !== 'off' || board.motionState !== 'stop' ? board.runtimeOffset : null;
+}
+
+/** What `ofs` prints. At rest it is the model's captured offset, which a program end leaves as it was; `pos` is not. */
+export function shownOffset(board: EdgeState): Vec {
+  return runtimeOffset(board) ?? board.gm.endOffset ?? workOffset(board);
 }
 
 /**
@@ -197,7 +205,9 @@ export function programStop(board: EdgeState): void {
 /** `cm_program_end()` (@cite EN canonical_machine.c:2292-2333): spindle and coolant off at runtime (@behaviour EN-PROGRAM-END). */
 export function programEnd(board: EdgeState): void {
   // 450.07 cycle_feedhold.c:979–999: reset model offsets at parse time.
-  // gco is the default (1 = G54), not the system selected for the last cut.
+  // gco is the default (1 = G54), not the system selected for the last cut. The offset `ofs` shows was captured just
+  // before, and is not captured again here (bench 201, 450.08, 2026-12-31).
+  board.gm.endOffset = workOffset(board);
   board.gm.coord = 53 + (board.settings.num('gco') || 1);
   board.gm.g92Enabled = false;
   board.gm.g92 = zeroVec();

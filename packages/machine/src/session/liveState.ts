@@ -126,6 +126,9 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly offsetsMissedAt?: number;
 }
 
+export type ZeroAxis = 'x' | 'y' | 'z';
+export type WorkZeros = Readonly<Record<number, Readonly<Partial<Record<ZeroAxis, number>>>>>;
+
 export interface ConnectionNotices {
   readonly previousLiveSession?: true;
   readonly reloadBoard?: 'same' | 'different';
@@ -134,6 +137,8 @@ export interface ConnectionNotices {
   /** Independent of the interrupted search record, e.g. after a reset. */
   readonly positionCheckRequired?: true;
   readonly recoveredSearch?: { readonly at: number };
+  /** The work zeros this connection set and read back, by system and axis (workZeros.ts). For the words only. */
+  readonly workZeros?: WorkZeros;
   /** The last connect attempt failed before the port opened. */
   readonly connectFailed?: { readonly code: 'unavailable' | 'open-failed'; readonly reason: string };
 }

@@ -47,7 +47,7 @@ function localAction(id: 'edit-tool' | 'use-file-tool' | 'save-zero', panel: Pan
       if (firstMismatch !== undefined) noteAction(useFileToolAction(firstMismatch.number))?.();
       return;
     case 'save-zero':
-      if (panel.zero.source === 'none' && board !== null && key !== null) {
+      if (panel.zero.source === 'none' && panel.cut.known && board !== null && key !== null) {
         savePlan(key, board);
         setPlanTick(planTick + 1);
       }

@@ -286,3 +286,11 @@ it('a work zero just set in Run, before the position is set: Work zero is left o
   const compared = readyModel({ ...READY, zero: { state: 'differs', comparable: true, setHere: true, distance: '3 mm from your plan.' } });
   expect(compared.items.find((i) => i.id === 'zero')?.summary).toBe('3 mm from your plan.');
 });
+
+it('a file with no single zero: "Can’t compare." stays, on a machine without switches too, and no zero is offered as the plan', () => {
+  for (const noSwitches of [false, true]) {
+    const model = readyModel({ ...READY, noSwitches, zero: { state: 'differs', comparable: false, several: true, hasPlan: false } });
+    expect(model.items.find((i) => i.id === 'zero')).toMatchObject({ summary: 'Can’t compare.', actions: [{ id: 'place', label: 'Go to Zero' }] });
+    expect(model.tick).toEqual(['workZero']);
+  }
+});

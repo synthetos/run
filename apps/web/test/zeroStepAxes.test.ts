@@ -13,7 +13,7 @@ import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { stepValues } from '../src/workspace/views/run/stepValues.ts';
 import { plannedJob, sendWithPlan } from '../src/workspace/zeroAdoption.ts';
-import { liveModel, snap, view } from './jobFixtures.ts';
+import { liveModel, snap, view, zeroReads } from './jobFixtures.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 const file = { projectId: null, fileId: null, name: 'work.nc', size: 10, hash: 'a'.repeat(64) };
@@ -70,7 +70,7 @@ it('keeps the stock point in view until X, Y and Z are all set', async () => {
 });
 
 it('gives Zero its tick once X, Y and Z are all set', async () => {
-  const { model } = liveModel(snap({ missingSwitchAxes: [], values: { ofs: { value: point, status: 0, at: 0 } } }));
+  const { model } = liveModel(snap({ missingSwitchAxes: [], values: zeroReads(point) }));
   const { name, preview } = currentFile.peek()!;
   const state = () => stepValues({ state: { status: 'ready', fileName: name, result: preview } } as unknown as Parameters<typeof stepValues>[0], model, 'file')
     .steps.find(step => step.id === 'zero')!.state;
