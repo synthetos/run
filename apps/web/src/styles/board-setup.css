@@ -305,3 +305,22 @@
     :is(p,h3,.bs-away) { margin-block:6px 3px; }
   }
 }
+
+.configure-grid.bs-review { grid-template-columns:minmax(0,1fr) minmax(360px,42%); }
+.bs-still { display:contents; }
+.bs-review .bs-panel:only-child { grid-column:1 / -1; }
+.bs-list { margin:10px 0; padding:0; list-style:none; }
+.bs-list li { padding:9px; font-size:14px; }
+.bs-list li:nth-child(odd) { background:var(--raise); }
+.bs-list li > div { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.bs-list small { display:block; margin-top:4px; }
+.bs-result { display:flex; flex-direction:column; align-items:center; gap:14px; overflow-wrap:anywhere; }
+.bs-result > :first-child { margin-top:auto; flex:none; }
+.bs-result > :last-child { margin-bottom:auto; }
+.bs-result details { width:100%; }
+@media(max-width:760px) {
+  .board-view .cpane > .configure-grid.bs-review { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  .bs-review .bs-still { display:none; }
+  .bs-grid.bs-review .bs-panel { display:flex; flex:1; min-height:0; }
+  .bs-review .bs-panel .bs-body { flex:1; min-height:0; overflow:auto; padding:12px; }
+}

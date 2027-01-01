@@ -10,6 +10,8 @@ await build({
       if (!id.endsWith('/workspace/views/BoardView.tsx')) return;
       return source.replace("import { OverviewTab } from './board/overview.tsx';",
         "import { SetupPage as OverviewTab } from './board/setup/SetupPage.tsx';")
+        .replace('h(OverviewTab, { view })','h(OverviewTab, { view, model })')
+        .replace('h(ReviewPanel, { model })',"tab === 'overview' ? null : h(ReviewPanel, { model })")
         .replace('h(PendingBar, { model })',"tab === 'overview' ? null : h(PendingBar, { model })");
     },
   }],

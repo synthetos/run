@@ -22,7 +22,7 @@ import { ApplyConfirm } from './SettingsUi.tsx';
 import { stepsChange } from './stepsChange.ts';
 
 /** The steps-per-unit result of a scale change, so it is seen before Apply. */
-function StepsLine({ k, view, reverse }: { readonly reverse: Record<string, number> | undefined; readonly k: string; readonly view: LiveView | null }): ComponentChild {
+export function StepsLine({ k, view, reverse }: { readonly reverse: Record<string, number> | undefined; readonly k: string; readonly view: LiveView | null }): ComponentChild {
   const line = stepsChange(k, view, reverse);
   return line === null ? null : h('strong', { class: 'block steps-change', 'data-steps-change': '' }, line);
 }
@@ -54,7 +54,7 @@ function DiffTable({ changes, view, running }: { readonly changes: readonly Plan
   );
 }
 
-function confirmDialog(model: WorkspaceModel | null, view: LiveView | null, changes: readonly PlannedChange[]): ComponentChild {
+export function confirmDialog(model: WorkspaceModel | null, view: LiveView | null, changes: readonly PlannedChange[]): ComponentChild {
   const selected = confirming.value;
   const reverse = typeof selected === 'object' ? selected.plan : null;
   const state = view?.apply;
@@ -97,7 +97,7 @@ function ReviewHead({ blocked, running, count, idle }: { readonly idle: boolean;
   );
 }
 
-function PlanNotes({ plan }: { readonly plan: ReturnType<typeof pendingPlan> }): ComponentChild {
+export function PlanNotes({ plan }: { readonly plan: ReturnType<typeof pendingPlan> }): ComponentChild {
   if (plan === null) return null;
   if (!plan.ok) {
     // The reason names the setting in words; the token sits beside it at Advanced only (OD-44).
@@ -107,7 +107,7 @@ function PlanNotes({ plan }: { readonly plan: ReturnType<typeof pendingPlan> }):
   return plan.changes.length === 0 && Object.keys(draftStore.value.value).length > 0 ? h('p', { class: 'fine' }, 'Every pending value already matches the board.') : null;
 }
 
-function reviewSelection(plan: ReturnType<typeof pendingPlan>, state: LiveView['apply']) {
+export function reviewSelection(plan: ReturnType<typeof pendingPlan>, state: LiveView['apply']) {
   const selected = confirming.value;
   if (typeof selected === 'object' && !((state?.kind === 'done' || state?.kind === 'failed') && state.revert === selected.plan)) {
     return { reversing: false, changes: [], confirm: false };
@@ -116,7 +116,7 @@ function reviewSelection(plan: ReturnType<typeof pendingPlan>, state: LiveView['
   return { reversing: false, changes: plan?.ok ? plan.changes : [], confirm: selected };
 }
 
-function reviewBlock(view: LiveView | null, changes: readonly PlannedChange[]) {
+export function reviewBlock(view: LiveView | null, changes: readonly PlannedChange[]) {
   const gate = editBlocked(view) ?? settingsWriteBlocked(view);
   return { gate, blocked: gate ?? (changes.some(c => typeof c.from !== 'number') ? CHECK_BOARD : null) };
 }
