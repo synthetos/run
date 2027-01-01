@@ -4,7 +4,7 @@
  *
  * Pure functions; the job layer (job.ts) calls them.
  */
-import { findingReason, type SanitizeResult } from '@synthetos/safety';
+import { findingReason, type SanitizeResult, type ZeroLost } from '@synthetos/safety';
 import { WORD } from './fileModes.ts';
 import { systemNumber } from './toolZero.ts';
 import { checkTravel, travelSteps, type TravelCheck } from './travelCheck.ts';
@@ -79,6 +79,12 @@ function* fileWritesOffset(j: JobState, system: number, startCoor: unknown): Gen
 
 const cannot = (why: string): { readonly refusal: string } => ({ refusal: `The work offsets changed at the tool change and the rest of the job cannot be checked again: ${why}.` });
 
+/** The file moves the zero of `system` itself, after the change and before the next cut. */
+function zeroMoved({ line, by }: ZeroLost, system: number): { readonly refusal: string } {
+  const what = { shift: 'sets the G92 offset', tool: 'changes the tool length', offset: `sets the G${53 + system} offset` }[by];
+  return cannot(`line ${line} of the file ${what} after the tool change`);
+}
+
 /** Why the offsets `tokens` cannot be used as read back after the change, or null. */
 function notReadBack(s: SessionState, tokens: readonly string[], since: number): string | null {
   for (const token of tokens) {
@@ -123,7 +129,7 @@ function zeroUnproven(tc: NonNullable<JobState['toolChange']>): { readonly refus
 /**
  * Resume at a tool change after a Z re-zero there (H74), also one whose read-back never came: the lines from
  * the tool change on are checked again (replayValues). Refused when the check cannot run exactly, when it blocks a
- * line (M2), when the file changes the G92 shift the zero was set with before a cut by that zero, when a limit or
+ * line (M2), when the file moves the zero itself before a cut by it (G92, tool length, G10), when a limit or
  * position is not read, when a move leaves the travel with the position known, and when it leaves the travel with the
  * position not known but C40 was not confirmed at Start (S1). Otherwise allowed, a move past travel with C40 confirmed said in the job's events. Returns the refusal reason, the note to log, or neither.
  */
@@ -141,7 +147,7 @@ export function* resumeTravel(s: SessionState, j: JobState, recheck: (state: Ses
     if (++index % 64 === 0) yield;
     if (blocked.severity === 'block') return { refusal: `With the new Z zero the rest of the job cannot be checked again: line ${blocked.line}: ${findingReason(blocked.message)}.`, note: null };
   }
-  if (result.zeroLost !== undefined) return { ...cannot(`line ${result.zeroLost} of the file sets the G92 offset after the tool change`), note: null };
+  if (result.zeroLost !== undefined) return { ...zeroMoved(result.zeroLost, tc.zeroed), note: null };
   const travel = yield* travelSteps(state, result.extents, replay.change.line);
   if (travel.block !== null) return { refusal: `With the new Z zero, ${travel.block.text}. Set Z zero again or stop the job.`, note: null };
   // Could not run (a limit or a position not read): refused, never guessed.

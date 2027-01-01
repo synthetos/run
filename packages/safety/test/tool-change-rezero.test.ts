@@ -72,7 +72,23 @@ describe('the line that changes the shift before a cut by the zero', () => {
     { label: 'the next tool change comes first', before: 'G92 Z2', after: 'G92.1\nT2 M6\nG1 Z1 F500', rezero: at(-7, -2), lost: undefined },
     { label: 'no zero at the change', before: 'G92 Z2', after: 'G92.1\nG1 Z1 F500', rezero: undefined, lost: undefined },
   ])('$label', ({ before, after, rezero, lost }) => {
-    expect(check(before, after, rezero).zeroLost).toBe(lost);
+    expect(check(before, after, rezero).zeroLost).toEqual(lost === undefined ? undefined : { line: lost, by: 'shift' });
+  });
+
+  it.each([
+    { label: 'G49', before: 'G43.1 Z3', after: 'G49\nG1 Z1 F500', lost: { line: 4, by: 'tool' } },
+    { label: 'G49 on the line of the cut', before: 'G43.1 Z3', after: 'G49 G1 Z1 F500', lost: { line: 4, by: 'tool' } },
+    { label: 'G49 with no tool length', before: 'G0 X1', after: 'G49\nG1 Z1 F500', lost: undefined },
+    { label: 'G43.1 and back', before: 'G0 X1', after: 'G43.1 Z3\nG49\nG1 Z1 F500', lost: undefined },
+    { label: 'G43.1 in X', before: 'G0 X1', after: 'G43.1 X3\nG1 Z1 F500', lost: undefined },
+    { label: 'G43.1, then G92 Z: the file sets Z itself', before: 'G0 X1', after: 'G43.1 Z3\nG92 Z0\nG1 Z1 F500', lost: undefined },
+    { label: 'G43.1 Z with G92.1 on one line: that Z is the tool length', before: 'G0 X1', after: 'G43.1 Z3 G92.1\nG1 Z1 F500', lost: { line: 4, by: 'tool' } },
+    { label: 'G10 L2', before: 'G0 X1', after: 'G10 L2 P1 Z-10\nG1 Z1 F500', lost: { line: 4, by: 'offset' } },
+    { label: 'G10 L2 with the value that is there', before: 'G0 X1', after: 'G10 L2 P1 Z-7\nG1 Z1 F500', lost: undefined },
+    { label: 'G10 for another system', before: 'G0 X1', after: 'G10 L2 P2 Z-10\nG1 Z1 F500', lost: undefined },
+    { label: 'a tool length and a G10 that make up for each other', before: 'G0 X1', after: 'G43.1 Z3\nG10 L2 P1 Z-10\nG1 Z1 F500', lost: undefined },
+  ])('tool length or saved offset: $label', ({ before, after, lost }) => {
+    expect(check(before, after, at(-7)).zeroLost).toEqual(lost);
   });
 
   it('a kept G92 whose value is not known, switched on', () => {

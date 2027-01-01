@@ -353,8 +353,14 @@ export interface SanitizeResult {
   readonly report: SanitizeReport;
   /** OD-24: where each moving line of the file takes the machine (machine coordinates), in file order (extent.ts). */
   readonly extents: readonly LineExtent[];
-  /** With `rezero`: the line that changes the G92 shift the zero was set with, before a cut by that zero. */
-  readonly zeroLost?: number;
+  /** With `rezero`: the line that changes what the zero stands for, before a cut by that zero. */
+  readonly zeroLost?: ZeroLost;
+}
+
+/** `shift`: the G92 offset; `tool`: the tool length; `offset`: the saved Z offset of the system zeroed. */
+export interface ZeroLost {
+  readonly line: number;
+  readonly by: 'shift' | 'tool' | 'offset';
 }
 
 /** One moving file line's box in machine coordinates (mm on X/Y/Z, degrees on A/B/C); null axes are not known. */

@@ -4,8 +4,9 @@
  * The lines before it ran with the offsets read at Start, so the model keeps those up to there: a G92 of the file is
  * worked out from them. From the change on it counts with what the board has, the G92 shift included.
  *
- * It also watches whether that shift still holds when the file next cuts by the zero. A G92.1, G92.2 or G92.3 after the
- * change would put that cut off by the difference. A G92 with a Z word is different: there the file sets Z itself.
+ * It also watches whether the zero still stands for the same height when the file next cuts by it: the saved offset of
+ * its system, the G92 shift and the tool length together. A G92.1, a G43.1, a G49 or a G10 after the change can put that
+ * cut off by the difference. A G92 with a Z word is different: there the file sets Z itself.
  */
 import type { LineAnalysis } from './analyze.ts';
 import type { ModelContext } from './analyze/context.ts';
@@ -13,22 +14,25 @@ import { reportedUnc } from './analyze/initialize.ts';
 import { g92Part, setG92, shift } from './analyze/offsets.ts';
 import { posFrom } from './analyze/positions.ts';
 import { canonicalCode, type Word } from './lex.ts';
-import type { OffsetsAtChange } from './types.ts';
+import type { OffsetsAtChange, Wcs, ZeroLost } from './types.ts';
 import { AXES } from './types.ts';
 
 /** Less than this is the rounding of what the board prints (three decimals), mm. */
 const SAME = 0.001;
-const G92_CODES: ReadonlySet<string | undefined> = new Set(['G92', 'G92.1', 'G92.2', 'G92.3']);
+/** What can change the height of the zero. */
+const CHANGES: ReadonlyMap<string | undefined, ZeroLost['by']> = new Map([
+  ['G92', 'shift'], ['G92.1', 'shift'], ['G92.2', 'shift'], ['G92.3', 'shift'], ['G43.1', 'tool'], ['G49', 'tool'], ['G10', 'offset'],
+]);
 
 export class Rezero {
-  /** The line that changes the shift before a cut that needs it, or null. */
-  lost: number | null = null;
+  /** The line that changes the height of the zero before a cut that needs it, or null. */
+  lost: ZeroLost | null = null;
   readonly #at: OffsetsAtChange | undefined;
   #watching = false;
-  /** The G92 shift of Z at the zero. */
-  #shift = 0;
-  /** The line after which the shift is another one, or null while it is the same. */
-  #changed: number | null = null;
+  /** Machine Z of the zero, as it was set. */
+  #height = 0;
+  /** The line after which the height is another one, or null while it is the same. */
+  #changed: ZeroLost | null = null;
 
   /** Without offsets (every check but the one after a zero) it does nothing. */
   constructor(at: OffsetsAtChange | undefined) {
@@ -41,7 +45,7 @@ export class Rezero {
     applyReported(model, this.#at);
     // Resume takes X and Y back to where the job stopped, and A is not jogged there. Z stays where the user put it.
     model._zJogged = true;
-    this.#shift = g92Part(model, 'Z') as number;
+    this.#height = zeroHeight(model, this.#at.system);
     this.#watching = true;
   }
 
@@ -52,20 +56,27 @@ export class Rezero {
       this.#watching = false;
       return;
     }
-    if (words.some((w) => G92_CODES.has(canonicalCode(w)))) this.#shifted(model, line, words);
+    const codes = words.map(canonicalCode);
+    if (codes.includes('G92') && words.some((w) => w.letter === 'Z')) {
+      this.#watching = false;
+      return;
+    }
+    const by = codes.map((code) => CHANGES.get(code)).find((found) => found !== undefined);
+    if (by !== undefined) this.#compare(model, { line, by });
     if (analysis.zSystem === null || this.#changed === null) return;
     this.lost = this.#changed;
     this.#watching = false;
   }
 
-  #shifted(model: ModelContext, line: number, words: readonly Word[]): void {
-    if (words.some((w) => w.letter === 'Z')) {
-      this.#watching = false;
-      return;
-    }
-    const now = g92Part(model, 'Z');
-    this.#changed = now !== null && Math.abs(now - this.#shift) < SAME ? null : line;
+  #compare(model: ModelContext, now: ZeroLost): void {
+    const moved = zeroHeight(model, (this.#at as OffsetsAtChange).system) - this.#height;
+    this.#changed = Math.abs(moved) < SAME ? null : now;
   }
+}
+
+/** Machine Z of the work zero of `system`; NaN, which equals nothing, when a part of it is not known. */
+function zeroHeight(model: ModelContext, system: Wcs): number {
+  return [model.wcsOffsets[system].Z, g92Part(model, 'Z'), model.toolOffset.Z].reduce<number>((sum, part) => sum + (part ?? NaN), 0);
 }
 
 function applyReported(model: ModelContext, { system, z, g92 }: OffsetsAtChange): void {
