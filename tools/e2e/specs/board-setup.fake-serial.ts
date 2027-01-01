@@ -2,22 +2,31 @@ import { connect as jobBoard, open, zigzag } from "./jobFlow.ts";
 import type { Page, Worker } from '@playwright/test';
 import { buttonContrast } from './buttonContrast.ts';
 import { test,expect } from './fixtures.ts';
-import { connect } from './boardSetup.ts';
+import { connect, useMesh } from './boardSetup.ts';
 
 // Run against apps/web/test/setupPreview.mjs until the Setup tab is live.
 test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
 
 async function capture(page:Page,state:string) {
   const dir = process.env['BOARD_PROOF'];
-  for (const [width,height] of [[1280,800],[1280,700],[390,844]] as const) {
+  for (const [width,height] of [[1280,800],[1280,700],[390,844],[390,667],[375,600]] as const) {
     await page.setViewportSize({width,height});
     if (state.startsWith('mesh')) {      await nextFrame(page);      await nextFrame(page);    }
     for (const colorScheme of ['dark','light'] as const) {
       await page.emulateMedia({colorScheme});
       await page.evaluate(()=>document.fonts.ready.then(()=>true));
-      if (state==='blocked') await page.locator('.bs-foot').scrollIntoViewIfNeeded();
+      if (state==='blocked' && (width>390 || height>740)) await page.locator('.bs-foot').scrollIntoViewIfNeeded();
       if(state!=='no-picture') await checkRoom(page,state,width,height);
-      if(dir) await page.screenshot({animations:'disabled',path:dir+'/'+state+'-'+width+'x'+height+'-'+colorScheme+'.png'});
+      if(dir) {
+        const path=dir+'/'+state+'-'+width+'x'+height+'-'+colorScheme;
+        await page.screenshot({animations:'disabled',path:path+'.png'});
+        if(['motor','pair','refused'].includes(state) && width<=390 && height<=740) {
+          const grid=page.locator('.board-view');
+          await grid.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+          await page.screenshot({animations:'disabled',path:path+'-end.png'});
+          await grid.evaluate(el=>{el.scrollTop=0;});
+        }
+      }
     }
     expect(await page.evaluate(()=>document.body.scrollWidth<=innerWidth)).toBeTruthy();
   }
@@ -114,6 +123,8 @@ test('two homing ends offer one way out without a board write', async({page})=>{
   await panel.getByRole('button',{name:/Limit switch/}).click();
   await capture(page,'place');
   await panel.getByRole('button',{name:'X max',exact:true}).click();
+  await expect(panel.locator('.bs-picks').first().locator('[aria-pressed=true]')).toHaveCount(0);
+  await expect(panel.locator('.bs-write')).toHaveCount(0);
   await panel.getByRole('button',{name:'Homing',exact:true}).click();
   await expect(panel.getByRole('button',{name:'Stop homing at X min'})).toHaveCount(1);
   await expect(panel.locator('.bs-issue')).toContainText("X has a homing switch on both ends, so X can't be homed.");
@@ -201,16 +212,6 @@ for (const colorScheme of ['dark','light'] as const) test('Homing label contrast
 
 async function nextFrame(page:Page) {
   await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>done())));
-}
-
-async function useMesh(page:Page) {
-  await page.addInitScript(()=>{
-    const original=WebGL2RenderingContext.prototype.getParameter;
-    WebGL2RenderingContext.prototype.getParameter=function(key:number) {
-      if(key===this.RENDERER||key===0x9246) return 'Test GPU';
-      return original.call(this,key);
-    };
-  });
 }
 
 test('placing Motor 4 by drag uses the same draft as a press',async({page})=>{
@@ -362,7 +363,37 @@ async function checkRoom(page:Page,state:string,width:number,height:number) {
     expect.soft(metrics.foot,state).toBeLessThanOrEqual(height);
     expect.soft(metrics.spare,state).toBeGreaterThanOrEqual(20);
   }
-  if(width===390) {
+  if(width<=390 && height<=740) {
+    const grid=page.locator('.board-view');
+    const fit=await grid.evaluate(el=>{
+      const foot=el.querySelector('.bs-foot')!;
+      const body=el.querySelector('.bs-body')!;
+      const bounds=el.getBoundingClientRect();
+      const saved=el.scrollTop;
+      el.scrollTop=0;
+      const start=foot.getBoundingClientRect();
+      el.scrollTop=el.scrollHeight;
+      const end=foot.getBoundingClientRect();
+      const last=body.lastElementChild!.getBoundingClientRect();
+      const issue=el.querySelector('.bs-issue')?.getBoundingClientRect();
+      const room=Math.min(end.top,issue?.top??end.top)-Math.max(bounds.top,body.getBoundingClientRect().top);
+      const result={top:bounds.top,room,available:start.top-bounds.top,first:start.bottom,last:end.bottom,clearance:end.top-last.bottom,
+        buttons:Array.from(foot.querySelectorAll('button'),button=>button.getBoundingClientRect().top),
+        hidden:body.scrollHeight-body.clientHeight,actions:foot.childElementCount};
+      el.scrollTop=saved;
+      return result;
+    });
+    const where=state+' at '+width+'×'+height;
+    expect.soft(fit.hidden,where).toBeLessThanOrEqual(1);
+    expect.soft(fit.clearance,where).toBeGreaterThanOrEqual(0);
+    expect.soft(fit.last,where).toBeLessThanOrEqual(metrics.nav);
+    if(state==='refused'||state==='pair')expect.soft(fit.room,where).toBeGreaterThanOrEqual(120);
+    if(fit.actions) {
+      expect.soft(Math.abs(fit.first-fit.last),where).toBeLessThanOrEqual(1);
+      for(const y of fit.buttons)expect.soft(y,where).toBeGreaterThanOrEqual(fit.top);
+      expect.soft(fit.available,where).toBeGreaterThanOrEqual(44);
+    }
+  } else if(width===390) {
     expect.soft(metrics.foot,state).toBeLessThanOrEqual(metrics.nav);
     if(state==='mesh'||state==='new'||state==='empty') expect.soft(metrics.spare,state).toBeGreaterThanOrEqual(0);
   }

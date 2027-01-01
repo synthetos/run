@@ -72,11 +72,16 @@ function phoneBootstrap(event: MessageEvent) {
       && m.sequence > 0 && (m.board === null || typeof m.board === 'string')) host.session.bindRotary(m.epoch, m.board, m.sequence);
     if (m?.kind === 'pagePulse' && Number.isSafeInteger(m.epoch) && Number.isSafeInteger(m.sequence)
       && m.sequence > 0 && typeof m.visible === 'boolean') pulse(m.epoch, m.sequence, m.visible);
+    pageLeaves(m);
     bindLift(m);
     return;
   }
   handleRequest(event, reply);
 });
+
+function pageLeaves(message: { kind?: unknown } | null) {
+  if (message?.kind === 'pageLeaving') stops.pageLeaving();
+}
 
 function bindLift(message: unknown) {
   const setting = parseLiftMessage(message);

@@ -376,7 +376,7 @@ describe('supply chain and injection', () => {
 
   it('fails on pull_request_target and workflow_run', () => {
     expect(rules(mutate(CI, 'on:\n  pull_request:\n', 'on:\n  pull_request_target:\n  pull_request:\n'))).toEqual(['banned-trigger', 'mutation-job']);
-    expect(rules(mutate(REVIEW, 'on:\n', 'on:\n  workflow_run:\n    workflows: [ci]\n'), 'safety-review.yml')).toEqual(['banned-trigger']);
+    expect(rules(mutate(REVIEW, 'on:\n', 'on:\n  workflow_run:\n    workflows: [ci]\n'), 'safety-review.yml')).toEqual(['banned-trigger', 'safety-review-job']);
   });
 
   it('fails on ${{ }} inside a run script, single-line or block', () => {

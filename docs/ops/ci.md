@@ -60,6 +60,11 @@ It does real work in two cases:
   and `packages/safety/vitest.stryker.config.ts`:** an incremental pass
   against the restored results. Time limit 20 minutes.
 
+What a PR changes is read from GitHub's merge commit against its first parent,
+the main it is tested with. The PR's recorded `base.sha` is not used: it can be
+an older main, and then main's own later changes counted as the PR's. If the
+merge commit cannot be read, the job runs.
+
 On pushes to main and on other PRs the job starts, finds nothing to do and
 skips its steps. Editing SAFETY.md, `docs/safety/OLD-S.md`, `.nvmrc`,
 `package.json`, `pnpm-lock.yaml`, `test-fixtures/` or this workflow no longer
@@ -195,7 +200,7 @@ restricted subset of YAML and rejects anchors, aliases, merge keys and tabs.
 | `deploy-config` | Site preflight uses `preflight.ts workers/run/wrangler.jsonc <env> --write workers/run/wrangler.deploy.json`. Wrangler uses the generated site configuration for site operations. Reviewed data and backup commands use their own generated `workers/run-data/wrangler.deploy.json` and `workers/backup/wrangler.deploy.json` |
 | `smoke-credentials` | Every smoke-test step of a deploy job, the staging `--pre-deploy` public check (OD-40) included, sets `CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}` and `CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}` in its own `env:` (a step's env is not inherited by the next step). `deploy-staging` must run the pre-deploy check |
 | `bench-never-in-ci` | No line of any workflow builds, checks, scans, tests or serves the localhost bench build (P1-00, D41, accepted 2026-11-02): `BENCH_REFERENCES` (`dist-bench`, `build:bench`, `bench:check`, `bench:serve`, `e2e:bench`, the bench CLIs and Playwright config, ...) and `BENCH_REFERENCE_PATTERNS` (`--mode`/`-m` and `--target` with `bench` however spaced or quoted, and the root `pnpm check`, which builds the bench artifact) in `tools/gates/src/workflow/policy.ts` |
-| `safety-review-job` | `safety-review.yml` checks out the base commit only, fetches each reviewer's repository permission and passes it to the gate (`--permissions`), and fetches the PR's recorded independent review `docs/safety/reviews/pr-$PR_NUMBER.md` at the head plus GitHub's compare of its reviewed commit with the head, and passes both (`--pr`, `--record`, `--record-compare`; D40). This is the rule against a PR weakening its own enforcement workflow: replacing the gate step with `run: true` fails it. It checks the file as committed. A PR can edit this policy too, so it is a secondary control behind native branch protection (docs/ops/branch-protection.md) |
+| `safety-review-job` | `safety-review.yml` checks out the base commit only, fetches each reviewer's repository permission and passes it to the gate (`--permissions`), and fetches the PR's recorded independent review `docs/safety/reviews/pr-$PR_NUMBER.md` at the head plus GitHub's compare of its reviewed commit with the head, and passes both (`--pr`, `--record`, `--record-compare`; D40). This is the rule against a PR weakening its own enforcement workflow: replacing the gate step with `run: true` fails it. The only condition it allows skips drafts, and only while marking a PR ready runs the job again. It checks the file as committed. A PR can edit this policy too, so it is a secondary control behind native branch protection (docs/ops/branch-protection.md) |
 
 `pnpm ci-policy` also runs two more checks:
 - **CODEOWNERS** (`tools/gates/src/codeowners`):

@@ -20,6 +20,7 @@ const reconnectMessages = {
   w6ReloadBody: S.w6ReloadBody(),
   w6ReloadVerify: S.w6ReloadVerify(),
   w6ReloadLater: S.w6ReloadLater(),
+  w6NotVerified: S.w6NotVerified(),
   w6LostBody: S.w6LostBody(),
   w6LostStrip: S.w6LostStrip(),
   w6Question: S.w6Question(),

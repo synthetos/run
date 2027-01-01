@@ -25,10 +25,10 @@ export interface TravelModalProps {
   readonly onCancel: () => void;
 }
 
-function words(ask: TravelAsk, zeroFirst: boolean) {
+function words(ask: TravelAsk, elsewhere: boolean) {
   if (ask.kind === 'unchecked') return { ...travelUncheckedText(ask.why), safety: 'C40', full: c40({ why: ask.why }) };
   const { title, body } = travelPastText(ask);
-  return { title, body: zeroFirst ? `${body} ${c41ZeroFirst()}` : body, safety: 'C41',
+  return { title, body: elsewhere ? `${body} ${c41ZeroFirst()}` : body, safety: 'C41',
     full: c41({ axis: ask.axis, line: ask.line, reach: ask.reach, limit: ask.limit, unit: ask.unit, more: ask.more }) };
 }
 
@@ -39,14 +39,18 @@ function zeroChoice(system: string | null): Pick<Choice, 'id' | 'label'> {
 
 export function TravelModal({ ask, start, texts = [], wait = false, onHome, onZero, onStart, onCancel }: TravelModalProps): ComponentChild {
   const past = ask.kind === 'past';
-  // The board's work zero is not the plan's: that is the likely cause, so setting it leads.
+  // The board's work zero is not the plan's: that is the likely cause, so setting it leads (zeroLead.ts).
   const zeroFirst = past && ask.zeroFirst === true && onZero !== undefined;
-  const { title, body, safety, full } = words(ask, zeroFirst);
-  // Cancel on the left and the main button on the right, as in C30.
+  const compared = !past || ask.compared !== false;
+  const { title, body, safety, full } = words(ask, zeroFirst && compared);
+  // Cancel on the left and the main button on the right, as in C30. Start anyway never leads in a doubt about the zero.
+  const homeFirst = !zeroFirst && !compared;
+  const home: Choice[] = past && onHome !== undefined ? [{ id: 'travel-home', label: `Home ${ask.axis}`, primary: homeFirst, onClick: onHome }] : [];
   const choices: Choice[] = [
     { id: 'travel-cancel', label: 'Cancel', onClick: onCancel },
-    ...(past && onHome !== undefined ? [{ id: 'travel-home', label: `Home ${ask.axis}`, onClick: onHome }] : []),
-    { id: 'travel-start', label: 'Start anyway', primary: !zeroFirst, disabled: wait, onClick: onStart },
+    ...(homeFirst ? [] : home),
+    { id: 'travel-start', label: 'Start anyway', primary: !zeroFirst && compared, disabled: wait, onClick: onStart },
+    ...(homeFirst ? home : []),
     ...(zeroFirst ? [{ ...zeroChoice(ask.select ?? null), primary: true, onClick: onZero }] : []),
   ];
   return h(ChoiceModal, { onDismiss: onCancel, focusCancel: true, title, body, safety, details: h(Details, { texts: [{ safety, text: full }, ...texts] }), more: start, choices });

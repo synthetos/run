@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import type { FileFacts } from '../../../gcode-worker/fileFacts.ts';
 import { machineInput } from '../../advisorState.ts';
+import { Icon } from '../../icons.ts';
 import { activeJob } from '../../jobModel.ts';
 import { selectedMachine } from '../../library.ts';
 
@@ -18,12 +19,12 @@ function dialFor(rpm: number | undefined) {
   return matches?.length === 1 ? matches[0]?.setting : null;
 }
 
-/** `zeroOff`: why Z cannot be zeroed at this stop, in place of the step that asks for it. */
-export function ToolChangePanel({tool, facts, advanced, zeroOff}: {tool:number|null; facts:FileFacts|undefined; advanced:boolean; zeroOff:string|null}) {
+/** `zeroOff`: why Z cannot be zeroed at this stop, in place of the step that asks for it. `zeroed`: that step is done. */
+export function ToolChangePanel({tool, facts, advanced, zeroOff, zeroed}: {tool:number|null; facts:FileFacts|undefined; advanced:boolean; zeroOff:string|null; zeroed:boolean}) {
   const dial = dialSetting(tool, facts);
   return <ol class="tool-steps">
     <li>Change the bit.</li>
     {dial && <li>Set the router dial to {dial}.</li>}
-    <li>{zeroOff ?? (advanced ? 'Zero Z on the new bit.' : 'Zero Z: press Zero on the Z row.')}</li>
+    <li data-done={zeroed}>{zeroOff ?? (advanced ? 'Zero Z on the new bit.' : 'Zero Z: press Zero on the Z row.')}{zeroed && Icon('check', 16)}</li>
   </ol>;
 }

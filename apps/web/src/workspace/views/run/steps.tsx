@@ -18,6 +18,7 @@ import { RunPanel } from '../../run/RunPanel.ts';
 import { fileSpeedRanges } from '../../run/boardSpeed.ts';
 import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
 import { zeroAgain } from '../../zeroAgain.ts';
+import { zeroAsk } from '../../zeroCard.ts';
 import { zeroComesNext } from '../../zeroSystem.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
 import type { FileFacts } from '../../samples.ts';
@@ -34,19 +35,27 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const view = model?.live.value ?? null;
   const ui = jobUi(view);
   const tool = ui.job?.phase === 'toolChange' && ui.job.toolChange !== null;
-  const zero = uiLevel.value.value === 'advanced' && !currentBlock(model) ? onZeroZ : undefined;
+  const block = currentBlock(model);
+  const zero = zeroZ(block, onZeroZ);
+  const tooHigh = zeroTooHighFor(ui.job, result);
   const receipt = useReceipt(ui, result);
   const again = zeroAgain(ui, result);
   const current = currentFacts(result, ui);
+  const ask = zeroAsk(ui.snapshot, block);
   const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
-  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: zeroComesNext(ui.snapshot, again) },
+  return h(PanelShell, { above: step === 'run' ? h(OverrideControls, { model, starved: parts.starved }) : null, runFooter, active: ui.active, tool, fileOpen: result !== null, zeroOpen: tooHigh || ask.press === 'check' || zeroComesNext(ui.snapshot, again) },
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui, result), tooHigh: zeroTooHighFor(ui.job, result), again }),
+      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui, result), tooHigh, again, ask }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onView }),
         step === 'run' ? h(JobStopCard, { model, ...stops, onZeroZ: zero, facts: current }) : null,
         !receipt.reviewing ? h(JobStatus, { model, ...stops, facts: current, compact: tool, footer:true }) : null));
+}
+
+/** Re-zero Z… on the tool change card: in Advanced, while nothing blocks the machine. */
+function zeroZ(block: ReturnType<typeof currentBlock>, onZeroZ: (() => void) | undefined): (() => void) | undefined {
+  return uiLevel.value.value === 'advanced' && !block ? onZeroZ : undefined;
 }
 
 /**
