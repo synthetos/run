@@ -1,7 +1,7 @@
 /** What the Zero card asks for besides the jog, and where it must not ask for a press this page does not offer. */
 import type { ControlBlock } from './controlBlock.ts';
 import type { JobUi } from './jobUi.ts';
-import { severalSystems, systemBeforeZero, systemOffered } from './zeroSystem.ts';
+import { severalSystems, systemBeforeZero, systemOffered, zeroStops } from './zeroSystem.ts';
 
 export interface ZeroAsk {
   /** The system to select before the next zero, as the button under Position says it. */
@@ -10,9 +10,11 @@ export interface ZeroAsk {
   readonly systems: readonly string[];
   /** `check`: the zero buttons come back with the position (Check… in Position). `elsewhere`: another tab has them. */
   readonly press: 'here' | 'check' | 'elsewhere';
+  /** A cut is past travel from the zero the file has now: it is not done, also when it was set here. */
+  readonly stops: boolean;
 }
 
-export const PRESS_HERE: ZeroAsk = { select: null, systems: [], press: 'here' };
+export const PRESS_HERE: ZeroAsk = { select: null, systems: [], press: 'here', stops: false };
 
 /** "The file cuts in G54 and G55. Each has its own zero.", or null for a file with one. */
 export function systemsText(systems: readonly string[]): string | null {
@@ -27,5 +29,6 @@ export function zeroAsk(s: JobUi['snapshot'], block: ControlBlock | null): ZeroA
     select: systemBeforeZero(s) ?? systemOffered(s),
     systems: severalSystems(s),
     press: block?.kind === 'observer' ? 'elsewhere' : block?.kind === 'unknown' ? 'check' : 'here',
+    stops: zeroStops(s) !== null,
   };
 }

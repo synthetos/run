@@ -75,13 +75,22 @@ function setLine(onMachine: boolean) {
 }
 
 /** The line that says what to do about zero, or that it is done. */
-function zeroLine(job: Job, onMachine: boolean, { tooHigh, again, ask = PRESS_HERE }: Pick<PlaceProps, 'tooHigh' | 'again' | 'ask'>) {
+function zeroLine(job: Job, onMachine: boolean, { travel, tooHigh, again, ask = PRESS_HERE }: Pick<PlaceProps, 'travel' | 'tooHigh' | 'again' | 'ask'>) {
   // Every other line about the zero is about the one the board had before.
   if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), jogLine(job, { ...ask, select: null }, rowsText(again))];
   if (tooHigh) return h('p', { class: 'zero-act', ...(onMachine ? { 'data-place': 'machine-zero' } : {}) }, zeroTooHighText());
-  // With a second system to zero, the first one's zero is not the end of it.
-  const set = ask.select === null && (onMachine || zeroPress.value !== null);
-  return [systemsLine(ask.systems), set ? setLine(onMachine) : jogLine(job, ask)];
+  // With a second system to zero, the first one's zero is not the end of it. Nor is one that a cut goes past travel from.
+  const set = ask.select === null && !ask.stops && (onMachine || zeroPress.value !== null);
+  return [systemsLine(ask.systems), ask.stops && travelLine(travel), set ? setLine(onMachine) : jogLine(job, ask)];
+}
+
+/** The travel is why a new zero is asked for: it stands with that, not under More. */
+function isReason({ tooHigh, again, ask }: Pick<PlaceProps, 'tooHigh' | 'again' | 'ask'>): boolean {
+  return !again && !tooHigh && ask?.stops === true;
+}
+
+function travelLine(travel: string | null) {
+  return travel && h('p', { key: 'travel', class: 'fine', 'data-place': 'travel' }, travel);
 }
 
 function systemsLine(systems: readonly string[]) {
@@ -118,7 +127,7 @@ export function PlacePanel({ job, edit, advanced, travel, tooHigh, again, ask }:
     !onMachine && h(PlaceOffset, { job, edit }),
     h('div', { class: 'zero-plan' }, onMachine ? 'Work zero: ' : "Plan's zero: ",
       h('span', { 'data-job': 'planned-zero' }, `X ${mm(zero.x)} · Y ${mm(zero.y)} · Z ${mm(zero.z)}`)),
-    travel && h('p', { class: 'fine', 'data-place': 'travel' }, travel));
+    !isReason({ tooHigh, again, ask }) && travelLine(travel));
   return h('div', { class: 'zero-panel' },
     !advanced && guess && fileNote(guess, onMachine),
     h('div', { class: onMachine ? 'zero-machine' : 'zero-pick' },
@@ -126,7 +135,7 @@ export function PlacePanel({ job, edit, advanced, travel, tooHigh, again, ask }:
         pick: corner => edit(j => withDatum(j, { ...j.placement.datum, corner })) })),
     !margins && h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).'),
     !onMachine && heightToggle(job, edit),
-    zeroLine(job, onMachine, { tooHigh, again, ask }),
+    zeroLine(job, onMachine, { travel, tooHigh, again, ask }),
     !onMachine && setAxes(job),
     problem(issue, plannedIssue(job, placement, issue), edit),
     advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));

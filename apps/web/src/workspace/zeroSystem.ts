@@ -7,6 +7,7 @@
  * for a file with two systems.
  */
 import type { MotionAxis } from '../machine-worker/rpc.ts';
+import { blockedZero, type BlockedZero } from './blockedZero.ts';
 import { activeCode, cutZero, notZeroedHere, systemToSelect } from './cutZero.ts';
 import { currentFile } from './fileBridge.ts';
 import type { JobUi } from './jobUi.ts';
@@ -47,7 +48,8 @@ export function severalSystems(s: JobUi['snapshot']): readonly string[] {
 /**
  * A file with more than one system: the next one to zero, once the board's own is zeroed here. Only an offer: a zero
  * set there earlier stays as good, so no button goes off for it. Not for a file that leaves its first system to the
- * board: with the other one selected, that part would be cut there too.
+ * board: with the other one selected, that part would be cut there too. When all are zeroed and a cut is still past
+ * travel, its system is offered again (RW-1).
  */
 export function systemOffered(s: JobUi['snapshot']): string | null {
   const cuts = currentFile.value?.preview?.cutSystems;
@@ -55,12 +57,21 @@ export function systemOffered(s: JobUi['snapshot']): string | null {
   if (cuts === undefined || cuts.systems.length < 2 || cuts.systems.includes('board')) return null;
   const active = activeCode(s);
   const open = notZeroedHere(s, cuts);
-  return active === null || open.includes(active) ? null : open[0] ?? null;
+  return active === null || open.includes(active) ? null : open[0] ?? stopsElsewhere(s, active);
 }
+
+/** The system of the cut past travel, unless the board is in it. */
+function stopsElsewhere(s: JobUi['snapshot'], active: string): string | null {
+  const system = zeroStops(s)?.system ?? null;
+  return system === active ? null : system;
+}
+
+/** A cut of the open file is past travel from the zero it has now (blockedZero.ts). */
+export const zeroStops = (s: JobUi['snapshot']): BlockedZero | null => blockedZero(s?.job, currentFile.value?.preview);
 
 /** In the Zero step a zero, or the system for it, is the next press. */
 export const zeroComesNext = (s: JobUi['snapshot'], block: ZeroBlock | null): boolean =>
-  block !== null || systemBeforeZero(s) !== null || systemOffered(s) !== null;
+  block !== null || systemBeforeZero(s) !== null || systemOffered(s) !== null || zeroStops(s) !== null;
 
 /** Why Set zero on `axes` is not offered now, or null. */
 export function zeroWaits(s: JobUi['snapshot'], axes: readonly MotionAxis[]): string | null {
