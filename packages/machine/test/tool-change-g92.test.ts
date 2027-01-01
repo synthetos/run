@@ -115,6 +115,16 @@ describe('a second tool change where Z is not zeroed: the zero of the first one 
     return h;
   }
 
+  /** At T3, zeroed at T1 and T2. */
+  async function atThird(after: readonly string[]): Promise<Harness> {
+    const h = await atSecond(after);
+    await touchAndZero(h);
+    expect(await resumed(h)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange' && h.session.state.job.toolChange?.tool === 3, 60_000)).toBe(true);
+    await h.run(1000);
+    return h;
+  }
+
   it.each([
     { label: 'G92.1 before T2', after: ['G92.1', 'T2 M6', 'S1000 M3', ...CUT], line: 5 },
     { label: 'G92.1 after T2', after: [...CUT, 'T2 M6', 'S1000 M3', 'G92.1', ...CUT], line: 11 },
@@ -141,12 +151,18 @@ describe('a second tool change where Z is not zeroed: the zero of the first one 
     { label: 'the shift of the first one is gone', off: ['G92.1'], answer: { allowed: false, reason: refused(18) } },
     { label: 'the shift stays', off: [], answer: { allowed: true } },
   ])('each system has its own: G54 zeroed at T1, G55 at T2, none at T3, which cuts in G54 again; $label', async ({ off, answer }) => {
-    const h = await atSecond([...CUT, 'G55', 'G53 G0 Z0', 'T2 M6', 'S1000 M3', ...CUT, 'G53 G0 Z0', ...off, 'G54', 'T3 M6', 'S1000 M3', ...CUT]);
-    await touchAndZero(h);
-    expect(await resumed(h)).toEqual({ allowed: true });
-    expect(await runUntil(h, () => h.session.state.job?.phase === 'toolChange' && h.session.state.job.toolChange?.tool === 3, 60_000)).toBe(true);
-    await h.run(1000);
+    const h = await atThird([...CUT, 'G55', 'G53 G0 Z0', 'T2 M6', 'S1000 M3', ...CUT, 'G53 G0 Z0', ...off, 'G54', 'T3 M6', 'S1000 M3', ...CUT]);
     expect(await resumed(h)).toMatchObject(answer);
+  });
+
+  it('a system zeroed again at T2 has only that zero: a shift taken away before it does not count at T3', async () => {
+    const h = await atThird([...CUT, 'G92.1', 'T2 M6', 'S1000 M3', ...CUT, 'T3 M6', 'S1000 M3', ...CUT]);
+    expect(await resumed(h)).toEqual({ allowed: true });
+  });
+
+  it('the zero of the second system counts too: G54 zeroed at T1, G55 at T2, and T3 cuts in G55 without the shift', async () => {
+    const h = await atThird([...CUT, 'G55', 'G53 G0 Z0', 'T2 M6', 'S1000 M3', ...CUT, 'T3 M6', 'S1000 M3', 'G92.1', ...CUT]);
+    expect(await resumed(h)).toMatchObject({ allowed: false, reason: refused(19) });
   });
 
   it('the zero of an earlier run of the job counts no more', async () => {

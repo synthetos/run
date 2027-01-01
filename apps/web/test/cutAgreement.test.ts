@@ -12,7 +12,7 @@ import { activeJobStore, SEED_JOB } from '../src/workspace/jobModel.ts';
 import { useLiveWorkZero } from '../src/workspace/liveZero.ts';
 import { pastEdgesText } from '../src/workspace/placeMargins.ts';
 import { CheckCard } from '../src/workspace/views/check/CheckCard.tsx';
-import { placementCut } from '../src/workspace/views/placementCut.ts';
+import { placementCut, stockWarning } from '../src/workspace/views/placementCut.ts';
 import { cutBox } from '../src/workspace/views/stock/StockPlan.tsx';
 import { ZeroMap } from '../src/workspace/views/zero/ZeroMap.tsx';
 import { miniHost } from './miniDom.ts';
@@ -72,7 +72,8 @@ it.each<[string, LiveReport, LivePathFrame]>([
 
     const past = pastEdgesText({ ...room, radius: null });
     const check = renderToString(h(CheckCard, { result: currentFile.peek()!.preview!, onView: () => {}, travel: null }));
-    expect(check.includes('Go to Zero')).toBe(past !== null);
+    expect(stockWarning(SEED_JOB)).toBe(past);
+    expect(check).not.toContain('Go to Zero');
   } finally {
     await act(() => render(null, host));
   }
