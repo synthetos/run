@@ -3,6 +3,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+import { scrubRequest } from '../src/workspace/analysisState.ts';
 import { spindleToolChoice } from '../src/workspace/advisorState.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { activeJobStore, fixtureTop, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
@@ -82,4 +83,70 @@ it('an empty Operations tab says so', () => {
   const page = (tab: string) => text(root(JobDetails({ result: { ...result, analysis: { ...result.analysis, operations: [] } }, facts: { ...result.facts, operations: [] }, tab, travel: null })));
   expect(page('Operations')).toContain('This file names no operations.');
   expect(page('Details')).not.toContain('names no operations');
+});
+
+it('shows a single plain note per kind, pointing to the original line', () => {
+  const textFile = 'T1\nG1 X2 F60\nT2\nG1 X3\nG92 X1\nG10 L2 P1 X6\nG53 G0 Z-5';
+  const result = analyseBytes(new TextEncoder().encode(textFile), { dialect: 'tinyg-en', mode: 'full' }).result;
+  const ui = card({ result });
+  expect(text(ui)).toContain('No stop for the new tool (T2, line 3)');
+  expect(text(ui)).toContain('Moves its zero (G92, line 5)');
+  expect(text(ui)).toContain('Changes the saved G54 zero (G10, line 6)');
+  expect(text(ui)).not.toContain('machine Z');
+  expect(text(ui)).not.toContain('No problems in the file');
+});
+
+it('opens the source line, and never invents a stored machine zero', () => {
+  const source = new TextEncoder().encode('G21 G90\n(retract)\nG28 Z0');
+  const file = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full', firmwareBuild: 450.07 }).result;
+  currentFile.value = { name: 'return.nc', bytes: source, preview: file };
+  const show = (value: number | null, home = 1) => card({
+    result: file, snapshot: {
+      classification: { dialectId: 'tinyg-en' }, live: { home, unit: 0, mpo: { z: 1 } }, notices: { homedAxes: ['z'] }, overlays: [],
+      values: { g28: { status: value === null ? 1 : 0, value: { z: value ?? 0 } } },
+    } as never
+  });
+  const row = one(show(-0.5), byAttr('data-file-note', 'machine'));
+  expect(text(row)).toBe('Goes down to machine Z-12.7 (G28, line 3)');
+  (row.props['onClick'] as () => void)();
+  expect(scrubRequest.value?.sourceLine).toBe(3);
+  scrubRequest.value = null;
+  expect(text(show(1))).not.toContain('machine Z');
+  // mpo is mm even on an inch board. Half an inch is above the current 1 mm.
+  expect(text(show(0.5))).not.toContain('machine Z');
+  expect(text(show(0, 0))).toContain('Goes to machine Z0 (G28, line 3)');
+  expect(text(show(null))).toContain('Goes to a stored Z (G28, line 3)');
+});
+
+it.each([null, 'g2core-edge', 'tinyg-449-stock'])('does not give a fallback verdict for %s', dialectId => {
+  const source = new TextEncoder().encode('G21 G90\nG0 X1\n');
+  const file = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const snapshot = { classification: { dialectId }, overlays: [], values: {}, live: {}, notices: {} } as never;
+  expect(text(card({ result: file }))).toContain('No problems in the file');
+  expect(text(card({ result: file, snapshot }))).not.toContain('No problems in the file');
+});
+
+it.each([[449.01, 'unknown'], [450.09, 'flowControl']] as const)('never clears or annotates a file on read-only %s (%s)', (fb, reason) => {
+  const snapshot = { identity: { fb }, classification: { dialectId: 'tinyg-en', mode: 'readOnly', reason }, overlays: ['READ_ONLY'], values: {}, live: {}, notices: {} } as never;
+  for (const program of ['G21 G90\nG0 X1', 'G92 X5']) {
+    const result = analyseBytes(new TextEncoder().encode(program), { dialect: 'tinyg-en', mode: 'full' }).result;
+    const output = text(card({ result, snapshot }));
+    expect(output).not.toContain('No problems in the file');
+    expect(output).not.toContain('Moves its zero');
+  }
+});
+
+it('reads stored returns in the units of the read, even after switching to inches', () => {
+  const source = new TextEncoder().encode('G28 Z0');
+  const result = analyseBytes(source, { dialect:'tinyg-en', mode:'full', firmwareBuild:450.07 }).result;
+  const ui = card({result, snapshot:{
+    classification: { dialectId: 'tinyg-en', mode: 'full' }, live:{home:1,unit:0,mpo:{z:1}},notices:{homedAxes:['z']},overlays:[],
+    values:{unit:{status:0,value:1},g28:{status:0,value:{z:-5}}},
+  } as never});
+  expect(text(ui)).toContain('Goes down to machine Z-5 (G28, line 1)');
+});
+
+it('an assumed origin is no evidence that the file leaves zero unchanged', () => {
+  const result = analyseBytes(new TextEncoder().encode('G92 X0 Y0\nG1 X1 F60'), { dialect:'tinyg-en', mode:'full' }).result;
+  expect(text(card({result}))).toContain('Moves its zero (G92, line 1)');
 });

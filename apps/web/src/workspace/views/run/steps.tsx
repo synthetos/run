@@ -82,9 +82,12 @@ function receiptButtons(done: boolean, onAgain: () => void): ComponentChild {
 
 function fileCheckPanel({ tools, step, ui, result, facts, onView, ranges }: { readonly ranges: SpindleRanges | null; tools: PreviewParts['tools']; readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
-    h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
+    h(AnalysisWarning, {
+      connected: ui.connected, readOnly: ui.snapshot?.classification?.mode === 'readOnly',
+      reason: ui.snapshot?.classification?.reason, dialect: ui.snapshot?.classification?.dialectId,
+    }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.')
-      : h(CheckCard, { key: result.hash, ranges, tools, result, job: ui.job, onView, travel: setupTravel(ui, result) }));
+      : h(CheckCard, { snapshot: ui.connected ? ui.snapshot : null, key: result.hash, ranges, tools, result, job: ui.job, onView, travel: setupTravel(ui, result) }));
 }
 
 export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase;

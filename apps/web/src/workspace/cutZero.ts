@@ -117,7 +117,7 @@ const keepsZero = (s: Snapshot, cuts: CutSystems): boolean => cuts.known && (cut
 
 const tidy = (n: number): number => Math.round(n * 1e4) / 1e4;
 
-function zeroOf(s: Snapshot, system: string): ZeroPoint | null {
+export function zeroOf(s: Snapshot, system: string): ZeroPoint | null {
   const board = agrees(s) === false ? null : boardZero(s);
   const shift = shiftTo(s, system);
   return board === null || shift === null ? null : { x: tidy(board.x + shift.x), y: tidy(board.y + shift.y), z: tidy(board.z + shift.z) };

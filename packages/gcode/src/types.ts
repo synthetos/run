@@ -52,6 +52,8 @@ export interface TimingModel {
 }
 
 export interface InterpretOptions {
+  /** The offline drawing supplies a synthetic start. It cannot rule out a shift for Check. */
+  readonly assumedPosition?: boolean;
   /** The live start state (offline: user-entered values). Missing values are assumed and flagged. */
   readonly start?: StartState;
   /** Machine-coordinate work envelope from the board's `tn`/`tm` (`workEnvelope`). */
@@ -116,6 +118,7 @@ export interface JobAnalysis {
   readonly pausePoints: readonly number[];
   /** Where the program frame meets the path frame, by file line (frames.ts): `vertices` = program position + offset. */
   readonly frameTable: ProgramFrames;
+  readonly fileNotes: import('./fileNotes.ts').FileFacts;
   /** Which work systems its feed moves use (cutSystems.ts). */
   readonly cutSystems: CutSystems;
   /** The analytic event tape (events.ts): what each sent line does, in order, for the job analysis. */

@@ -82,7 +82,7 @@ export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialec
   const entries: ReportEntry[] = [];
   const add = (line: number, f: Finding): void => {
     if (f.severity === 'block') blocked = true;
-    entries.push({ line, severity: f.severity, rule: f.rule, message: f.severity === 'block' ? blockFindingText(f.rule, f.message, line) : f.message });
+    entries.push({ line, severity: f.severity, rule: f.rule, message: f.severity === 'block' ? blockFindingText(f.rule, f.message, line, dialect.gcode.blocked) : f.message });
   };
   const job = dialect.gcode.job;
   if (job === null) {
@@ -101,7 +101,7 @@ export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialec
   for (const raw of physicalLines(lines)) {
     yield;
     if (raw === undefined) continue;
-    const line = yield* parseJobLine(raw, ++lineNo, commentRule, add);
+    const line = yield* parseJobLine(raw, ++lineNo, { commentRule, name: job.controllerName }, add);
     if (line !== undefined) yield* plan.append(line);
   }
 

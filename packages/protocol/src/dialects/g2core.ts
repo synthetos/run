@@ -189,11 +189,15 @@ export const G2CORE_EDGE: Dialect = deepFreeze<Dialect>({
     blocked: [
       {
         id: 'text-after-comment',
+        fix: 'Move the commands after the comment onto a separate line.',
+        explanation: 'Commands follow a comment on this line, but this firmware ignores them',
         kind: 'textAfterComment',
         reason: 'How g2 treats text after a comment is unverified (B-G2-7); rejected until it is (OLD-PN §9.1).',
       },
       {
         id: 'm100',
+        fix: 'Remove M100; change board settings through Board instead.',
+        explanation: 'M100 runs controller commands inside the file, which Run cannot safely allow in a job',
         kind: 'code',
         code: 'M100',
         reason: 'M100 runs in-stream JSON commands (@cite G2 gcode_parser.cpp:1034-1035); refused in v1 (OLD-PN §7.2).',

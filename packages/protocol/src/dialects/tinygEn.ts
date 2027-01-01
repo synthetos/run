@@ -165,17 +165,23 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
     blocked: [
       {
         id: 'text-after-comment',
+        fix: 'Move the commands after the comment onto a separate line.',
+        explanation: 'Commands follow a comment on this line, but this firmware ignores them',
         kind: 'textAfterComment',
         reason: 'Comments end the block, so text after one is silently dropped (PN §9.3; @cite EN gcode_parser.c:110-142).',
       },
       {
         id: 'm201.3',
+        fix: 'Remove M201.3 and configure acceleration smoothness (jerk) through Board before the job.',
+        explanation: 'M201.3 changes acceleration smoothness as the file is read, before earlier queued moves finish',
         kind: 'code',
         code: 'M201.3',
         reason: 'Changes jerk in RAM at parse time, not in queue order (PN §9.3; @cite EN canonical_machine.c:2800-2801).',
       },
       {
         id: 'g93',
+        fix: 'Export with G94 feed per minute instead of G93 inverse-time feed.',
+        explanation: 'Run cannot verify the requested speed with G93 inverse-time feed on this firmware',
         kind: 'code',
         code: 'G93',
         reason: 'Inverse time is pending board validation (E130); blocked until B-E130 closes (PN §9.3).',
@@ -189,6 +195,9 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
     // responses) and M400 (the host's own barrier). M48-M51 answer 132 (@cite EN gcode_parser.c:504-506),
     // so they are not listed either and a job containing them is blocked.
     job: {
+      g53UnderG91: 'distance', toolOffsetEndsWithProgram: false,
+      controllerName: 'TinyG',
+      manualToolChange: true, storedReturn: { namedFrom: 450.07 },
       codes: [
         'G0', 'G1', 'G2', 'G3', 'G4', 'G10', 'G17', 'G18', 'G19', 'G20', 'G21', 'G28', 'G28.1', 'G30', 'G30.1',
         'G40', 'G43.1', 'G49', 'G53', 'G54', 'G55', 'G56', 'G57', 'G58', 'G59', 'G61', 'G61.1', 'G64', 'G80',

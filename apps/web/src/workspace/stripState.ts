@@ -111,13 +111,19 @@ function unknownText(s: Snapshot, lostHere: boolean): string {
   return lostHere ? w6LostStrip() : w6Strip();
 }
 
+/** In a job the line does not come and go between its moves and its dwells. */
+function movingText(s: Snapshot): string | null {
+  if (stalledHomeReport(s)) return FAILED_HOME_ADVICE;
+  return jobRuns(s) ? s.outputsMayBeOn ?? null : null;
+}
+
 function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
   if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: stoppingText(s) };
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
   const cls = s.live.machineClass;
-  if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
-  if (moving(s)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: stalledHomeReport(s) ? FAILED_HOME_ADVICE : null };
+  if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: s.outputsMayBeOn ?? null };
+  if (moving(s)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: movingText(s) };
   if (s.live.interruptedHome && s.notices.change?.kind === 'failed') {
     return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: interruptedText(s, s.notices.change.text) };
   }
@@ -151,12 +157,11 @@ function updateStatus(view: LiveView, base: Base): StripStatus | null {
 }
 
 /**
- * At rest: what the board still owes comes before the last message, and no older message speaks for it (MW-5). While a
- * job runs here, its own M3 decides about the spindle, not the M5 that was lost before it.
+ * At rest: what the board still owes comes before the last message, and no older message speaks for it (MW-5). In a job
+ * too, until the job itself has commanded that output (the session's jobCommanded.ts, MW-6).
  */
 function idleNotice(s: Snapshot): string | null {
-  const owed = jobRuns(s) ? undefined : s.outputsMayBeOn;
-  return owed ?? (s.notices.motion?.outputsPending ? null : lastNotice(s));
+  return s.outputsMayBeOn ?? (s.notices.motion?.outputsPending ? null : lastNotice(s));
 }
 
 /** "Resumed" is for the moment the hold is let go. At rest, or at the next stop, it is over (bench 201, P1-4). */
@@ -184,7 +189,7 @@ const JOB_REST: Readonly<Record<string, Pick<StripStatus, 'title' | 'tone'>>> = 
 
 /** At rest: a job held here (as before its first line) is paused, not idle. */
 function restStatus(s: Snapshot, base: Base): Pick<StripStatus, 'title' | 'tone' | 'text'> {
-  if (s.job?.phase === 'paused') return { title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', text: null };
+  if (s.job?.phase === 'paused') return { title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', text: s.outputsMayBeOn ?? null };
   return { ...(JOB_REST[s.job?.phase ?? ''] ?? { title: 'Machine idle', tone: 'live' }), text: idleNotice(s) ?? spindleNote(s, base) };
 }
 

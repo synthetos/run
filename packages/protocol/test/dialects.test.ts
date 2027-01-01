@@ -17,6 +17,7 @@ import {
   dialectById,
   holdName,
   mapStat,
+  namedReturn,
   resolveBufferFull,
   selectFlowEngine,
   statusClass,
@@ -406,4 +407,18 @@ describe('dialect footer checksum rule (TG json_parser.c:529, :543-550)', () => 
 it('EN status 157 carries the shared refusal text without becoming an alarm', () => {
   expect(TINYG_EN.status.get(157)).toMatchObject({ statusClass: 'error', meaning: 'the arc centre is missing or at its start' });
   expect(TINYG_440.status.get(157)?.meaning).toBeUndefined();
+});
+
+describe('stored return axis selection', () => {
+  it('only trusts named axes from the first supporting build', () => {
+    const job = TINYG_EN.gcode.job!;
+    expect(namedReturn(job,450.06)).toBe(false);
+    expect(namedReturn(job,450.07)).toBe(true);
+    expect(namedReturn(job,450.09)).toBe(true);
+  });
+  it('assumes all axes for an unknown build or a dialect without named returns', () => {
+    const job = TINYG_EN.gcode.job!;
+    for (const build of [undefined,NaN,Infinity]) expect(namedReturn(job,build)).toBe(false);
+    expect(namedReturn(TINYG_440.gcode.job!,450.09)).toBe(false);
+  });
 });
