@@ -71,6 +71,11 @@ for (const size of [desktop,mobile]) {
     await connect(page);
     await page.setViewportSize(size);
     await capture(page,'ready');
+    if (size === mobile) {
+      const turn = (await page.locator('.bp-turn').boundingBox())!;
+      const label = (await page.locator('[data-connector="J6"] text').boundingBox())!;
+      expect(label.y).toBeGreaterThanOrEqual(turn.y + turn.height + 2);
+    }
     for (const [name,ref] of [['pin','J7.3'],['motor','M2.3'],['power','J1.2']] as const) {
       const pin=page.locator('[data-pin="'+ref+'"]');
       await pin.click();
@@ -191,7 +196,10 @@ for (const exerciseMesh of [false,true]) test('turning the picture keeps the ter
   const unavailable = page.getByText("The 3D board can't be shown in this browser.");
   const canvas = page.locator('.bp-space canvas');
   await expect(unavailable.or(page.locator('.bp-space svg'))).toBeVisible();
-  if (exerciseMesh) await expect(canvas).toBeVisible();
+  if (exerciseMesh) {
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toBeFocused();
+  }
   if (await unavailable.isVisible()) {
     await expect(canvas).toHaveCount(0);
     await capture(page,'fallback-3d');
@@ -289,4 +297,24 @@ test('a slow 3D load leaves the flat board usable', async ({ page }) => {
   await expect(pin).toBeVisible();
   await expect(loading).toBeHidden();
   await expect(page.locator('.bp-space svg, .bp-unavailable')).toBeVisible();
+});
+
+test('a delayed board leaves focus on the details button',async({page})=>{
+  await page.addInitScript(()=>{
+    const original=WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter=function(key:number) {
+      return key===this.RENDERER || key===0x9246 ? 'Test GPU' : original.call(this,key);
+    };
+  });
+  await page.setViewportSize(desktop);
+  await connect(page);
+  await page.locator('[data-pin="M2.1"]').click();
+  const change=page.locator('#board-details [data-action="open-motors"]');
+  await page.route('**/Board3D-*.js',async route=>{
+    await change.focus();
+    await route.continue();
+  });
+  await page.getByRole('button',{name:'Turn in 3D'}).click();
+  await expect(page.locator('.bp-space[data-ready=true] canvas')).toBeVisible();
+  await expect(change).toBeFocused();
 });

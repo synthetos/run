@@ -12,7 +12,7 @@ import { withBounds } from './layoutEvidence.ts';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
-import { PORT, session } from './jobFlow.ts';
+import { connect, open, PORT, session, zigzag } from './jobFlow.ts';
 
 interface Rect {
   readonly x: number;
@@ -133,13 +133,18 @@ test('Expand gives the 3D view the Job area; Shrink puts the panels back', async
   await openSample(page, 1280, 720);
   await overlaySettled(page);
   const before = (await rect(page, '[data-preview="drawing"]')) as Rect;
+  const [work, dock] = await rects(page, ['.job-work-panel', '.dock']) as [Rect, Rect];
+  expect(dock.x).toBeCloseTo(work.x, 0);
+  expect(dock.y).toBeGreaterThan(work.y + work.h);
+  expect(before.x).toBeGreaterThan(work.x + work.w);
   await page.locator('[data-action="preview-expand"]').click();
   await expect(page.locator('.job-work-panel')).toBeHidden();
   await expect(page.locator('.job-view .job-step-bar')).toBeHidden();
-  await expect.poll(async () => (await rect(page, '[data-preview="drawing"]'))?.h ?? 0).toBeGreaterThan(before.h + 150);
+  await expect.poll(async () => (await rect(page, '[data-preview="drawing"]'))?.h ?? 0).toBeGreaterThan(before.h);
   await expect(page.locator('[data-region="machine-strip"] [data-action="stop-job"]')).toBeVisible();
   // Expanded, the drawing stays below the strip and its stop controls.
   const [drawing, strip] = await rects(page, ['[data-preview="drawing"]', '[data-region="machine-strip"]']);
+  expect((drawing as Rect).w).toBeGreaterThan(before.w + 300);
   expect(overlap(drawing as Rect, strip as Rect), JSON.stringify({ drawing, strip })).toBe(false);
   await page.locator('[data-action="preview-expand"]').click();
   await expect(page.locator('.job-work-panel')).toBeVisible();
@@ -151,8 +156,9 @@ for (const level of ['simple', 'advanced'] as const) {
     await openSample(page, 390, 844);
     await page.locator(`[data-action="ui-level-${level}"]`).click();
     await overlaySettled(page);
-    const parts = ['.job-view .job-step-bar', '.job-view .canvas-column', '.job-view .job-work-panel', '.job-view > .run-inspector'];
+    const parts = ['.job-view .job-step-bar', '.job-view .job-work-panel', '.job-view .canvas-column', '.job-view > .run-inspector'];
     const boxes = await rects(page, parts);
+    expect(boxes[1]!.y).toBeLessThan(boxes[2]!.y);
     for (let i = 0; i < parts.length; i++) {
       expect(boxes[i], `${parts[i] as string} is shown`).not.toBeNull();
       for (let j = i + 1; j < parts.length; j++) expect(overlap(boxes[i] as Rect, boxes[j] as Rect), `${parts[i] as string} and ${parts[j] as string} do not overlap ${JSON.stringify({ first: boxes[i], second: boxes[j] })}`).toBe(false);
@@ -276,3 +282,29 @@ async function checkFilePanel(page: Page) {
   await page.locator('.job-panel-scroll').press('Enter');
   await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'stock');
 }
+
+test('at 1280 × 700 the heading gives space to the Job card and its footer',async ({page})=>{
+  await openSample(page,1280,700);
+  const heading = page.locator('.job-work-panel .job-panel-heading');
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox())!.height).toBeLessThanOrEqual(36);
+  await expect(page.locator('.job-work-panel .job-step-actions')).toBeInViewport({ratio:1});
+});
+
+test('Stock fits a short desktop without scrolling in either level', async ({ page }) => {
+  await connect(page);
+  await open(page, zigzag(100));
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.locator('[data-job-step="stock"]').click();
+  for (const level of ['simple', 'advanced']) {
+    await page.locator(`[data-action="ui-level-${level}"]`).click();
+    await expect(page.locator('.stock-panel')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const fit = await page.locator('.job-panel-scroll').evaluate(panel => ({
+      overflow: panel.scrollHeight - panel.clientHeight,
+      spare: panel.getBoundingClientRect().bottom - panel.querySelector('.stock-panel')!.getBoundingClientRect().bottom,
+    }));
+    expect(fit.overflow, level).toBeLessThanOrEqual(1);
+    expect(fit.spare, level).toBeGreaterThanOrEqual(20);
+  }
+});

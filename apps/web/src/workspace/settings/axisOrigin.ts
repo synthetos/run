@@ -1,6 +1,5 @@
 interface Activation {
   previous: number | null;
-  motors: Set<string>;
 }
 
 // A replaced draft (discard, reload, restore) never inherits automatic edits.

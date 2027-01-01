@@ -70,9 +70,10 @@ describe('mutation scope', () => {
 
   it.each([
     ['default skip', 'run=true', 'run=false'],
-    ['fetch failure ignored', 'origin "$BASE_SHA" &&', 'origin "$BASE_SHA" || true &&'],
+    ['fetch failure ignored', 'origin "$GITHUB_SHA" &&', 'origin "$GITHUB_SHA" || true &&'],
+    ['a commit that is no merge', 'HEAD^2 > /dev/null &&', 'HEAD^2 > /dev/null || true &&'],
     ['rename hides a deleted path', '--no-renames', '--find-renames'],
-    ['wrong base', 'github.event.pull_request.base.sha', 'github.sha'],
+    ['the pull request as its own base', 'HEAD^1 HEAD', 'HEAD^2 HEAD'],
     ['wrong scope event', "if: github.event_name == 'pull_request'", "if: github.event_name == 'push'"],
     ['scope on every event', "if: github.event_name == 'pull_request'", 'if: true'],
     ['scope always skips', 'run=$run', 'run=false'],

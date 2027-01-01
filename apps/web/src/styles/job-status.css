@@ -81,6 +81,8 @@
 .tool-steps { display:grid; gap:8px; padding-left:22px; margin:12px 0; font-size:14px; }
 .tool-steps li { list-style: decimal; }
 .tool-steps li::marker { color:var(--muted); font-weight:600; }
+.tool-steps li[data-done="true"] { color:var(--muted); }
+.tool-steps li svg { display:inline-block; margin-left:6px; vertical-align:-3px; color:var(--ok); }
 .job-work-panel .tool-change .job-controls { display:flex; gap:8px; justify-content:space-between; align-items:center; }
 .job-work-panel .tool-change .job-controls .primary { margin-left:auto; min-height:40px; min-width:128px; }
 .job-work-panel .tool-safety { margin-top:8px; }
@@ -106,3 +108,16 @@
 .job-status.phase-done .job-status-head { display: grid; grid-template-columns: auto 1fr; justify-content: start; align-items: center; gap: 6px 10px; padding: 6px 0 14px; }
 .job-status.phase-done .job-status-head strong { font: 600 22px/1.1 var(--cond); }
 .job-status.phase-done .done-took { grid-column: 1 / -1; font: 600 46px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+/* The strip can give way to a warning. Keep the file line beside the percentage. */
+.job-status-head [data-job="line"] { margin-left: auto; text-align: right; font: 500 12px/1.3 var(--mono); overflow-wrap: anywhere; }
+.job-status-head .job-pct { flex: none; }
+.job-work-panel .phase-paused .run-data { gap: 4px; }
+.job-work-panel .phase-paused .run-wells > div { padding-block: 3px; }
+
+/* Keep the tool-change facts and Zero Z in reach above the fixed footer. */
+.job-work-panel .job-stop.tool-change { padding-block: 0; }
+.job-work-panel .tool-change .tool-steps { gap: 2px; margin-block: 3px; }
+.job-work-panel .tool-change .tool-steps li { margin: 0; padding-block: 0; }
+.job-work-panel .job-stop.tool-change .job-facts { row-gap: 2px; }
+.job-work-panel .job-stop.tool-change .job-facts > div { padding-block: 1px; }

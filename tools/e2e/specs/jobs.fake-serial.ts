@@ -172,6 +172,10 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect.poll(() => phase(worker), { timeout: 20_000 }).toMatch(/^(outputsOff|toolChange)$/);
   if ((await phase(worker)) === 'outputsOff') await expect(card).toHaveCount(0);
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('toolChange');
+  await expect(page.locator('.dock-resizer')).toBeVisible();
+  await page.locator('[data-tab="gcode"]').click();
+  await expect(page.locator('.preview-row[data-line="4"]')).toBeInViewport({ratio:0.99});
+  await expect(page.locator('.preview-row[data-line="5"]')).toBeInViewport({ratio:0.99});
   expect((await board(worker)).spindle).toBe('off');
   const written = await writes(worker);
   expect(written.indexOf('M9\n')).toBeGreaterThan(written.indexOf('M5\n'));
@@ -292,14 +296,20 @@ test('a breakpoint stops the job before its line with the queue drained; Resume 
   test.setTimeout(120_000);
   const worker = await connect(page);
   await open(page, zigzag(12), 'breakpoint.nc');
+  expect(await page.locator(".gcode-bp-note").first().evaluate(el => el.clientHeight)).toBeLessThanOrEqual(16);
+  await page.locator('.dock-resizer').press('End');
   await page.locator('[data-tab="gcode"]').click();
   await page.locator('.preview-row[data-line="9"] [data-gcode="breakpoint"]').click();
   await expect(page.locator('.preview-row[data-line="9"]')).toHaveAttribute('data-breakpoint', 'true');
   await start(page);
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('breakpoint');
+  await expect(page.locator('.dock-resizer')).toBeVisible();
+  await page.locator('[data-tab="gcode"]').click();
+  await expect(page.locator('.preview-row[data-line="8"]')).toBeInViewport({ratio:0.99});
+  await expect(page.locator('.preview-row[data-line="9"]')).toBeInViewport({ratio:0.99});
   await expect(page.locator('[data-job="breakpoint"] [data-safety="W43"]')).toHaveText('Stopped at breakpoint · before line 9');
   expect((await writes(worker)).filter((w) => w.startsWith('N')).at(-1)).toMatch(/^N8 /);
-  await pressResume(worker, page.locator('[data-job="breakpoint"]'));
+  await pressResume(worker, page.locator('.job-step-actions'));
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
 });
 

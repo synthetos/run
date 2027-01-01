@@ -24,6 +24,10 @@
 # and, once there is a second maintainer, required approvals and Code Owner
 # review of .github/ and tools/gates/ (docs/ops/branch-protection.md). The
 # check holds no secret and has only read permissions.
+#
+# A draft is skipped (owner, 2027-01-01): GitHub does not merge drafts, and
+# the record is written after the review. Marking it ready runs the gate.
+# GitHub counts a skipped check as passed, so merge only after that run.
 
 name: safety-review
 
@@ -44,6 +48,7 @@ concurrency:
 jobs:
   safety-review:
     name: safety-review
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

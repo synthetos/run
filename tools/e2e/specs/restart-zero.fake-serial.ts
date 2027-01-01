@@ -51,6 +51,9 @@ async function restarted(page: Page, level: 'simple' | 'advanced'): Promise<Work
   await page.getByRole('alertdialog').getByRole('button', { name: 'Acknowledge fault' }).click({ timeout: 20_000 });
   await expect(page.locator('[data-region="unknown-exits"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-action="unknown-verify"]')).toHaveCount(0);
+  await expect(page.locator('#unknown-question-title')).toHaveText('Position not verified');
+  await expect(page.locator('[data-action="unknown-later"]')).toHaveText('Later');
+  await shot(page, `question-${level}`);
   await page.locator('[data-action="unknown-later"]').click();
   expect(await motion(worker, { op: 'setPosition', axes: ['x', 'y', 'z'] })).toMatchObject({ ok: true });
   await rest(worker);

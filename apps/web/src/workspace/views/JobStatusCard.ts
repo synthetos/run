@@ -50,12 +50,13 @@ function resumeRow(spindleOn: boolean, onResume: () => void, help: ComponentChil
   );
 }
 
-function jobHeading(job: JobSnapshot, { stopped, pct }: JobProgress, help: ComponentChild): ComponentChild {
+function jobHeading(job: JobSnapshot, { stopped, pct, line }: JobProgress, help: ComponentChild): ComponentChild {
   const phase = h('strong', { 'data-job': 'phase' }, PHASE_TEXT[job.phase] ?? job.phase);
   return h(
     'div',
     { class: 'job-status-head' },
     help === null ? phase : h('span', null, phase, ' ', help),
+    jobActive(job) && line ? h('span', { 'data-job': 'line' }, line) : null,
     pct === null ? null : h('span', { class: 'job-pct', 'data-job': 'pct' }, stopped ? `stopped at ${pct}%` : `${pct}%`),
   );
 }
@@ -70,12 +71,16 @@ function progressBar({ stopped, pct }: JobProgress): ComponentChild {
   return h('div', { class: `job-progress${stopped ? ' stopped' : ''}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, ...(stopped ? { 'aria-valuetext': `Stopped at ${pct}%`, 'data-stopped': 'true' } : {}) }, h('i', { style: { width: `${pct}%` } }));
 }
 
+function hasStopWarning(job: JobSnapshot): boolean {
+  return job.phase === 'programStop' || job.phase === 'breakpoint' || (job.phase === 'refused' && job.refused !== null);
+}
+
 function jobMessage(job: JobSnapshot, note: string | null, repeated: string | null, lift: string | null = null): ComponentChild {
   const message = note ?? job.message;
   if (message === repeated) return null;
   if (job.phase === 'toolChange' && job.toolChange && message === w37()) return null;
-  // The program stop's card has the warning (W17), and the Line fact its line: said once (bench 201, O-1).
-  if (job.phase === 'programStop' && note === null) return null;
+  // W17, W43 and W38 are already on the stop card. Keep any separate action error.
+  if (note === null && hasStopWarning(job)) return null;
   return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' },
     ...signalText(message), ...(lift === null ? [] : [h('br', null), lift]));
 }

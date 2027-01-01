@@ -22,3 +22,13 @@ export async function connect(page: Page, board?: Record<string, unknown>): Prom
   await expect(page.locator('[data-screen="board"]')).toBeVisible();
   return worker;
 }
+
+export async function useMesh(page:Page) {
+  await page.addInitScript(()=>{
+    const original=WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter=function(key:number) {
+      if(key===this.RENDERER||key===0x9246) return 'Test GPU';
+      return original.call(this,key);
+    };
+  });
+}

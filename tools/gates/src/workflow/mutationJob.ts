@@ -2,6 +2,8 @@
  * Reviewed secret-free mutation job. Changes to its executable shape require policy review.
  * Nightly and manual runs do a full pass and are the only runs that save the results cache.
  * Pull requests that touch safety, protocol or testkit do an incremental pass in 20 minutes.
+ * What a pull request changes is read from GitHub's merge commit against its first parent, the main it is
+ * tested with: `base.sha` can be an older main, and then main's own changes counted as the pull request's.
  * Main pushes and other pull requests skip its steps. No job needs it.
  */
 export const MUTATION_JOB = [
@@ -18,12 +20,11 @@ export const MUTATION_JOB = [
   "      - name: Check mutation inputs",
   "        id: scope",
   "        if: github.event_name == 'pull_request'",
-  "        env:",
-  "          BASE_SHA: ${{ github.event.pull_request.base.sha }}",
   "        run: |",
   "          run=true",
-  "          if git fetch --depth=1 origin \"$BASE_SHA\" &&",
-  "             changed=$(git diff --name-only --no-renames \"$BASE_SHA\" HEAD -- \\",
+  "          if git fetch --depth=2 origin \"$GITHUB_SHA\" &&",
+  "             git rev-parse --verify --quiet HEAD^2 > /dev/null &&",
+  "             changed=$(git diff --name-only --no-renames HEAD^1 HEAD -- \\",
   "               packages/safety/ packages/protocol/ packages/testkit/ \\",
   "               packages/safety/stryker.config.json packages/safety/vitest.stryker.config.ts) &&",
   "             [ -z \"$changed\" ]; then",

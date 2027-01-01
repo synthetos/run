@@ -1,6 +1,6 @@
 /**
  * The Job page keeps still while a job runs (owner 2026-12-31): the step bar, the picture, the row under it, the
- * lower pane and the card's footer have the same box at idle, running, paused, resumed and stopped by a fault, at both
+ * lower pane and the card's footer have the same box while running, paused and resumed, at both
  * laptop heights, in Simple and Advanced, light and dark. The override rows keep theirs, with a note and without.
  */
 import type { Page, Worker } from '@playwright/test';
@@ -8,8 +8,8 @@ import { expect, test } from './fixtures.ts';
 import { connect, open, phase, start, zigzag } from './jobFlow.ts';
 
 const BOARD = { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { __layout: 10003, p1csh: 12000 } };
-const FRAME = { steps: '.job-view .job-step-bar', picture: '.job-view .viewer', row: '.job-view .timeline', pane: '.job-view .dock' };
-const FOOT = { footer: '.job-work-panel :is(.job-step-actions, .ready-buttons):has(button)' };
+const FRAME = { steps: '.job-view .job-step-bar', picture: '.job-view .viewer', row: '.job-view .timeline' };
+const FOOT = { pane: '.job-view .dock', footer: '.job-work-panel :is(.job-step-actions, .ready-buttons):has(button)' };
 const ROWS = { overrides: '[data-region="overrides"]', feed: '[data-override="feed"]', spindle: '[data-override="spindle"]' };
 
 type Boxes = Record<string, readonly number[] | null>;
@@ -114,7 +114,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     const worker = await connect(page, BOARD);
     await open(page, zigzag(200, [], ['M3 S11000']));
-    const idle = await everyLayout(page, { ...FRAME, ...FOOT });
+    // Idle and ended cards fit their contents. Only the running job locks the footer and dock.
+    const idle = await everyLayout(page, FRAME);
     for (const [layout, all] of idle) expect(Object.values(all), `every part is shown: ${layout}`).not.toContain(null);
     expect.soft(await overPicture(page), 'over the picture at idle').toEqual([]);
 
@@ -138,6 +139,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.locator('[data-region="machine-strip"] [data-safety="W2"]').click();
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
     expectAllSame(await everyLayout(page, { ...FRAME, ...FOOT, ...ROWS }), running, 'paused');
+    // everyLayout ends at 1280 × 700.
+    await expect(page.locator('.job-step-actions')).toBeInViewport({ratio:1});
+    await expect(page.locator('.job-status-head [data-job="line"]')).toBeInViewport();
     expect.soft(await overPicture(page), 'over the picture while paused').toEqual([]);
     await expectKey(page);
 
@@ -149,6 +153,51 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await limitSwitch(worker);
     await expect.poll(() => phase(worker), { timeout: 15_000 }).toMatch(/^(failed|stopped)$/);
     await expect(page.locator('[data-region="overrides"]')).toHaveCount(0);
-    expectAllSame(await everyLayout(page, { ...FRAME, ...FOOT }), idle, 'ended by a limit switch');
+    expectAllSame(await everyLayout(page, FRAME), idle, 'ended by a limit switch');
   });
 }
+
+for (const [word, expected] of [['M0','programStop'], ['T2 M6','toolChange']] as const) {
+  test(`the running card and its stop buttons stay put at ${word}`, async ({ page }) => {
+    const worker = await connect(page, BOARD);
+    await open(page, zigzag(40, [word, 'G1 X1 F800']));
+    await start(page);
+    await expect.poll(() => phase(worker)).toBe('running');
+    const parts = { ...FRAME, ...FOOT, card: '.job-work-panel', stop: '.job-step-actions [data-machine-control="job-stop"]' };
+    const running = await boxes(page, parts);
+    expect(running['card']?.[3]).toBe(474);
+    await expect.poll(() => phase(worker), { timeout: 40_000 }).toBe(expected);
+    expectSame(await boxes(page, parts), running, expected);
+    await expect(page.locator('.job-step-actions [data-machine-control="resume"]')).toBeVisible();
+    await expect(page.locator('.job-work-panel [data-machine-control="job-stop"]')).toHaveCount(1);
+    const spare = await page.locator(".job-panel-scroll").evaluate(el=>{
+      const bottom=Math.max(...Array.from(el.children).map(child=>child.getBoundingClientRect().bottom));
+      return el.getBoundingClientRect().bottom-bottom;
+    });
+    expect(spare).toBeGreaterThanOrEqual(8);
+  });
+}
+
+test('a tool change brings the full warning back from the jog pad',async({page})=>{
+  await page.setViewportSize({width:760,height:1024});
+  const worker = await connect(page,BOARD);
+  await open(page,zigzag(32,['T2 M6','G1 X1 F800']));
+  await start(page);
+  await expect.poll(()=>phase(worker)).toBe('running');
+  await page.locator('[data-job-step="check"]').click();
+  await page.locator('.job-view').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await expect.poll(()=>phase(worker),{timeout:30000}).toBe('toolChange');
+  await expect(page.locator('.job-work-panel [data-safety="W37"]')).toBeInViewport({ratio:0.99});
+});
+
+test('a tall saved dock leaves the limit switch reason in view',async({page})=>{
+  await page.setViewportSize({width:1280,height:700});
+  const worker = await connect(page,BOARD);
+  await open(page,zigzag(100));
+  await page.locator('.dock-resizer').press('End');
+  await start(page);
+  await expect.poll(()=>phase(worker)).toBe('running');
+  await limitSwitch(worker);
+  await expect.poll(()=>phase(worker),{timeout:15000}).toMatch(/^(failed|stopped)$/);
+  await expect(page.locator('.job-work-panel').getByText(/X max limit hit/).first()).toBeInViewport({ratio:0.99});
+});

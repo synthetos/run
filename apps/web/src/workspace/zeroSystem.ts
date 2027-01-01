@@ -6,15 +6,17 @@
  * After a restart the session names the systems with a zero to set again (zeroAgain.ts). Then these come first, also
  * for a file with two systems.
  */
+import { c41SelectFirst } from '@synthetos/safety';
 import type { MotionAxis } from '../machine-worker/rpc.ts';
-import { activeCode, systemToSelect } from './cutZero.ts';
+import { blockedZero, type BlockedZero } from './blockedZero.ts';
+import { activeCode, cutZero, notZeroedHere, systemToSelect } from './cutZero.ts';
 import { currentFile } from './fileBridge.ts';
 import type { JobUi } from './jobUi.ts';
 import { jobStep } from './jobWorkflow.ts';
 import { atToolChange, zeroBlocked } from './toolChangeControls.ts';
 import { zeroAgain, type ZeroBlock } from './zeroAgain.ts';
 
-export const selectFirstLabel = (system: string): string => `Select ${system} first`;
+export const selectFirstLabel = (system: string): string => c41SelectFirst({ system });
 
 const cutIn = (s: JobUi['snapshot']): string | null => systemToSelect(s, currentFile.value?.preview?.cutSystems);
 
@@ -38,8 +40,57 @@ function systemOf(s: JobUi['snapshot'], { systems }: ZeroBlock): string | null {
   return active === null || codes.includes(active) ? null : codes[0] ?? null;
 }
 
+/** The systems of the open file by name when it cuts in more than one, else none. */
+export function severalSystems(s: JobUi['snapshot']): readonly string[] {
+  const { systems } = cutZero(s, currentFile.value?.preview?.cutSystems);
+  return systems.length > 1 ? systems : [];
+}
+
+/**
+ * A file with more than one system: the next one to zero, once the board's own is zeroed here. Only an offer: a zero
+ * set there earlier stays as good, so no button goes off for it. Not for a file that leaves its first system to the
+ * board: with the other one selected, that part would be cut there too. When all are zeroed and a cut is still past
+ * travel, its system is offered again (RW-1).
+ */
+export function systemOffered(s: JobUi['snapshot']): string | null {
+  const cuts = currentFile.value?.preview?.cutSystems;
+  if (jobStep.value !== 'zero' || s === null || atToolChange(s) || openZeros(s) !== null) return null;
+  if (cuts === undefined || cuts.systems.length < 2 || cuts.systems.includes('board')) return null;
+  const active = activeCode(s);
+  const open = notZeroedHere(s, cuts);
+  return active === null || open.includes(active) ? null : open[0] ?? stopsElsewhere(s, active);
+}
+
+/** The system of the cut past travel, unless the board is in it. */
+function stopsElsewhere(s: JobUi['snapshot'], active: string): string | null {
+  const system = zeroStops(s)?.system ?? null;
+  return system === active ? null : system;
+}
+
+/**
+ * The system to write into the first part of the file, which names none, or null. No button can set the other zeros:
+ * with their system selected, the first part would be cut there too. Said once the zero of the board's own is set (RW-2).
+ */
+export function systemToWrite(s: JobUi['snapshot']): string | null {
+  const cuts = currentFile.value?.preview?.cutSystems;
+  const active = s === null ? null : activeCode(s);
+  if (active === null || cuts?.systems.includes('board') !== true || atToolChange(s)) return null;
+  const open = notZeroedHere(s, cuts);
+  return open.length === 0 || open.includes(active) || stopsInFirst(s) ? null : active;
+}
+
+/** The cut past travel is in the part that names no system: its own zero comes first. */
+function stopsInFirst(s: JobUi['snapshot']): boolean {
+  const stop = zeroStops(s);
+  return stop !== null && stop.system === null;
+}
+
+/** A cut of the open file is past travel from the zero it has now (blockedZero.ts). */
+export const zeroStops = (s: JobUi['snapshot']): BlockedZero | null => blockedZero(s?.job, currentFile.value?.preview);
+
 /** In the Zero step a zero, or the system for it, is the next press. */
-export const zeroComesNext = (s: JobUi['snapshot'], block: ZeroBlock | null): boolean => block !== null || systemBeforeZero(s) !== null;
+export const zeroComesNext = (s: JobUi['snapshot'], block: ZeroBlock | null): boolean =>
+  block !== null || systemBeforeZero(s) !== null || systemOffered(s) !== null || zeroStops(s) !== null || systemToWrite(s) !== null;
 
 /** Why Set zero on `axes` is not offered now, or null. */
 export function zeroWaits(s: JobUi['snapshot'], axes: readonly MotionAxis[]): string | null {

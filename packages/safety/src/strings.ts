@@ -45,9 +45,7 @@ function text(name: string, value: string): string {
 
 /** A numeric value, rendered with `String()`. Non-finite numbers throw. */
 function num(name: string, value: number): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new SafetyStringError(`${name} must be a finite number, got ${String(value)}`);
-  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new SafetyStringError(`${name} must be a finite number, got ${String(value)}`);
   return String(Object.is(value, -0) ? 0 : value);
 }
 
@@ -330,7 +328,7 @@ export function w29(): string {
   return 'NO TAB CONTROLS THIS MACHINE — the controlling tab closed or crashed. The machine may still be moving and the spindle may still be running. Use your E-stop.';
 }
 
-export { STOP_TEXT, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6CutJobStrip, w6ReloadBody, w6ReloadLater, w6ReloadQuestion, w6ReloadVerify, w6SpindleOn } from './stopText.ts';
+export { STOP_TEXT, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6CutJobStrip, w6NotVerified, w6ReloadBody, w6ReloadLater, w6ReloadQuestion, w6ReloadVerify, w6SpindleOn } from './stopText.ts';
 
 /** W30: state band during a hold, every TinyG dialect. */
 export function w30(): string {
@@ -946,6 +944,10 @@ export function c41Body(p: { readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; r
 export function c41ZeroFirst(): string {
   return "Your work zero isn't where you planned it.";
 }
+
+/** The button of C41 while the board is in another system than the one the file cuts in, and the same in the Zero step (SY-4). */
+export const c41SelectFirst = (p: { readonly system: string }): string =>
+  `Select ${oneOf('system', p.system, ['G54', 'G55', 'G56', 'G57', 'G58', 'G59'])} first`;
 
 export function c39(p: { readonly feed: string; readonly depth: string; readonly system: string; readonly zero: string; readonly thickness: string; readonly stop: string }): string {
   return (

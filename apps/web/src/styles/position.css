@@ -96,3 +96,33 @@ button.icon-btn.with-text { width: auto; padding: 0 10px 0 8px; display: inline-
   #insp-pane-zero .temp-offset { margin: 2px 0 0; }
   #insp-pane-zero .temp-offset button { min-height: 24px; }
 }
+
+/* Keep the full controls in the short desktop rail. Allow longer notices to scroll. */
+@media (min-width: 1051px) and (max-height: 759px) {
+  .job-view .run-inspector {
+    .sec-position { padding-block: 5px; }
+    .sec-position > header { margin-bottom: 4px; }
+    .dro-grid { gap: 0; }
+    .dro-row.pos-status-row { margin-top: 2px; padding-top: 2px; }
+    .jog-settings .seg button { min-width: 22px; padding-inline: 6px; }
+    .jog .seg button:focus-visible { outline-offset: -2px; }
+    .home-quick { padding-block: 2px; }
+  }
+  .job-view .run-inspector:not(.simple) {
+    .sec-jog { padding-block: 6px; }
+    .jog-pads { margin-bottom: 5px; }
+    .jog-settings { margin-top: 4px; gap: 4px; }
+    .jog-feed { gap: 4px; }
+    .jog-feed input[data-machine-control=jog] { width: 57px; padding-inline: 3px; }
+  }
+  .job-view .run-inspector.simple {
+    .sec-position, .simple-pane > .insp { padding-block: 4px; }
+    .pos-status-line { line-height: 1.15; row-gap: 2px; }
+    .probe-z { margin-top: 3px; }
+    .jog { column-gap: 4px; }
+    .jog .seg.full button { flex: 1 1 auto; min-width: 22px; padding-inline: 1px; }
+    .sec-spindle.compact .spindle-controls { gap: 4px 3px; }
+    .sec-spindle.compact .spindle-controls .seg.full button { padding-inline: 6px; }
+    .sec-spindle.compact .spindle-speed input { width: 58px; }
+  }
+}

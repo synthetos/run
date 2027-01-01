@@ -16,7 +16,7 @@ import type { FirmwareHubView } from '../workspace/model.ts';
 import { requireCompleteBackup } from '../firmware/backupGuard.ts';
 import { finishedEpoch } from './finished.ts';
 import { checklistTakesBackup } from './checklistBackup.ts';
-import { RereadAfterRestore } from './rereadAfterRestore.ts';
+import { RereadOnceHeard } from '../live/rereadOnceHeard.ts';
 
 export interface UpdateState {
   readonly message: SnapshotMessage | null;
@@ -52,7 +52,7 @@ export class UpdateController {
   #readout!: LiveReadout;
   #applier!: SettingsApplier;
   #readSeq = 0;
-  readonly #reread = new RereadAfterRestore(steps => this.#readout.reread(steps));
+  readonly #reread = new RereadOnceHeard(steps => this.#readout.reread(steps));
   #lastPhase: unknown;
   constructor(worker: Worker) { this.#worker = worker; }
   patch(patch: Partial<UpdateState>): void { this.state.value = { ...this.state.value, ...patch }; }
@@ -86,7 +86,7 @@ export class UpdateController {
     // No second question: the checklist already saved a complete backup and asked for its download (C6 box 7). The
     // updater's own backup must be complete too, or nothing is written (firmware/backupGuard.ts, in the updater).
     this.hub = await mountFirmware({ store, requirePersistent: true, flash: c => this.flash(c), read: t => this.read(t), runBackup: () => this.runBackup(),
-      boardSettings: () => this.#readout.settings, stageRestore: changes => this.patch({ changes }), reread: () => this.#readout.reread(), onChange: this.#changed });
+      boardSettings: () => this.#readout.settings, stageRestore: changes => this.patch({ changes }), reread: () => this.#reread.want(), onChange: this.#changed });
     this.#applier = new SettingsApplier({ writeSetting: async (key, value, guard) => {
       const r = await this.call({ v: RPC_VERSION, kind: 'settingWrite', key, value, guard });
       return r.ok && r.kind === 'settingWrite' ? { ok: true, id: r.id } : { ok: false, message: r.ok ? 'No write result.' : r.message };
@@ -99,7 +99,6 @@ export class UpdateController {
       const prior = this.state.value.message;
       if (prior !== null && (prior.snapshot.epoch !== post.snapshot.epoch || post.snapshot.base === 'NOT_CONNECTED' || post.snapshot.overlays.includes('LOST'))) {
         this.patch({ changes: [], checklistBackup: null, checklistDownloaded: false });
-        this.#reread.drop();
       }
       if (!samePhase(prior, post)) this.patch({ error: null });
       this.patch({ message: post, bootloaderDisconnected: this.state.value.bootloaderDisconnected && !identified(post),
@@ -108,7 +107,7 @@ export class UpdateController {
       this.#backup.onSnapshot(post.snapshot);
       this.#applier.onSnapshot(post.snapshot);
       this.#readout.onSnapshot(post.snapshot);
-      this.#reread.onOverlays(post.snapshot.overlays);
+      this.#reread.onSnapshot(post.snapshot);
       this.#notifyHub();
       this.#changed();
     };
@@ -166,9 +165,7 @@ export class UpdateController {
   async applyRestore(): Promise<void> {
     const changes = this.state.value.changes;
     this.patch({ changes: [] });
-    this.#reread.drop();
-    const result = await this.#applier.apply(changes);
-    this.#reread.ended(result, this.state.value.message?.snapshot.overlays ?? []);
+    this.#reread.ended(await this.#applier.apply(changes));
   }
   async action(run: () => Promise<string | null>): Promise<void> {
     const before = this.state.value.message;

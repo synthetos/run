@@ -54,7 +54,8 @@ function setTemporaryZero(ctx: InterpreterContext, axes: ReadonlyMap<Axis, numbe
     ctx.notes.assumedShift(src);
   }
   if (axes.size > 0) ctx.frameTable.g92(src);
-  if (axes.size > 0 && [...axes.keys()].every((a) => ROTARY.has(a))) ctx.cuts.rotaryG92();
+  if (axes.size === 0) ctx.cuts.resume();
+  else if ([...axes.keys()].every((a) => ROTARY.has(a))) ctx.cuts.rotaryG92();
   else ctx.cuts.set('g92');
 }
 
@@ -62,7 +63,7 @@ function toggleZero(ctx: InterpreterContext, code: 'G92.1' | 'G92.2' | 'G92.3', 
   const active = code === 'G92.3';
   if (ctx.g92.active !== active && Object.values(ctx.g92.offsets).some(Boolean)) ctx.cuts.shifted(code, src);
   ctx.g92.active = active;
-  if (active) ctx.cuts.set('g92');
+  if (active) ctx.cuts.resume();
   else ctx.cuts.clear('g92');
 }
 

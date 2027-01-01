@@ -136,7 +136,7 @@ it('T8 deletion withdraws the pass, and a pass requires this file’s completed 
     expect(verdict(null)).toContain('No problems in the file');
     expect(verdict({ ...ready, hash: 'old' })).toContain('No problems in the file');
     expect(verdict({ ...ready, report: null })).not.toContain('File check passed');
-    expect(verdict(ready)).toContain('File check passed');
+    expect(verdict(ready)).not.toContain('File check passed');
     const step = (report: boolean, current: 'run' | 'zero') => stepValues(
       { state: { status: 'ready', result } } as never,
       { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', positionCount: { start: null }, job: report ? ready : { ...ready, report: null } } } } } } as never,

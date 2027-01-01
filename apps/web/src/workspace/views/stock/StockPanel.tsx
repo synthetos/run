@@ -9,7 +9,7 @@ import { pastEdgesText } from '../../placeMargins.ts';
 import { placementCut } from '../placementCut.ts';
 import { MoreRow, moreOpen } from '../run/MoreRow.tsx';
 import { RowInput } from '../fields/RowInput.tsx';
-import { StockPlan, cutBox } from './StockPlan.tsx';
+import { StockPlan } from './StockPlan.tsx';
 
 interface Props {
   job: Job;
@@ -59,7 +59,6 @@ export function StockPanel(props: Props) {
   const stock = job.setup.stock;
   const compact = advanced || moreOpen('stock');
   const plan = { job, compact, stated, placement, save: setStock };
-  const cut = cutBox(plan);
   const same = stated && stock.shape !== 'round' && stated.width === stock.width &&
     stated.depth === stock.depth && stated.thickness === stock.thickness;
   const warning = placement.margins && pastEdgesText(placement.margins);
@@ -69,7 +68,6 @@ export function StockPanel(props: Props) {
       : <><strong>Different from file</strong> · {'The file says ' + stated.width + ' × ' + stated.depth + ' × ' + stated.thickness + ' mm.'}</>}</small>}
     <p class="warn-text" data-setup="past-edge" role="status">{warning}</p>
     {props.material}
-    {!compact && cut && <div class="stock-row"><span>Cut</span><span class="mono stock-cut">{cut.label} mm</span></div>}
     <FixtureLine {...props}/>
     {advanced ? bedDetails(props) : <MoreRow step="stock" label="shape, place on the bed" changed={Number(stock.shape !== 'block')}>
       {bedDetails(props)}

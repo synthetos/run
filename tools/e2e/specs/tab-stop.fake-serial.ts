@@ -330,13 +330,55 @@ test('a contended live link stops even when the lock holder is LOST and takes ov
   await expect(other.locator('[data-safety=W29]')).toHaveCount(0);
 });
 
-test('an observer retires both requests quietly on confirmed idle with all outputs off', async ({ page }) => {
-  await connectedTab(page);
+/** A second tab beside the controlling one, which has seen that the machine rests. */
+async function besideRest(page: Page): Promise<{ worker: Worker; tab: Page }> {
+  const worker = await connectedTab(page);
   const tab = await page.context().newPage();
   await tab.goto('/');
   await expect(tab.locator('[data-observer="controlled"]')).toBeVisible();
   await expect.poll(async () => (await heldLocks(tab, 'synthetos_rest:')).length).toBe(1);
+  // The other tab looks every 250 ms.
+  await tab.waitForTimeout(1000);
+  return { worker, tab };
+}
+
+for (const [how, leave] of [
+  ['the tab is closed', (page: Page) => page.close()],
+  ['Disconnect is pressed', async (_page: Page, worker: Worker) => { expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: true }); }],
+] as const) {
+  test(`an observer retires both requests quietly on confirmed idle with all outputs off: ${how}`, async ({ page }) => {
+    const { worker, tab } = await besideRest(page);
+    await leave(page, worker);
+    await expect(tab.getByText(STOP_TEXT.noController, { exact: true })).toBeVisible();
+    await expect(tab.locator('[data-safety="W29"], [data-action="pause-request"], [data-action="stop-job-request"]')).toHaveCount(0);
+  });
+}
+
+// Chrome closes a real port some milliseconds before the worker ends. The simulated port has to be pulled for that.
+for (const closing of [true, false]) {
+  test(`the port goes ${closing ? 'because the tab closes: the other one stays calm' : 'before the tab closes: W29'}`, async ({ page }) => {
+    const { worker, tab } = await besideRest(page);
+    if (closing) await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
+    await page.waitForTimeout(50);
+    await worker.evaluate(() => {
+      const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { disconnect(): void } }[] } }).__RUN_FAKE_SERIAL__;
+      registry.ports[0]!.endpoint.disconnect();
+    });
+    await expect.poll(() => request(worker, { v: 3, kind: 'status' })).toMatchObject({ status: { session: { overlays: expect.arrayContaining(['LOST']) } } });
+    await page.close();
+    const calm = tab.getByText(STOP_TEXT.noController, { exact: true });
+    const danger = tab.locator('[data-safety="W29"]');
+    await expect(closing ? calm : danger).toBeVisible();
+    await expect(closing ? danger : calm).toHaveCount(0);
+  });
+}
+
+test('a tab closed during a move leaves W29 in the other one',async ({ page }) => {
+  const { worker, tab } = await besideRest(page);
+  expect(await motion(worker, { op: 'jog', axes: { x: 1 }, distanceMm: 50, feed: 300 })).toMatchObject({ ok: true });
+  // A Disconnect is refused meanwhile.
+  expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: false });
   await page.close();
-  await expect(tab.getByText(STOP_TEXT.noController, { exact: true })).toBeVisible();
-  await expect(tab.locator('[data-safety="W29"], [data-action="pause-request"], [data-action="stop-job-request"]')).toHaveCount(0);
+  await expect(tab.locator('[data-safety="W29"]')).toBeVisible();
+  await expect(tab.getByText(STOP_TEXT.noController, { exact: true })).toHaveCount(0);
 });

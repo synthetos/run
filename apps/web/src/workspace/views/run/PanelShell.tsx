@@ -40,8 +40,27 @@ export function PanelShell({ active, fileOpen, children, tool, above, runFooter,
   const help = HELP[step];
   const panel = useRef<HTMLDivElement>(null);
   const footerNavigation = useRef(false);
+  // Reserve the taller of the last ready card and its receipt for the
+  // handoff back to Start. Never reserve space for a different file.
+  const readyHeight = useRef(0);
+  const againHeight = useRef(0);
+  useLayoutEffect(() => {
+    const card = panel.current?.parentElement;
+    if (!card) return;
+    if (!fileOpen) readyHeight.current = againHeight.current = 0;
+    const height = card.querySelector('[data-action="run-again"]') ? readyHeight.current : againHeight.current;
+    card.style.setProperty('--again-height', height + 'px');
+  });
   // Footer navigation moves focus to the new panel.
   const trackNavigation = (event: Event) => {
+    const card = panel.current?.parentElement;
+    if (card && event.target instanceof Element) {
+      if (event.target.closest('[data-action="start-job"]')) {
+        readyHeight.current = card.getBoundingClientRect().height;
+        againHeight.current = 0;
+      }
+      if (event.target.closest('[data-action="run-again"]')) againHeight.current = card.getBoundingClientRect().height;
+    }
     footerNavigation.current = event.target instanceof Element &&
       event.target.closest('[data-action="job-step-back"], [data-action="job-step-next"]') !== null;
   };
