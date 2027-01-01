@@ -122,11 +122,11 @@ function canRetryHome(view: LiveView | null): boolean {
   return hv.enabled && hv.configured.length > 0;
 }
 
-function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, body: string, note: string | null) {
+function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, body: string | null, note: string | null) {
   const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
   const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
   const status = h('div', null,
-    h('p', null, body),
+    body === null ? null : h('p', null, body),
     reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
   );
   return { reading, status };

@@ -47,6 +47,9 @@ export const w6ReloadBody = (): string => 'Run closed while connected to this bo
 export const w6ReloadVerify = (): string => 'Position is right';
 export const w6ReloadLater = (): string => 'Not sure';
 
+/** W6 when no answer trusts the position: the title in place of either question. */
+export const w6NotVerified = (): string => 'Position not verified';
+
 /** W6 after a job that was cut off (amendment 2026-12-30): the title in place of the question. */
 export function w6CutJobQuestion(): string {
   return 'The last job was cut off.';
