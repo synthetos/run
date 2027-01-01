@@ -353,6 +353,8 @@ export interface DialectJobGcode {
   readonly toolOffsetEndsWithProgram: boolean;
   /** Stored returns move all axes unless a build with named-axis support is known. */
   readonly storedReturn: 'all' | { readonly namedFrom: number };
+  /** Codes that skip the move of their line: axis words beside one do nothing. */
+  readonly dropsAxisWords: readonly string[];
   /**
    * G and M codes a job may contain, in canonical form: the letter, the
    * integer without leading zeros and, for a sub-code, the decimal without
