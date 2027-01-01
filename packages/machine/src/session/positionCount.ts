@@ -21,6 +21,7 @@ import { homeRecordKey } from './homedAxes.ts';
 import type { LiveState, OpenZeros, PositionCount, RunningTime, ZeroRecord } from './liveState.ts';
 import type { JogAxis } from './jogFeed.ts';
 import { ZERO_AXES, afterHand, afterHoming, cleared, marked, opened } from './openZeros.ts';
+import { shiftedWith, underG92 } from './shiftedZeros.ts';
 import type { FaultCause, SessionState } from './types.ts';
 
 interface CountTx {
@@ -53,8 +54,8 @@ const looked = ({ up, at }: PositionCount): RunningTime | undefined => (up === u
 
 /** What the browser keeps for this board. */
 export function zeroRecord(count: PositionCount): ZeroRecord {
-  const { zeros, switchZeros, frame, seen } = count;
-  return { zeros, switchZeros, frame, look: seen ?? looked(count) };
+  const { zeros, switchZeros, shifted, frame, seen } = count;
+  return { zeros, switchZeros, ...(shifted ? { shifted } : {}), frame, look: seen ?? looked(count) };
 }
 
 /**
@@ -81,7 +82,7 @@ function recall(s: SessionState, key: string): PositionCount {
   }
   const check = own ? own.check : s.overlays.includes('UNKNOWN') ? 'pending' : undefined;
   const frame = (own?.frame ?? []).filter((axis) => record === undefined || record.frame.includes(axis));
-  return { ...own, ...here, check, zeros, frame, seen: record?.look };
+  return { ...own, ...here, shifted: (record ?? own)?.shifted, check, zeros, frame, seen: record?.look };
 }
 
 /** The connection ends. The board was on until its last line, also through a long job without heartbeats. */
@@ -234,11 +235,22 @@ export function jumpedToZero(t: CountTx): boolean {
   return false;
 }
 
+/** A zero was sent while the board may have a G92. Until it is read back, which one is not known; the read may never come. */
+export function zeroSentUnderG92(t: CountTx, { system, axes }: { readonly system: number; readonly axes: readonly string[] }): void {
+  patch(t, { shifted: shiftedWith(t.s.positionCount.shifted ?? {}, system, axes, { x: null, y: null, z: null }) });
+}
+
 /** A work zero was set on these axes of `system` and read back. */
 export function workZeroSet(t: CountTx, { system, axes }: { readonly system: number; readonly axes: readonly string[] }): void {
-  const { zeros, frame, switchZeros } = t.s.positionCount;
-  const onSwitch = frame.filter((axis) => axes.includes(axis));
-  patch(t, { zeros: cleared(zeros, system, axes), switchZeros: marked(cleared(switchZeros, system, axes), system, onSwitch) });
+  const { zeros, frame, switchZeros, shifted } = t.s.positionCount;
+  const shift = underG92(t.s, axes);
+  // After a restart its G92 is gone: homing does not bring back a zero that was set under one.
+  const onSwitch = frame.filter((axis) => axes.includes(axis) && shift[axis] === undefined);
+  const kept = shiftedWith(shifted ?? {}, system, axes, shift);
+  patch(t, {
+    zeros: cleared(zeros, system, axes), switchZeros: marked(cleared(switchZeros, system, axes), system, onSwitch),
+    shifted: Object.keys(kept).length > 0 ? kept : undefined,
+  });
 }
 
 /** These axes were homed by their switches. That brings back a zero that was set while they were homed, and no other. */

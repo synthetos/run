@@ -65,7 +65,8 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
 function endRefused(t: MotionTx, ctx: MotionCtx, text: string, at: number): void {
   t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
   t.cancel('motion');
-  changeNotice(t, 'refused', text, at);
+  // Nobody pressed the G92.1 after a stopped job: "G92 on" stays shown, and that is enough.
+  if (!ctx.afterStop) changeNotice(t, 'refused', text, at);
   if (ctx.op === 'home') readBack(t, ['hom', 'home']);
   // The zero was refused, but the G92 before it is gone (clearFirst.ts).
   if (ctx.clearFirst === 'done') readBack(t, ['g92', 'ofs', 'pos']);

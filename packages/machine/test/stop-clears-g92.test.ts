@@ -111,6 +111,8 @@ it('a refused G92.1 leaves a good stop, and the G92 is still shown', async () =>
   (h.device as TinyGEdgeNextModel).injectRefusal(/^G92\.1/, 106, 1);
   await press(h);
   expectGoodStop(h);
+  // Nobody pressed it, so nothing is said of it.
+  expect(h.session.state.notices.change).toBeUndefined();
   expect(g92(h)).not.toMatchObject(NONE);
 });
 
@@ -219,6 +221,9 @@ it.each<[string, Parameters<typeof clearsAfterStop>[0], boolean]>([
   ['none on the board, none in the file', { overlays: [], values: read(0), job: job('stopped') }, false],
   ['one on the board', { overlays: [], values: read(1), job: job('stopped') }, true],
   ['one in the file', { overlays: [], values: read(0), job: job('stopped', 'G92 X1') }, true],
+  ['one in the file, in small letters', { overlays: [], values: read(0), job: job('stopped', 'g92 x0.5') }, true],
+  ['one in the file, with a space', { overlays: [], values: read(0), job: job('stopped', 'G 92 X0.5') }, true],
+  ['one in the file, with a zero', { overlays: [], values: read(0), job: job('stopped', 'G092 X0.5') }, true],
   ['not read', { overlays: [], values: {}, job: job('stopped') }, true],
   ['the read was refused', { overlays: [], values: read(0, 100), job: job('stopped') }, true],
   ['the job had failed before', { overlays: [], values: read(1), job: job('failed') }, false],

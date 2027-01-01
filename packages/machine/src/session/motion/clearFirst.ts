@@ -5,10 +5,12 @@
  * would then move by it. A job that runs to its M30 leaves no G92. A stopped one would, and the next file would be cut
  * shifted by it.
  *
- * Not at a tool change or a program stop: there the file's own G92 counts (toolZero.ts).
+ * Not at a tool change or a program stop: there the file's own G92 counts (toolZero.ts). A zero set there is open once
+ * that G92 goes (zeroUnderG92.ts).
  *
  * Pure.
  */
+import { namesG92 } from '@synthetos/safety';
 import { reportedOffsets } from '@synthetos/schema';
 import type { ChangeKind, JobState, ReadValue, SessionState } from '../types.ts';
 
@@ -25,8 +27,12 @@ export function clearsFirst(s: Pick<SessionState, 'base' | 'values' | 'offsetsDu
  * before the job (read at Start) or one of the file.
  */
 export function clearsAfterStop({ overlays, values, job }: Pick<SessionState, 'overlays' | 'values'> & { readonly job: Pick<JobState, 'phase' | 'lines'> | null }): boolean {
-  if (job?.phase !== 'stopped' || overlays.length > 0) return false;
-  return temporary(values['g92']) !== false || job.lines.some(({ body }) => body.includes('G92'));
+  return job?.phase === 'stopped' && overlays.length === 0 && mayHaveG92(values['g92'], job);
+}
+
+/** The board may have a G92: its own, by this read, or one of the file, wherever in the file it stands. */
+export function mayHaveG92(read: ReadValue | undefined, job: Pick<JobState, 'lines'>): boolean {
+  return temporary(read) !== false || job.lines.some(({ body }) => namesG92(body));
 }
 
 /** Whether a G92 is in force in this read; undefined when it does not say. */

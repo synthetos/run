@@ -18,7 +18,7 @@ export interface PositionReads {
   readonly restReads?: { readonly mpo: ReadValue; readonly pos?: ReadValue };
 }
 
-export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; /** Nothing of the press was written. It goes with the next press. */ readonly unsent?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
+export type ChangeNotice = { readonly workZero?: { readonly x:number; readonly y:number; readonly z:number }; readonly unverified?: true; /** Nothing of the press was written. It goes with the next press. */ readonly unsent?: true; /** A zero that was read back: the page is told no more of it once it is open again (zeroUnderG92.ts). */ readonly zeroed?: ChangeReceipt['zeroed']; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
 
 /** Why a read is in flight. */
 /** `liveness`: the watchdog's proof-of-life GET where ENQ is not available (SAFETY §4.2). */
