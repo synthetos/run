@@ -1,7 +1,8 @@
 /**
  * The board was silent and answers again. It may have restarted in between, with its start-up line lost (RS-7): its
  * count then began again at 0, and no later line says so. So its running time is read once, before anything starts:
- * a press waits for it like for the connection's own reads (connectionReads.ts), and a stop never does.
+ * a press waits for it like for the connection's own reads (connectionReads.ts), and a stop never does. What a refused
+ * read means is in restartedInSilence (positionCount.ts).
  *
  * Pure functions over the reducer's transition.
  */
@@ -27,7 +28,7 @@ export function silenceEnded(t: SilenceTx): void {
 /** After each line of the board: the read that is still due is asked for, also when a stop dropped it or its answer was lost. */
 export function lookAgain(t: SilenceTx): void {
   const { positionCount, queue, writing, expected, overlays } = t.s;
-  if (positionCount.look !== true || overlays.includes('FAULT')) return;
+  if (positionCount.look === undefined ||overlays.includes('FAULT')) return;
   const asked = queue.some(isLook) || (writing !== null && isLook(writing)) || expected.some((e) => !e.late && isLook(e));
   if (!asked) t.set({ queue: [...queue, { token: 'rt', purpose: 'liveness', line: RT_PROBE_LINE }] });
 }

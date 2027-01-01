@@ -77,7 +77,7 @@ function stillAnswering(t: JobLayerTx): boolean {
 
 /** What the board and its zeros say against going on now. */
 function boardRefusal(t: JobLayerTx, j: JobState, held: boolean): Decision | null {
-  if (owesAnswer(t.s, held) || stillAnswering(t) || t.s.positionCount.look === true) return deny('The controller is still answering.', 'Wait a moment.');
+  if (owesAnswer(t.s, held) || stillAnswering(t) || t.s.positionCount.look !== undefined) return deny('The controller is still answering.', 'Wait a moment.');
   const zero = startBlock(t.s, j.report);
   return zero === null ? null : deny(zero.text, 'Use Stop job to end the job.');
 }

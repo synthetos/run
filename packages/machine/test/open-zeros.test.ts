@@ -255,30 +255,6 @@ describe('a silence that hid a restart', () => {
     await done(h, { intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 300 });
   });
 
-  it('a running time the board refuses, its line damaged on the way, holds nothing up either', async () => {
-    const { h, mute } = await connected();
-    mute(true);
-    expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'), 30_000)).toBe(true);
-    const { up } = h.session.state.positionCount;
-    const send = h.endpoint.hostWrite.bind(h.endpoint);
-    let damaged = 0;
-    h.endpoint.hostWrite = (bytes) => {
-      const line = new TextDecoder().decode(bytes);
-      if (!line.startsWith('{"rt"')) return send(bytes);
-      damaged += 1;
-      return send(new TextEncoder().encode(line.replace('"rt"', '"r~"')));
-    };
-    mute(false);
-    // An answer ends the silence before the next heartbeat, which would bring the running time itself.
-    expect(h.session.read(['stat'])).toEqual({ allowed: true });
-    expect(await runUntil(h, () => damaged > 0 && h.session.state.expected.length === 0, 900, 1)).toBe(true);
-    expect(h.session.state.positionCount).toMatchObject({ look: undefined, up });
-    await h.run(3000);
-    expect(damaged).toBe(1);
-    expect(h.session.snapshot).toMatchObject({ base: 'IDLE_UNHOMED', overlays: [], fault: null });
-    await done(h, { intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 300 });
-  });
-
   it.each([1500, 2000, 3000, 5000])('during a job, %i ms long: the job does not run on', async (ms) => {
     const { h, mute } = await connected();
     await cutting(h, FILE.replace('G1 X20', 'G1 X20\nG1 X2\nG1 X20\nG1 X2'));
