@@ -120,6 +120,9 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
     // Coolant pause is independent of spph and must never be inferred from spindle pause.
     coolantPauseOnHold: 'probe',
     lineInSr: true, // default sr list starts with `line` (@cite EN settings/settings_default.h:84)
+    // N99 (450.07-450.09 cycle_feedhold.c `cm_get_combined_state`; test board 450.08, 2027-01-01). 450.05 and 450.06 have
+    // it as well, but are below the supported builds and were not tried.
+    dwellReportedFrom: 450.07,
     footerRevs: [2, 3], // rev 2 at rxm=0, rev 3 at rxm=1, the default (@cite EN json_parser.c:961-965; settings/settings_default.h:74)
     footerChecksum: 'absent',
   },
