@@ -2,8 +2,8 @@
 import { useState } from 'preact/hooks';
 import { INCHES_BLOCKED } from '../../../settings/pending.ts';
 import { numberInput } from '../../numberField.ts';
-import { drives,travelPerTurn } from './drives.ts';
-import { screwTravel } from './scaling.ts';
+import { drives } from './drives.ts';
+import { beltTravel, screwTravel } from './scaling.ts';
 import type { Editor } from './editor.ts';
 import { TurnPicture } from './TurnPicture.tsx';
 import type { Axis } from './types.ts';
@@ -16,10 +16,10 @@ export function CustomDrive({editor,token,axis}:{editor:Editor;token:string;axis
   const [teeth,setTeeth]=useState<number>();
   const disabled=!editor.editable(token);
   const perTurn=(n:number)=>screwTravel(n,inches);
-  const selected=teeth && teeth*pitch===travel ? teeth : drives.teeth.find(t=>t*pitch===travel);
+  const selected=teeth && beltTravel(teeth,pitch)===travel ? teeth : drives.teeth.find(t=>beltTravel(t,pitch)===travel);
   const belt=!inches && selected!==undefined;
   const change=(count:number,spacing:number)=>{
-    const value=travelPerTurn({kind:'belt',teeth:count,pitch:spacing});
+    const value=beltTravel(count,spacing);
     if(value===null || !editor.change({[token]:value}))return false;
     setTeeth(count);
     setPitch(spacing);

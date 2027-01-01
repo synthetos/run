@@ -4,9 +4,19 @@ import {connect,useMesh} from './boardSetup.ts';
 
 test.skip(!process.env['SETUP_PREVIEW'], 'Separate Setup preview build');
 
+async function wholeNumbers(page:Page) {
+  const fields=page.locator('.bs-entry input, .bs-custom input, .bs-divisor input');
+  const clipped=await fields.evaluateAll(nodes=>nodes.flatMap(node=>{
+    const input=node as HTMLInputElement;
+    return input.scrollWidth>input.clientWidth || input.scrollLeft!==0 ?
+      [{value:input.value,width:input.clientWidth,needed:input.scrollWidth}] : [];
+  }));
+  expect(clipped).toEqual([]);
+}
+
 async function pictures(page:Page,name:string) {
   const dir=process.env['RUN_VIEW_SHOTS'];
-  if(!dir)return;
+
   for(const [width,height] of [[1280,800],[1280,700],[390,844]] as const) {
     await page.setViewportSize({width,height});
     await page.mouse.move(0,0);
@@ -19,7 +29,19 @@ async function pictures(page:Page,name:string) {
       await page.emulateMedia({colorScheme});
       await page.evaluate(()=>document.fonts.ready);
       await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
-      await page.screenshot({path:dir+'/'+name+'-'+width+'x'+height+'-'+colorScheme+'.png'});
+      await wholeNumbers(page);
+      if(name==='long-belt' || name==='pitch-inch') {
+        const foot=await page.locator('.bs-foot').boundingBox();
+        for(const input of await page.locator('.bs-entry input,.bs-custom input').all()) {
+          const box=await input.boundingBox();
+          expect(box!.y+box!.height).toBeLessThanOrEqual(foot!.y);
+          expect(await input.evaluate(el=>{
+            const r=el.getBoundingClientRect();
+            return document.elementFromPoint(r.left+r.width/2,r.top+2)===el;
+          })).toBe(true);
+        }
+      }
+      if(dir)await page.screenshot({path:dir+'/'+name+'-'+width+'x'+height+'-'+colorScheme+'.png'});
     }
   }
 }
@@ -83,4 +105,17 @@ test('inch travel',async({page})=>{
   await expect(page.locator('.bs-custom')).toContainText('per inch');
   await expect(page.locator('.bs-custom button').first()).toBeDisabled();
   await pictures(page,'pitch-inch');
+});
+
+test('long motor values are readable while typing and after leaving the field',async({page})=>{
+  await useMesh(page);
+  await connect(page,{eeprom:{__layout:10003,'1tr':8}});
+  await page.locator('.bs-room [data-place=motor1]').click();
+  const pitch=page.getByLabel('Belt pitch');
+  await pitch.fill('6.1728');
+  await wholeNumbers(page);
+  await pitch.blur();
+  await page.locator('.bs-panel').getByRole('button',{name:'20',exact:true}).click();
+  await expect(page.getByLabel('Travel for one turn')).toHaveValue('123.456');
+  await pictures(page,'long-belt');
 });

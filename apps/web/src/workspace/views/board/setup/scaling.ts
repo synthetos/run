@@ -1,3 +1,4 @@
+import { travelPerTurn } from './drives.ts';
 import { stepsPerUnit } from '../../../boardFacts.ts';
 import type { Axis, Motor, Values, SetupBoard, Driver } from './types.ts';
 
@@ -80,4 +81,15 @@ export function motorTravel(board:SetupBoard, source:Values, readUnit:number|nul
     if(typeof n==='number')display[key]=Number((inches?n/25.4:n*25.4).toFixed(6));
   }
   return display;
+}
+
+// Multiply the typed decimal as whole pitch units so 20 × 6.1728 gives
+// exactly the same draft value as typing 123.456 in the travel field.
+export function beltTravel(teeth:number, pitch:number) {
+  const raw=travelPerTurn({kind:'belt',teeth,pitch});
+  if (raw===null || String(pitch).includes('e')) return raw;
+  const scale=10 ** (String(pitch).split('.')[1]?.length ?? 0);
+  const units=Math.round(pitch*scale);
+  const total=units*teeth;
+  return Number.isSafeInteger(total) && units/scale===pitch ? total/scale : raw;
 }

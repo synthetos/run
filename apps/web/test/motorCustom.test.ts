@@ -3,7 +3,7 @@ import {boardView} from './boardViews.ts';
 import {clearDraft,stepsPerUnit} from '../src/workspace/boardFacts.ts';
 import {setupFor} from '../src/workspace/views/board/setup/editor.ts';
 import {describeChange} from '../src/workspace/views/board/setup/words.ts';
-import {rememberOutside, motorTravel, customMotors, axisLimit, externalSteps, speedLimit, screwTravel} from '../src/workspace/views/board/setup/scaling.ts';
+import {beltTravel, rememberOutside, motorTravel, customMotors, axisLimit, externalSteps, speedLimit, screwTravel} from '../src/workspace/views/board/setup/scaling.ts';
 import {travelPerTurn} from '../src/workspace/views/board/setup/drives.ts';
 
 const settings={'1ma':0,'1sa':1.8,'1mi':8,'1tr':1.25,'1pm':2,xam:1,xvm:800};
@@ -98,4 +98,11 @@ it('names the encoded angle even if only the microstep setting will be written',
  const draft={'1mi':8};
  rememberOutside(draft,'1sa',{physical:1.8,divisor:16,previousMicro:4,epoch:1});
  expect(describeChange(editor(),read,draft,'1mi')?.to).toBe('1/8 · 0.9°');
+});
+
+it('stages the same decimal from belt teeth and direct travel entry',()=>{
+ expect(beltTravel(20,6.1728)).toBe(123.456);
+ expect(beltTravel(36,2.01234)).toBe(72.44424);
+ expect(beltTravel(16.5,2)).toBeNull();
+ expect(beltTravel(20,0)).toBeNull();
 });
