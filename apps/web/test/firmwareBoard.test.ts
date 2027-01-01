@@ -112,6 +112,9 @@ it('offers Cancel only while the worker permits it before the first write', asyn
   expect(card({})).toContain('data-action="flash-cancel"');
   expect(card({ canCancel: false })).not.toContain('flash-cancel');
   expect(card({ wrote: true })).not.toContain('flash-cancel');
+  expect(card({ wrote: true })).not.toContain("Writing has started.");
+  expect(card({ wrote: true })).not.toContain("Nothing is written yet.");
+  expect(card({ phase: "write", wrote:true })).toContain("Writing has started.");
   expect(card({ cancelling: true })).toContain('Stopping');
   expect(card({ phase: 'write' })).not.toContain('flash-cancel');
   expect(card({ phase: 'verify' })).toContain('page 40 of 385');

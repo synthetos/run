@@ -47,3 +47,17 @@ it('distinguishes custom firmware and broken records', async () => {
   const mismatch = await inspectImage(toIntelHex(bytesOf('sim-custom-450.90.hex'), X192A3), 'bad', 450.07);
   expect(refusal(mismatch.imageKind)).toBe("This copy changed after it was saved, so it can't be put back.");
 });
+
+it('describes a unique program prefix without trusting or modifying the rest of flash', async () => {
+  const { programMatch } = await import('../src/firmware/backupImage.ts');
+  const bytes = Uint8Array.of(1,2,3,255,4,5,255);
+  const before = bytes.slice();
+  const a = { fb:450.08, end:3, digest:await sha256Hex(bytes.slice(0,3)) };
+  const b = { fb:450.07, end:2, digest:await sha256Hex(bytes.slice(0,2)) };
+  expect(await programMatch(bytes,[a])).toEqual({fb:450.08, extra:2});
+  expect(await programMatch(bytes,[a,b])).toBeUndefined();
+  expect(await programMatch(bytes,[{...a,digest:'none'}])).toBeUndefined();
+  expect(bytes).toEqual(before);
+  bytes.fill(255,3);
+  expect(await programMatch(bytes,[a])).toBeUndefined();
+});
