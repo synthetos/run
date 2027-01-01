@@ -11,6 +11,7 @@ interface Props {
   drawing:BoardPicture;
   selected:string|null;
   select(ref:string|null):void;
+  onReady():void;
   fallback(reason:'unavailable'|'loadFailed'):void;
 }
 
@@ -23,7 +24,7 @@ function fit(canvas:HTMLCanvasElement) {
   return {width,height};
 }
 
-export function Board3D({drawing,selected,select,fallback}: Props) {
+export function Board3D({drawing,selected,select,fallback,onReady}: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [view,move] = useState(startView);
   const [hover,point] = useState<string|null>(null);
@@ -61,7 +62,7 @@ export function Board3D({drawing,selected,select,fallback}: Props) {
       if (signal.aborted) return;
       scene.current = renderer(gl,drawing,mesh);
       setReady(true);
-      el.focus({preventScroll:true});
+      onReady();
     }).catch(fail);
     return ()=>{
       request.abort();
@@ -71,15 +72,15 @@ export function Board3D({drawing,selected,select,fallback}: Props) {
       release();
     };
   },[drawing]);
+  useEffect(()=>{ if (ready) canvas.current?.focus({preventScroll:true}); },[ready]);
   useEffect(()=>{ if (ready && view.width && view.height) scene.current?.draw(view); },[ready,view]);
   const pin = pins.find(p=>p.ref===(hover ?? selected));
   const [x,y] = pin ? project(view,pin.at) : [0,0];
-  return <div class="bp-face bp-space">
+  return <div class="bp-face bp-space" data-ready={ready}>
     <canvas ref={canvas} tabIndex={0}
       onPointerMove={e=>point(e.buttons ? null : pick(view,pins,[e.offsetX,e.offsetY]))}
       onPointerLeave={()=>point(null)} onPointerDown={()=>point(null)}
       onKeyDown={()=>point(null)} onWheel={()=>point(null)} aria-label={drawing.label+' in 3D. Arrow keys turn it.'}/>
-    {!ready && <span role="status">Loading the 3D board…</span>}
     {ready && pin && <svg aria-hidden="true">
       {pins.filter(p=>p.group===pin.group).map(p=>{
         const [cx,cy] = project(view,p.at);
