@@ -144,7 +144,8 @@ describe('what this browser kept per board', () => {
   it('a new page: the open zeros are still open', async () => {
     const before = await setAfterRestart();
     await setZero(before, ['x']);
-    const kept = zeroRecord(before.session.state.positionCount);
+    // Without the last look: this is another simulated board, with a running time of its own (zeroTabs.test.ts has one).
+    const kept = { ...zeroRecord(before.session.state.positionCount), look: undefined };
     const { h } = await connected({ zeroRecords: new Map([[ID, kept]]) });
     expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
     await load(h, FILE);
@@ -153,15 +154,47 @@ describe('what this browser kept per board', () => {
     expect(press(h)).toEqual({ allowed: true });
   });
 
-  it('another board has its own, and what this page saw itself goes before the record', async () => {
-    const other = await connected({ zeroRecords: new Map([['ANOTHER', { zeros: open('restart'), switchZeros: {} }]]) });
+  it('another board has its own, and the record as read at each Connect goes before what this page remembers', async () => {
+    const closed = { zeros: {}, switchZeros: {}, frame: [] };
+    const other = await connected({ zeroRecords: new Map([['ANOTHER', { ...closed, zeros: open('restart') }]]) });
     expect(count(other.h).zeros).toEqual({});
-    const records = new Map([[ID, { zeros: open('restart'), switchZeros: {} }]]);
-    const { h } = await connected({ zeroRecords: records });
+    const { h } = await connected({ zeroRecords: new Map([[ID, { ...closed, zeros: open('restart') }]]) });
     await setZero(h);
+    const own = zeroRecord(h.session.state.positionCount);
     await h.session.disconnect();
-    await again(h, { zeroRecords: records });
+    await again(h, { zeroRecords: new Map([[ID, own]]) });
     expect(count(h).zeros).toEqual(open('restart', undefined, [2, 3, 4, 5, 6]));
+    await h.session.disconnect();
+    await again(h, { zeroRecords: new Map([[ID, { ...own, zeros: open('restart') }]]) });
+    expect(count(h).zeros).toEqual(open('restart'));
+  });
+
+  it('the record counts once per connection: a fault and its check bring back no zero that was set since', async () => {
+    const { h } = await connected({ zeroRecords: new Map([[ID, { zeros: {}, switchZeros: {}, frame: [] }]]) });
+    await cutting(h);
+    await restarted(h);
+    expect(count(h).zeros).toEqual(open('restart'));
+  });
+});
+
+describe('Set position as the answer to the position question', () => {
+  it('opens the zeros after a lost cable, also when the board is known to have stayed on', async () => {
+    const { h } = await connected();
+    await h.run(30_000);
+    await setZero(h);
+    await pulled(h);
+    expect(h.session.snapshot).toMatchObject({ overlays: ['UNKNOWN'], positionCount: { trusted: true, zeros: {} } });
+    await setPosition(h);
+    await load(h, FILE);
+    expect(count(h).zeros).toEqual(open('doubt'));
+    expect(press(h)).toMatchObject(refusal('The position was in doubt. Set X, Y and Z zero again.'));
+  });
+
+  it('opens none when nothing was asked', async () => {
+    const { h } = await connected();
+    await setZero(h);
+    await setPosition(h);
+    expect(count(h).zeros).toEqual({});
   });
 });
 
@@ -251,6 +284,15 @@ describe('after a firmware update', () => {
     expect(h.session.request(VERIFY)).toMatchObject(REFUSED);
     await setPosition(h);
     expect(count(h)).toMatchObject({ trusted: true, zeros: open('restart') });
+  });
+
+  it('homing can still bring back what the record says was set on a switch', async () => {
+    const { h } = await connected();
+    await h.session.disconnect();
+    h.device.receive(RESET, false);
+    await h.run(3000);
+    await again(h, { unknown: 'update', zeroRecords: new Map([[ID, { zeros: {}, switchZeros: { 1: { x: true } }, frame: ['x'] }]]) });
+    expect(h.session.state.positionCount).toMatchObject({ zeros: open('restart'), switchZeros: { 1: { x: true } }, frame: [] });
   });
 
   it('the check before the restore lets settings be written and nothing move', async () => {

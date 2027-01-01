@@ -91,7 +91,7 @@ export class MachineWorkerCore {
   readonly #coordinates = coordinates();
   readonly #homes = new HomeRecords();
   readonly #jobs = new JobRecords();
-  readonly #zeros = new ZeroRecords();
+  readonly #zeros: ZeroRecords;
   readonly #start: JobStart;
   readonly #source: TransportSource;
   readonly #clock: SessionClock;
@@ -134,7 +134,8 @@ export class MachineWorkerCore {
     this.#release = release;
     this.#approval = approval;
     this.#clock = clock;
-    this.#start = new JobStart(this.#jobs, clock);
+    this.#zeros = new ZeroRecords(undefined, clock);
+    this.#start =new JobStart(this.#jobs, clock);
     this.#platform = platform;
     // The connect-time report configuration can persist settings without a page request.
     const canConfigure = () => !this.#observer && release.reports === true;

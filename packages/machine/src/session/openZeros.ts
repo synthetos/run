@@ -5,7 +5,7 @@
  *
  * Pure.
  */
-import type { ByZero, OpenZeros, ZeroAxis } from './liveState.ts';
+import type { ByZero, OpenZeros, ZeroAxis, ZeroRecord } from './liveState.ts';
 
 export const ZERO_AXES: readonly ZeroAxis[] = Object.freeze(['x', 'y', 'z']);
 /** G54 to G59. */
@@ -48,4 +48,14 @@ export function afterHoming(zeros: OpenZeros, switchZeros: ByZero<true>, axes: r
 /** What stays set against the switches once `axes` were set by hand: an open zero does, homing can still bring it back. */
 export function afterHand(switchZeros: ByZero<true>, zeros: OpenZeros, axes: readonly string[]): ByZero<true> {
   return mapped(switchZeros, (now, axis, system) => (axes.includes(axis) && zeros[system]?.[axis] === undefined ? undefined : now));
+}
+
+/** What one page could not write, with what the store holds: a zero open in either is open, and the later look counts. */
+export function mergedRecords(own: ZeroRecord, stored: ZeroRecord): ZeroRecord {
+  return {
+    zeros: mapped(stored.zeros, (now, axis, system) => (now === 'restart' ? now : own.zeros[system]?.[axis] ?? now)),
+    switchZeros: mapped(stored.switchZeros, (now, axis, system) => now && own.switchZeros[system]?.[axis]),
+    frame: stored.frame.filter((axis) => own.frame.includes(axis)),
+    look: own.look && !(stored.look && stored.look.at > own.look.at) ? own.look : stored.look,
+  };
 }
