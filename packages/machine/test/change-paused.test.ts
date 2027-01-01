@@ -172,12 +172,13 @@ async function offDuringReads(name: Change, stop: Stop | undefined, wait: number
   return { m5: Number(out.find((w) => w.endsWith(' M5'))?.split(' ')[0]), h };
 }
 
-describe.each(changes.filter((c) => c !== 'Set position'))('Spindle off while %s is read back', (name) => {
+describe.each(changes)('Spindle off while %s is read back', (name) => {
   it.each([undefined, ...stops])('M5 waits for the line in flight only, and the change is still read back (stop before: %s)', async (stop) => {
     for (const wait of [1, 8, 15]) {
       const { m5, h } = await offDuringReads(name, stop, wait);
       expect(m5, `${wait} ms`).toBeLessThanOrEqual(12);
-      expect(change(h)).toMatchObject({ kind: 'done' });
+      // No read tells a position set by hand from the one before.
+      expect(change(h)).toMatchObject(name === 'Set position' && stop !== undefined ? UNPROVEN : { kind: 'done' });
       await expectTrue(h);
     }
   });

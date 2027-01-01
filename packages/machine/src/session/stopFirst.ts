@@ -14,8 +14,10 @@ import type { PendingRead, SessionState } from './types.ts';
 /** `probeZ` without a line is a read of the probe's settings. */
 const LATER: ReadonlySet<PendingRead['purpose']> = new Set(['request', 'jobPrep', 'seed', 'probeZ', 'report']);
 
+/** The last read of a position set by hand may wait like the others: the board stands, and it answers when it comes. */
 function canWait(q: PendingRead): boolean {
-  return LATER.has(q.purpose) && [q.line, q.then, q.jogTravel].every((mark) => mark === undefined);
+  const step = q.then === 'positionSet' ? undefined : q.then;
+  return LATER.has(q.purpose) && [q.line, step, q.jogTravel].every((mark) => mark === undefined);
 }
 
 /** Where what can wait begins, at the end of the queue. */
