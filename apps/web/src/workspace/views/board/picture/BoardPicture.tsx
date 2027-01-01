@@ -4,6 +4,20 @@ import type { SettingValue } from '@synthetos/schema';
 import { AXIS_NAMES, type PinInfo } from '../../../boardFacts.ts';
 import type { BoardPicture as Drawing, Box, Connector, Terminal } from './types.ts';
 
+type Viewer = typeof import('./Board3D.tsx').Board3D;
+
+function LoadViewer(props: Parameters<Viewer>[0]) {
+  const [Viewer,setViewer] = useState<Viewer | null>(null);
+  useEffect(()=>{
+    let active = true;
+    void import('./Board3D.tsx').then(module=>{
+      if (active) setViewer(()=>module.Board3D);
+    },()=>{if (active) props.fallback('loadFailed');});
+    return ()=>{active=false;};
+  },[]);
+  return Viewer ? <Viewer {...props}/> : <span role="status">Loading the 3D board…</span>;
+}
+
 interface Props {
   drawing: Drawing;
   pins: readonly PinInfo[];
@@ -27,7 +41,7 @@ export function tipPlace(drawing: Drawing, ref: string) {
 function useNarrow() {
   const [narrow,set] = useState(false);
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 760px)');
+    const query = window.matchMedia('(max-width: 1000px)');
     const sync = () => set(query.matches);
     sync();
     query.addEventListener('change',sync);
@@ -79,7 +93,14 @@ function tip(node: SVGElement, pin: Terminal, detail: string): Tip {
   return {name:pin.name, detail, x:center.x-box.left, y:(above ? hit.top-6 : hit.bottom+6)-box.top, above};
 }
 
+const fallbackMessage = {
+  top: '', '3d': '',
+  unavailable: "The 3D board can't be shown in this browser.",
+  loadFailed: "The 3D board didn't load.",
+};
+
 export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
+  const [mode,setMode] = useState<'top'|'3d'|'unavailable'|'loadFailed'>('top');
   const [failed,setFailed] = useState(false);
   const [hint,show] = useState<Tip | null>(null);
   const mask = useId();
@@ -104,7 +125,13 @@ export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
       <circle cx={p.x} cy={p.y} r={18} />
     </g>;
   }
-  return <div class={'bp-face'+(close?' bp-near':'')} data-picture={failed?'fallback':'render'}>
+  return <>
+    {!close || mode==='3d' ? <button type="button" class="small bp-turn" onClick={() => {
+      show(null);
+      setMode(mode==='3d'?'top':'3d');
+    }}>{mode==='3d'?'From above':'Turn in 3D'}</button> : null}
+    {fallbackMessage[mode] && <span class="bp-unavailable" role="status">{fallbackMessage[mode]}</span>}
+    {mode==='3d' ? <LoadViewer drawing={drawing} selected={selected} select={choose} fallback={setMode}/> : <div class={'bp-face'+(close?' bp-near':'')} data-picture={failed?'fallback':'render'}>
     <svg viewBox={view.join(' ')} role="group" aria-label={drawing.label}>
       {failed ? <rect {...rect(drawing.outline)} class="bp-outline" /> :
         <image href={drawing.image} width={drawing.width} height={drawing.height} onError={() => setFailed(true)} />}
@@ -125,6 +152,11 @@ export function BoardPicture({drawing,pins,settings,selected,onSelect}: Props) {
     {hint && <div class="bp-tip" role="tooltip" style={{left:'clamp(105px,'+hint.x+'px,100% - 105px)',top:hint.y+'px',transform:'translate(-50%,'+(hint.above?'-100%':'0')+')'}}>
       <strong>{hint.name}</strong> {hint.detail}
     </div>}
-    {close && <button type="button" class="small bp-whole" onClick={() => choose(null)}>Whole board</button>}
-  </div>;
+    {close && <button type="button" class="small bp-whole" onClick={e => {
+      const pin = e.currentTarget.parentElement?.querySelector<SVGElement>('[aria-pressed="true"]');
+      choose(null);
+      if (e.detail === 0) requestAnimationFrame(() => pin?.focus());
+    }}>Whole board</button>}
+  </div>}
+  </>;
 }
