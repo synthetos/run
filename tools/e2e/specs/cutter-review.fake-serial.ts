@@ -19,7 +19,10 @@ test('Library changes recalculate T8 clearance without reopening the file', asyn
   await page.locator('[data-action=save-tool]').click();
   await nav('job');
   await step('check');
-  await expect(summary).toContainText('3.2 mm past');
+  await expect(summary).not.toContainText('3.2 mm past');
+  await expect(page.locator('[data-job-step=zero]')).toContainText('Cut past the edge');
+  await step('zero');
+  await expect(page.locator('[data-job-panel=zero]')).toContainText('3.2 mm past');
   await nav('library');
   await page.locator('#library-tab-tools').click();
   await page.locator('[data-tool-row="8"] .row-link').click();
@@ -49,9 +52,12 @@ test('a missing cutter cannot hide a centre path outside the stock', async ({ pa
   await page.locator('[data-job-step=check]').click();
   const summary = page.locator('[data-preview=summary]');
   await expect(summary).toContainText('T8 is not in the Library');
-  await expect(summary).toContainText('mm past');
+  await expect(summary).not.toContainText('mm past');
   await expect(summary).not.toContainText('To spare');
-  await summary.getByText('Go to Zero').click();
+  const zero = page.locator('[data-job-step=zero]');
+  await expect(zero).toContainText('Cut past the edge');
+  await zero.click();
+  await expect(page.locator('[data-job-panel=zero]')).toContainText('mm past');
   await page.locator('[data-job-step=run]').click();
   await page.locator('.job-work-panel').getByRole('button', { name: 'Library', exact: true }).click();
   await expect(page.locator('#library-tab-tools')).toHaveAttribute('aria-selected', 'true');

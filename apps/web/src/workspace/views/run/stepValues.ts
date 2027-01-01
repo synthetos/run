@@ -30,22 +30,22 @@ interface Indicator {
   state: Exclude<StepState, 'current'>;
 }
 
-function check(result: PreviewResult | null, job: Job | null, passed: boolean, checked: boolean): Indicator {
+function check(result: PreviewResult | null, job: Job | null, checked: boolean): Indicator {
   if (result?.summary.blocked) return { value: 'Blocked', state: 'blocked' };
   const missing = result && missingCutter(result);
   if (missing) return { value: missing.label, state: 'needs' };
-  if (result && (result.summary.counts.warn > 0 || stockWarning(job) !== null)) return { value: 'Review findings', state: 'needs' };
+  if (result && result.summary.counts.warn > 0) return { value: 'Review findings', state: 'needs' };
   if (sourceProblem(job)) return { value: 'Review the safety verdict', state: 'needs' };
   if (!result) return { value: 'Review the safety verdict', state: 'todo' };
-  return { value: checked ? 'File checked' : 'File read', state: checked && passed ? 'done' : 'todo' };
+  return { value: checked ? 'File checked' : 'File read', state: checked ? 'done' : 'todo' };
 }
 
-function checkStep(ui: JobUi, result: PreviewResult | null, job: Job | null, current: JobStep): Indicator {
+function checkStep(ui: JobUi, result: PreviewResult | null, job: Job | null): Indicator {
   if (ui.job && ui.job.hash === result?.hash) {
     if (ui.job.phase === 'blocked' || ui.job.report?.blocked) return { value: 'Blocked', state: 'blocked' };
     if (ui.job.phase === 'loading' && !result.summary.blocked) return { value: 'Checking…', state: 'todo' };
   }
-  return check(result, job, current === 'run', result !== null && reviewed(ui.job, result.hash));
+  return check(result, job, result !== null && reviewed(ui.job, result.hash));
 }
 
 /** What is new in "Job running · stopping at the next stop point": the strip already says the first part. */
@@ -81,11 +81,12 @@ function zeroState(job: Job | null, result: PreviewResult | null, name: string |
 }
 
 function preparation(job: Job | null, result: PreviewResult | null, name: string | null, board: JobUi['snapshot']): Record<'file' | 'stock' | 'zero', Indicator> {
+  const zero = job && result && stockWarning(job) ? 'Cut past the edge' : job && placement(job);
   const stock = job !== null && (stockPassed(job) || statedStock(job, result));
   return {
     file: { value: name ?? 'None open', state: result ? 'done' : 'todo' },
     stock: { value: job ? stockSize(job) : 'Define stock', state: stock ? 'done' : 'todo' },
-    zero: { value: job ? placement(job) : 'Choose datum', state: zeroState(job, result, name, board) },
+    zero: { value: zero ?? 'Choose datum', state: zeroState(job, result, name, board) },
   };
 }
 
@@ -97,13 +98,14 @@ export function stepValues(parts: PreviewParts, model: WorkspaceModel | null, cu
   const finished = ui.job?.phase === 'done' && result !== null && result.hash === ui.job.hash;
   const values = {
     ...preparation(job, result, parts.state.fileName, ui.snapshot),
-    check: checkStep(ui, result, job, current),
+    check: checkStep(ui, result, job),
     run: execution(ui, current, finished),
   };
   const steps = JOB_STEPS.map(item => {
     const { state, value } = values[item.id];
-    const complete = finished || (ui.active && item.id !== 'run');
-    const selected = current === item.id && state !== 'needs' && state !== 'blocked';
+    const finding = state === 'needs' || state === 'blocked';
+    const complete = (finished || (ui.active && item.id !== 'run')) && !finding;
+    const selected = current === item.id && !finding;
     const mark: StepState = complete ? 'done' : selected ? 'current' : state;
     return { ...item, value, state: mark };
   });
