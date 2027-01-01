@@ -1,3 +1,4 @@
+import { stockWarning } from '../views/placementCut.ts';
 import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
 import { boardZeroCheck } from '../boardZeroCheck.ts';
@@ -248,6 +249,7 @@ function checklist(session: Session, facts: Facts) {
     wait,
     fileName: state.fileName,
     check: fileCheck(session, facts),
+    stockWarning: state.status === 'ready' ? stockWarning(plannedJob(activeJob.value)) : null,
     ...position(session, facts),
     zeroAgain: zeroAgain(ui, session.result)?.text ?? null,
     canHome,
