@@ -7,7 +7,7 @@
  * for a file with two systems.
  */
 import type { MotionAxis } from '../machine-worker/rpc.ts';
-import { activeCode, systemToSelect } from './cutZero.ts';
+import { activeCode, cutZero, notZeroedHere, systemToSelect } from './cutZero.ts';
 import { currentFile } from './fileBridge.ts';
 import type { JobUi } from './jobUi.ts';
 import { jobStep } from './jobWorkflow.ts';
@@ -38,8 +38,29 @@ function systemOf(s: JobUi['snapshot'], { systems }: ZeroBlock): string | null {
   return active === null || codes.includes(active) ? null : codes[0] ?? null;
 }
 
+/** The systems of the open file by name when it cuts in more than one, else none. */
+export function severalSystems(s: JobUi['snapshot']): readonly string[] {
+  const { systems } = cutZero(s, currentFile.value?.preview?.cutSystems);
+  return systems.length > 1 ? systems : [];
+}
+
+/**
+ * A file with more than one system: the next one to zero, once the board's own is zeroed here. Only an offer: a zero
+ * set there earlier stays as good, so no button goes off for it. Not for a file that leaves its first system to the
+ * board: with the other one selected, that part would be cut there too.
+ */
+export function systemOffered(s: JobUi['snapshot']): string | null {
+  const cuts = currentFile.value?.preview?.cutSystems;
+  if (jobStep.value !== 'zero' || s === null || atToolChange(s) || openZeros(s) !== null) return null;
+  if (cuts === undefined || cuts.systems.length < 2 || cuts.systems.includes('board')) return null;
+  const active = activeCode(s);
+  const open = notZeroedHere(s, cuts);
+  return active === null || open.includes(active) ? null : open[0] ?? null;
+}
+
 /** In the Zero step a zero, or the system for it, is the next press. */
-export const zeroComesNext = (s: JobUi['snapshot'], block: ZeroBlock | null): boolean => block !== null || systemBeforeZero(s) !== null;
+export const zeroComesNext = (s: JobUi['snapshot'], block: ZeroBlock | null): boolean =>
+  block !== null || systemBeforeZero(s) !== null || systemOffered(s) !== null;
 
 /** Why Set zero on `axes` is not offered now, or null. */
 export function zeroWaits(s: JobUi['snapshot'], axes: readonly MotionAxis[]): string | null {

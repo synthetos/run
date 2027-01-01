@@ -125,7 +125,7 @@ function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRe
     { class: 'job-stop tool-change', 'data-job': 'tool-change', 'aria-label': 'Tool change' },
     h('h2', null, 'Put in ', h('span', { 'data-job':'tool-next' }, toolName(tc.tool,true)), '.'),
     h('p', { class: 'motion-warning', 'data-safety': 'W37', role: 'alert' }, ...signalText(w37())),
-    compact ? null : h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined, zeroOff: tc.zero?.refusal ?? null }),
+    compact ? null : h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined, zeroOff: tc.zero?.refusal ?? null, zeroed: tc.zeroed === true }),
     compact ? null : h(
       'dl',
       { class: 'job-facts' },

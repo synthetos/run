@@ -172,12 +172,18 @@ export function systemToSelect(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_O
 }
 
 /**
- * X, Y and Z were all zeroed in the system the file cuts in, on this connection (the session's `workZeros`: read back,
- * and dropped with a reset, a homing or a set position), and the board still has those offsets.
+ * The systems the file cuts in where X, Y and Z were not all zeroed on this connection (the session's `workZeros`: read
+ * back, and dropped with a reset, a homing or a set position), or the board no longer has those offsets.
  */
-export function zeroedHere(s: JobUi['snapshot'], cuts?: CutSystems): boolean {
-  const { systems, zero, known } = cutZero(s, cuts);
-  const [system] = systems;
-  if (!known || zero === null || system === undefined || systems.length > 1) return false;
-  return same(zeroed(s as Snapshot, system), zero);
+export function notZeroedHere(s: JobUi['snapshot'], cuts?: CutSystems): readonly string[] {
+  return cutZero(s, cuts).each.filter(({ system, zero }) => zero === null || !same(zeroed(s as Snapshot, system), zero)).map(({ system }) => system);
+}
+
+/**
+ * X, Y and Z were zeroed here in every system the file cuts in. Also for a file that moves its zero itself (G92): it
+ * was set all the same. Not when the file takes away an offset the board has: then it cuts from another zero.
+ */
+export function zeroedHere(s: JobUi['snapshot'], cuts: CutSystems = BOARDS_OWN): boolean {
+  if (s === null || agrees(s) !== true || !(keepsZero(s, cuts) || cuts.moves === true)) return false;
+  return cutZero(s, cuts).systems.length > 0 && notZeroedHere(s, cuts).length === 0;
 }

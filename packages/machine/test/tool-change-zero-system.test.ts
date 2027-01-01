@@ -117,10 +117,15 @@ describe('what the page is told', () => {
   it('the position in the system the zero goes to, before and after the zero', async () => {
     const h = await atChange(file(...CUT('G54')));
     const zero = () => h.session.snapshot.job?.toolChange?.zero;
+    const done = () => h.session.snapshot.job?.toolChange?.zeroed;
+    expect(done()).toBeUndefined();
     expect(h.session.state.live.pos.z).toBeCloseTo(15, 3); // in G55
     expect(zero()).toMatchObject({ system: 'G54', work: { x: 0, y: 0, z: 5 }, offset: { z: -10 }, refusal: null });
     h.session.request({ intent: 'setWorkZero', axes: ['z'] });
+    // Sent is not done: only the read-back is.
+    expect(done()).toBeUndefined();
     await h.run(3000);
+    expect(done()).toBe(true);
     expect(h.session.state.notices.change?.kind).toBe('done');
     // The total offset read back is the active system's: not the point that was zeroed.
     expect(h.session.state.notices.change?.workZero).toBeUndefined();

@@ -81,6 +81,8 @@
 .tool-steps { display:grid; gap:8px; padding-left:22px; margin:12px 0; font-size:14px; }
 .tool-steps li { list-style: decimal; }
 .tool-steps li::marker { color:var(--muted); font-weight:600; }
+.tool-steps li[data-done="true"] { color:var(--muted); }
+.tool-steps li svg { display:inline-block; margin-left:6px; vertical-align:-3px; color:var(--ok); }
 .job-work-panel .tool-change .job-controls { display:flex; gap:8px; justify-content:space-between; align-items:center; }
 .job-work-panel .tool-change .job-controls .primary { margin-left:auto; min-height:40px; min-width:128px; }
 .job-work-panel .tool-safety { margin-top:8px; }

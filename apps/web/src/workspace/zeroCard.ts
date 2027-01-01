@@ -1,0 +1,31 @@
+/** What the Zero card asks for besides the jog, and where it must not ask for a press this page does not offer. */
+import type { ControlBlock } from './controlBlock.ts';
+import type { JobUi } from './jobUi.ts';
+import { severalSystems, systemBeforeZero, systemOffered } from './zeroSystem.ts';
+
+export interface ZeroAsk {
+  /** The system to select before the next zero, as the button under Position says it. */
+  readonly select: string | null;
+  /** The file's systems when it cuts in more than one. */
+  readonly systems: readonly string[];
+  /** `check`: the zero buttons come back with the position (Check… in Position). `elsewhere`: another tab has them. */
+  readonly press: 'here' | 'check' | 'elsewhere';
+}
+
+export const PRESS_HERE: ZeroAsk = { select: null, systems: [], press: 'here' };
+
+/** "The file cuts in G54 and G55. Each has its own zero.", or null for a file with one. */
+export function systemsText(systems: readonly string[]): string | null {
+  if (systems.length < 2) return null;
+  // `board`: the file's first part names no system, so it cuts in the one the board is in.
+  const names = systems.map((system) => (system === 'board' ? "the board's system" : system));
+  return `The file cuts in ${names.slice(0, -1).join(', ')} and ${names.at(-1) as string}. Each has its own zero.`;
+}
+
+export function zeroAsk(s: JobUi['snapshot'], block: ControlBlock | null): ZeroAsk {
+  return {
+    select: systemBeforeZero(s) ?? systemOffered(s),
+    systems: severalSystems(s),
+    press: block?.kind === 'observer' ? 'elsewhere' : block?.kind === 'unknown' ? 'check' : 'here',
+  };
+}

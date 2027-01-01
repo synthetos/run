@@ -47,7 +47,7 @@ export interface ReadyInput {
   readonly fileName: string | null;
   readonly check:
     | { readonly state: 'none' | 'checking' }
-    | { readonly state: 'blocked'; readonly recheck?: boolean; readonly line: number | null; readonly message: string; readonly more: number; /** Only a lower Z zero is missing (zeroTooHigh.ts). */ readonly lowerZero?: boolean }
+    | { readonly state: 'blocked'; readonly recheck?: boolean; readonly line: number | null; readonly message: string; readonly more: number; /** Only a lower Z zero is missing (zeroTooHigh.ts). */ readonly lowerZero?: boolean; /** A cut past travel in a file with several zeros: the system of that line. */ readonly system?: string | null }
     | { readonly state: 'done'; readonly lines: number; readonly toolChanges: number; readonly seconds: number | null };
   /** Plan versus board work zero: `match`, `differs` (C31), `unknown` (not read), or null before connecting. */
   readonly zero: { readonly comparison?: readonly string[]; /** How far from the plan, null without one (zeroNote.ts). */ readonly distance?: string | null; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean; /** X, Y and Z were zeroed here, in the system the file cuts in (cutZero.ts zeroedHere). */ readonly setHere?: boolean; /** The file has no single zero to compare. */ readonly several?: boolean } | null;
@@ -124,9 +124,15 @@ function fileItem(input: ReadyInput): ReadyItem {
     return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   }
   if (c.state === 'blocked' && c.lowerZero) return { id: 'file', label: 'File', mark: 'blocked', summary: zeroTooHighText(), actions: [GO_TO_ZERO], note: 'file-check' };
-  if (c.state === 'blocked') return { id: 'file', label: 'File', mark: 'blocked', summary: `${c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}: `}${findingReason(c.message)}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions: c.recheck ? [{ id: 'recheck', label: 'Check again' }] : [], note: 'file-check' };
+  if (c.state === 'blocked') return blockedItem(c);
   if (c.state !== 'done') return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
+}
+
+function blockedItem(c: Extract<ReadyInput['check'], { state: 'blocked' }>): ReadyItem {
+  const where = c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}${c.system ? ` (${c.system})` : ''}: `;
+  const actions = [...(c.recheck ? [{ id: 'recheck', label: 'Check again' } as const] : []), ...(c.system ? [GO_TO_ZERO] : [])];
+  return { id: 'file', label: 'File', mark: 'blocked', summary: `${where}${findingReason(c.message)}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions, note: 'file-check' };
 }
 
 /** `zeroRows`: what the list says of the zero. One Go to Zero is enough. */
@@ -154,7 +160,9 @@ function differsItem(z: NonNullable<ReadyInput['zero']>): ReadyItem {
   const action: ReadyItem['actions'][number] = z.hasPlan === false && z.several !== true
     ? { id: 'save-zero', label: "Use the board's zero" }
     : GO_TO_ZERO;
-  return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparable ? z.comparison ?? [] : [], summary: z.comparable ? z.distance ?? 'Not your plan’s.' :'Can’t compare.', actions: [action], note: 'zero' };
+  // Every zero of the file was set here: there is nothing left to do in the Zero step.
+  const done = !z.comparable && z.several === true && z.setHere === true;
+  return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparable ? z.comparison ?? [] : [], summary: z.comparable ? z.distance ?? 'Not your plan’s.' :'Can’t compare.', actions: done ? [] : [action], note: 'zero' };
 }
 
 function positionItem(input: ReadyInput): ReadyItem {

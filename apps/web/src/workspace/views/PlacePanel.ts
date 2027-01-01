@@ -12,6 +12,8 @@ import { POINT_NAMES } from '../placeFit.ts';
 import { axesText } from '../motion.ts';
 import { zeroTooHighText } from '../run/zeroTooHigh.ts';
 import type { ZeroBlock } from '../zeroAgain.ts';
+import { PRESS_HERE, systemsText, type ZeroAsk } from '../zeroCard.ts';
+import { selectFirstLabel } from '../zeroSystem.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
 
 type Edit = (change: (job: Job) => Job) => boolean | void;
@@ -54,11 +56,14 @@ function rowsText({ axes }: ZeroBlock) {
   return axes.length === 3 ? 'XYZ row' : axesText(axes) + (axes.length === 1 ? ' row' : ' rows');
 }
 
-/** What to do with the tool, naming the button in Position by its picture. */
-function jogLine(job: Job, rows = 'XYZ row') {
+/** What to do with the tool, naming the button in Position by its picture; or what comes before it. */
+function jogLine(job: Job, { press, select }: ZeroAsk, rows = 'XYZ row') {
+  // The Position panel says why: another tab has the machine.
+  if (press === 'elsewhere') return null;
+  if (press === 'check') return h('p', { class: 'zero-act', 'data-place': 'zero-check' }, 'Press Check… in Position first.');
   return h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
     h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })),
-    h('span', null, actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ` on the ${rows} in Position.`));
+    h('span', null, select && h('strong', { 'data-place': 'zero-select' }, `${selectFirstLabel(select)}. `), actLine(job), h('span', { class: 'zero-key', role: 'img', 'aria-label': 'Zero' }, Icon('zeroHere', 14)), ` on the ${rows} in Position.`));
 }
 
 /** Zero is on the board: here, while the tool still stands at it. */
@@ -70,11 +75,18 @@ function setLine(onMachine: boolean) {
 }
 
 /** The line that says what to do about zero, or that it is done. */
-function zeroLine(job: Job, onMachine: boolean, { tooHigh, again }: Pick<PlaceProps, 'tooHigh' | 'again'>) {
+function zeroLine(job: Job, onMachine: boolean, { tooHigh, again, ask = PRESS_HERE }: Pick<PlaceProps, 'tooHigh' | 'again' | 'ask'>) {
   // Every other line about the zero is about the one the board had before.
-  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), jogLine(job, rowsText(again))];
+  if (again) return [h('p', { key: 'why', class: 'zero-again', role: 'status', 'data-place': 'zero-again' }, again.text), jogLine(job, { ...ask, select: null }, rowsText(again))];
   if (tooHigh) return h('p', { class: 'zero-act', ...(onMachine ? { 'data-place': 'machine-zero' } : {}) }, zeroTooHighText());
-  return onMachine || zeroPress.value !== null ? setLine(onMachine) : jogLine(job);
+  // With a second system to zero, the first one's zero is not the end of it.
+  const set = ask.select === null && (onMachine || zeroPress.value !== null);
+  return [systemsLine(ask.systems), set ? setLine(onMachine) : jogLine(job, ask)];
+}
+
+function systemsLine(systems: readonly string[]) {
+  const text = systemsText(systems);
+  return text && h('p', { key: 'systems', class: 'fine', 'data-place': 'zero-systems' }, text);
 }
 
 function plannedIssue(job: Job, { onMachine, live, cut, zero }: ReturnType<typeof placementCut>, issue: ReturnType<typeof zeroProblem>) {
@@ -93,9 +105,10 @@ interface PlaceProps {
   readonly tooHigh?: boolean | undefined;
   /** Zeros to set again before this file can start (zeroAgain.ts). */
   readonly again?: ZeroBlock | null | undefined;
+  readonly ask?: ZeroAsk | undefined;
 }
 
-export function PlacePanel({ job, edit, advanced, travel, tooHigh, again }: PlaceProps): ComponentChild {
+export function PlacePanel({ job, edit, advanced, travel, tooHigh, again, ask }: PlaceProps): ComponentChild {
   const placement = placementCut(job);
   const { file, onMachine, zero, preview, margins } = placement;
   const guess = fileZeroOf(file);
@@ -113,7 +126,7 @@ export function PlacePanel({ job, edit, advanced, travel, tooHigh, again }: Plac
         pick: corner => edit(j => withDatum(j, { ...j.placement.datum, corner })) })),
     !margins && h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).'),
     !onMachine && heightToggle(job, edit),
-    zeroLine(job, onMachine, { tooHigh, again }),
+    zeroLine(job, onMachine, { tooHigh, again, ask }),
     !onMachine && setAxes(job),
     problem(issue, plannedIssue(job, placement, issue), edit),
     advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));
