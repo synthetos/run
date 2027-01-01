@@ -92,9 +92,10 @@ export class SessionExecutor extends SessionCommands {
     this.#clock = options.clock;
     this.transcript = new TranscriptReader(options.clock, () => this.#wire);
     this.#config = Object.freeze({
-      release: options.release ?? PHASE_1_RELEASE,
+      release: options.release ?? PHASE_1_RELEASE, phoneControl: options.phoneControl === true,
       manifest: options.manifest ?? NO_APPROVED_BUILDS,
       timings: Object.freeze({ ...DEFAULT_TIMINGS, ...options.timings }),
+      ...(options.liftBuilds === undefined ? {} : { liftBuilds: options.liftBuilds }),
     });
     this.#logLimit = options.logLimit ?? 2000;
     this.#wireOptions = options.transcriptMaxBytes === undefined ? {} : { maxBytes: options.transcriptMaxBytes };
@@ -304,7 +305,7 @@ export class SessionExecutor extends SessionCommands {
     link.wire = new EventLog(this.#clock.now(), this.#wireOptions);
     this.#wire = link.wire;
     void this.#read(link, guarded);
-    this.dispatch({ type: 'opened', epoch, info: guarded.info() });
+    this.dispatch({ type: 'opened', epoch, info: guarded.info(), checkAnswerOwed: link.inner?.checkAnswerOwed === true });
   }
 
   async #read(link: Link, guarded: GuardedTransport): Promise<void> {

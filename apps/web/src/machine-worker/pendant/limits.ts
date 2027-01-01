@@ -49,7 +49,7 @@ export function pendantReads(session:MachineSession){
   let epoch=-1,write=-1;
   let before:State['values']|undefined;
   let sample:Values|undefined;
-  let scheduled=false;
+  let scheduled=false,closed=false;
   function observe(){
     const s=session.state;
     const next=s.settingWrite?.id??0;
@@ -69,12 +69,12 @@ export function pendantReads(session:MachineSession){
     scheduled=true;
     queueMicrotask(()=>{
       scheduled=false;
-      if(!ready(session.state)) return;
+      if(closed || !ready(session.state)) return;
       before=session.state.values;
       if(!session.read(tokens).allowed) sample={};
     });
   }
-  session.subscribe(observe);
+  const stop=session.subscribe(observe);
   observe();
-  return {forAxes:(axes:readonly Axis[])=>holdLimits(sample??{},axes)};
+  return {close(){closed=true;stop();},forAxes:(axes:readonly Axis[])=>holdLimits(sample??{},axes)};
 }

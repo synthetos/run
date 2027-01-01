@@ -8,6 +8,7 @@ import { jobEvent, patchJob } from '../jobState.ts';
 import { receipt, resumeSteps } from './resumeCheck.ts';
 import { POLL_TOKENS, requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
+import { OVERRIDE_TOKENS, type OverrideState } from '../overrides/model.ts';
 import { lineGivenUp, settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
@@ -17,6 +18,8 @@ import { onJobMotionTimeout } from './outputs.ts';
 import { sendJobFlag } from './runtime.ts';
 import { ALLOWED, deny, job, jobsCapable, queue, writeRealtime } from './shared.ts';
 
+const OVERRIDE_READS: ReadonlySet<string> = new Set(OVERRIDE_TOKENS);
+
 /** Pause (`!`) during a job. Returns false when the job layer does not handle it (the caller sends `!` alone). */
 export function onJobPause(t: JobLayerTx, at: number): boolean {
   const j = t.s.job;
@@ -24,7 +27,7 @@ export function onJobPause(t: JobLayerTx, at: number): boolean {
   // Still preparing: the line mode is set to the end, then the job holds before its first line (lineMode.ts).
   if (j.phase === 'preparing' && j.pauseAt === null) {
     sendHold(t, at);
-    patchJob(t, { pauseAt: at });
+    patchJob(t, { pauseAt: at, toolIn: undefined });
     jobEvent(t, at, 'info', 'Pause: feedhold sent.');
     return true;
   }
@@ -40,20 +43,30 @@ function sendHold(t: JobLayerTx, at: number): void {
 
 export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): void {
   sendHold(t, at);
-  patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at,
+  patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at, toolIn: undefined,
     repeatOn: why === 'pause' ? owedMove(t.s, job(t.s)) : null });
   if (why === 'pause') jobEvent(t, at, 'info', 'Pause: feedhold sent.');
   requestPoll(t);
   t.arm('job', JOB_LIMITS.drainPollMs);
 }
 
+/** True while the board owes an answer that Resume must wait for: every one but job lines and, at a hold, a breakpoint or a program stop, the reads of the live-override values. */
+function owesAnswer(s: OverrideState, held: boolean): boolean {
+  const o = s.overrides;
+  // A change of the feed or the spindle can sit in the queue behind such a read: then nothing is passed over.
+  // At a breakpoint or a program stop the board is drained and at rest, whether it reports a hold or not.
+  const { phase } = job(s);
+  const stopped = held || phase === 'breakpoint' || phase === 'programStop';
+  const quiet = stopped && o !== undefined && o.pending === null && o.next === undefined;
+  const passed = (e: SessionState['expected'][number]): boolean => quiet && e.purpose === 'request' && OVERRIDE_READS.has(e.token);
+  return s.rxm.step !== null || s.expected.some((e) => !e.late && e.purpose !== 'job' && !passed(e));
+}
 /**
  * An answer is owed. That includes a G-code line that was given up: the job's next line would be taken for it, so the
  * polls that settle it are asked for, and a second press goes on.
  */
 function stillAnswering(t: JobLayerTx): boolean {
   const s = t.s;
-  if (s.rxm.step !== null || s.expected.some((e) => !e.late && e.purpose !== 'job')) return true;
   if (lineGivenUp(s) === undefined) return false;
   if (!s.queue.some((q) => q.purpose === 'poll')) t.set({ queue: [...s.queue, ...settlingPolls(s, POLL_TOKENS)] });
   return true;
@@ -65,8 +78,8 @@ export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { int
   const j = s.job;
   /* c8 ignore next -- the reducer calls this only for an active job */
   if (j === null) return deny('No job is paused.', 'Nothing to do.');
-  if (stillAnswering(t)) return deny('The controller is still answering.', 'Wait a moment.');
   const held = s.live.hold !== undefined && s.live.hold !== 0;
+  if (owesAnswer(s, held) || stillAnswering(t)) return deny('The controller is still answering.', 'Wait a moment.');
   switch (j.phase) {
     case 'paused':
     case 'programStop': {

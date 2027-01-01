@@ -24,7 +24,8 @@ test('Advanced shows the planner and cutting rows during a job, read only; Simpl
   await expect(block).toHaveCount(0);
   await page.locator('[data-action="ui-level-advanced"]').click();
 
-  await open(page, zigzag(80, [], ['T1 M6', 'M3 S12000']).replace('M30', 'M5\nM30'));
+  // T1 on its own line: Start cannot confirm that bit (C42), so Run stops at the M6.
+  await open(page, zigzag(80, [], ['T1', 'M6', 'M3 S12000']).replace('M30', 'M5\nM30'));
   await start(page);
   // The tool change (H74): Resume behind C34 sends the M6, and the board then reports T1 in its status reports.
   await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('toolChange');

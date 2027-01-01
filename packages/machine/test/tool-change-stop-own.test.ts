@@ -41,7 +41,7 @@ it.each(LINES)("the stop's own %s is %s: every closing line goes out, and the st
   const { h, lines } = await stopped(line, how, 1, 'before');
   expect(lines).toEqual(['M5', 'M9', 'G90']);
   const words = expect.stringContaining(MAY_BE_ON) as string;
-  expect(h.session.state.job).toMatchObject({ phase: 'stopped', message: words });
+  expect(h.session.state.job).toMatchObject({ phase: 'stopped', message: how === 'lost' ? 'The machine did not answer a command. Press Stop job, then acknowledge the fault.' : words });
   expect(h.session.state.notices).toMatchObject({ adviseEstop: true, motion: { kind: 'failed', text: words } });
 });
 

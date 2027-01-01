@@ -30,6 +30,7 @@ import { SETTING_LINE, settingRefusal, spindleGate } from './settingWrite.ts';
 import { probeKillWritable, probeLineWritable } from './probe/sync.ts';
 import { probeLineAllowed } from './probe/common.ts';
 import { ownModeLineRefusal } from './modeWrites.ts';
+import { liftStillOn } from './stopLift/sequence.ts';
 import { typedLineWritableIn, typedSendingIn } from './typedMove.ts';
 import { canClearHomeAlarm } from './homeAlarm.ts';
 import type { SessionState } from './types.ts';
@@ -282,6 +283,7 @@ function writeDenial(current: SessionState, release: Release, intent: WriteInten
   if (matrixIntent === 'probeZ' && intent === 'motion' && !probeLineAllowed(current)) return { kind: 'denied', reason: 'not written: the probe was stopped or has ended' };
   // H91: after Pause or Stop job, or once the typed move has ended, its line does not go out (held back, never a FAULT).
   if (matrixIntent === 'typedMove' && !typedSendingIn(current)) return { kind: 'denied', reason: 'not written: the typed move was stopped or has ended' };
+  if (matrixIntent === 'postStopLift' && !liftStillOn(current)) return { kind: 'denied', reason: 'not written: the lift was stopped or has ended' };
   const decision = allowed(matrixSnapshot(current), matrixIntent, release);
   if (!decision.allowed) return { kind: 'denied', reason: `not written: the allow-matrix denies ${matrixIntent} now (${decision.reason})` };
   return undefined;

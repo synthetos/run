@@ -1,5 +1,6 @@
 // Shared pairing dialog and chip copy.
 export const words={
+  firmware:'Moving from a phone needs TinyG 450.09 or later.',
   controlling:'A phone has control.',inControl:'In control',watch:'Watch',
   need:'No app yet?',install:'How to get Run Pendant',
   pair:'Pair a phone',phones:'Phones',another:'Pair another phone',remove:'Remove',

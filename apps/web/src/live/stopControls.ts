@@ -22,7 +22,7 @@ import { finishedCycle } from '../pendant/finishedCycle.ts';
 import { confirmedOff } from '../machine-worker/outputState.ts';
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
-import type { StopAction } from '../machine-worker/stopChannel.ts';
+import { machineLockName, type StopAction } from '../machine-worker/stopChannel.ts';
 import type { StopBarView } from '../shell/SafetyBar.tsx';
 import { NO_ROLE, type StopOutcome, type TabRole, type Timers } from './tabStop.ts';
 
@@ -69,12 +69,23 @@ function jobHeld(snapshot: SessionSnapshot | null): boolean {
 
 export interface StopControlsDeps {
   /** Broadcasts a stop request and resolves with each machine's outcome (TabStop.request). */
-  readonly broadcast: (action: StopAction) => Promise<StopOutcome>;
+  readonly broadcast: (action: StopAction, press?: string) => Promise<StopOutcome>;
+  /** The id of a new press of Stop job (machine-worker/stopPress.ts): every copy of it carries the same one. */
+  readonly newPress?: () => string;
   /** Sends the feedhold intent straight to this tab's worker (only called while this tab controls a machine). */
   readonly pauseOwnWorker: () => void;
   /** Sends the Stop job intent straight to this tab's worker (only while this tab controls a machine; Phase 1 answers with `!`). */
-  readonly stopJobOwnWorker?: () => void;
+  readonly stopJobOwnWorker?: (press?: string) => void;
   readonly timers: Timers;
+}
+
+/** The stop goes out whether or not its press can be named. */
+function pressOrNone(newPress: StopControlsDeps['newPress']): string | undefined {
+  try {
+    return newPress?.();
+  } catch {
+    return undefined;
+  }
 }
 
 function crossesHold(previous: SessionSnapshot | null, next: SessionSnapshot | null): boolean {
@@ -149,13 +160,16 @@ export class StopControls {
   /** The W2 button and Escape. */
   pause(): void {
     this.#homingAnswer = false;
-    const rest = !this.#observer && this.#controls && atRest(this.#snapshot);
-    const held = jobHeld(this.#snapshot);
-    this.#idleAtPress = rest && !held;
+    this.#idleAtPress = false;
     if (this.#controls) {
-      if (!this.#disconnected()) {
-        this.#holdWanted = !rest;
-        this.#setPausePhase(this.#idleAtPress ? 'idle' : this.#held() || (rest && held) ? 'none' : 'pausing');
+      const s = this.#snapshot;
+      if (!disconnected(s)) {
+        const idle = !this.#observer && atRest(s);
+        this.#idleAtPress = idle && !jobHeld(s) && s?.base !== 'STOPPING_JOB';
+        this.#holdWanted = !idle;
+        if (idle || this.#held()) this.#setPausePhase(this.#idleAtPress ? 'idle' : 'none');
+        // Retrying still sends ! but cannot postpone the original deadline or hide its warning.
+        else if (!awaitingHold(this.#pausePhase)) this.#setPausePhase('pausing');
       }
       try {
         this.#deps.pauseOwnWorker();
@@ -172,34 +186,38 @@ export class StopControls {
    * answers Stop job with `!` only (SAFETY §4.4 READ_ONLY row); the outcome line says so.
    */
   stopJob(): void {
-    this.#idleAtPress = false;
-    if (this.#pausePhase === 'idle') this.#setPausePhase('none');
+    const press = pressOrNone(this.#deps.newPress);
     if (this.#controls) {
       try {
-        this.#deps.stopJobOwnWorker?.();
+        this.#deps.stopJobOwnWorker?.(press);
       } catch {
         // The broadcast below still reaches this tab's worker.
       }
     }
-    this.request('stopJob');
+    this.request('stopJob', press);
   }
 
   /** A stop request to every machine worker (the observer's buttons, and step 2 of Pause). */
-  request(action: StopAction): void {
-    if (action !== 'pause') this.#idleAtPress = false;
+  request(action: StopAction, press?: string): void {
+    if (action !== 'pause' && this.#controls) this.#supersedePause();
     const n = ++this.#requests;
     const connection = this.#connection;
     const generation = this.#pauseGeneration;
-    const lost = this.#controls && this.#disconnected();
+    const lost = this.#controls && disconnected(this.#snapshot);
     this.#holdOnly = action !== 'pause' && this.#controls && this.#snapshot?.fullStop === false;
-    const sent = this.#deps.broadcast(action);
+    const sent = this.#deps.broadcast(action, press);
     this.#draw();
     void sent.then((outcome) => {
       if (n !== this.#requests) return; // A newer request owns the line.
       // Keep failure reports even when the requesting connection has gone away.
       if (outcome.kind === 'delivered' && (lost || connection !== this.#connection)) return;
-      if (action === 'pause' && outcome.kind === 'delivered' && generation !== this.#pauseGeneration) return;
-      this.#lostLink = outcome.kind === 'not-delivered' && this.#disconnected() && outcome.machines.every(m => m.declined && this.role.value.own.includes(m.machine));
+      if (action === 'pause' && outcome.kind !== 'no-machine' &&
+          (generation !== this.#pauseGeneration || this.#snapshot?.base === 'STOPPING_JOB')) {
+        const machines = remainingReceipts(this.role.value, this.#snapshot, outcome.machines);
+        if (!machines.length && outcome.kind === 'delivered') return;
+        outcome = { ...outcome, machines };
+      }
+      this.#lostLink = outcome.kind === 'not-delivered' && disconnected(this.#snapshot) && outcome.machines.every(m => m.declined && this.role.value.own.includes(m.machine));
       this.#show(outcome);
     });
   }
@@ -210,10 +228,6 @@ export class StopControls {
     this.liveState.value = live;
     if (!live) this.#retirePause();
     this.#draw();
-  }
-
-  #disconnected(): boolean {
-    return this.#snapshot?.base === 'NOT_CONNECTED' || this.#snapshot?.overlays.includes('LOST') === true;
   }
 
   #retirePause(): void {
@@ -227,40 +241,47 @@ export class StopControls {
   }
 
   #updateReceipts(snapshot: SessionSnapshot | null): void {
-    const job = snapshot?.job;
     if (this.#lostLink && boardRead(snapshot)) {
       this.#lostLink = false;
       this.#outcome = null;
     }
-    if (job && job.startedAt !== null && job.startedAt !== this.#snapshot?.job?.startedAt) {
-      this.#connection++;
+    const started = jobStarted(this.#snapshot, snapshot);
+    // The rest of the stop has followed by itself (SAFETY §4.4): its own receipt replaces "went out as Pause".
+    const followed = this.#holdOnly && stoppedSince(this.#snapshot, snapshot);
+    if (started) this.#connection++;
+    if (followed) this.#holdOnly = false;
+    if (started || followed) {
       if (this.#outcome?.kind === 'delivered') this.#outcome = null;
     }
-    if (crossesHold(this.#snapshot, snapshot)) {
-      this.#pauseGeneration++;
-      this.#idleAtPress = false;
-      if (this.#outcome?.action === 'pause' && this.#outcome.kind === 'delivered') this.#outcome = null;
-    }
+    if (crossesHold(this.#snapshot, snapshot) || crossesStop(this.#snapshot, snapshot)) this.#supersedePause();
+  }
+
+  // A local stop supersedes a successful local delivery, never an outstanding hold check or a failure.
+  #supersedePause(): void {
+    this.#pauseGeneration++;
+    this.#idleAtPress = false;
+    if (this.#pausePhase === 'idle') this.#setPausePhase('none');
+    const prior = this.#outcome;
+    if (prior?.action !== 'pause') return;
+    const machines = remainingReceipts(this.role.value, this.#snapshot, prior.machines);
+    this.#outcome = machines.length || prior.kind === 'not-delivered'
+      ? { kind: prior.kind, action: prior.action, machines } : null;
   }
 
   setSnapshot(snapshot: SessionSnapshot | null, observer = false): void {
     const wasHeld = this.#held();
     this.#observer = observer;
-    const changed = snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch);
-    if (changed && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
+    if (connectionChanged(this.#snapshot, snapshot) && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
     const response = homeAnswer(this.#snapshot, snapshot, this.#homingAnswer);
     this.#homingAnswer = response.answered;
     this.#updateReceipts(snapshot);
+    const stopping = crossesStop(this.#snapshot, snapshot);
     this.#snapshot = snapshot;
-    const over = holdOver(wasHeld, this.#held());
-    this.#holdWanted = this.#holdWanted && !over;
-    if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
-      if (this.#held() || response.ended) this.#setPausePhase('none');
-      else if (atRest(snapshot)) {
-        // Nothing was moving any more, so the feedhold had nothing to hold (TinyG ignores it at rest).
-        this.#holdWanted = false;
-        this.#setPausePhase(jobHeld(snapshot) ? 'none' : 'idle');
-      }
+    const rest = atRest(snapshot);
+    if (rest || holdOver(wasHeld, this.#held())) this.#holdWanted = false;
+    if (awaitingHold(this.#pausePhase)) {
+      if (this.#held() || response.ended || (rest && (stopping || jobHeld(snapshot)))) this.#setPausePhase('none');
+      else if (rest) this.#setPausePhase('idle');
     }
     this.#draw();
   }
@@ -268,7 +289,7 @@ export class StopControls {
   #held(): boolean {
     const s = this.#snapshot;
     const stopped = s?.job?.phase === 'programStop' && s.live.machineClass === 'programStop' && s.live.hold === 6 && s.live.vel === 0;
-    return this.#controls && !this.#disconnected() && (s?.live.machineClass === 'held' || stopped);
+    return this.#controls && !disconnected(s) && (s?.live.machineClass === 'held' || stopped);
   }
 
   #setPausePhase(phase: 'none' | 'pausing' | 'no-answer' | 'idle'): void {
@@ -326,11 +347,53 @@ export class StopControls {
       ...(held && confirmedOff(this.#snapshot) ? { outputsOff: true } : {}),
       band: held ? 'held' : phase === 'pausing' ? 'pausing' : phase === 'no-answer' ? 'pause-no-answer' : phase === 'idle' ? 'paused-idle' : null,
       outcome: this.#outcome,
+      ...onlyHolds(controls, this.#snapshot),
     });
   }
+}
+
+function disconnected(s: SessionSnapshot | null): boolean {
+  return s?.base === 'NOT_CONNECTED' || s?.overlays.includes('LOST') === true;
+}
+
+function awaitingHold(phase: string): boolean {
+  return phase === 'pausing' || phase === 'no-answer';
+}
+
+// The lock watcher can trail the first identified snapshot. Never guess that a peer's receipt is ours.
+function remainingReceipts<T extends { readonly machine: string; readonly delivered: boolean }>(
+  role: TabRole, s: SessionSnapshot | null, machines: readonly T[],
+): readonly T[] {
+  const id = s?.identity?.id;
+  const local = id ? machineLockName(id, '') : null;
+  return machines.filter(m => !m.delivered || (!role.own.includes(m.machine) && m.machine !== local));
+}
+
+function jobStarted(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
+  const job = now?.job;
+  return !!job && job.startedAt !== null && job.startedAt !== before?.job?.startedAt;
+}
+
+function crossesStop(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
+  return now?.base === 'STOPPING_JOB' || before?.base === 'STOPPING_JOB';
+}
+
+/** A Stop job sequence has just finished. */
+function stoppedSince(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
+  const receipt = now?.notices.motion;
+  return receipt?.kind === 'stopped' && receipt.at !== before?.notices.motion?.at;
+}
+
+/** Stop job would only pause this tab's board now (SAFETY §4.4): no line may promise the spindle off. */
+function onlyHolds(controls: boolean, snapshot: SessionSnapshot | null): { readonly onlyHolds?: true } {
+  return controls && snapshot?.fullStop === false ? { onlyHolds: true } : {};
 }
 
 // Another worker's lock can be visible before the local subscription starts.
 function observerStartup(previous: SessionSnapshot | null, next: SessionSnapshot | null, controls: boolean, role: TabRole): boolean {
   return !controls && role.observing && next?.base === 'NOT_CONNECTED' && (!previous || previous.base === 'NOT_CONNECTED');
+}
+
+function connectionChanged(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
+  return now === null || disconnected(now) || (before !== null && now.epoch !== before.epoch);
 }

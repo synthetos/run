@@ -48,7 +48,7 @@ export function withPositionValidity(before: SessionState, event: SessionEvent, 
   const { state, effects } = result;
   const reset = event.type === 'inbound' && event.epoch === state.epoch && event.event.kind === 'Banner';
   const started = startsMotion(before, state);
-  if (!started && !invalidatesPosition(before, state, effects, reset)) return result;
+  if (!started && !invalidatesPosition(before, state, effects, reset)) return verifiedPosition(result);
   const { xyzAt: _old, awaitingAxes: pending, ...sample } = state.live;
   // After an interruption even axes omitted from a jog cannot be assumed
   // unchanged. Retain an outstanding read, but never replay a timed-out GET.
@@ -67,4 +67,11 @@ function pendingAxes(state: SessionState) {
   // an unrelated axis that was already missing before the jog.
   if (!jog || typeof state.live.awaitingAxes === 'string' || state.live.xyzAt === undefined && state.live.awaitingAxes === undefined) return state.live.awaitingAxes === 'requested' ? 'requested' as const : 'read' as const;
   return (['x', 'y', 'z', 'a'] as const).filter(axis => jog.axes[axis] !== undefined);
+}
+
+function verifiedPosition(result: Transition): Transition {
+  const { state, effects } = result;
+  if (!state.live.positionWarning || state.live.xyzAt === undefined) return result;
+  const { positionWarning: _warning, ...live } = state.live;
+  return { state: Object.freeze({ ...state, live: Object.freeze(live) }), effects };
 }

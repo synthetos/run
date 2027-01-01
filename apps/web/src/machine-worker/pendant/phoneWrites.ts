@@ -42,6 +42,6 @@ export class PhoneWrites {
       if(active!==run) return false;
     }
     slot.next=performance.now()+100;
-    return this.#device.stopWritten(run===null?'feedhold':'stopJob');
+    return run===null?this.#device.stopWritten('feedhold'):this.#device.stopWritten('stopJob',{origin:'phone'});
   }
 }

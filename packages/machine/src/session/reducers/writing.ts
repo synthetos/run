@@ -39,15 +39,19 @@ export function answerTimeout(t: Tx, purpose: ReadPurpose, _deps: ReducerDeps): 
 
 // --- Writing ----------------------------------------------------------------
 
-/** One line at a time, except job lines in line mode (H76): those are paced by the free slots (job.ts). */
-function answerOwed(s: SessionState): boolean {
-  return s.expected.some((e) => !e.late && (e.purpose !== 'job' || s.footerRev !== 3));
+function canSend(s: SessionState, next: PendingRead): boolean {
+  // Only a second phone travel line may follow an unanswered one. Even in
+  // line mode, a control read could overtake travel and falsely free slots.
+  if (s.expected.some(e => !e.late && e.phonePieceAt !== undefined)) {
+    return next.phonePieceAt !== undefined && s.expected.length === 1;
+  }
+  return !s.expected.some(e => !e.late && (e.purpose !== 'job' || s.footerRev !== 3));
 }
 
 /** Writes the next queued read when nothing is in flight and the matrix allows a read now. */
 export function pump(t: Tx, deps: ReducerDeps): void {
   const { linkUp, matrixSnapshot, lineFor, enterFault, isDataEntry } = deps;
-  if (t.s.writing !== null || t.s.queue.length === 0 || !linkUp(t.s) || answerOwed(t.s)) return;
+  if (t.s.writing !== null || t.s.queue.length === 0 || !linkUp(t.s) || !canSend(t.s, t.s.queue[0] as PendingRead)) return;
   settleBefore(t, deps.features.POLL_TOKENS);
   const ahead = readAhead(t.s, t.s.queue[0] as PendingRead, isDataEntry);
   if (ahead !== undefined) t.set({ queue: [ahead, ...t.s.queue] });

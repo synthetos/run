@@ -5,7 +5,7 @@ import type { PageState } from './pairPage.ts';
 import {Dial,Phone,ScanPhone} from './PairMarks.tsx';
 import {device,lastUsed,words as w} from './pairWords.ts';
 
-type Props={owner?:string|null|undefined;available?:boolean;state:PageState;act:()=>void;retry?:()=>void;connected?:boolean};
+type Props={needsFirmware?:boolean;owner?:string|null|undefined;available?:boolean;state:PageState;act:()=>void;retry?:()=>void;connected?:boolean};
 export function PairPopover(props:Props){
   const {state}=props;
   const list=state.phase==='list';
@@ -74,7 +74,8 @@ function List({state,owner}:{owner:string|null|undefined;state:Extract<PageState
 function Body(props:Props){
   const {state,connected}=props;
   switch(state.phase){
-    case 'list':return <List state={state} owner={props.owner}/>;
+    case 'list':return <><List state={state} owner={props.owner}/>
+      {props.needsFirmware && <p role="status">{w.firmware}</p>}</>;
     case 'opening':case 'qr':case 'pairing':return <Scan {...props}/>;
     case 'digits':return null;
     case 'saved':return <Result ok title={w.paired(state.names.at(-1)!)} line={connected?w.connected:w.connect}/>;
