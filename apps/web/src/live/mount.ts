@@ -34,6 +34,7 @@ import { leaveFullscreen } from './fullscreen.ts';
 import { LiveEntry } from './liveEntry.ts';
 import { windowChooser } from './portChooser.ts';
 import { LiveReadout } from './readout.ts';
+import { RereadOnceHeard } from './rereadOnceHeard.ts';
 import { SettingsBackup } from './backup.ts';
 import { SettingsApplier } from './settingsApply.ts';
 import { clearDraft, setDraft } from '../workspace/boardFacts.ts';
@@ -131,7 +132,7 @@ function createReadout(worker: Worker | null, read: Read, store: DeviceSafetySto
   });
 }
 
-type ApplierParts = Pick<LiveContext, 'worker' | 'read' | 'backup' | 'readout' | 'store' | 'state' | 'publish'>;
+type ApplierParts = Pick<LiveContext, 'worker' | 'read' | 'backup' | 'reread' | 'store' | 'state' | 'publish'>;
 
 /** Settings writes (SAFETY §4.6, amendment 2026-11-02): backup first, then one write at a time through the worker. */
 function createApplier(ctx: ApplierParts): SettingsApplier {
@@ -153,7 +154,7 @@ function createApplier(ctx: ApplierParts): SettingsApplier {
       if ((next.kind === 'done' || next.kind === 'failed') && next.revert !== null) {
         // Verified changes are on the board now: drop them from the pending tray, and read the settings again.
         if (next.mode === 'apply') clearDraft(next.steps.filter((x) => x.status === 'verified').map((x) => x.key));
-        if (next.steps.some((x) => x.status !== 'pending' && x.status !== 'notRun')) ctx.readout.reread(next.steps);
+        ctx.reread.ended(next);
       }
       ctx.publish();
     },
@@ -171,7 +172,7 @@ function openFirmwareHub(ctx: LiveContext): Promise<LiveState['firmwareHub']> {
     stageRestore: (changes) => {
       for (const c of changes) setDraft(c.key, c.to);
     },
-    reread: () => ctx.readout.reread(),
+    reread: () => ctx.reread.want(),
     onChange: () => ctx.publish(),
   }).catch(() => null);
 }
@@ -204,9 +205,10 @@ export async function mountLiveEntry(options: MountOptions): Promise<LiveEntry> 
   const read = workerRead(worker);
   const readout = createReadout(worker, read, store, publish);
   const backup = new SettingsBackup();
-  const applier = createApplier({ worker, read, backup, readout, store, state, publish });
+  const reread = new RereadOnceHeard((steps) => readout.reread(steps));
+  const applier = createApplier({ worker, read, backup, reread, store, state, publish });
   const live: LiveContext = {
-    options, worker, store, read, state, entry, poller, alarm, readout, backup, applier, publish,
+    options, worker, store, read, state, entry, poller, alarm, readout, reread, backup, applier, publish,
     consoleReader: new ConsoleReader(),
     samples: new SampleWindow(),
     lineMode: new LineModeSync(worker, store),
