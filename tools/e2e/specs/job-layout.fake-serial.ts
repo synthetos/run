@@ -282,3 +282,11 @@ async function checkFilePanel(page: Page) {
   await page.locator('.job-panel-scroll').press('Enter');
   await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'stock');
 }
+
+test('at 1280 × 700 the heading gives space to the Job card and its footer',async ({page})=>{
+  await openSample(page,1280,700);
+  const heading = page.locator('.job-work-panel .job-panel-heading');
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox())!.height).toBeLessThanOrEqual(36);
+  await expect(page.locator('.job-work-panel .job-step-actions')).toBeInViewport({ratio:1});
+});

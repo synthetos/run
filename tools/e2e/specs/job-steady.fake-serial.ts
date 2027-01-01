@@ -139,6 +139,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.locator('[data-region="machine-strip"] [data-safety="W2"]').click();
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
     expectAllSame(await everyLayout(page, { ...FRAME, ...FOOT, ...ROWS }), running, 'paused');
+    // everyLayout ends at 1280 × 700.
+    await expect(page.locator('.job-step-actions')).toBeInViewport({ratio:1});
+    await expect(page.locator('.job-status-head [data-job="line"]')).toBeInViewport();
     expect.soft(await overPicture(page), 'over the picture while paused').toEqual([]);
     await expectKey(page);
 

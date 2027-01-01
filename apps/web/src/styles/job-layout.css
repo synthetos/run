@@ -89,3 +89,10 @@
 /* Keep the keyboard ring inside the clipped panel and around the visible picker. */
 .job-view .job-panel-scroll:focus-visible { outline-offset: -2px; }
 .job-view .file-button:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+@media (min-width: 651px) and (max-height: 759px) {
+  .job-view .job-panel-heading { box-sizing: border-box; height: 36px; padding-block: 5px; }
+  .job-view .job-work-panel .job-panel-scroll { padding-block: 3px 5px; }
+  .job-view .job-work-panel .ov-row { padding-block: 3px; }
+  .job-view .job-work-panel .job-status .job-status-grid { row-gap: 4px; }
+}
